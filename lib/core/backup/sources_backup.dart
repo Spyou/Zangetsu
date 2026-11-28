@@ -116,23 +116,28 @@ class SourcesBackup {
   /// - `mangayomiSourceKeys` — installed Mangayomi source identities.
   /// - `settings`   — contents of the `provider_settings` Hive box, or `{}`.
   Map<String, dynamic> build() => {
-    'jsRepoUrls': _repos.getAll().map((r) => r.url).toList(),
+    // The whole device, not one profile's view: the lists below say who has
+    // what, and a profile with its own list needs its sources in here too.
+    'jsRepoUrls': _repos.getAllRaw().map((r) => r.url).toList(),
     'csRepoUrls': _readCsRepoUrls(),
     'csPlugins': _installedCsPlugins(),
-    'providers': _registry.getAll().map((e) => e.toJson()).toList(),
-    'aniyomiRepoUrls': _readAniyomiRepoUrls(),
-    'aniyomiPkgs': _readAniyomiPkgs(),
-    'mihonRepoUrls': _readMihonRepoUrls(),
-    'mihonPkgs': _readMihonPkgs(),
-    'lnreaderRepoUrls': _readLnReaderRepoUrls(),
-    'lnreaderPkgs': _readLnReaderPkgs(),
+    'providers': _registry.getAllInstalled().map((e) => e.toJson()).toList(),
+    'aniyomiRepoUrls': _readAniyomiRepoUrls(all: true),
+    'aniyomiPkgs': _readAniyomiPkgs(all: true),
+    'mihonRepoUrls': _readMihonRepoUrls(all: true),
+    'mihonPkgs': _readMihonPkgs(all: true),
+    'lnreaderRepoUrls': _readLnReaderRepoUrls(all: true),
+    'lnreaderPkgs': _readLnReaderPkgs(all: true),
     'mangayomiRepoUrls':
-        _mangayomi?.repositories.map((url) => url.toString()).toList() ??
+        _mangayomi?.allRepositories.map((url) => url.toString()).toList() ??
         const <String>[],
     'mangayomiSourceKeys':
-        _mangayomi?.installed.map((item) => item.source.key).toList() ??
+        _mangayomi?.allInstalled.map((item) => item.source.key).toList() ??
         const <String>[],
     'settings': _readProviderSettings(),
+    // Which profiles keep their own list, and who owns what. Ids only.
+    if (sl.isRegistered<ProfileSources>())
+      'profileSources': sl<ProfileSources>().exportLists(),
   };
 
   // ── merge ──────────────────────────────────────────────────────────────────
@@ -143,13 +148,33 @@ class SourcesBackup {
   /// does not abort the rest. Returns a list of human-readable failure
   /// strings (empty on full success).
   Future<List<String>> merge(Map<String, dynamic> data) async {
-    final failures = <String>[];
-
     // Restoring adds sources to the active profile's list. A profile on the main
     // profile's list has none of its own — it would change the main profile's.
-    if (sl.isRegistered<ProfileSources>() && sl<ProfileSources>().isLocked) {
+    final profiles = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (profiles != null && profiles.isLocked) {
       return [SourcesLockedException.message];
     }
+    final lists = data['profileSources'];
+    if (profiles == null || lists is! Map) {
+      // An older backup, with no per-profile lists: what it holds goes to the
+      // active profile, as it always did.
+      return _mergeSources(data);
+    }
+    // A newer backup carries every profile's lists. Install the sources without
+    // handing them to whoever is restoring, then apply the lists themselves.
+    final failures = await profiles.restoring(() => _mergeSources(data));
+    try {
+      await profiles.importLists(lists);
+    } catch (_) {
+      failures.add('Profile source lists');
+    }
+    return failures;
+  }
+
+  Future<List<String>> _mergeSources(Map<String, dynamic> data) async {
+    final failures = <String>[];
 
     // JS provider repos -------------------------------------------------------
     final jsRepoUrls =
@@ -449,7 +474,9 @@ class SourcesBackup {
       final j = Map<String, dynamic>.from(raw);
       final sourceId = (j['name'] as String?) ?? '';
       if (sourceId.isEmpty) continue;
-      if (_registry.entryFor(sourceId) != null) continue; // already installed
+      // Already installed for this profile (a source another profile has is
+      // not skipped: installing it here just turns it on).
+      if (_registry.getAll().any((e) => e.name == sourceId)) continue;
       try {
         await _registry.install(
           sourceId: sourceId,
@@ -511,33 +538,41 @@ class SourcesBackup {
     final cs = _cs;
     if (cs == null) return const [];
     return [
-      for (final g in cs.repoGroups)
+      for (final g in cs.repoGroupsAll)
         for (final m in g.catalog)
-          if (cs.isPluginInstalled(m.internalName, repoUrl: g.url))
+          if (cs.isPluginInstalled(
+            m.internalName,
+            repoUrl: g.url,
+            anyProfile: true,
+          ))
             {'internalName': m.internalName, 'repoUrl': g.url},
     ];
   }
 
-  /// What the ACTIVE profile has: the backup describes one profile's sources,
-  /// and restoring it adds them to whichever profile restores. Without profiles
-  /// (tests) everything counts.
-  List<String> _mine(String ns, List<String> all) =>
-      sl.isRegistered<ProfileSources>()
-      ? sl<ProfileSources>().ownedOf(ns, all)
-      : all;
+  /// What the ACTIVE profile has, or everything on the device when [all] (a
+  /// backup of the whole device). Restore uses the profile's own view to decide
+  /// what is missing for the profile restoring. Without profiles (tests)
+  /// everything counts.
+  List<String> _mine(bool all, String ns, List<String> list) =>
+      all || !sl.isRegistered<ProfileSources>()
+      ? list
+      : sl<ProfileSources>().ownedOf(ns, list);
 
   /// Tracked Aniyomi repo base URLs (empty when the box isn't open).
-  List<String> _readAniyomiRepoUrls() => Hive.isBoxOpen(_aniReposBoxName)
+  List<String> _readAniyomiRepoUrls({bool all = false}) =>
+      Hive.isBoxOpen(_aniReposBoxName)
       ? _mine(
+          all,
           ProfileSources.nsAniRepo,
           Hive.box<String>(_aniReposBoxName).values.toList(),
         )
       : const [];
 
   /// Installed Aniyomi extension package names (empty when the box isn't open).
-  List<String> _readAniyomiPkgs() =>
+  List<String> _readAniyomiPkgs({bool all = false}) =>
       Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)
       ? _mine(
+          all,
           ProfileSources.nsAni,
           Hive.box<dynamic>(
             AniyomiExtensionService.installedBoxName,
@@ -546,17 +581,20 @@ class SourcesBackup {
       : const [];
 
   /// Tracked Mihon repo base URLs (empty when the box isn't open).
-  List<String> _readMihonRepoUrls() => Hive.isBoxOpen(_mihonReposBoxName)
+  List<String> _readMihonRepoUrls({bool all = false}) =>
+      Hive.isBoxOpen(_mihonReposBoxName)
       ? _mine(
+          all,
           ProfileSources.nsMihonRepo,
           Hive.box<String>(_mihonReposBoxName).values.toList(),
         )
       : const [];
 
   /// Installed Mihon extension package names (empty when the box isn't open).
-  List<String> _readMihonPkgs() =>
+  List<String> _readMihonPkgs({bool all = false}) =>
       Hive.isBoxOpen(MihonExtensionService.installedBoxName)
       ? _mine(
+          all,
           ProfileSources.nsMihon,
           Hive.box<dynamic>(
             MihonExtensionService.installedBoxName,
@@ -565,17 +603,20 @@ class SourcesBackup {
       : const [];
 
   /// Tracked LNReader repo index URLs (empty when the box isn't open).
-  List<String> _readLnReaderRepoUrls() => Hive.isBoxOpen(_lnrReposBoxName)
+  List<String> _readLnReaderRepoUrls({bool all = false}) =>
+      Hive.isBoxOpen(_lnrReposBoxName)
       ? _mine(
+          all,
           ProfileSources.nsLnrRepo,
           Hive.box<String>(_lnrReposBoxName).values.toList(),
         )
       : const [];
 
   /// Installed LNReader plugin ids (empty when the box isn't open).
-  List<String> _readLnReaderPkgs() =>
+  List<String> _readLnReaderPkgs({bool all = false}) =>
       Hive.isBoxOpen(LnReaderExtensionService.boxName)
       ? _mine(
+          all,
           ProfileSources.nsLnr,
           Hive.box<Map>(
             LnReaderExtensionService.boxName,

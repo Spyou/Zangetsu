@@ -1251,6 +1251,9 @@ class CloudStreamManager extends ChangeNotifier {
   /// — this covers sources loaded from the host cache before persistence.
   List<CsRepoGroup> get repoGroups => _repoGroups(all: false);
 
+  /// Every repo and plugin on the device, whoever has it (for a backup).
+  List<CsRepoGroup> get repoGroupsAll => _repoGroups(all: true);
+
   /// [all] true = every repo and plugin on the device, whoever has it (for
   /// attributing a source to its repo); false = the active profile's view.
   List<CsRepoGroup> _repoGroups({required bool all}) {

@@ -152,6 +152,21 @@ class ProfileSources {
   bool isVisible(String ns, String key, [String? profileId]) =>
       owners(ns, key).contains(effective(profileId));
 
+  bool _restoring = false;
+
+  /// Runs [body] with ownership claims switched off. A backup restore installs
+  /// things as the active profile, which would hand every restored source to
+  /// whoever is signed in; the backup's own ownership map is applied after
+  /// instead ([importLists]).
+  Future<T> restoring<T>(Future<T> Function() body) async {
+    _restoring = true;
+    try {
+      return await body();
+    } finally {
+      _restoring = false;
+    }
+  }
+
   /// Give the active profile's list [key]. Idempotent.
   ///
   /// [alreadyOnDevice] tells a source installed before profiles existed (no
@@ -162,6 +177,7 @@ class ProfileSources {
     String key, {
     required bool alreadyOnDevice,
   }) {
+    if (_restoring) return Future<void>.value();
     final me = effective(); // decided now, not whenever the queue gets to it
     return _serial(() async {
       final data = _read('owners:$ns');
@@ -238,6 +254,83 @@ class ProfileSources {
     final off = _view('off:$ns')[key] ?? const [];
     return owners(ns, key).any((p) => !off.contains(p));
   }
+
+  /// Namespaces carried in a backup. Stremio addons are not: they restore
+  /// through their own encrypted backup, and their ids don't exist elsewhere.
+  static const List<String> _backedUp = [
+    nsJs,
+    nsRepo,
+    nsCs,
+    nsCsRepo,
+    nsAni,
+    nsAniRepo,
+    nsMihon,
+    nsMihonRepo,
+    nsMg,
+    nsMgRepo,
+    nsLnr,
+    nsLnrRepo,
+  ];
+
+  /// Every profile's list, for a backup: which profiles keep their own list, and
+  /// who owns / has switched off what. Source and profile ids only.
+  Map<String, dynamic> exportLists() {
+    Map<String, Map<String, List<String>>> pick(String prefix) => {
+      for (final ns in _backedUp)
+        if (_read('$prefix:$ns').isNotEmpty) ns: _read('$prefix:$ns'),
+    };
+    return {
+      'version': 1,
+      'uses': {
+        for (final k in _box.keys)
+          if ('$k'.startsWith('uses:') && _box.get(k) is bool)
+            '$k'.substring(5): _box.get(k),
+      },
+      'owners': pick('owners'),
+      'off': pick('off'),
+    };
+  }
+
+  /// Applies a backup's lists on top of this device's, never taking anything
+  /// away: owners and switched-off sets are unioned, and a profile's
+  /// "uses primary" choice is only set where this device has none yet. Bad
+  /// shapes are skipped, not trusted.
+  Future<void> importLists(Map<dynamic, dynamic> raw) => _serial(() async {
+    if (raw['version'] != 1) return;
+    final uses = raw['uses'];
+    if (uses is Map) {
+      for (final e in uses.entries) {
+        if (e.key is! String || e.value is! bool) continue;
+        if (e.key == kDefaultProfileId) continue;
+        if (!_box.containsKey('uses:${e.key}')) {
+          await _box.put('uses:${e.key}', e.value);
+        }
+      }
+    }
+    for (final prefix in ['owners', 'off']) {
+      final section = raw[prefix];
+      if (section is! Map) continue;
+      for (final ns in _backedUp) {
+        final incoming = section[ns];
+        if (incoming is! Map || incoming.isEmpty) continue;
+        final local = _read('$prefix:$ns');
+        for (final e in incoming.entries) {
+          if (e.key is! String || e.value is! List) continue;
+          final ids = [
+            for (final id in e.value as List)
+              if (id is String && id.isNotEmpty) id,
+          ];
+          if (ids.isEmpty) continue;
+          local[e.key as String] = {
+            ...?local[e.key as String],
+            ...ids,
+          }.toList();
+        }
+        await _put('$prefix:$ns', local);
+      }
+    }
+    revision.value++;
+  });
 
   /// A deleted profile must stop counting as an owner, or its sources would
   /// never be removed from the device.

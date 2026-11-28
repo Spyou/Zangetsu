@@ -51,6 +51,9 @@ class MangayomiManager extends ChangeNotifier {
   List<InstalledMangayomiSource> get allInstalled =>
       List.unmodifiable(_installed.values);
 
+  /// Every repo on the device, whoever added it (for a backup).
+  List<Uri> get allRepositories => List.unmodifiable(_repositories);
+
   /// The repos the ACTIVE profile has added.
   List<Uri> get repositories => List.unmodifiable(
     _repositories.where(

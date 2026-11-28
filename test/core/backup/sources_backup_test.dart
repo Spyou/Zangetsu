@@ -64,6 +64,9 @@ class _StubRepos implements ProviderReposRegistry {
   List<ProviderRepo> getAll() => List.unmodifiable(_repos);
 
   @override
+  List<ProviderRepo> getAllRaw() => List.unmodifiable(_repos);
+
+  @override
   Future<ProviderRepo> fetchAndCache(
     String url, {
     String? customName,
@@ -96,6 +99,9 @@ class _StubProviderRegistry implements ProviderRegistry {
 
   @override
   List<ProviderRegistryEntry> getAll() => List.unmodifiable(_entries);
+
+  @override
+  List<ProviderRegistryEntry> getAllInstalled() => List.unmodifiable(_entries);
 
   @override
   ProviderRegistryEntry? entryFor(String sourceId) =>
@@ -300,6 +306,185 @@ void main() {
 
     expect(repos.fetchedUrls, isEmpty);
     expect(failures, [SourcesLockedException.message]);
+  });
+
+  group('per-profile lists', () {
+    late ProfileSources lists;
+    var active = 'default';
+
+    setUp(() async {
+      await sl.reset();
+      await Hive.openBox<dynamic>(ProfileSources.boxName);
+      active = 'default';
+      lists = ProfileSources(activeProfileId: () => active);
+      sl.registerSingleton<ProfileSources>(lists);
+    });
+    tearDown(() => sl.reset());
+
+    test(
+      'build: carries every profile\'s list, not just the active one',
+      () async {
+        await lists.setUsesPrimary('p2', false);
+        active = 'p2';
+        await lists.addOwner(
+          ProfileSources.nsJs,
+          'repo::mine',
+          alreadyOnDevice: false,
+        );
+        await lists.addOwner(
+          ProfileSources.nsAni,
+          'pkg.mine',
+          alreadyOnDevice: false,
+        );
+        await lists.setUsesPrimary('p3', true);
+
+        final backup = SourcesBackup(
+          _StubRepos([_repo('https://a.example/index.json')]),
+          _StubProviderRegistry([
+            _entry(sourceId: 'mine', fileUrl: 'u', repoUrl: 'repo'),
+          ]),
+          null,
+        );
+        final data = backup.build();
+
+        // The whole device's sources are in there, whoever is signed in...
+        expect((data['providers'] as List), hasLength(1));
+        // ...and so is who has what.
+        final out = data['profileSources'] as Map;
+        expect((out['uses'] as Map)['p2'], isFalse);
+        expect(((out['owners'] as Map)['js'] as Map)['repo::mine'], ['p2']);
+        expect(((out['owners'] as Map)['ani'] as Map)['pkg.mine'], ['p2']);
+      },
+    );
+
+    test('merge: restoring does not hand sources to whoever restores, then '
+        'applies the lists', () async {
+      // The backup was made on another device: p2 had its own list.
+      final data = {
+        'jsRepoUrls': ['https://r.example/index.json'],
+        'providers': [
+          {
+            'name': 'only-p2',
+            'url': 'u',
+            'originRepoUrl': 'https://r.example/index.json',
+          },
+        ],
+        'settings': {},
+        'profileSources': {
+          'version': 1,
+          'uses': {'p2': false},
+          'owners': {
+            'js': {
+              'https://r.example/index.json::only-p2': ['p2'],
+            },
+            'repo': {
+              'https://r.example/index.json': ['p2'],
+            },
+          },
+          'off': {},
+        },
+      };
+      final registry = _StubProviderRegistry([]);
+      final backup = SourcesBackup(_StubRepos([]), registry, null);
+
+      // Restored by the MAIN profile.
+      final failures = await backup.merge(data);
+      expect(failures, isEmpty);
+      expect(registry.installedIds, ['only-p2']);
+
+      expect(lists.usesPrimary('p2'), isFalse);
+      active = 'p2';
+      expect(
+        lists.isVisible(
+          ProfileSources.nsJs,
+          'https://r.example/index.json::only-p2',
+        ),
+        isTrue,
+      );
+      active = 'default';
+      expect(
+        lists.isVisible(
+          ProfileSources.nsJs,
+          'https://r.example/index.json::only-p2',
+        ),
+        isFalse,
+        reason: 'p2-only: restoring as the main profile must not claim it',
+      );
+      expect(
+        lists.isVisible(ProfileSources.nsRepo, 'https://r.example/index.json'),
+        isFalse,
+      );
+    });
+
+    test(
+      'merge: a restore never changes a profile that already has a choice',
+      () async {
+        await lists.setUsesPrimary('p2', true); // chose "use primary" here
+        await SourcesBackup(
+          _StubRepos([]),
+          _StubProviderRegistry([]),
+          null,
+        ).merge({
+          'settings': {},
+          'profileSources': {
+            'version': 1,
+            'uses': {'p2': false, 'default': false},
+            'owners': {},
+            'off': {},
+          },
+        });
+        expect(lists.usesPrimary('p2'), isTrue, reason: 'existing choice kept');
+      },
+    );
+
+    test('merge: junk in the lists is skipped, not trusted', () async {
+      final failures =
+          await SourcesBackup(
+            _StubRepos([]),
+            _StubProviderRegistry([]),
+            null,
+          ).merge({
+            'settings': {},
+            'profileSources': {
+              'version': 1,
+              'uses': {'p2': 'yes', 5: true},
+              'owners': {
+                'js': {
+                  'k': 'not-a-list',
+                  7: ['x'],
+                  'ok': ['p2', 3, ''],
+                },
+                'nonsense': {
+                  'k': ['p2'],
+                },
+              },
+              'off': 'garbage',
+            },
+          });
+      expect(failures, isEmpty);
+      expect(lists.owners(ProfileSources.nsJs, 'ok'), ['p2']);
+      expect(
+        lists.owners(ProfileSources.nsJs, 'k'),
+        ['default'],
+        reason: 'no usable owners, so it stays the main profile\'s',
+      );
+    });
+
+    test(
+      'merge: an OLD backup (no lists) still goes to the active profile',
+      () async {
+        await lists.setUsesPrimary('p2', false);
+        active = 'p2';
+        final registry = _StubProviderRegistry([]);
+        await SourcesBackup(_StubRepos([]), registry, null).merge({
+          'providers': [
+            {'name': 's', 'url': 'u', 'originRepoUrl': 'repo'},
+          ],
+          'settings': {},
+        });
+        expect(registry.installedIds, ['s']);
+      },
+    );
   });
 
   // ── (d) a provider install failure is recorded and does not abort ───────────
