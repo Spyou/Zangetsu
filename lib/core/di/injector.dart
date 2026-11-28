@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:watch_app/core/profiles/profile_sources.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:watch_app/core/hive/source_icon_store.dart';
 import 'package:watch_app/core/lnreader/novel_cloudflare.dart';
@@ -300,8 +301,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         accessToken: cloudAccessToken,
       ),
       currentUserId: currentUserId,
-      onProfileDataDeleted: (owner, id) =>
-          sl<ProfileLockStore>().forgetDeletedProfile(owner, id),
+      onProfileDataDeleted: (owner, id) async {
+        await sl<ProfileLockStore>().forgetDeletedProfile(owner, id);
+        // A deleted profile must stop counting as a source owner.
+        if (sl.isRegistered<ProfileSources>()) {
+          await sl<ProfileSources>().forgetProfile(id);
+        }
+      },
       deleteAvatar: (url) async {
         final token =
             sl<SupabaseService>().client.auth.currentSession?.accessToken;
@@ -326,6 +332,16 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ),
   );
   String currentProfileId() => sl<ViewerProfileStore>().dataProfileId;
+
+  // Which profile has which source on. The files stay shared; this is only
+  // the per-profile list (see ProfileSources).
+  await ProfileSources.init();
+  final profileSources = ProfileSources(activeProfileId: currentProfileId);
+  sl.registerSingleton<ProfileSources>(profileSources);
+  // Switching profile changes which sources are on, so caches must rebuild.
+  sl<ViewerProfileStore>().contextRevision.addListener(
+    profileSources.profileChanged,
+  );
 
   await ResumeStore.init();
   sl.registerSingleton<ResumeStore>(
@@ -674,12 +690,12 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // startup. Sources register a moment after launch; a saved `cs:` active
   // source is restored via reapplySaved + a Home reload.
   await CloudStreamManager.init();
-  final csManager = CloudStreamManager();
+  final csManager = CloudStreamManager(profiles: profileSources);
   sl.registerSingleton<CloudStreamManager>(csManager);
 
   // Aniyomi extension registry — empty on first launch; populated by the
   // guarded boot step below once the box and the channel are ready.
-  final aniyomiManager = AniyomiManager();
+  final aniyomiManager = AniyomiManager(profiles: profileSources);
   sl.registerSingleton<AniyomiManager>(aniyomiManager);
 
   // Mihon manga-extension registry — the manga twin of AniyomiManager above,
@@ -695,7 +711,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // (MihonExtensionService.installFromRepo also constructs providers and is
   // deliberately NOT gated — like the anime path, its native call throws first
   // off-Android and its own try/catch degrades that to `[]`.)
-  final mihonManager = MihonManager();
+  final mihonManager = MihonManager(profiles: profileSources);
   sl.registerSingleton<MihonManager>(mihonManager);
 
   // LNReader novel-extension registry — the novel twin of MihonManager above.
@@ -716,6 +732,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     },
   );
   final lnrManager = LnReaderManager(
+    profiles: profileSources,
     service: lnrService,
     fetch: (url, init) async {
       // Send LNReader's own browser-like header block UNDER the plugin's
@@ -814,6 +831,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // until the user opens or calls an installed source.
   final mangayomiManager = MangayomiManager(
     MangayomiExtensionService(await writableAppSubdir('mangayomi')),
+    profiles: profileSources,
   );
   await mangayomiManager.init();
   sl.registerSingleton<MangayomiManager>(mangayomiManager);
@@ -822,13 +840,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await ProviderReposRegistry.init();
   await ProviderRegistry.init();
   await ProviderSettingsRepository.init();
-
-  final repos = ProviderReposRegistry(dio: dio);
+  final repos = ProviderReposRegistry(dio: dio, profiles: profileSources);
   final settings = ProviderSettingsRepository();
   final registry = ProviderRegistry(
     downloader: downloader,
     manager: manager,
     repos: repos,
+    profiles: profileSources,
   );
   sl.registerSingleton<ProviderReposRegistry>(repos);
   sl.registerSingleton<ProviderSettingsRepository>(settings);
@@ -1109,7 +1127,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
 
   // Configured addon URLs stay in secure storage on this device.
-  final stremioManager = StremioManager();
+  final stremioManager = StremioManager(
+    profiles: sl.isRegistered<ProfileSources>() ? sl<ProfileSources>() : null,
+  );
   await stremioManager.init();
   await stremioManager.ensureDefaultMetadata();
   sl.registerSingleton<StremioManager>(stremioManager);

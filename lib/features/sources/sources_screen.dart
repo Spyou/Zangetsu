@@ -215,6 +215,10 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     final aniProvider =
         widget.source is AniyomiProvider ? widget.source as AniyomiProvider : null;
     final pkg = aniProvider?.info.pkg;
+    // Another profile may still have it: then only this profile's copy goes.
+    if (pkg != null && !await sl<AniyomiManager>().releaseExtension(pkg)) {
+      return;
+    }
 
     const boxName = 'aniyomi_installed';
     if (pkg != null && Hive.isBoxOpen(boxName)) {
@@ -269,7 +273,11 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     // so a failed download must be surfaced here rather than silently
     // reported as a success that clears the update badge.
     final providers = await AniyomiExtensionService()
-        .installFromRepo(update.entry, manager: sl<AniyomiManager>());
+        .installFromRepo(
+          update.entry,
+          manager: sl<AniyomiManager>(),
+          claim: false,
+        );
     if (providers.isEmpty) throw Exception('Update failed to install');
     sl<AniyomiManager>().clearUpdatesForPkg(update.pkg);
   }

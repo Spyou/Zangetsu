@@ -109,6 +109,9 @@ void _driftGuard() {
       'provider_settings': 'sources bundle',
       'provider_registry': 'sources bundle',
       'provider_repos': 'sources bundle',
+      // Which profile has which source; the profiles and sources it names may
+      // not exist on the restoring device.
+      'profile_sources': 'source ids per profile',
       'cs_repos': 'sources bundle',
       'aniyomi_installed': 'sources bundle',
       'lnreader_plugins': 'sources bundle',

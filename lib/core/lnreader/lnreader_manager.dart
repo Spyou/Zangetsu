@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
+import '../profiles/profile_sources.dart';
+
 import 'lnreader_extension_service.dart';
 import 'lnreader_provider.dart';
 import 'lnreader_runtime.dart';
@@ -25,9 +27,43 @@ import 'lnreader_runtime.dart';
 /// constructs the shared [LnReaderRuntime], before its first `await`, so the
 /// laziness invariant is observable without awaiting the load to finish.
 class LnReaderManager {
-  LnReaderManager({required this.service, required this.fetch});
+  LnReaderManager({required this.service, required this.fetch, this.profiles});
 
   final LnReaderExtensionService service;
+
+  /// Which profile has which plugin and repo. Null = one shared list (tests).
+  /// The plugin JS is stored once; this only decides what each profile sees,
+  /// and may add or remove.
+  final ProfileSources? profiles;
+
+  bool owns(String pluginId) =>
+      profiles == null || profiles!.isVisible(ProfileSources.nsLnr, pluginId);
+
+  /// A profile on the main profile's list can look but not change it.
+  void _requireOwnList() {
+    if (profiles?.isLocked ?? false) throw const SourcesLockedException();
+  }
+
+  /// The plugins the ACTIVE profile has, with their stored metadata.
+  List<LnReaderPluginMeta> installedMetas() => [
+    for (final m in service.installed())
+      if (owns(m.id)) m,
+  ];
+
+  /// Installs [meta] for the active profile. A plugin already on the device for
+  /// another profile is just switched on here, with no download.
+  Future<void> install(LnReaderPluginMeta meta) async {
+    _requireOwnList();
+    final p = profiles;
+    final onDevice = metaFor(meta.id) != null;
+    if (p != null && onDevice && !owns(meta.id)) {
+      await p.addOwner(ProfileSources.nsLnr, meta.id, alreadyOnDevice: true);
+      return;
+    }
+    await service.install(meta);
+    await p?.addOwner(ProfileSources.nsLnr, meta.id, alreadyOnDevice: onDevice);
+  }
+
   final Future<LnReaderHttpResponse> Function(String url, Map init) fetch;
 
   LnReaderRuntime? _runtime;
@@ -52,7 +88,7 @@ class LnReaderManager {
   /// what `SourceRepository` walks to register a provider per novel source.
   /// SYNC and never touches the runtime.
   List<({String id, String name})> get installedSources => [
-    for (final m in service.installed()) (id: 'lnr:${m.id}', name: m.name),
+    for (final m in installedMetas()) (id: 'lnr:${m.id}', name: m.name),
   ];
 
   /// Looks up a [LnReaderProvider] by its `'lnr:<pluginId>'` [sourceId].
@@ -60,10 +96,15 @@ class LnReaderManager {
   /// never builds the runtime or loads the plugin. Returns null when the
   /// plugin isn't installed.
   LnReaderProvider? get(String sourceId) {
-    final pluginId = sourceId.startsWith('lnr:') ? sourceId.substring(4) : sourceId;
+    final pluginId = sourceId.startsWith('lnr:')
+        ? sourceId.substring(4)
+        : sourceId;
     final meta = metaFor(pluginId);
     if (meta == null) return null;
-    return _providerCache[pluginId] ??= LnReaderProvider(manager: this, meta: meta);
+    return _providerCache[pluginId] ??= LnReaderProvider(
+      manager: this,
+      meta: meta,
+    );
   }
 
   /// The stored metadata for an installed plugin, or null. SYNC.
@@ -95,7 +136,11 @@ class LnReaderManager {
   }
 
   /// Ensures [pluginId] is loaded, then calls `plugin[method](...args)`.
-  Future<dynamic> callPlugin(String pluginId, String method, List<Object?> args) async {
+  Future<dynamic> callPlugin(
+    String pluginId,
+    String method,
+    List<Object?> args,
+  ) async {
     await ensureLoaded(pluginId);
     return _runtime!.call(pluginId, method, args);
   }
@@ -106,6 +151,12 @@ class LnReaderManager {
   /// the same id would keep serving the stale cached provider (`get`) or
   /// skip reloading JS (`ensureLoaded` short-circuits on `_loadedPluginIds`).
   Future<void> uninstall(String pluginId) async {
+    _requireOwnList();
+    // Another profile may still have it: then only this profile's copy goes.
+    final p = profiles;
+    if (p != null && !await p.removeOwner(ProfileSources.nsLnr, pluginId)) {
+      return;
+    }
     await service.uninstall(pluginId);
     _providerCache.remove(pluginId);
     _loadedPluginIds.remove(pluginId);

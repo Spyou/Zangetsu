@@ -90,6 +90,7 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
+              const LockedSourcesBanner(),
               // Scoped-entry affordance (Task E3 fix round 1): only shown
               // when opened from the Manga & Novel row. Guarantees the user
               // can always reach every installed source, scoped or not.
@@ -831,7 +832,8 @@ class _ZRepoSourceRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${source.lang} • v${source.version}',
+                  '${source.lang} • v${source.version}'
+                  '${!installed && sl<ProviderRegistry>().isInstalledOnDevice(_key) ? ' • $kOnDeviceTag' : ''}',
                   style: AppText.caption,
                 ),
               ],

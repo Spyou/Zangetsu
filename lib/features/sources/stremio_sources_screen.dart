@@ -1,3 +1,4 @@
+import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -191,6 +192,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
             children: [
+              const LockedSourcesBanner(),
               if (sl.isRegistered<StremioSync>())
                 ListenableBuilder(
                   listenable: sl<StremioSync>(),

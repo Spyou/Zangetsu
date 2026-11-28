@@ -173,6 +173,7 @@ class _CsTvViewState extends State<_CsTvView> {
                 clipBehavior: Clip.none,
                 padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
                 children: [
+                  const LockedSourcesBanner(),
                   if (_tab == 0)
                     _CsScreenTvInstalledContent(query: _query)
                   else

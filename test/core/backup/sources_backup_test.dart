@@ -10,6 +10,8 @@ import 'package:watch_app/core/aniyomi/aniyomi_extension_service.dart';
 import 'package:watch_app/core/aniyomi/aniyomi_provider.dart';
 import 'package:watch_app/core/aniyomi/aniyomi_repo.dart';
 import 'package:watch_app/core/backup/sources_backup.dart';
+import 'package:watch_app/core/di/injector.dart' show sl;
+import 'package:watch_app/core/profiles/profile_sources.dart';
 import 'package:watch_app/core/lnreader/lnreader_extension_service.dart';
 import 'package:watch_app/core/mangayomi/mangayomi_manager.dart';
 import 'package:watch_app/core/mihon/mihon_extension_service.dart';
@@ -62,7 +64,11 @@ class _StubRepos implements ProviderReposRegistry {
   List<ProviderRepo> getAll() => List.unmodifiable(_repos);
 
   @override
-  Future<ProviderRepo> fetchAndCache(String url, {String? customName}) async {
+  Future<ProviderRepo> fetchAndCache(
+    String url, {
+    String? customName,
+    bool claim = true,
+  }) async {
     fetchedUrls.add(url);
     if (_throwUrls.contains(url)) {
       throw ProviderRepoException('Simulated network error for $url');
@@ -104,6 +110,7 @@ class _StubProviderRegistry implements ProviderRegistry {
     String version = '1.0.0',
     String logoUrl = '',
     bool force = false,
+    bool claim = true,
   }) async {
     installedIds.add(sourceId);
     if (_throwSourceIds.contains(sourceId)) {
@@ -271,6 +278,28 @@ void main() {
 
     expect(repos.fetchedUrls, [newUrl]);
     expect(failures, isEmpty);
+  });
+
+  test('merge: a profile on the main list restores nothing', () async {
+    // Restoring adds to the active profile's list; a locked profile has none of
+    // its own, so it would quietly change the main profile's.
+    await sl.reset();
+    await Hive.openBox<dynamic>(ProfileSources.boxName);
+    sl.registerSingleton<ProfileSources>(
+      ProfileSources(activeProfileId: () => 'p2'), // uses primary by default
+    );
+    addTearDown(() => sl.reset());
+
+    final repos = _StubRepos([]);
+    final backup = SourcesBackup(repos, _StubProviderRegistry([]), null);
+    final failures = await backup.merge({
+      'jsRepoUrls': ['https://new-repo.example.com/index.json'],
+      'providers': [],
+      'settings': {},
+    });
+
+    expect(repos.fetchedUrls, isEmpty);
+    expect(failures, [SourcesLockedException.message]);
   });
 
   // ── (d) a provider install failure is recorded and does not abort ───────────
@@ -689,6 +718,7 @@ class _StubAniyomiService implements AniyomiExtensionService {
     Directory? apkDirectory,
     Future<void> Function(String url, String savePath)? downloader,
     AniyomiManager? manager,
+    bool claim = true,
   }) async {
     installedPkgs.add(entry.pkg);
     // Non-empty result = success; the codec only checks isEmpty.
@@ -721,6 +751,7 @@ class _StubMihonService implements MihonExtensionService {
     Directory? apkDirectory,
     Future<void> Function(String url, String savePath)? downloader,
     MihonManager? manager,
+    bool claim = true,
   }) async {
     installedPkgs.add(entry.pkg);
     // Non-empty result = success; the codec only checks isEmpty.

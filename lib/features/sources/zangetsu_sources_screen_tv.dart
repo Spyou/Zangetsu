@@ -138,6 +138,7 @@ class _ZTvViewState extends State<_ZTvView> {
                   clipBehavior: Clip.none,
                   padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
                   children: [
+                    const LockedSourcesBanner(),
                     if (_tab == 0)
                       _ZTvInstalledContent(query: _query)
                     else

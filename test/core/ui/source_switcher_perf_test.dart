@@ -57,10 +57,12 @@ class _CountingReposRegistry extends ProviderReposRegistry {
   _CountingReposRegistry(Dio dio) : super(dio: dio);
   int getAllCalls = 0;
 
+  // Manifest lookups read every repo on the device (getAllRaw), not one
+  // profile's view — that's the full deserialize + sort being counted.
   @override
-  List<ProviderRepo> getAll() {
+  List<ProviderRepo> getAllRaw() {
     getAllCalls++;
-    return super.getAll();
+    return super.getAllRaw();
   }
 }
 

@@ -1,3 +1,6 @@
+import 'locked_sources_banner.dart';
+import '../../core/profiles/profile_sources.dart';
+import '../../core/ui/global_messenger.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
 import 'package:flutter/material.dart';
@@ -59,17 +62,39 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
       await openBoxSafely<String>(kMihonReposBoxName);
     }
     final box = Hive.box<String>(kMihonReposBoxName);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
+
+  /// The repos the ACTIVE profile has added (the list in the box is shared).
+  List<String> _visibleRepos(Box<String> box) =>
+      sl.isRegistered<ProfileSources>()
+      ? sl<ProfileSources>().ownedOf(ProfileSources.nsMihonRepo, box.values)
+      : box.values.toList();
 
   Future<void> _addMihonRepo(String url) async {
     if (!Hive.isBoxOpen(kMihonReposBoxName)) {
       await openBoxSafely<String>(kMihonReposBoxName);
     }
     final box = Hive.box<String>(kMihonReposBoxName);
-    if (box.values.contains(url)) return;
-    await box.add(url);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    final existed = box.values.contains(url);
+    if (existed &&
+        (owners == null || owners.isVisible(ProfileSources.nsMihonRepo, url))) {
+      return;
+    }
+    if (!existed) await box.add(url);
+    await owners?.addOwner(
+      ProfileSources.nsMihonRepo,
+      url,
+      alreadyOnDevice: existed,
+    );
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
 
   Future<void> _removeMihonRepo(String url) async {
@@ -81,15 +106,26 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
         .where((e) => e.value == url)
         .map((e) => e.key)
         .firstOrNull;
-    if (key != null) await box.delete(key);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    // Only this profile's copy goes; the repo is dropped when nobody has it.
+    final last =
+        owners == null ||
+        await owners.removeOwner(ProfileSources.nsMihonRepo, url);
+    if (key != null && last) await box.delete(key);
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
 
   /// Shows the add-repo dialog and, on a chosen URL, persists it directly.
   Future<void> _showAddMihonRepoDialog(BuildContext context) async {
     final Set<String> alreadyAdded = {};
     if (Hive.isBoxOpen(kMihonReposBoxName)) {
-      alreadyAdded.addAll(Hive.box<String>(kMihonReposBoxName).values);
+      alreadyAdded.addAll(_visibleRepos(Hive.box<String>(kMihonReposBoxName)));
     }
     final url = await showDialog<String>(
       context: context,
@@ -196,6 +232,7 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
                 onChanged: (q) => setState(() => _query = q),
               ),
             ),
+            const LockedSourcesBanner(),
             Expanded(
               child: TabBarView(
                 children: [
@@ -564,6 +601,8 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
     if (ok != true) return;
 
     final pkg = widget.source.pkg;
+    // Another profile may still have it: then only this profile's copy goes.
+    if (!await sl<MihonManager>().releaseExtension(pkg)) return;
 
     // Removes the box entry and the APK (see MihonExtensionService.uninstall
     // for why the order matters). Returns a reason instead of swallowing it —
@@ -615,6 +654,7 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
     final providers = await MihonExtensionService().installFromRepo(
       update.entry,
       manager: sl<MihonManager>(),
+      claim: false,
     );
     if (providers.isEmpty) throw Exception('Update failed to install');
     sl<MihonManager>().clearUpdatesForPkg(update.pkg);
