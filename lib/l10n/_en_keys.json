@@ -841,5 +841,6 @@
   "customPosterSurfaceCollections": "Collections",
   "customPosterSurfaceLibrary": "My List / Library",
   "customPosterSurfaceSearch": "Search results",
-  "customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)"
+  "customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)",
+  "repoUrlOrShortcodeHint": "Repository URL or shortcode"
 }
