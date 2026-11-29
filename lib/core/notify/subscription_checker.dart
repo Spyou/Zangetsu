@@ -1,5 +1,6 @@
 import '../logging/app_logger.dart';
 import '../repository/catalogue_repository.dart';
+import 'episode_alert_log.dart';
 import 'notification_service.dart';
 import 'subscription_store.dart';
 
@@ -10,7 +11,10 @@ import 'subscription_store.dart';
 /// list from the same method. Best-effort — a per-show failure is swallowed so one dead
 /// source can't block the rest.
 class SubscriptionChecker {
-  SubscriptionChecker(this._repo, this._store);
+  SubscriptionChecker(this._repo, this._store, [this._log]);
+
+  /// Where alerts are also written so they outlive the tray notification.
+  final EpisodeAlertLog? _log;
 
   /// The ROUTER, not the source repository.
   ///
@@ -48,6 +52,15 @@ class SubscriptionChecker {
                 episode: count,
                 payload: '${sub.sourceId}|${sub.url}',
                 reading: sub.isReading,
+              );
+              await _log?.record(
+                sourceId: sub.sourceId,
+                url: sub.url,
+                title: sub.title,
+                number: count,
+                mode: sub.mode,
+                cover: sub.cover,
+                coverHeaders: sub.coverHeaders,
               );
             }
             await _store.setCount(sub.sourceId, sub.url, count);

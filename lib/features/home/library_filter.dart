@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:hive/hive.dart';
 
 import '../../core/models/watch_status.dart';
 import '../../core/mode/content_mode.dart';
@@ -103,4 +104,44 @@ class LibraryCategoryCounts {
     _syncScope();
     return _totals.putIfAbsent(categoryId, () => store.countIn(categoryId));
   }
+}
+
+/// The order My List's first tabs show in until the user rearranges them:
+/// Watching leads, then All. Only these ids can be rearranged; category and
+/// custom-list tabs keep their own order after them.
+const defaultLibraryTabIds = [
+  'status:watching',
+  'all',
+  'status:planning',
+  'status:completed',
+  'status:paused',
+  'status:dropped',
+];
+
+/// The user's saved tab order (kept in the `ui_prefs` box AnimationPrefs opens
+/// at boot; a missing box just means the default order).
+class LibraryTabPrefs {
+  static const _key = 'libTabOrder';
+  static Box? get _box =>
+      Hive.isBoxOpen('ui_prefs') ? Hive.box('ui_prefs') : null;
+
+  static List<String> get order {
+    final saved = ((_box?.get(_key) as List?) ?? const [])
+        .whereType<String>()
+        .where(defaultLibraryTabIds.contains)
+        .toList();
+    // Ids the saved list lacks (none today) fall in at their default spot.
+    return [...saved, ...defaultLibraryTabIds.where((i) => !saved.contains(i))];
+  }
+
+  static Future<void> save(List<String> ids) async => _box?.put(_key, ids);
+}
+
+/// Puts the rearrangeable tabs (All + statuses) in the saved order; every
+/// other tab keeps its place after them.
+List<T> orderLibraryTabs<T>(List<T> tabs, String Function(T) idOf) {
+  final order = LibraryTabPrefs.order;
+  final head = tabs.where((t) => order.contains(idOf(t))).toList()
+    ..sort((a, b) => order.indexOf(idOf(a)).compareTo(order.indexOf(idOf(b))));
+  return [...head, ...tabs.where((t) => !order.contains(idOf(t)))];
 }

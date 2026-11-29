@@ -48,6 +48,7 @@ import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/row_skeleton.dart';
 import '../../core/ui/source_switcher.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/reveal_item.dart';
 import '../../core/ui/states.dart';
 import '../../core/aniyomi/aniyomi_filters.dart';
@@ -2235,6 +2236,7 @@ class _SearchViewState extends State<_SearchView>
                         child: PosterCard(
                           title: item.title,
                           logoItem: item,
+                          surface: CustomPosterSurface.search,
                           imageUrl: item.cover,
                           wideImageUrl: item.banner,
                           genres: item.genres,
@@ -2303,6 +2305,7 @@ class _SearchViewState extends State<_SearchView>
               child: PosterCard(
                 title: item.title,
                 logoItem: item,
+                surface: CustomPosterSurface.search,
                 imageUrl: item.cover,
                 wideImageUrl: item.banner,
                 genres: item.genres,
@@ -2545,6 +2548,7 @@ class _SearchViewState extends State<_SearchView>
         return PosterCard(
           title: item.title,
           logoItem: item,
+          surface: CustomPosterSurface.search,
           imageUrl: item.cover,
           wideImageUrl: item.banner,
           genres: item.genres,
@@ -2594,6 +2598,7 @@ class _SearchViewState extends State<_SearchView>
               itemBuilder: (item) => PosterCard(
                 title: item.title,
                 logoItem: item,
+                surface: CustomPosterSurface.search,
                 imageUrl: item.cover,
                 wideImageUrl: item.banner,
                 genres: item.genres,
@@ -2788,6 +2793,7 @@ class _SearchViewState extends State<_SearchView>
                   child: PosterCard(
                     title: item.title,
                     logoItem: item,
+                    surface: CustomPosterSurface.search,
                     imageUrl: item.cover,
                     wideImageUrl: item.banner,
                     genres: item.genres,

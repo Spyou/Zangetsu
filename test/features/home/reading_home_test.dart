@@ -698,7 +698,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final before = observer.pushed.length;
-      expect(find.byType(MenuItemButton), findsNWidgets(3));
+      expect(find.byType(MenuItemButton), findsNWidgets(4));
       expect(find.text('Shuffle'), findsOneWidget);
       final shuffleMenuItem = find.ancestor(
         of: find.text('Shuffle'),

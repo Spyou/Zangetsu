@@ -1,3 +1,7 @@
+import 'package:watch_app/core/notify/notify_sync.dart';
+import 'package:watch_app/core/notify/cs_notify.dart';
+import 'package:watch_app/core/backup/notifications_backup.dart';
+import 'package:watch_app/core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -27,6 +31,7 @@ import '../playback/series_groups.dart';
 import '../playback/list_status_store.dart';
 import '../playback/my_list.dart';
 import '../playback/playback_prefs.dart';
+import '../poster_source/custom_poster_prefs.dart';
 import '../playback/pinned_sources.dart';
 import '../playback/search_history.dart';
 import '../playback/search_prefs.dart';
@@ -453,6 +458,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   sl.registerSingleton<TitlePrefsStore>(TitlePrefsStore());
   await HomeCache.init();
   await PlaybackPrefs.init();
+  await CustomPosterPrefs.init();
   // One-time: Android phones default to the native ExoPlayer player. Absent
   // choices (fresh installs) AND the old Built-in default (empty string —
   // that was the default, not a stance) both move; real external apps stay.
@@ -864,6 +870,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       ),
       LibraryBackup(),
       SettingsBackup(),
+      notifications: NotificationsBackup(
+        subscriptions: () => sl<SubscriptionStore>(),
+        announcements: () => sl<AnnouncementStore>(),
+        // CloudStream alerts run in a native background job, which has to learn
+        // about restored subscriptions.
+        onSubscriptionsChanged: CsNotify.sync,
+      ),
       stremio: () => sl<StremioBackup>(),
       authorize: () => (sl<ProfileLockStore>() as SyncedProfileLockStore)
           .requireBackupAccess(),
@@ -1210,14 +1223,43 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // launch/resume.
   await SubscriptionStore.init();
   sl.registerSingleton<SubscriptionStore>(SubscriptionStore());
+  // The alert log writes into the Notifications list. The store is only a
+  // wrapper over its Hive box, which is opened a few lines below, before any
+  // check can run.
+  sl.registerSingleton<EpisodeAlertLog>(EpisodeAlertLog(AnnouncementStore()));
   sl.registerSingleton<SubscriptionChecker>(
-    SubscriptionChecker(sl<CatalogueRepository>(), sl<SubscriptionStore>()),
+    SubscriptionChecker(
+      sl<CatalogueRepository>(),
+      sl<SubscriptionStore>(),
+      sl<EpisodeAlertLog>(),
+    ),
   );
 
   // Developer announcements: read a public JSON feed on launch and surface new
   // messages as a bottom sheet + a Notifications-screen history entry.
   await AnnouncementStore.init();
   sl.registerSingleton<AnnouncementStore>(AnnouncementStore());
+  // Subscribed shows and the Notifications list follow the account, so they come
+  // back after a reinstall. Needs both stores above.
+  sl.registerSingleton<NotifySync>(
+    NotifySync(
+      remote: CloudNotifyRemote(
+        sl<SupabaseService>(),
+        vpsClient: vpsClient,
+        accessToken: cloudAccessToken,
+      ),
+      subscriptions: sl<SubscriptionStore>(),
+      announcements: sl<AnnouncementStore>(),
+      currentUserId: currentUserId,
+      // CloudStream's background job (native) has to learn about shows that
+      // arrived from the account.
+      onSubscriptionsChanged: CsNotify.sync,
+      sourceName: (id) {
+        final name = sl<CatalogueRepository>().displayName(id);
+        return name.isEmpty || name == id ? null : name;
+      },
+    )..start(),
+  );
   sl.registerSingleton<AnnouncementService>(
     AnnouncementService(sl<Dio>(), sl<AnnouncementStore>()),
   );

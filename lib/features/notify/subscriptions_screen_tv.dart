@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/repository/catalogue_repository.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/notify/subscription_store.dart';
@@ -48,8 +49,9 @@ class _SubscriptionsScreenTvState extends State<SubscriptionsScreenTv> {
     if (mounted) setState(() {}); // reflect an unsubscribe done from the detail
   }
 
-  String _sourceLabel(String sourceId) =>
-      sourceId.startsWith('cs:') ? sourceId.substring(3) : sourceId;
+  String _sourceLabel(Subscription s) =>
+      s.sourceName ??
+      (s.sourceId.startsWith('cs:') ? s.sourceId.substring(3) : s.sourceId);
 
   @override
   Widget build(BuildContext context) {
@@ -110,9 +112,29 @@ class _SubscriptionsScreenTvState extends State<SubscriptionsScreenTv> {
                                 color: AppColors.textPrimary,
                               ),
                             ),
-                            subtitle: Text(
-                              _sourceLabel(s.sourceId),
-                              style: AppText.caption,
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_sourceLabel(s), style: AppText.caption),
+                                // The source isn't installed here, so alerts
+                                // can't run until it is.
+                                if (sl.isRegistered<CatalogueRepository>() &&
+                                    !sl<CatalogueRepository>().hasSource(
+                                      s.sourceId,
+                                    ))
+                                  Text(
+                                    s.sourceName != null
+                                        ? context.l10n.installSourceForAlerts(
+                                            s.sourceName!,
+                                          )
+                                        : context
+                                              .l10n
+                                              .installShowSourceForAlerts,
+                                    style: AppText.caption.copyWith(
+                                      color: AppColors.accent,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         );

@@ -5332,6 +5332,48 @@ abstract class AppLocalizations {
   /// **'Clear all'**
   String get clearAll;
 
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @notificationDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification deleted'**
+  String get notificationDeleted;
+
+  /// No description provided for @notificationsCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications cleared'**
+  String get notificationsCleared;
+
+  /// No description provided for @clearAllNotificationsQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all notifications?'**
+  String get clearAllNotificationsQuestion;
+
+  /// No description provided for @clearAllNotificationsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes every notification from this list for good. The shows you subscribed to stay.'**
+  String get clearAllNotificationsMessage;
+
+  /// No description provided for @installSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install {source} to get alerts'**
+  String installSourceForAlerts(String source);
+
+  /// No description provided for @installShowSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install this show\'s source to get alerts'**
+  String get installShowSourceForAlerts;
+
   /// No description provided for @nothingWatchedYet.
   ///
   /// In en, this message translates to:
@@ -7425,6 +7467,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App settings'**
   String get appSettingsBundle;
+
+  /// No description provided for @notificationsBundle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsBundle;
+
+  /// No description provided for @subscribedShowsAndNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed shows and your notifications list'**
+  String get subscribedShowsAndNotifications;
 
   /// No description provided for @playerSubtitlesQualityPreferences.
   ///
@@ -10113,6 +10167,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Edge-to-edge portrait video'**
   String get portraitVideoEdgeToEdge;
+
+  /// No description provided for @customPosterSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Poster Source'**
+  String get customPosterSection;
+
+  /// No description provided for @customPosterUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use custom posters'**
+  String get customPosterUse;
+
+  /// No description provided for @customPosterUseSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace posters with art from an external service'**
+  String get customPosterUseSub;
+
+  /// No description provided for @customPosterHideLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide labels on custom posters'**
+  String get customPosterHideLabels;
+
+  /// No description provided for @customPosterHideLabelsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom art often includes its own ratings — hide our badges so they do not overlap'**
+  String get customPosterHideLabelsSub;
+
+  /// No description provided for @customPosterHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {examples} are replaced per title. If a placeholder has no value, the original poster is kept.'**
+  String customPosterHelp(String examples);
+
+  /// No description provided for @customPosterUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'URL pattern'**
+  String get customPosterUrlLabel;
+
+  /// No description provided for @customPosterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom poster source is active'**
+  String get customPosterActive;
+
+  /// No description provided for @customPosterApplyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply custom posters to'**
+  String get customPosterApplyTo;
+
+  /// No description provided for @customPosterPlaceholders.
+  ///
+  /// In en, this message translates to:
+  /// **'Supported placeholders: {list}. Optional form: {optional}. Pipe syntax: {pipe}.'**
+  String customPosterPlaceholders(String list, String optional, String pipe);
+
+  /// No description provided for @customPosterSurfaceHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home rows'**
+  String get customPosterSurfaceHome;
+
+  /// No description provided for @customPosterSurfaceContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue Watching'**
+  String get customPosterSurfaceContinue;
+
+  /// No description provided for @customPosterSurfaceCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get customPosterSurfaceCollections;
+
+  /// No description provided for @customPosterSurfaceLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'My List / Library'**
+  String get customPosterSurfaceLibrary;
+
+  /// No description provided for @customPosterSurfaceSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results'**
+  String get customPosterSurfaceSearch;
+
+  /// No description provided for @customPosterSurfaceDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Detail screen (Recommendations, Relations)'**
+  String get customPosterSurfaceDetails;
 }
 
 class _AppLocalizationsDelegate

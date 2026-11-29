@@ -16,6 +16,8 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/states.dart';
 import 'locked_sources_banner.dart';
 import 'sources_search_field.dart';
+import 'sources_ui.dart';
+import '../../core/update/update_service.dart';
 import '../../l10n/l10n.dart';
 
 /// Hive box name for persisted LNReader repo index URLs — the novel twin of
@@ -268,7 +270,7 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
@@ -283,29 +285,15 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
                 onPressed: _openLanguageSheet,
               ),
           ],
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelColor: AppColors.textPrimary,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: AppText.headline,
-            unselectedLabelStyle: AppText.headline,
-            dividerHeight: 0,
-            tabs: [
-              Tab(text: context.l10n.installed),
-              Tab(text: context.l10n.repositories),
-            ],
-          ),
+          bottom: sourcesTabBar([
+            context.l10n.installed,
+            context.l10n.repositories,
+            'Updates',
+          ]),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
+        floatingActionButton: sourcesFab(
           onPressed: _showAddRepoDialog,
-          icon: const Icon(Icons.add),
-          label: Text(
-            context.l10n.addRepository,
-            style: AppText.button.copyWith(color: Colors.white),
-          ),
+          label: context.l10n.addRepository,
         ),
         body: Column(
           children: [
@@ -320,12 +308,36 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
             const LockedSourcesBanner(),
             Expanded(
               child: TabBarView(
-                children: [_installedTab(), _repositoriesTab()],
+                children: [_installedTab(), _repositoriesTab(), _updatesTab()],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Updates tab: installed plugins whose catalog entry has a newer version.
+  /// Needs the catalogs loaded (the Repositories tab's fetch), since LNReader
+  /// keeps no update list of its own.
+  Widget _updatesTab() {
+    final latest = {for (final m in _allCatalogEntries) m.id: m};
+    return SourceUpdatesTab(
+      items: [
+        for (final m in sl<LnReaderManager>().installedMetas())
+          if (latest[m.id] case final n?
+              when n.version.isNotEmpty &&
+                  UpdateService.compareVersions(n.version, m.version) > 0)
+            SourceUpdateItem(
+              id: m.id,
+              name: m.name,
+              detail: 'v${m.version} → v${n.version}',
+              apply: () async {
+                await sl<LnReaderManager>().install(n);
+                if (mounted) setState(() {});
+              },
+            ),
+      ],
     );
   }
 
@@ -655,7 +667,7 @@ class _LnReaderRepoSectionState extends State<_LnReaderRepoSection> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -827,7 +839,7 @@ class _LnReaderCatalogCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: rows,
     );
@@ -1001,9 +1013,7 @@ class _LnReaderSourceRowState extends State<_LnReaderSourceRow> {
                 foregroundColor: AppColors.textSecondary,
                 minimumSize: const Size(100, 36),
                 side: const BorderSide(color: AppColors.hairline),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.uninstall),
             )

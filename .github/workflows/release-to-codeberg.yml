@@ -1,0 +1,51 @@
+name: Copy release to Codeberg
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing GitHub release tag to copy (e.g. v1.9.3)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    if: github.repository == 'Spyou/Zangetsu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the release
+        run: |
+          set -euo pipefail
+          # Assets are often still uploading when "published" fires, so wait
+          # until the APK count stops changing.
+          prev=-1
+          for i in $(seq 1 30); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,name,body,isPrerelease > rel.json
+            n=$(jq '[.assets[] | select(.state=="uploaded")] | length' rel.json)
+            [ "$n" -gt 0 ] && [ "$n" = "$prev" ] && break
+            prev=$n; sleep 20
+          done
+          jq -r .body rel.json > body.md
+          echo "NAME=$(jq -r '.name // empty' rel.json)" >> "$GITHUB_ENV"
+          echo "PRERELEASE=$(jq -r .isPrerelease rel.json)" >> "$GITHUB_ENV"
+
+      - name: Download the assets
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
+
+      - name: Upload to Codeberg
+        env:
+          CB_TOKEN: ${{ secrets.CODEBERG_RELEASE_TOKEN || secrets.CODEBERG_TOKEN }}
+          CB_API: https://codeberg.org/api/v1/repos/${{ secrets.CODEBERG_USER }}/${{ secrets.CODEBERG_REPO }}
+          BODY_FILE: body.md
+          ASSET_DIR: release-assets
+        run: .github/scripts/codeberg-release.sh

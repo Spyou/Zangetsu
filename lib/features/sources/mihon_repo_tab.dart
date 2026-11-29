@@ -434,7 +434,7 @@ class _MihonRepoSectionState extends State<_MihonRepoSection> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -919,9 +919,7 @@ class _MihonExtensionRowState extends State<_MihonExtensionRow> {
                   color: AppColors.textSecondary.withValues(alpha: 0.4),
                 ),
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.installed),
             )

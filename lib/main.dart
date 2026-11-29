@@ -1,3 +1,5 @@
+import 'core/notify/notify_sync.dart';
+import 'core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File, Platform;
@@ -560,12 +562,29 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
   static const Duration _syncFreshness = Duration(minutes: 10);
   static const Duration _subscriptionCheckCooldown = Duration(minutes: 15);
 
+  Future<void> _collectNativeAlerts() async {
+    if (!sl.isRegistered<EpisodeAlertLog>() ||
+        !sl.isRegistered<SubscriptionStore>()) {
+      return;
+    }
+    try {
+      await sl<EpisodeAlertLog>().recordPendingFromNative(
+        sl<SubscriptionStore>(),
+      );
+    } catch (e) {
+      AppLogger.instance.log('[notify] collecting alerts failed · $e');
+    }
+  }
+
   Future<void> _checkSubscriptions({bool syncCloudStream = false}) async {
     if (!Platform.isAndroid ||
         !sl.isRegistered<SubscriptionChecker>() ||
         !sl.isRegistered<SubscriptionStore>()) {
       return;
     }
+    // Collect what the background CloudStream worker found while the app was
+    // closed. Before the cooldown: resuming should always show them.
+    await _collectNativeAlerts();
     final now = DateTime.now();
     if (_lastSubscriptionCheck != null &&
         now.difference(_lastSubscriptionCheck!) < _subscriptionCheckCooldown) {
@@ -578,6 +597,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       }
       await sl<SubscriptionChecker>().checkAll();
       await CsNotify.checkNow();
+      // That run finishes in the background a few seconds later.
+      unawaited(
+        Future<void>.delayed(const Duration(seconds: 25), _collectNativeAlerts),
+      );
     } catch (e) {
       AppLogger.instance.log('[notify] foreground check failed · $e');
     }
@@ -709,6 +732,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         sl<WatchHistory>().retryPending(),
         sl<ReadHistory>().retryPending(),
       ]);
+      // Subscribed shows and notifications; their own, longer freshness.
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().reconcileIfStale();
+      }
     }());
   }
 
@@ -820,6 +847,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 15));
       if (!isCurrentUser()) return;
       final profileId = sl<ViewerProfileStore>().activeId;
+      // Before anything is pulled: if this phone last belonged to a different
+      // account, its lists are wiped first so they can't be uploaded into this
+      // one (see NotifySync.adoptUser).
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(userId);
+        unawaited(sl<NotifySync>().reconcileIfStale());
+      }
       await Future.wait([
         sl<MyListStore>().seedCloudIfNeeded(),
         sl<WatchHistory>().seedCloudIfNeeded(),
@@ -887,6 +921,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         }
       }
 
+      // Subscribed shows and notifications follow the account: adopt it (which
+      // wipes another account's leftovers first), then merge both ways.
+      final uid = state.user?.id;
+      if (uid != null && sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(uid);
+        unawaited(sl<NotifySync>().reconcile());
+      }
       if (isAppleTv) {
         unawaited(
           sync().timeout(const Duration(seconds: 20)).catchError((_) {}),
@@ -895,6 +936,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         await sync();
       }
     } else if (state.status == AuthStatus.unauthenticated) {
+      if (sl.isRegistered<NotifySync>()) await sl<NotifySync>().forgetUser();
       await sl<ViewerProfileStore>().loadForUser();
       await sl<MyListStore>().clearLocal();
       await sl<WatchHistory>().clearLocal();

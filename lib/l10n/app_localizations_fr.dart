@@ -2818,6 +2818,31 @@ class AppLocalizationsFr extends AppLocalizations {
   String get clearAll => 'Tout effacer';
 
   @override
+  String get undo => 'Undo';
+
+  @override
+  String get notificationDeleted => 'Notification deleted';
+
+  @override
+  String get notificationsCleared => 'Notifications cleared';
+
+  @override
+  String get clearAllNotificationsQuestion => 'Clear all notifications?';
+
+  @override
+  String get clearAllNotificationsMessage =>
+      'This removes every notification from this list for good. The shows you subscribed to stay.';
+
+  @override
+  String installSourceForAlerts(String source) {
+    return 'Install $source to get alerts';
+  }
+
+  @override
+  String get installShowSourceForAlerts =>
+      'Install this show\'s source to get alerts';
+
+  @override
   String get nothingWatchedYet => 'Rien regardé pour l’instant';
 
   @override
@@ -4134,6 +4159,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appSettingsBundle => 'Paramètres de l\'application';
+
+  @override
+  String get notificationsBundle => 'Notifications';
+
+  @override
+  String get subscribedShowsAndNotifications =>
+      'Subscribed shows and your notifications list';
 
   @override
   String get playerSubtitlesQualityPreferences =>
@@ -5860,4 +5892,59 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get portraitVideoEdgeToEdge => 'Edge-to-edge portrait video';
+
+  @override
+  String get customPosterSection => 'Custom Poster Source';
+
+  @override
+  String get customPosterUse => 'Use custom posters';
+
+  @override
+  String get customPosterUseSub =>
+      'Replace posters with art from an external service';
+
+  @override
+  String get customPosterHideLabels => 'Hide labels on custom posters';
+
+  @override
+  String get customPosterHideLabelsSub =>
+      'Custom art often includes its own ratings — hide our badges so they do not overlap';
+
+  @override
+  String customPosterHelp(String examples) {
+    return 'Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like $examples are replaced per title. If a placeholder has no value, the original poster is kept.';
+  }
+
+  @override
+  String get customPosterUrlLabel => 'URL pattern';
+
+  @override
+  String get customPosterActive => 'Custom poster source is active';
+
+  @override
+  String get customPosterApplyTo => 'Apply custom posters to';
+
+  @override
+  String customPosterPlaceholders(String list, String optional, String pipe) {
+    return 'Supported placeholders: $list. Optional form: $optional. Pipe syntax: $pipe.';
+  }
+
+  @override
+  String get customPosterSurfaceHome => 'Home rows';
+
+  @override
+  String get customPosterSurfaceContinue => 'Continue Watching';
+
+  @override
+  String get customPosterSurfaceCollections => 'Collections';
+
+  @override
+  String get customPosterSurfaceLibrary => 'My List / Library';
+
+  @override
+  String get customPosterSurfaceSearch => 'Search results';
+
+  @override
+  String get customPosterSurfaceDetails =>
+      'Detail screen (Recommendations, Relations)';
 }

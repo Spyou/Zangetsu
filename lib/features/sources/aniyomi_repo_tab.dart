@@ -419,7 +419,7 @@ class _AniyomiRepoSectionState extends State<_AniyomiRepoSection> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -646,22 +646,43 @@ class _AniyomiRepoSectionState extends State<_AniyomiRepoSection> {
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final entry in entries) ...[
-          const Divider(height: 0.5, thickness: 0.5, color: AppColors.hairline),
-          _AniyomiExtensionRow(
-            entry: entry,
-            installed: _isInstalled(entry.pkg),
-            installFn: widget.installFn,
-            uninstallFn: widget.uninstallFn,
-            onInstalled: () => setState(() => _installedPkgs.add(entry.pkg)),
-            onUninstalled: () =>
-                setState(() => _installedPkgs.remove(entry.pkg)),
-          ),
-        ],
-      ],
+    // Lazy rows: a big repo has 1,000+ extensions, and an eager Column built
+    // them all in one frame (the scroll lag). The capped height gives the list
+    // a real viewport so only visible rows are built; a short repo still sizes
+    // to its content. Same approach as the Mihon tab.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        shrinkWrap: true,
+        itemCount: entries.length,
+        itemBuilder: (context, i) {
+          final entry = entries[i];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(
+                height: 0.5,
+                thickness: 0.5,
+                color: AppColors.hairline,
+              ),
+              _AniyomiExtensionRow(
+                key: ValueKey(entry.pkg),
+                entry: entry,
+                installed: _isInstalled(entry.pkg),
+                installFn: widget.installFn,
+                uninstallFn: widget.uninstallFn,
+                onInstalled: () =>
+                    setState(() => _installedPkgs.add(entry.pkg)),
+                onUninstalled: () =>
+                    setState(() => _installedPkgs.remove(entry.pkg)),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -672,6 +693,7 @@ class _AniyomiRepoSectionState extends State<_AniyomiRepoSection> {
 
 class _AniyomiExtensionRow extends StatefulWidget {
   const _AniyomiExtensionRow({
+    super.key,
     required this.entry,
     required this.installed,
     required this.onInstalled,
@@ -873,12 +895,10 @@ class _AniyomiExtensionRowState extends State<_AniyomiExtensionRow> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.textSecondary,
                 side: BorderSide(
-                  color: AppColors.textSecondary.withValues(alpha: 0.4),
+                  color: AppColors.textSecondary.withValues(alpha: 0.3),
                 ),
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.installed),
             )
@@ -886,13 +906,11 @@ class _AniyomiExtensionRowState extends State<_AniyomiExtensionRow> {
             FilledButton(
               onPressed: _install,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.accent.withValues(alpha: 0.16),
+                foregroundColor: AppColors.accent,
                 elevation: 0,
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.install),
             ),

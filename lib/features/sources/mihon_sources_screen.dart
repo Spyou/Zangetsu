@@ -25,6 +25,7 @@ import '../../core/ui/states.dart';
 import 'mihon_repo_tab.dart'
     show kMihonReposBoxName, MihonAddRepoDialog, MihonRepoTab;
 import 'sources_search_field.dart';
+import 'sources_ui.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../l10n/l10n.dart';
 
@@ -177,7 +178,7 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
@@ -199,29 +200,15 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
               ),
             ),
           ],
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelColor: AppColors.textPrimary,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: AppText.headline,
-            unselectedLabelStyle: AppText.headline,
-            dividerHeight: 0,
-            tabs: [
-              Tab(text: context.l10n.installed),
-              Tab(text: context.l10n.repositories),
-            ],
-          ),
+          bottom: sourcesTabBar([
+            context.l10n.installed,
+            context.l10n.repositories,
+            'Updates',
+          ]),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
+        floatingActionButton: sourcesFab(
           onPressed: widget.onAddRepo,
-          icon: const Icon(Icons.add),
-          label: Text(
-            context.l10n.addMihonRepo,
-            style: AppText.button.copyWith(color: Colors.white),
-          ),
+          label: context.l10n.addMihonRepo,
         ),
         body: Column(
           children: [
@@ -249,11 +236,45 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
                     onRemoveRepo: widget.onRemoveRepo,
                     query: _query,
                   ),
+                  _MihonUpdatesTab(repoUrls: widget.repoUrls),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Updates tab: installed extensions with a newer version in their repo.
+class _MihonUpdatesTab extends StatelessWidget {
+  const _MihonUpdatesTab({required this.repoUrls});
+  final List<String> repoUrls;
+
+  @override
+  Widget build(BuildContext context) {
+    final mgr = sl<MihonManager>();
+    return ListenableBuilder(
+      listenable: mgr,
+      builder: (context, _) => SourceUpdatesTab(
+        items: [
+          for (final url in repoUrls)
+            for (final u in mgr.updatesFor(url))
+              SourceUpdateItem(
+                id: '$url|${u.pkg}',
+                name: u.name,
+                detail: 'Update to v${u.availableVersion}',
+                apply: () async {
+                  final done = await MihonExtensionService().installFromRepo(
+                    u.entry,
+                    manager: mgr,
+                  );
+                  if (done.isEmpty) throw Exception('install failed');
+                  mgr.clearUpdatesForPkg(u.pkg);
+                },
+              ),
+        ],
       ),
     );
   }
@@ -374,7 +395,7 @@ class _MihonInstalledGroupState extends State<_MihonInstalledGroup> {
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         child: Column(
                           children: [
@@ -691,9 +712,7 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
               elevation: 0,
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
+              shape: const StadiumBorder(),
             ),
             child: Text(
               context.l10n.updateArrowVersion('${update.availableVersion}'),

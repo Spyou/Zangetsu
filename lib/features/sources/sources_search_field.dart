@@ -45,8 +45,11 @@ class SourcesSearchField extends StatelessWidget {
     final decoration = InputDecoration(
       hintText: hint,
       hintStyle: AppText.body.copyWith(color: AppColors.textSecondary),
-      prefixIcon:
-          const Icon(Icons.search, color: AppColors.textSecondary, size: 20),
+      prefixIcon: const Icon(
+        Icons.search,
+        color: AppColors.textSecondary,
+        size: 20,
+      ),
       suffixIcon: controller.text.isEmpty
           ? null
           : Focus(
@@ -71,14 +74,16 @@ class SourcesSearchField extends StatelessWidget {
             ),
       isDense: true,
       filled: true,
-      fillColor: AppColors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      fillColor: isTv ? AppColors.surface : AppColors.surface2,
+      contentPadding: isTv
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(isTv ? 12 : 28),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(isTv ? 12 : 28),
         borderSide: BorderSide(color: AppColors.accent, width: 1.5),
       ),
     );
