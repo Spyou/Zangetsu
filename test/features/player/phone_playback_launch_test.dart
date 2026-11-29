@@ -236,7 +236,7 @@ void main() {
           diskCacheGb: -5,
         );
         expect(configured['nativeCacheEnabled'], isTrue);
-        expect(configured['nativeCacheMb'], 512);
+        expect(configured['nativeCacheMb'], 2000);
         expect(configured['diskCacheEnabled'], isTrue);
         expect(configured['diskCacheGb'], 1);
       },

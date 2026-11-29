@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/ui/settings_widgets.dart';
-import 'package:watch_app/features/settings/native_player_cache_screen.dart';
+import 'package:watch_app/features/settings/buffer_cache_screen.dart';
 
 class _Prefs extends PlaybackPrefs {
   bool nativeEnabled = false;
@@ -18,6 +18,21 @@ class _Prefs extends PlaybackPrefs {
   int get phoneNativeCacheMb => nativeMb;
   @override
   int get phoneDiskCacheGb => 2;
+  // The buffer group reads these; the stand-in has no storage box behind it.
+  @override
+  bool get customBufferEnabled => false;
+  @override
+  int get customBufMinSecs => 50;
+  @override
+  int get customBufMaxSecs => 60;
+  @override
+  int get customBufStartSecs => 3;
+  @override
+  int get customBufRebufferSecs => 5;
+  @override
+  int get customBufBackSecs => 30;
+  @override
+  int get customBufMemoryMb => 128;
   @override
   String get videoBufferSize => 'default';
   @override
@@ -60,39 +75,35 @@ void main() {
     await sl.reset();
   });
 
-  testWidgets('cache sliders are opt-in, limited and saved separately', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MaterialApp(home: NativePlayerCacheScreen()));
-    await tester.pumpAndSettle();
-    final sliders = find.byType(Slider);
-    expect(sliders, findsNWidgets(2));
-    expect(tester.widget<Slider>(sliders.first).max, 256);
-    expect(tester.widget<Slider>(sliders.last).max, 20);
-    expect(tester.widget<Slider>(sliders.first).onChanged, isNull);
-    expect(tester.widget<Slider>(sliders.last).onChanged, isNull);
-    await tester.tap(find.byType(Switch).first);
-    await tester.pumpAndSettle();
-    expect(prefs.phoneNativeCacheEnabled, isTrue);
-    final slider = tester.widget<Slider>(sliders.first);
-    slider.onChanged!(256);
-    slider.onChangeEnd!(256);
-    await tester.pumpAndSettle();
-    expect(prefs.phoneNativeCacheMb, 256);
-    expect(find.text('64 MB'), findsNothing);
-    expect(find.text('Player buffer'), findsNothing);
-    expect(prefs.videoBufferSize, 'default');
-    expect(prefs.videoBufferLength, 'default');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'disk cache slider is opt-in and limited; memory cache is a switch',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: BufferCacheScreen()));
+      await tester.pumpAndSettle();
+      // Only the disk cache has a slider. The memory cache is just a switch (its
+      // size is automatic), and the buffer sliders appear when Custom is on.
+      final sliders = find.byType(Slider);
+      expect(sliders, findsOneWidget);
+      expect(tester.widget<Slider>(sliders).max, 20);
+      expect(tester.widget<Slider>(sliders).onChanged, isNull);
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(prefs.phoneNativeCacheEnabled, isTrue);
+      expect(find.text('Player buffer'), findsNothing);
+      expect(prefs.videoBufferSize, 'default');
+      expect(prefs.videoBufferLength, 'default');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('busy cache clear is explained and does not report success', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: NativePlayerCacheScreen()));
+    await tester.pumpWidget(const MaterialApp(home: BufferCacheScreen()));
     await tester.pumpAndSettle();
     final clear = find.text('Clear playback cache');
-    await tester.ensureVisible(clear);
+    // The page is longer now (buffer group in the middle): scroll to the row.
+    await tester.scrollUntilVisible(clear, 300);
     await tester.pumpAndSettle();
     await tester.tap(clear);
     await tester.pumpAndSettle();
@@ -117,11 +128,10 @@ void main() {
               'cacheError': true,
             },
           );
-      await tester.pumpWidget(
-        const MaterialApp(home: NativePlayerCacheScreen()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: BufferCacheScreen()));
       await tester.pumpAndSettle();
-      expect(find.byType(Switch), findsNWidgets(2));
+      // memory cache, custom buffer, disk cache
+      expect(find.byType(Switch), findsNWidgets(3));
       await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(prefs.phoneNativeCacheEnabled, isFalse);
@@ -141,7 +151,7 @@ void main() {
               textDirection: direction,
               child: MediaQuery(
                 data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
-                child: const NativePlayerCacheScreen(),
+                child: const BufferCacheScreen(),
               ),
             ),
           ),
@@ -149,7 +159,7 @@ void main() {
         await tester.pumpAndSettle();
         final memoryCard = find
             .ancestor(
-              of: find.byType(Slider).first,
+              of: find.byType(Switch).first,
               matching: find.byType(SettingsCard),
             )
             .first;
@@ -159,7 +169,7 @@ void main() {
         expect(tester.getRect(surface).left, 16);
         expect(tester.getRect(surface).right, 344);
         final description = find.text(
-          'Extra read-ahead memory outside the Java heap. Limited by available device memory.',
+          'Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.',
         );
         expect(tester.widget<Text>(description).maxLines, isNull);
         final diskCard = find

@@ -99,6 +99,10 @@ object PhonePlayerBridge {
                             PhonePlaybackCache.clear()
                         } else mapOf("nativeLimitMb" to PhonePlaybackCache.nativeLimitMb(activity),
                             "javaLimitMb" to Runtime.getRuntime().maxMemory() / (4L * 1024 * 1024),
+                            "deviceMemoryMb" to (android.app.ActivityManager.MemoryInfo().also {
+                                (activity.getSystemService(android.content.Context.ACTIVITY_SERVICE)
+                                    as android.app.ActivityManager).getMemoryInfo(it)
+                            }.totalMem / (1024L * 1024L)),
                             "diskBytes" to PhonePlaybackCache.sizeBytes(), "cacheError" to prepared.isFailure)
                         activity.runOnUiThread { result.success(response) }
                     } catch (_: Exception) {
@@ -333,7 +337,7 @@ object PhonePlayerBridge {
             i.putExtra(PhonePlayerIntent.EXTRA_DECODER_MODE, call.argument<String>("decoderMode"))
             i.putExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE, call.argument<Boolean>("nativeCacheEnabled") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE_MB,
-                (call.argument<Number>("nativeCacheMb")?.toInt() ?: 128).coerceIn(32, 512))
+                (call.argument<Number>("nativeCacheMb")?.toInt() ?: 0).coerceIn(0, 2000))
             i.putExtra(PhonePlayerIntent.EXTRA_DISK_CACHE, call.argument<Boolean>("diskCacheEnabled") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_DISK_CACHE_GB,
                 (call.argument<Number>("diskCacheGb")?.toInt() ?: 2).coerceIn(1, 20))
@@ -384,6 +388,14 @@ object PhonePlayerBridge {
             i.putExtra(
                 PhonePlayerIntent.EXTRA_BUF_BACK_MS,
                 (call.argument<Number>("backBufferMs") ?: 0).toInt(),
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_BUF_START_MS,
+                (call.argument<Number>("startBufferMs") ?: 0).toInt(),
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_BUF_REBUFFER_MS,
+                (call.argument<Number>("rebufferMs") ?: 0).toInt(),
             )
             i.putExtra(
                 PhonePlayerIntent.EXTRA_SUB_SCALE,

@@ -104,42 +104,6 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
       ..showSnackBar(SnackBar(content: Text(context.l10n.cacheCleared)));
   }
 
-  static List<(String, String)> _bufferSizeOptions(AppLocalizations l10n) => [
-    ('low', l10n.bufferSizeLow),
-    ('default', l10n.bufferSizeDefault),
-    ('high', l10n.bufferSizeHigh),
-  ];
-  static List<(String, String)> _bufferLengthOptions(AppLocalizations l10n) => [
-    ('low', l10n.bufferLengthLow),
-    ('default', l10n.bufferLengthDefault),
-    ('high', l10n.bufferLengthHigh),
-    ('max', l10n.bufferLengthMax),
-  ];
-
-  Future<void> _pickBufferSize() async {
-    final l10n = context.l10n;
-    final picked = await _pick<String>(
-      title: l10n.videoBufferSize,
-      options: _bufferSizeOptions(l10n),
-      current: _prefs.videoBufferSize,
-    );
-    if (picked == null) return;
-    await _prefs.setVideoBufferSize(picked);
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _pickBufferLength() async {
-    final l10n = context.l10n;
-    final picked = await _pick<String>(
-      title: l10n.videoBufferLength,
-      options: _bufferLengthOptions(l10n),
-      current: _prefs.videoBufferLength,
-    );
-    if (picked == null) return;
-    await _prefs.setVideoBufferLength(picked);
-    if (mounted) setState(() {});
-  }
-
   /// Multi-select of which fields the in-player info overlay shows.
   Future<void> _pickPlayerInfo() async {
     final selected = _prefs.playerInfoFields.toSet();
@@ -1238,24 +1202,19 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsCard(
             children: [
               SettingsTile(
-                icon: Icons.memory_rounded,
-                title: context.l10n.videoBufferSize,
-                subtitle: _labelFor(
-                  _bufferSizeOptions(context.l10n),
-                  _prefs.videoBufferSize,
-                  context.l10n.bufferSizeDefault,
-                ),
-                onTap: _pickBufferSize,
-              ),
-              SettingsTile(
-                icon: Icons.timelapse_rounded,
-                title: context.l10n.videoBufferLength,
-                subtitle: _labelFor(
-                  _bufferLengthOptions(context.l10n),
-                  _prefs.videoBufferLength,
-                  context.l10n.bufferLengthDefault,
-                ),
-                onTap: _pickBufferLength,
+                icon: Icons.tune_rounded,
+                title: context.l10n.bufferAndCache,
+                subtitle: context.l10n.bufferAndCacheSummary,
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BufferCacheScreen(
+                        showCaches: Platform.isAndroid && !sl<AppMode>().isTv,
+                      ),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                },
               ),
               SettingsTile(
                 icon: Icons.delete_outline_rounded,
@@ -1265,23 +1224,6 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               ),
             ],
           ),
-
-          if (Platform.isAndroid && !sl<AppMode>().isTv)
-            SettingsCard(
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              children: [
-                SettingsTile(
-                  icon: Icons.storage_rounded,
-                  title: context.l10n.androidPlayerCache,
-                  subtitle: context.l10n.androidPlayerCacheSummary,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const NativePlayerCacheScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
 
           // ── Subtitles ───────────────────────────────────────────────────
           SettingsSectionLabel(context.l10n.subtitles),

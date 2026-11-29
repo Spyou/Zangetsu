@@ -3205,11 +3205,11 @@
 	"androidPlayerCache": "Android player cache",
 	"androidPlayerCacheSummary": "Optional memory and storage caching",
 	"androidPlayerCacheNote": "Normal buffering is automatic; extra cache is separate. Applies to direct video streams in the experimental Android player. HLS/DASH keep their current buffering. Changes apply when you open the player again.",
-	"androidNativeCache": "Extra memory cache",
-	"androidNativeCacheDescription": "Extra read-ahead memory outside the Java heap. Limited by available device memory.",
+	"androidNativeCache": "Android Player Native Memory (Experimental)",
+	"androidNativeCacheDescription": "Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.",
 	"androidNativeCacheUnavailable": "Native memory caching is unavailable on this device.",
-	"androidDiskCache": "Storage cache",
-	"androidDiskCacheDescription": "Reuse video data on phone storage. Old cached data is removed when the limit is reached. At least 512 MB of free storage is kept.",
+	"androidDiskCache": "VOD Disk Cache",
+	"androidDiskCacheDescription": "Save the current progressive stream to disk. Seek-back stays instant past the memory buffer and short network drops keep playing. HLS and DASH are not cached.",
 	"androidCacheClear": "Clear playback cache",
 	"androidCacheClearBusy": "Close the Android player before clearing its playback cache.",
 	"androidCacheUnavailable": "Could not read the playback cache. Try opening this page again.",
@@ -3253,5 +3253,35 @@
 	"customPosterSurfaceCollections": "Collections",
 	"customPosterSurfaceLibrary": "My List / Library",
 	"customPosterSurfaceSearch": "Search results",
-	"customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)"
+	"customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)",
+	"customBuffer": "Custom Playback Buffers",
+	"customBufferSummaryOn": "On — your own values",
+	"customBufferSummaryOff": "Off — default buffer",
+	"customBufferDescription": "Override the player buffer. When off, the player uses its normal buffer.",
+	"customBufferWarning": "These values change how much is buffered before and during playback. A value that is too small can stall, and one that is too large can use more memory.",
+	"customBufMin": "Min Buffer",
+	"customBufMax": "Max Buffer",
+	"customBufStart": "Start Buffer",
+	"customBufRebuffer": "Buffer After Stall",
+	"customBufBack": "Back Buffer",
+	"customBufMemory": "Target Buffer Size",
+	"customBufNote": "Start buffer and buffer after a stall apply to the Android player. The mpv player uses the maximum buffer and the memory limit.",
+	"bufferAndCache": "Buffer and cache",
+	"bufferAndCacheSummary": "Memory, buffering, and disk cache",
+	"bufferSectionMemory": "Memory cache",
+	"bufferSectionBuffer": "Buffer",
+	"bufferSectionDisk": "Disk cache",
+	"bufferMemoryInfo": "Device memory: {gb} GB. Safe buffer limit: {mb} MB.",
+	"@bufferMemoryInfo": {
+		"placeholders": {
+			"gb": {
+				"type": "String"
+			},
+			"mb": {
+				"type": "String"
+			}
+		}
+	},
+	"bufferCacheSize": "Cache Size",
+	"bufferResetDefaults": "Reset to defaults"
 }

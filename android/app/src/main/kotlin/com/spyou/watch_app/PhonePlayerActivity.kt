@@ -880,6 +880,8 @@ class PhonePlayerActivity : Activity() {
                     intent.getIntExtra(PhonePlayerIntent.EXTRA_BUF_BYTES, 0),
                     intent.getIntExtra(PhonePlayerIntent.EXTRA_BUF_BACK_MS, 0),
                     maxHeapBytes = Runtime.getRuntime().maxMemory(),
+                    startBufferMs = intent.getIntExtra(PhonePlayerIntent.EXTRA_BUF_START_MS, 0),
+                    rebufferMs = intent.getIntExtra(PhonePlayerIntent.EXTRA_BUF_REBUFFER_MS, 0),
                 ),
             )
             .build()
@@ -2026,8 +2028,11 @@ class PhonePlayerActivity : Activity() {
                 } catch (_: Exception) { null }
             }
             val nativeMb = if (intent.getBooleanExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE, false)) {
-                minOf(intent.getIntExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE_MB, 128).coerceIn(32, 512),
-                    PhonePlaybackCache.nativeLimitMb(this))
+                // 0 means automatic: half of the safe limit. Custom buffer sends
+                // its own target, which still never goes past that limit.
+                val limit = PhonePlaybackCache.nativeLimitMb(this)
+                val asked = intent.getIntExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE_MB, 0)
+                if (asked > 0) minOf(asked.coerceIn(32, 2000), limit) else limit / 2
             } else 0
             dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
         }

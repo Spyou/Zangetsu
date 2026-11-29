@@ -60,6 +60,8 @@ object PhonePlayerIntent {
     const val EXTRA_BUF_MAX_MS = "maxBufferMs"
     const val EXTRA_BUF_BYTES = "targetBufferBytes"
     const val EXTRA_BUF_BACK_MS = "backBufferMs"
+    const val EXTRA_BUF_START_MS = "startBufferMs"
+    const val EXTRA_BUF_REBUFFER_MS = "rebufferMs"
     const val EXTRA_COVER = "cover"
     const val EXTRA_COVER_HEADERS = "coverHeaders" // flat String[]: k,v,k,v
 

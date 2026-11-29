@@ -10093,13 +10093,13 @@ abstract class AppLocalizations {
   /// No description provided for @androidNativeCache.
   ///
   /// In en, this message translates to:
-  /// **'Extra memory cache'**
+  /// **'Android Player Native Memory (Experimental)'**
   String get androidNativeCache;
 
   /// No description provided for @androidNativeCacheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Extra read-ahead memory outside the Java heap. Limited by available device memory.'**
+  /// **'Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.'**
   String get androidNativeCacheDescription;
 
   /// No description provided for @androidNativeCacheUnavailable.
@@ -10111,13 +10111,13 @@ abstract class AppLocalizations {
   /// No description provided for @androidDiskCache.
   ///
   /// In en, this message translates to:
-  /// **'Storage cache'**
+  /// **'VOD Disk Cache'**
   String get androidDiskCache;
 
   /// No description provided for @androidDiskCacheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Reuse video data on phone storage. Old cached data is removed when the limit is reached. At least 512 MB of free storage is kept.'**
+  /// **'Save the current progressive stream to disk. Seek-back stays instant past the memory buffer and short network drops keep playing. HLS and DASH are not cached.'**
   String get androidDiskCacheDescription;
 
   /// No description provided for @androidCacheClear.
@@ -10263,6 +10263,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Detail screen (Recommendations, Relations)'**
   String get customPosterSurfaceDetails;
+
+  /// No description provided for @customBuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Playback Buffers'**
+  String get customBuffer;
+
+  /// No description provided for @customBufferSummaryOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On — your own values'**
+  String get customBufferSummaryOn;
+
+  /// No description provided for @customBufferSummaryOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off — default buffer'**
+  String get customBufferSummaryOff;
+
+  /// No description provided for @customBufferDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Override the player buffer. When off, the player uses its normal buffer.'**
+  String get customBufferDescription;
+
+  /// No description provided for @customBufferWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'These values change how much is buffered before and during playback. A value that is too small can stall, and one that is too large can use more memory.'**
+  String get customBufferWarning;
+
+  /// No description provided for @customBufMin.
+  ///
+  /// In en, this message translates to:
+  /// **'Min Buffer'**
+  String get customBufMin;
+
+  /// No description provided for @customBufMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Buffer'**
+  String get customBufMax;
+
+  /// No description provided for @customBufStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Buffer'**
+  String get customBufStart;
+
+  /// No description provided for @customBufRebuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer After Stall'**
+  String get customBufRebuffer;
+
+  /// No description provided for @customBufBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back Buffer'**
+  String get customBufBack;
+
+  /// No description provided for @customBufMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Target Buffer Size'**
+  String get customBufMemory;
+
+  /// No description provided for @customBufNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Start buffer and buffer after a stall apply to the Android player. The mpv player uses the maximum buffer and the memory limit.'**
+  String get customBufNote;
+
+  /// No description provided for @bufferAndCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer and cache'**
+  String get bufferAndCache;
+
+  /// No description provided for @bufferAndCacheSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, buffering, and disk cache'**
+  String get bufferAndCacheSummary;
+
+  /// No description provided for @bufferSectionMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory cache'**
+  String get bufferSectionMemory;
+
+  /// No description provided for @bufferSectionBuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer'**
+  String get bufferSectionBuffer;
+
+  /// No description provided for @bufferSectionDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk cache'**
+  String get bufferSectionDisk;
+
+  /// No description provided for @bufferMemoryInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Device memory: {gb} GB. Safe buffer limit: {mb} MB.'**
+  String bufferMemoryInfo(String gb, String mb);
+
+  /// No description provided for @bufferCacheSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache Size'**
+  String get bufferCacheSize;
+
+  /// No description provided for @bufferResetDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to defaults'**
+  String get bufferResetDefaults;
 }
 
 class _AppLocalizationsDelegate

@@ -89,6 +89,8 @@ class TvPlayerActivity : Activity() {
         const val EXTRA_BUF_MAX_MS = "maxBufferMs"
         const val EXTRA_BUF_BYTES = "targetBufferBytes"
         const val EXTRA_BUF_BACK_MS = "backBufferMs"
+        const val EXTRA_BUF_START_MS = "startBufferMs"
+        const val EXTRA_BUF_REBUFFER_MS = "rebufferMs"
         const val EXTRA_SPEED = "defaultSpeed"
         const val EXTRA_VOLUME = "volumeBoost"
         const val EXTRA_SUB_SCALE = "subtitleScale"
@@ -2868,6 +2870,8 @@ class TvPlayerActivity : Activity() {
         intent.getIntExtra(EXTRA_BUF_BYTES, 0),
         intent.getIntExtra(EXTRA_BUF_BACK_MS, 0),
         maxHeapBytes = Runtime.getRuntime().maxMemory(),
+        startBufferMs = intent.getIntExtra(EXTRA_BUF_START_MS, 0),
+        rebufferMs = intent.getIntExtra(EXTRA_BUF_REBUFFER_MS, 0),
     )
 
     /** Hardware-first by default; explicit TV decoder choices keep their priority. */

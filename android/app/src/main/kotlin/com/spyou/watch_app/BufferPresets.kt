@@ -26,6 +26,8 @@ object BufferPresets {
         targetBufferBytes: Int,
         backBufferMs: Int,
         maxHeapBytes: Long? = null,
+        startBufferMs: Int = 0,
+        rebufferMs: Int = 0,
     ): LoadControl {
         val b = DefaultLoadControl.Builder()
         if (maxBufferMs > 0) {
@@ -33,11 +35,13 @@ object BufferPresets {
             // rather than trust the caller: a bad pref must not crash playback.
             val max = maxBufferMs
             val min = minBufferMs.coerceIn(1, max)
-            val forPlayback =
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS.coerceAtMost(min)
-            val afterRebuffer =
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-                    .coerceAtMost(min)
+            // The custom-buffer sliders send their own start / after-stall
+            // values; 0 keeps the media3 defaults, as before.
+            val forPlayback = (if (startBufferMs > 0) startBufferMs
+                else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceAtMost(min)
+            val afterRebuffer = (if (rebufferMs > 0) rebufferMs
+                else DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
+                .coerceAtMost(min)
             b.setBufferDurationsMs(min, max, forPlayback, afterRebuffer)
         }
         // Native phone buffers share the Java heap with the rest of the app.
@@ -63,5 +67,7 @@ object BufferPresets {
         (m?.get("maxBufferMs") as? Number)?.toInt() ?: 0,
         (m?.get("targetBufferBytes") as? Number)?.toInt() ?: 0,
         (m?.get("backBufferMs") as? Number)?.toInt() ?: 0,
+        startBufferMs = (m?.get("startBufferMs") as? Number)?.toInt() ?: 0,
+        rebufferMs = (m?.get("rebufferMs") as? Number)?.toInt() ?: 0,
     )
 }

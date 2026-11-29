@@ -5703,22 +5703,23 @@ class AppLocalizationsJa extends AppLocalizations {
       'Normal buffering is automatic; extra cache is separate. Applies to direct video streams in the experimental Android player. HLS/DASH keep their current buffering. Changes apply when you open the player again.';
 
   @override
-  String get androidNativeCache => 'Extra memory cache';
+  String get androidNativeCache =>
+      'Android Player Native Memory (Experimental)';
 
   @override
   String get androidNativeCacheDescription =>
-      'Extra read-ahead memory outside the Java heap. Limited by available device memory.';
+      'Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.';
 
   @override
   String get androidNativeCacheUnavailable =>
       'Native memory caching is unavailable on this device.';
 
   @override
-  String get androidDiskCache => 'Storage cache';
+  String get androidDiskCache => 'VOD Disk Cache';
 
   @override
   String get androidDiskCacheDescription =>
-      'Reuse video data on phone storage. Old cached data is removed when the limit is reached. At least 512 MB of free storage is kept.';
+      'Save the current progressive stream to disk. Seek-back stays instant past the memory buffer and short network drops keep playing. HLS and DASH are not cached.';
 
   @override
   String get androidCacheClear => 'Clear playback cache';
@@ -5802,4 +5803,69 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get customPosterSurfaceDetails =>
       'Detail screen (Recommendations, Relations)';
+
+  @override
+  String get customBuffer => 'Custom Playback Buffers';
+
+  @override
+  String get customBufferSummaryOn => 'On — your own values';
+
+  @override
+  String get customBufferSummaryOff => 'Off — default buffer';
+
+  @override
+  String get customBufferDescription =>
+      'Override the player buffer. When off, the player uses its normal buffer.';
+
+  @override
+  String get customBufferWarning =>
+      'These values change how much is buffered before and during playback. A value that is too small can stall, and one that is too large can use more memory.';
+
+  @override
+  String get customBufMin => 'Min Buffer';
+
+  @override
+  String get customBufMax => 'Max Buffer';
+
+  @override
+  String get customBufStart => 'Start Buffer';
+
+  @override
+  String get customBufRebuffer => 'Buffer After Stall';
+
+  @override
+  String get customBufBack => 'Back Buffer';
+
+  @override
+  String get customBufMemory => 'Target Buffer Size';
+
+  @override
+  String get customBufNote =>
+      'Start buffer and buffer after a stall apply to the Android player. The mpv player uses the maximum buffer and the memory limit.';
+
+  @override
+  String get bufferAndCache => 'Buffer and cache';
+
+  @override
+  String get bufferAndCacheSummary => 'Memory, buffering, and disk cache';
+
+  @override
+  String get bufferSectionMemory => 'Memory cache';
+
+  @override
+  String get bufferSectionBuffer => 'Buffer';
+
+  @override
+  String get bufferSectionDisk => 'Disk cache';
+
+  @override
+  String bufferMemoryInfo(String gb, String mb) {
+    return 'Device memory: $gb GB. Safe buffer limit: $mb MB.';
+  }
+
+  @override
+  String get bufferCacheSize => 'Cache Size';
+
+  @override
+  String get bufferResetDefaults => 'Reset to defaults';
 }

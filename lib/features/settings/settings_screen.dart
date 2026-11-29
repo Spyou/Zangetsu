@@ -1,3 +1,4 @@
+import 'buffer_cache_screen.dart';
 import 'dart:async';
 import '../../core/theme/theme_controller.dart';
 import 'dart:io';
@@ -81,7 +82,6 @@ import '../sources/source_health_screen.dart';
 import '../sources/sources_screen.dart';
 import 'source_priority_screen.dart';
 import 'player_controls_screen.dart';
-import 'native_player_cache_screen.dart';
 import 'connected_services_screen.dart';
 import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';

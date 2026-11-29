@@ -255,13 +255,8 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
-    (l) => l.videoBufferSize,
-    keywords: 'cache memory mb',
-  ),
-  SettingsLeaf(
-    LeafParent.playback,
-    (l) => l.videoBufferLength,
-    keywords: 'cache seconds',
+    (l) => l.bufferAndCache,
+    keywords: 'buffer cache memory disk mb seconds minutes length size stall android player custom',
   ),
   SettingsLeaf(
     LeafParent.playback,
@@ -316,7 +311,6 @@ final settingsLeaves = <SettingsLeaf>[
     (l) => l.ambientPlayer,
     keywords: 'glow portrait',
   ),
-  SettingsLeaf(LeafParent.playback, (l) => l.androidPlayerCache),
 
   // Reading → ReaderSettingsScreen
   SettingsLeaf(

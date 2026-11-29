@@ -638,11 +638,11 @@ class PlaybackPrefs {
 
   int get phoneNativeCacheMb {
     final value = _box.get('phoneNativeCacheMb');
-    return value is num && value.isFinite ? value.toInt().clamp(32, 512) : 128;
+    return value is num && value.isFinite ? value.toInt().clamp(32, 2000) : 128;
   }
 
   Future<void> setPhoneNativeCacheMb(int value) =>
-      _box.put('phoneNativeCacheMb', value.clamp(32, 512));
+      _box.put('phoneNativeCacheMb', value.clamp(32, 2000));
 
   int get phoneDiskCacheGb {
     final value = _box.get('phoneDiskCacheGb');
@@ -653,13 +653,125 @@ class PlaybackPrefs {
       _box.put('phoneDiskCacheGb', value.clamp(1, 20));
 
   /// mpv `demuxer-max-bytes` for the current size preset (default = 128MiB).
-  String get bufferMaxBytes => bufferMaxBytesFor(videoBufferSize);
+  // ── Custom buffer (exact values) ───────────────────────────────────────────
+  // Off by default, so the presets above stay the behaviour for everyone who
+  // never opens it. When on, these exact values replace the presets.
+  bool get customBufferEnabled =>
+      _box.get('customBufferEnabled', defaultValue: false) == true;
+  Future<void> setCustomBufferEnabled(bool v) =>
+      _box.put('customBufferEnabled', v);
+
+  /// Back to the stock numbers (the same ones ExoPlayer starts with).
+  Future<void> resetCustomBuffer() => _box.putAll(<String, int>{
+    'customBufMinSecs': 50,
+    'customBufMaxSecs': 60,
+    'customBufStartSecs': 3,
+    'customBufRebufferSecs': 5,
+    'customBufBackSecs': 30,
+    'customBufMemoryMb': 128,
+  });
+
+  /// First time Custom is switched on, start the sliders from what the user
+  /// was running on (their old Low / Default / High choice) so turning it on
+  /// changes nothing until they move a slider.
+  Future<void> seedCustomBufferFromPresetsIfNew() async {
+    if (_box.containsKey('customBufMaxSecs')) return;
+    final maxSecs = bufferSecsFor(videoBufferLength);
+    final minSecs = (exoMinBufferMsFor(videoBufferLength) / 1000).round();
+    await _box.putAll(<String, int>{
+      'customBufMaxSecs': maxSecs.clamp(5, 1200),
+      'customBufMinSecs': minSecs.clamp(5, 1200),
+      'customBufMemoryMb':
+          (exoTargetBufferBytesFor(videoBufferSize) ~/ (1024 * 1024)).clamp(
+            32,
+            1024,
+          ),
+      'customBufBackSecs': (exoBackBufferMsFor(videoBufferSize) ~/ 1000).clamp(
+        0,
+        120,
+      ),
+    });
+  }
+
+  int _bufferInt(String key, int fallback, int lo, int hi) {
+    final v = _box.get(key);
+    return v is num && v.isFinite ? v.toInt().clamp(lo, hi) : fallback;
+  }
+
+  /// Seconds. Minimum / maximum read-ahead run up to 20 minutes.
+  int get customBufMinSecs => _bufferInt('customBufMinSecs', 50, 5, 1200);
+  int get customBufMaxSecs => _bufferInt('customBufMaxSecs', 60, 5, 1200);
+
+  /// Seconds buffered before playback starts / resumes after a stall.
+  int get customBufStartSecs => _bufferInt('customBufStartSecs', 3, 1, 30);
+  int get customBufRebufferSecs =>
+      _bufferInt('customBufRebufferSecs', 5, 1, 60);
+
+  /// Seconds kept behind the playhead for a short rewind.
+  int get customBufBackSecs => _bufferInt('customBufBackSecs', 30, 0, 120);
+
+  /// The memory ceiling. Playback stops buffering at whichever of this and the
+  /// seconds above comes first, so a long buffer can't outgrow memory.
+  int get customBufMemoryMb => _bufferInt('customBufMemoryMb', 128, 32, 2000);
+
+  Future<void> setCustomBufMinSecs(int v) =>
+      _box.put('customBufMinSecs', v.clamp(5, 1200));
+  Future<void> setCustomBufMaxSecs(int v) =>
+      _box.put('customBufMaxSecs', v.clamp(5, 1200));
+  Future<void> setCustomBufStartSecs(int v) =>
+      _box.put('customBufStartSecs', v.clamp(1, 30));
+  Future<void> setCustomBufRebufferSecs(int v) =>
+      _box.put('customBufRebufferSecs', v.clamp(1, 60));
+  Future<void> setCustomBufBackSecs(int v) =>
+      _box.put('customBufBackSecs', v.clamp(0, 120));
+  Future<void> setCustomBufMemoryMb(int v) =>
+      _box.put('customBufMemoryMb', v.clamp(32, 2000));
+
+  /// The custom values in the shape the native ExoPlayer code reads. ExoPlayer
+  /// requires start/rebuffer <= minimum <= maximum, so they are lifted here
+  /// rather than trusted: a slider order the user picked can't crash playback.
+  static Map<String, dynamic> customExoBufferParamsFor({
+    required int minSecs,
+    required int maxSecs,
+    required int startSecs,
+    required int rebufferSecs,
+    required int backSecs,
+    required int memoryMb,
+  }) {
+    final startMs = startSecs * 1000;
+    final rebufferMs = rebufferSecs * 1000;
+    final minMs = [
+      minSecs * 1000,
+      startMs,
+      rebufferMs,
+    ].reduce((a, b) => a > b ? a : b);
+    final maxMs = maxSecs * 1000 > minMs ? maxSecs * 1000 : minMs;
+    return <String, dynamic>{
+      'minBufferMs': minMs,
+      'maxBufferMs': maxMs,
+      'targetBufferBytes': memoryMb * 1024 * 1024,
+      'backBufferMs': backSecs * 1000,
+      'startBufferMs': startMs,
+      'rebufferMs': rebufferMs,
+    };
+  }
+
+  // mpv keeps the demuxer cache in plain native memory, so it stays within the
+  // old 512 MiB ceiling however large the Android player's target is set (a
+  // 32-bit device cannot map more).
+  String get bufferMaxBytes => customBufferEnabled
+      ? '${customBufMemoryMb.clamp(32, 512)}MiB'
+      : bufferMaxBytesFor(videoBufferSize);
 
   /// mpv `demuxer-max-back-bytes`, scaled with the size preset (default = 48MiB).
   String get bufferMaxBackBytes => bufferMaxBackBytesFor(videoBufferSize);
 
   /// Seconds for mpv `cache-secs` + `demuxer-readahead-secs` (default = 60).
-  int get bufferSecs => bufferSecsFor(videoBufferLength);
+  int get bufferSecs => customBufferEnabled
+      ? (customBufMaxSecs > customBufMinSecs
+            ? customBufMaxSecs
+            : customBufMinSecs)
+      : bufferSecsFor(videoBufferLength);
 
   // Pure preset→mpv-value maps (static so they're unit-testable without Hive).
   // The 'default' branch MUST return the app's legacy hardcoded values so an
@@ -748,12 +860,21 @@ class PlaybackPrefs {
   /// `zangetsu/exoplayer_view` PlatformView's `creationParams` and for the
   /// native TV player's launch arguments. One accessor so every ExoPlayer entry
   /// point sends the same thing and none of them can drift.
-  Map<String, dynamic> get exoBufferParams => <String, dynamic>{
-    'minBufferMs': exoMinBufferMsFor(videoBufferLength),
-    'maxBufferMs': exoMaxBufferMsFor(videoBufferLength),
-    'targetBufferBytes': exoTargetBufferBytesFor(videoBufferSize),
-    'backBufferMs': exoBackBufferMsFor(videoBufferSize),
-  };
+  Map<String, dynamic> get exoBufferParams => customBufferEnabled
+      ? customExoBufferParamsFor(
+          minSecs: customBufMinSecs,
+          maxSecs: customBufMaxSecs,
+          startSecs: customBufStartSecs,
+          rebufferSecs: customBufRebufferSecs,
+          backSecs: customBufBackSecs,
+          memoryMb: customBufMemoryMb,
+        )
+      : <String, dynamic>{
+          'minBufferMs': exoMinBufferMsFor(videoBufferLength),
+          'maxBufferMs': exoMaxBufferMsFor(videoBufferLength),
+          'targetBufferBytes': exoTargetBufferBytesFor(videoBufferSize),
+          'backBufferMs': exoBackBufferMsFor(videoBufferSize),
+        };
 
   /// Home hero banner animation: 'cinematic' (cross-fade + Ken-Burns) or
   /// 'parallax' (parallax slide). A/B while we settle on the final one.
