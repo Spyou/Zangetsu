@@ -112,6 +112,15 @@ this file in the same PR — see CONTRIBUTING.md. This file is treated as the
 authoritative record of what's bundled and under what terms; if it's out of
 date, that's considered a bug, not a formality.
 
+NuvioMobile (Custom Poster Source)
+  https://github.com/NuvioMedia/NuvioMobile
+  License: GPL-3.0
+  The Custom Poster Source feature (lib/core/poster_source/) is a Dart port of
+  NuvioMobile's CustomPosterUrlResolver / CustomPosterUrlRepository and the
+  per-screen poster overlays from PRs #2025 and #2035. The placeholder grammar,
+  RPDB-family id fallback and per-surface toggles follow that implementation;
+  the persistence, widget and fallback code is written for Zangetsu.
+
 ────────────────────────────────────────────────────────────────────────────
 Reporting a concern
 ────────────────────────────────────────────────────────────────────────────
