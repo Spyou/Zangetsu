@@ -818,5 +818,21 @@
   "presenceButtonLabelHint": "Open in Zangetsu",
   "presenceShowWhenPaused": "Show when paused",
   "presenceBrowsingTitle": "Show browsing title",
-  "presencePreview": "Preview"
+  "presencePreview": "Preview",
+  "customPosterSection": "Custom Poster Source",
+  "customPosterUse": "Use custom posters",
+  "customPosterUseSub": "Replace posters with art from an external service",
+  "customPosterHideLabels": "Hide labels on custom posters",
+  "customPosterHideLabelsSub": "Custom art often includes its own ratings — hide our badges so they do not overlap",
+  "customPosterHelp": "Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {examples} are replaced per title. If a placeholder has no value, the original poster is kept.",
+  "customPosterUrlLabel": "URL pattern",
+  "customPosterActive": "Custom poster source is active",
+  "customPosterApplyTo": "Apply custom posters to",
+  "customPosterPlaceholders": "Supported placeholders: {list}. Optional form: {optional}. Pipe syntax: {pipe}.",
+  "customPosterSurfaceHome": "Home rows",
+  "customPosterSurfaceContinue": "Continue Watching",
+  "customPosterSurfaceCollections": "Collections",
+  "customPosterSurfaceLibrary": "My List / Library",
+  "customPosterSurfaceSearch": "Search results",
+  "customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)"
 }

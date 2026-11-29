@@ -318,7 +318,7 @@ class _PosterCardSettingsScreenState extends State<PosterCardSettingsScreen> {
               ),
             ],
           ),
-          const SettingsSectionLabel('Custom Poster Source'),
+          SettingsSectionLabel(context.l10n.customPosterSection),
           CustomPosterSourceSection(),
         ],
       ),
@@ -427,8 +427,8 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
               builder: (context, _, _) {
                 return SettingsTile(
                   icon: Icons.image_outlined,
-                  title: 'Use custom posters',
-                  subtitle: 'Replace posters with art from an external service',
+                  title: l10n.customPosterUse,
+                  subtitle: l10n.customPosterUseSub,
                   subtitleMaxLines: 2,
                   onTap: () =>
                       CustomPosterPrefs.setEnabled(!CustomPosterPrefs.enabled),
@@ -445,9 +445,8 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
               builder: (context, _, _) {
                 return SettingsTile(
                   icon: Icons.label_off_outlined,
-                  title: 'Hide labels on custom posters',
-                  subtitle:
-                      'Custom art often includes its own ratings — hide our badges so they do not overlap',
+                  title: l10n.customPosterHideLabels,
+                  subtitle: l10n.customPosterHideLabelsSub,
                   subtitleMaxLines: 2,
                   onTap: () => CustomPosterPrefs.setHideLabelsOnCustom(
                     !CustomPosterPrefs.hideLabelsOnCustom,
@@ -463,7 +462,9 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
-                'Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {imdb_id}, {tmdb_id}, {id}, {type}, {shape} are replaced per title. If a placeholder has no value, the original poster is kept.',
+                l10n.customPosterHelp(
+                  '{imdb_id}, {tmdb_id}, {id}, {type}, {shape}',
+                ),
                 style: AppText.caption.copyWith(color: AppColors.textSecondary),
               ),
             ),
@@ -473,11 +474,9 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
                 controller: _controller,
                 onChanged: _onPatternChanged,
                 maxLines: 2,
-                style: AppText.body.copyWith(
-                  fontFamily: 'monospace',
-                ),
+                style: AppText.body.copyWith(fontFamily: 'monospace'),
                 decoration: InputDecoration(
-                  labelText: 'URL pattern',
+                  labelText: l10n.customPosterUrlLabel,
                   hintText:
                       'https://example.com/poster?id={imdb_id}&type={type}',
                   errorText: _validationError,
@@ -528,17 +527,15 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
-                  'Custom poster source is active',
+                  l10n.customPosterActive,
                   style: AppText.caption.copyWith(color: AppColors.accent),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'Apply custom posters to',
-                  style: AppText.body.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  l10n.customPosterApplyTo,
+                  style: AppText.body.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               ValueListenableBuilder<int>(
@@ -547,9 +544,7 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
                   return Column(
                     children: [
                       for (final surface in CustomPosterSurface.values)
-                        _SurfaceToggleRow(
-                          surface: surface,
-                        ),
+                        _SurfaceToggleRow(surface: surface),
                     ],
                   );
                 },
@@ -559,10 +554,12 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
-                'Supported placeholders: {id}, {id_type}, {typed_id}, {type}, {shape}, {imdb_id}, {tmdb_id}, {tvdb_id}, {kitsu_id}, {anilist_id}, {mal_id}, {anidb_id}. Optional form: {imdb_id?}. Pipe syntax: {imdb_id|tmdb_id|tvdb_id}.',
-                style: AppText.caption.copyWith(
-                  color: AppColors.textTertiary,
+                l10n.customPosterPlaceholders(
+                  '{id}, {id_type}, {typed_id}, {type}, {shape}, {imdb_id}, {tmdb_id}, {tvdb_id}, {kitsu_id}, {anilist_id}, {mal_id}, {anidb_id}',
+                  '{imdb_id?}',
+                  '{imdb_id|tmdb_id|tvdb_id}',
                 ),
+                style: AppText.caption.copyWith(color: AppColors.textTertiary),
               ),
             ),
           ],
@@ -580,17 +577,17 @@ class _SurfaceToggleRow extends StatelessWidget {
   static String _label(BuildContext context, CustomPosterSurface surface) {
     switch (surface) {
       case CustomPosterSurface.home:
-        return 'Home rows';
+        return context.l10n.customPosterSurfaceHome;
       case CustomPosterSurface.continueWatching:
-        return 'Continue Watching';
+        return context.l10n.customPosterSurfaceContinue;
       case CustomPosterSurface.collections:
-        return 'Collections';
+        return context.l10n.customPosterSurfaceCollections;
       case CustomPosterSurface.library:
-        return 'My List / Library';
+        return context.l10n.customPosterSurfaceLibrary;
       case CustomPosterSurface.search:
-        return 'Search results';
+        return context.l10n.customPosterSurfaceSearch;
       case CustomPosterSurface.details:
-        return 'Detail screen (Recommendations, Relations)';
+        return context.l10n.customPosterSurfaceDetails;
     }
   }
 

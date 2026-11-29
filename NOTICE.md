@@ -18,6 +18,12 @@ AndroidX Jetpack Compose
   Compose UI, Material 3, and Activity integration provide runtime support for
   Android extension settings screens.
 
+Nuvio Mobile (NuvioMedia)
+  https://github.com/NuvioMedia/NuvioMobile
+  License: GPL-3.0
+  The custom poster URL resolver (placeholder syntax, RPDB-style id fallbacks and
+  pattern validation) in `lib/core/poster_source/` is adapted from this project.
+
 CloudStream (recloudstream)
   https://github.com/recloudstream/cloudstream
   License: GPL-3.0

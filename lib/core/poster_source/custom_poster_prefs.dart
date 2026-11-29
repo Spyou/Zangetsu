@@ -28,8 +28,7 @@ enum CustomPosterSurface {
 
 /// Persisted Custom Poster Source settings.
 ///
-/// Mirrors NuvioMobile's `CustomPosterUrlRepository` + storage: one trimmed
-/// URL pattern, an on/off switch, and a per-surface allow-list that defaults
+/// One trimmed URL pattern, an on/off switch, and a per-surface allow-list that defaults
 /// to every surface. Reads are synchronous because poster cards resolve during
 /// build; Hive is only touched on init and on an actual change.
 ///
@@ -54,8 +53,7 @@ class CustomPosterPrefs {
   static Set<CustomPosterSurface>? _memorySurfaces;
   static bool? _memoryHideLabels;
 
-  static Box? get _box =>
-      Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
+  static Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
 
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) await openBoxSafely(boxName);
@@ -68,7 +66,7 @@ class CustomPosterPrefs {
     return (value ?? '').trim();
   }
 
-  /// Master switch. Defaults to on, like Nuvio (a saved pattern is active).
+  /// Master switch. Defaults to on (a saved pattern is active).
   static bool get enabled {
     final stored = _box?.get(_enabledKey);
     return stored is bool ? stored : _memoryEnabled;

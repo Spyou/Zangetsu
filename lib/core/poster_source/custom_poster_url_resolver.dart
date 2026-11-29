@@ -1,9 +1,8 @@
 /// Resolves custom poster URL patterns by replacing placeholders with the
 /// identifiers a title actually carries.
 ///
-/// Ported from NuvioMobile's `CustomPosterUrlResolver` (PR #2025, #2035 and
-/// the follow-up URL-validation/decoding fixes) so an existing Nuvio pattern
-/// keeps working unchanged.
+/// The placeholder syntax follows the one poster-URL patterns commonly use (see
+/// NOTICE.md), so an existing pattern keeps working unchanged.
 ///
 /// Supported placeholders:
 ///
@@ -136,7 +135,13 @@ class CustomPosterUrlResolver {
     }
 
     final result = prepared.rpdb
-        ? _resolveRpdbWithFallback(prepared.decoded, prepared.tokens, ids, type, shape)
+        ? _resolveRpdbWithFallback(
+            prepared.decoded,
+            prepared.tokens,
+            ids,
+            type,
+            shape,
+          )
         : _fill(prepared.decoded, prepared.tokens, ids, type, shape);
 
     if (result == null) return null;
@@ -192,7 +197,8 @@ class CustomPosterUrlResolver {
 
   // -- Internal --
 
-  static bool _notBlank(String? value) => value != null && value.trim().isNotEmpty;
+  static bool _notBlank(String? value) =>
+      value != null && value.trim().isNotEmpty;
 
   /// `tmdb:tv:76479` (a settings-preview id) and `tmdb:1396` both yield the
   /// numeric id, not `tv:76479`.
@@ -298,7 +304,7 @@ class CustomPosterUrlResolver {
       shape,
     );
     if (value == null) {
-      // Unknown placeholder: leave it exactly as written, matching Nuvio.
+      // Unknown placeholder: leave it exactly as written.
       url.write(decoded.substring(token.start, token.end));
       return true;
     }
@@ -382,9 +388,7 @@ class CustomPosterUrlResolver {
   }
 
   /// Raw id without namespace prefix, plus its namespace.
-  static ({String id, String type}) _extractRawIdAndType(
-    CustomPosterIds ids,
-  ) {
+  static ({String id, String type}) _extractRawIdAndType(CustomPosterIds ids) {
     final metaId = ids.id.trim();
     if (metaId.startsWith('tt')) return (id: metaId, type: 'imdb');
     if (metaId.startsWith('movie:') || metaId.startsWith('series:')) {
@@ -521,15 +525,15 @@ class CustomPosterIds {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        imdbId,
-        tmdbId,
-        tvdbId,
-        kitsuId,
-        anilistId,
-        malId,
-        anidbId,
-      );
+    id,
+    imdbId,
+    tmdbId,
+    tvdbId,
+    kitsuId,
+    anilistId,
+    malId,
+    anidbId,
+  );
 }
 
 class _Token {

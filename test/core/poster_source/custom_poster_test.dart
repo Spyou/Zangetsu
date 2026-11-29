@@ -63,7 +63,7 @@ void main() {
       });
     });
 
-    group('Nuvio native placeholders', () {
+    group('native placeholders', () {
       test('resolve nuvio native pattern with IMDb id', () {
         final ids = CustomPosterUrlResolver.extractIds('tt0137523');
         final url = CustomPosterUrlResolver.resolve(
@@ -132,10 +132,7 @@ void main() {
       });
 
       test('RPDB pattern falls back to TVDB when IMDb and TMDB missing', () {
-        final ids = CustomPosterIds(
-          id: 'tvdb:81189',
-          tvdbId: '81189',
-        );
+        final ids = CustomPosterIds(id: 'tvdb:81189', tvdbId: '81189');
         final url = CustomPosterUrlResolver.resolve(
           'https://api.ratingposterdb.com/t1-key/imdb/poster-default/{imdb_id}.jpg?fallback=true',
           ids,
@@ -283,7 +280,10 @@ void main() {
           ids,
           'movie',
         );
-        expect(url, 'https://example.com/poster?content_id=tt0137523&type=movie');
+        expect(
+          url,
+          'https://example.com/poster?content_id=tt0137523&type=movie',
+        );
       });
 
       test('pipe skips unavailable and picks second', () {
@@ -314,7 +314,10 @@ void main() {
           'movie',
           shape: 'landscape',
         );
-        expect(url, 'https://example.com/art?id=550&type=movie&shape=landscape');
+        expect(
+          url,
+          'https://example.com/art?id=550&type=movie&shape=landscape',
+        );
       });
     });
 
@@ -428,27 +431,59 @@ void main() {
     });
 
     test('invalid URL scheme rejected', () {
-      expect(CustomPosterUrlResolver.validatePattern('ftp://example.com'), isNotNull);
+      expect(
+        CustomPosterUrlResolver.validatePattern('ftp://example.com'),
+        isNotNull,
+      );
       expect(CustomPosterUrlResolver.validatePattern('not-a-url'), isNotNull);
     });
 
     test('spaces in URL rejected', () {
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/ a'), isNotNull);
+      expect(
+        CustomPosterUrlResolver.validatePattern('https://example.com/ a'),
+        isNotNull,
+      );
     });
 
     test('unmatched braces rejected', () {
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/{imdb_id'), isNotNull);
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/}'), isNotNull);
+      expect(
+        CustomPosterUrlResolver.validatePattern('https://example.com/{imdb_id'),
+        isNotNull,
+      );
+      expect(
+        CustomPosterUrlResolver.validatePattern('https://example.com/}'),
+        isNotNull,
+      );
     });
 
     test('unknown placeholder rejected', () {
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/{unknown}'), isNotNull);
+      expect(
+        CustomPosterUrlResolver.validatePattern(
+          'https://example.com/{unknown}',
+        ),
+        isNotNull,
+      );
     });
 
     test('valid pattern accepted', () {
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/{imdb_id}'), isNull);
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/{imdb_id?}'), isNull);
-      expect(CustomPosterUrlResolver.validatePattern('https://example.com/{imdb_id|tmdb_id}'), isNull);
+      expect(
+        CustomPosterUrlResolver.validatePattern(
+          'https://example.com/{imdb_id}',
+        ),
+        isNull,
+      );
+      expect(
+        CustomPosterUrlResolver.validatePattern(
+          'https://example.com/{imdb_id?}',
+        ),
+        isNull,
+      );
+      expect(
+        CustomPosterUrlResolver.validatePattern(
+          'https://example.com/{imdb_id|tmdb_id}',
+        ),
+        isNull,
+      );
     });
   });
 
@@ -460,7 +495,10 @@ void main() {
     test('defaults', () {
       expect(CustomPosterPrefs.pattern, '');
       expect(CustomPosterPrefs.enabled, isTrue);
-      expect(CustomPosterPrefs.enabledSurfaces, CustomPosterSurface.values.toSet());
+      expect(
+        CustomPosterPrefs.enabledSurfaces,
+        CustomPosterSurface.values.toSet(),
+      );
     });
 
     test('patternForSurface returns empty when disabled', () {
@@ -475,7 +513,10 @@ void main() {
 
     test('patternForSurface returns pattern when enabled', () async {
       await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}');
-      expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), 'https://example.com/{imdb_id}');
+      expect(
+        CustomPosterPrefs.patternForSurface(CustomPosterSurface.home),
+        'https://example.com/{imdb_id}',
+      );
     });
 
     test('hideLabelsOnCustomPosters defaults to true', () {
@@ -576,26 +617,29 @@ void main() {
       expect(url, 'https://example.com/1396.jpg');
     });
 
-    test('returns null for landscape when pattern does not support shape', () async {
-      await CustomPosterPrefs.setPattern('https://example.com/{tmdb_id}.jpg');
-      final item = MediaItem(
-        id: 'tmdb:1396',
-        title: 'Breaking Bad',
-        cover: 'https://example.com/cover.jpg',
-        banner: 'https://example.com/banner.jpg',
-        url: 'test',
-        type: ProviderType.movie,
-        sourceId: 'test',
-        genres: [],
-        tmdbId: 1396,
-      );
-      final url = CustomPosterSource.urlForItem(
-        item,
-        surface: CustomPosterSurface.home,
-        shape: 'landscape',
-      );
-      expect(url, isNull);
-    });
+    test(
+      'returns null for landscape when pattern does not support shape',
+      () async {
+        await CustomPosterPrefs.setPattern('https://example.com/{tmdb_id}.jpg');
+        final item = MediaItem(
+          id: 'tmdb:1396',
+          title: 'Breaking Bad',
+          cover: 'https://example.com/cover.jpg',
+          banner: 'https://example.com/banner.jpg',
+          url: 'test',
+          type: ProviderType.movie,
+          sourceId: 'test',
+          genres: [],
+          tmdbId: 1396,
+        );
+        final url = CustomPosterSource.urlForItem(
+          item,
+          surface: CustomPosterSurface.home,
+          shape: 'landscape',
+        );
+        expect(url, isNull);
+      },
+    );
 
     test('urlForHistory resolves correctly', () async {
       await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}.jpg');

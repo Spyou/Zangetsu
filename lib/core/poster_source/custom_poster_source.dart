@@ -8,7 +8,7 @@ import 'custom_poster_url_resolver.dart';
 
 /// Applies the Custom Poster Source to Zangetsu's content models.
 ///
-/// This is the Dart equivalent of Nuvio's `withCustomPosterUrl` overlays. It
+/// Poster URLs are resolved per title here. It
 /// deliberately returns the *resolved URL only* (or null): the caller keeps
 /// its original poster and hands both to the image widget, so a failed custom
 /// load can fall back without touching the model or the cached list.
@@ -80,8 +80,9 @@ class CustomPosterSource {
     if (pattern.isEmpty) return null;
     // Continue Watching cards are landscape. A pattern without {shape} can
     // still supply art — resolve it as a poster and let the card display it
-    // (matching Nuvio, which overlays the poster field on CW items).
-    final actualShape = shape == 'landscape' &&
+    // (the poster field is overlaid on Continue Watching items).
+    final actualShape =
+        shape == 'landscape' &&
             !CustomPosterUrlResolver.patternSupportsShape(pattern)
         ? 'poster'
         : shape;
