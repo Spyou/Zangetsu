@@ -916,7 +916,10 @@ class _HomeViewState extends State<_HomeView> {
       bottom: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final splitEdgeHeader = edgeBanner && constraints.maxWidth < 520;
+          // Below ~520dp the wordmark, three 48dp actions and a 150dp source
+          // capsule cannot share one row. Edge already stacked; the other
+          // banner styles now stack too instead of overflowing.
+          final splitHeader = constraints.maxWidth < 520;
           final brand = edgeBanner
               ? IconButton(
                   tooltip: 'Zangetsu',
@@ -956,7 +959,7 @@ class _HomeViewState extends State<_HomeView> {
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: splitEdgeHeader
+            child: splitHeader
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
@@ -1890,6 +1893,9 @@ class HomeSearchAction extends StatelessWidget {
 
 ButtonStyle _edgeHeaderButtonStyle() => IconButton.styleFrom(
   backgroundColor: Colors.black.withValues(alpha: 0.5),
+  // A hairline keeps the dark circle readable when the artwork behind it is
+  // pale, without turning the header into a row of outlined buttons.
+  side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
   shape: const CircleBorder(),
 );
 
