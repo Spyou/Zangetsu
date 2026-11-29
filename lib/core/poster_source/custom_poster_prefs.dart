@@ -43,6 +43,7 @@ class CustomPosterPrefs {
   static const String _patternKey = 'pattern';
   static const String _enabledKey = 'enabled';
   static const String _surfacesKey = 'enabledSurfaces';
+  static const String _hideLabelsKey = 'hideLabelsOnCustom';
 
   /// Bumped on every write. Poster cards listen so changing or clearing the
   /// pattern updates art already on screen without a restart.
@@ -51,6 +52,7 @@ class CustomPosterPrefs {
   static String? _memoryPattern;
   static bool _memoryEnabled = true;
   static Set<CustomPosterSurface>? _memorySurfaces;
+  static bool? _memoryHideLabels;
 
   static Box? get _box =>
       Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
@@ -85,6 +87,26 @@ class CustomPosterPrefs {
       if (surface != null) result.add(surface);
     }
     return result;
+  }
+
+  /// Hide Zangetsu's own badges/inside-title when a custom poster is shown.
+  ///
+  /// Services such as RPDB bake ratings and logos into their artwork, so the
+  /// usual quality / score / sub-dub / progress tags would overlap it. On by
+  /// default; turn it off in Settings to keep the labels over custom art.
+  static bool get hideLabelsOnCustom {
+    final stored = _box?.get(_hideLabelsKey);
+    return stored is bool ? stored : (_memoryHideLabels ?? true);
+  }
+
+  static Future<void> setHideLabelsOnCustom(bool value) async {
+    final box = _box;
+    if (box != null) {
+      await box.put(_hideLabelsKey, value);
+    } else {
+      _memoryHideLabels = value;
+    }
+    revision.value++;
   }
 
   static bool isSurfaceEnabled(CustomPosterSurface surface) =>
@@ -154,11 +176,17 @@ class CustomPosterPrefs {
   static Future<void> reset() async {
     final box = _box;
     if (box != null) {
-      await box.deleteAll([_patternKey, _enabledKey, _surfacesKey]);
+      await box.deleteAll([
+        _patternKey,
+        _enabledKey,
+        _surfacesKey,
+        _hideLabelsKey,
+      ]);
     }
     _memoryPattern = null;
     _memoryEnabled = true;
     _memorySurfaces = null;
+    _memoryHideLabels = null;
     revision.value++;
   }
 
@@ -168,6 +196,7 @@ class CustomPosterPrefs {
     _memoryPattern = null;
     _memoryEnabled = true;
     _memorySurfaces = null;
+    _memoryHideLabels = null;
     revision.value++;
   }
 }

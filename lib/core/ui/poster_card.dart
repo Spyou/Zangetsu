@@ -263,6 +263,10 @@ bool posterTitleInside(
 class _PosterCardState extends State<PosterCard> {
   bool _pressed = false;
 
+  /// Set when a custom URL fails so the card sticks to the original poster.
+  /// Cleared on any settings change so a new pattern is picked up at once.
+  bool _customArtFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -272,7 +276,7 @@ class _PosterCardState extends State<PosterCard> {
 
   void _refresh() {
     if (!mounted) return;
-    setState(() {});
+    setState(() => _customArtFailed = false);
   }
 
   @override
@@ -325,7 +329,9 @@ class _PosterCardState extends State<PosterCard> {
         : widget.imageUrl;
     // The settings preview (surface == null) keeps the real artwork. Every
     // other caller opts into a surface so the per-surface toggles are honest.
-    final customArtUrl = widget.surface == null || widget.logoItem == null
+    final customArtUrl = _customArtFailed ||
+            widget.surface == null ||
+            widget.logoItem == null
         ? null
         : CustomPosterSource.urlForItem(
             widget.logoItem!,
@@ -333,9 +339,13 @@ class _PosterCardState extends State<PosterCard> {
             shape: wide ? 'landscape' : 'poster',
           );
     final usingCustomArt = customArtUrl != null;
+    // Services like RPDB bake ratings into the artwork. When enabled, drop
+    // every overlay label for this card so nothing is drawn on top of it.
+    final hideLabels = usingCustomArt && CustomPosterPrefs.hideLabelsOnCustom;
     final artUrl = customArtUrl ?? originalArtUrl;
     final overlayTitle =
-        titleInside ||
+        !hideLabels &&
+        (titleInside ||
         (stremio &&
             landscapeMode &&
             (_posterPrefs?.posterTitlePlacement ??
@@ -343,7 +353,7 @@ class _PosterCardState extends State<PosterCard> {
                 PosterTitlePlacement.adaptive &&
             widget.logoItem!.landscapePoster?.trim().isNotEmpty != true &&
             widget.logoItem!.banner?.trim().isNotEmpty == true &&
-            artUrl == widget.logoItem!.banner);
+            artUrl == widget.logoItem!.banner));
     final artFit = BoxFit.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final memW = (widget.cellWidth * dpr).round();
@@ -360,11 +370,17 @@ class _PosterCardState extends State<PosterCard> {
     final interactive = widget.onTap != null || widget.onLongPress != null;
     final prefs = _posterPrefs;
     final hasBottomBadges =
-        widget.tags.isNotEmpty ||
-        (prefs?.posterProgressBadge == true && widget.progressBadge != null);
+        !hideLabels &&
+        (widget.tags.isNotEmpty ||
+            (prefs?.posterProgressBadge == true &&
+                widget.progressBadge != null));
     final showGenre =
-        wide && prefs?.posterGenreBadge == true && widget.genres.isNotEmpty;
-    final showAdult = prefs?.posterAdultBadge == true && widget.isAdult;
+        !hideLabels &&
+        wide &&
+        prefs?.posterGenreBadge == true &&
+        widget.genres.isNotEmpty;
+    final showAdult =
+        !hideLabels && prefs?.posterAdultBadge == true && widget.isAdult;
     final hasRightBadges = showGenre || showAdult;
     final bottomBadges = Wrap(
       spacing: 4,
@@ -398,7 +414,16 @@ class _PosterCardState extends State<PosterCard> {
         placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
         errorWidget: (_, _, _) {
           final failed = {...failedUrls, url};
-          if (fallbackUrl != null) return networkArtwork(fallbackUrl, failed);
+          if (fallbackUrl != null) {
+            // Show the original art in this frame, then rebuild so its labels
+            // come back and we stop retrying the broken custom URL.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_customArtFailed) {
+                setState(() => _customArtFailed = true);
+              }
+            });
+            return networkArtwork(fallbackUrl, failed);
+          }
           final next = stremio && !usingCustomArt
               ? stremioPosterImage(
                   widget.logoItem!,
@@ -464,12 +489,13 @@ class _PosterCardState extends State<PosterCard> {
                         const DecoratedBox(
                           decoration: BoxDecoration(gradient: _posterTextScrim),
                         ),
-                      if (widget.topRightBadge != null ||
+                      if (!hideLabels &&
+                          (widget.topRightBadge != null ||
                           (widget.qualityBadge != null &&
                               (prefs?.posterQualityBadge ?? true)) ||
                           (widget.scoreBadge != null &&
                               widget.qualityBadge == null &&
-                              (prefs?.posterScoreBadge ?? true)))
+                              (prefs?.posterScoreBadge ?? true))))
                         Positioned(
                           top: 6,
                           right: 6,
@@ -493,10 +519,11 @@ class _PosterCardState extends State<PosterCard> {
                             ],
                           ),
                         ),
-                      if ((widget.topLeftBadge != null &&
+                      if (!hideLabels &&
+                          ((widget.topLeftBadge != null &&
                               (prefs?.posterBehindBadge ?? true)) ||
                           (widget.dubBadge != null &&
-                              (prefs?.posterAudioBadge ?? true)))
+                              (prefs?.posterAudioBadge ?? true))))
                         Positioned(
                           top: 6,
                           left: 6,
