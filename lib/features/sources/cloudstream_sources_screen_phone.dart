@@ -215,6 +215,10 @@ Future<void> _showAddCsRepoDialog(BuildContext context) async {
           ),
         ),
       );
+  } on CsRepoShortcodeException catch (e) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text('$e')));
   } catch (e) {
     messenger
       ..clearSnackBars()
@@ -1130,7 +1134,7 @@ class _CsScreenAddRepoDialogState extends State<_CsScreenAddRepoDialog> {
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: context.l10n.repoUrl,
-                hintText: context.l10n.repoUrlHint,
+                hintText: 'Repository URL or shortcode',
               ),
             ),
             const SizedBox(height: 10),
