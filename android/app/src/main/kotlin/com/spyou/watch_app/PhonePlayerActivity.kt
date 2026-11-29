@@ -497,6 +497,28 @@ class PhonePlayerActivity : Activity() {
     private var controlLayout = PhonePlayerControlLayout()
     private var controlsLocked = false
     private var unlockControl: View? = null
+    private var unlockVignette: View? = null
+
+    private val hideUnlockHint = Runnable { setUnlockHintVisible(false) }
+
+    /**
+     * Fades the "Tap to unlock" hint (and the light vignette behind it) in or
+     * out. While locked it hides itself after a moment; a tap brings it back.
+     */
+    private fun setUnlockHintVisible(visible: Boolean) {
+        handler.removeCallbacks(hideUnlockHint)
+        for (v in listOfNotNull(unlockControl, unlockVignette)) {
+            v.animate().cancel()
+            if (visible) {
+                if (v.visibility != View.VISIBLE) { v.alpha = 0f; v.visibility = View.VISIBLE }
+                v.animate().alpha(1f).setDuration(200L).start()
+            } else {
+                v.animate().alpha(0f).setDuration(200L)
+                    .withEndAction { if (v.alpha == 0f) v.visibility = View.GONE }.start()
+            }
+        }
+        if (visible && controlsLocked) handler.postDelayed(hideUnlockHint, 2500L)
+    }
     private val controlIconFont by lazy {
         runCatching {
             android.graphics.Typeface.createFromAsset(assets, "flutter_assets/fonts/MaterialIcons-Regular.otf")
@@ -656,7 +678,24 @@ class PhonePlayerActivity : Activity() {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(controls) { view, insets ->
             val cutout = insets.displayCutout
             // The video can fill the window while controls avoid the camera edge.
-            view.setPadding(cutout?.safeInsetLeft ?: 0, 0, cutout?.safeInsetRight ?: 0, 0)
+            val left = cutout?.safeInsetLeft ?: 0
+            val right = cutout?.safeInsetRight ?: 0
+            view.setPadding(left, 0, right, 0)
+            // A padded container also clips its children to the padding box by
+            // default, which cut the shadows off at the cutout edge.
+            (view as? ViewGroup)?.clipToPadding = false
+            // The shadows sit inside this padded box, so without this they stop
+            // at the cutout and leave a bright strip of video on that side. A
+            // negative margin lets them run out to the real screen edge.
+            for (id in intArrayOf(R.id.top_scrim, R.id.bottom_scrim)) {
+                val scrim = view.findViewById<View>(id) ?: continue
+                val lp = scrim.layoutParams as? FrameLayout.LayoutParams ?: continue
+                if (lp.leftMargin != -left || lp.rightMargin != -right) {
+                    lp.leftMargin = -left
+                    lp.rightMargin = -right
+                    scrim.layoutParams = lp
+                }
+            }
             insets
         }
         quickActions = findViewById(R.id.quick_actions)
@@ -801,7 +840,7 @@ class PhonePlayerActivity : Activity() {
         findViewById<View>(R.id.player_root).setOnTouchListener { v, ev ->
             if (controlsLocked) {
                 if (ev.actionMasked == MotionEvent.ACTION_UP) {
-                    unlockControl?.visibility = if (unlockControl?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    setUnlockHintVisible(unlockControl?.visibility != View.VISIBLE)
                 }
             } else handlePlayerTouch(v, ev, taps)
             true
@@ -1264,14 +1303,31 @@ class PhonePlayerActivity : Activity() {
                 text = getString(R.string.phone_player_unlock_controls)
                 textSize = 13f
                 setTextColor(android.graphics.Color.WHITE)
+                setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0xCC000000.toInt())
                 setPadding(0, dp(8), 0, 0)
-            })
+                maxLines = 1
+            }, LinearLayout.LayoutParams(
+                // Its own wrap-content width: left to the default (match-parent)
+                // it was squeezed to the icon's 48dp and "Tap to unlock" wrapped,
+                // with the second line cut off.
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // Soft dark vignette so the hint reads on any picture; it isn't
+            // clickable, so taps still reach the player's own listener.
+            val vignette = View(this).apply {
+                setBackgroundResource(R.drawable.phone_player_lock_vignette)
+                isClickable = false
+                isFocusable = false
+            }
+            (findViewById<View>(R.id.player_root) as ViewGroup).addView(vignette,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT))
+            unlockVignette = vignette
             (findViewById<View>(R.id.player_root) as ViewGroup).addView(column,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             unlockControl = column
         }
-        unlockControl?.visibility = if (locked) View.VISIBLE else View.GONE
+        setUnlockHintVisible(locked)
         if (locked) {
             handler.removeCallbacks(hideRunnable)
             controls.animate().cancel()
@@ -4362,8 +4418,37 @@ class PhonePlayerActivity : Activity() {
         controls.scaleY = 1f
     }
 
+    /**
+     * Motion for the control buttons: the top bar drops in, the bottom bar
+     * rises, the play button grows a little. The shadows are not touched, so
+     * they stay on the screen edges and only fade with the container.
+     */
+    private fun animateControlParts(show: Boolean, durationMs: Long) {
+        val shift = dp(14).toFloat()
+        val interpolator = android.view.animation.AnimationUtils.loadInterpolator(
+            this, android.R.interpolator.fast_out_slow_in,
+        )
+        val parts = listOf(
+            controls.findViewById<View>(R.id.top_bar) to -shift,
+            controls.findViewById<View>(R.id.bottom_bar) to shift,
+        )
+        for ((view, offset) in parts) {
+            view ?: continue
+            view.animate().cancel()
+            if (show) view.translationY = offset
+            view.animate().translationY(if (show) 0f else offset)
+                .setDuration(durationMs).setInterpolator(interpolator).start()
+        }
+        controls.findViewById<View>(R.id.transport_row)?.let { mid ->
+            mid.animate().cancel()
+            if (show) { mid.scaleX = 0.9f; mid.scaleY = 0.9f }
+            mid.animate().scaleX(if (show) 1f else 0.9f).scaleY(if (show) 1f else 0.9f)
+                .setDuration(durationMs).setInterpolator(interpolator).start()
+        }
+    }
+
     private fun showControls() {
-        if (controlsLocked) { unlockControl?.visibility = View.VISIBLE; return }
+        if (controlsLocked) { setUnlockHintVisible(true); return }
         controlsHiding = false
         controls.animate().cancel()
         controls.visibility = View.VISIBLE
@@ -4371,15 +4456,16 @@ class PhonePlayerActivity : Activity() {
             controls.pivotX = controls.width / 2f
             controls.pivotY = controls.height / 2f
         }
+        // Fade only. The controls used to zoom too, which pulled the top and
+        // bottom shadows away from the screen edges while they animated.
         controls.alpha = 0f
-        controls.scaleX = 0.96f
-        controls.scaleY = 0.96f
+        controls.scaleX = 1f
+        controls.scaleY = 1f
         syncGuidePlacement()
+        animateControlParts(show = true, durationMs = 260L)
         controls.animate()
             .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(250L)
+            .setDuration(220L)
             .setInterpolator(
                 android.view.animation.AnimationUtils.loadInterpolator(
                     this,
@@ -4401,10 +4487,9 @@ class PhonePlayerActivity : Activity() {
             controls.pivotY = controls.height / 2f
         }
         syncGuidePlacement()
+        animateControlParts(show = false, durationMs = 200L)
         controls.animate()
             .alpha(0f)
-            .scaleX(0.96f)
-            .scaleY(0.96f)
             .setDuration(200L)
             .setInterpolator(
                 android.view.animation.AnimationUtils.loadInterpolator(

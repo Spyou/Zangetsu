@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A light vignette behind the "Tap to unlock" hint: clear in the middle,
+     a little darker at the edges. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="80%p"
+        android:centerX="0.5"
+        android:centerY="0.5"
+        android:startColor="#00000000"
+        android:endColor="#4D000000" />
+</shape>
