@@ -3,13 +3,14 @@ import 'package:watch_app/core/hive/safe_box.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive/hive.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-/// A newer release found on GitHub.
+/// A newer release found on GitHub (or the Codeberg backup).
 class UpdateInfo {
   const UpdateInfo({
     required this.version,
@@ -45,15 +46,23 @@ class UpdateInfo {
 /// to the Android package installer. The repo is public, so no token is needed.
 class UpdateService {
   static const String _repo = 'Spyou/Zangetsu';
-  static const String _latestUrl =
-      'https://api.github.com/repos/$_repo/releases/latest';
-  static const String _releasesUrl =
-      'https://api.github.com/repos/$_repo/releases?per_page=10';
+  // GitHub first, Codeberg as a backup if GitHub is unreachable. Both return
+  // the same release JSON shape (Forgejo mirrors GitHub's API).
+  static const List<String> _latestUrls = [
+    'https://api.github.com/repos/$_repo/releases/latest',
+    'https://codeberg.org/api/v1/repos/VIP-Potato/Zangetsu/releases/latest',
+  ];
+  static const List<String> _releasesUrls = [
+    'https://api.github.com/repos/$_repo/releases?per_page=10',
+    'https://codeberg.org/api/v1/repos/VIP-Potato/Zangetsu/releases?limit=10',
+  ];
   static const String _boxName = 'updates';
   static const String _skipKey = 'skippedVersion';
   static const String _betaKey = 'betaOptIn';
 
-  final Dio _dio = Dio();
+  UpdateService({Dio? dio}) : _dio = dio ?? Dio();
+
+  final Dio _dio;
 
   /// Query GitHub for the latest release. Returns an [UpdateInfo] when it is
   /// newer than the installed version (and, when [respectSkip] is true, not the
@@ -62,8 +71,9 @@ class UpdateService {
   Future<UpdateInfo?> checkForUpdate({bool respectSkip = false}) async {
     try {
       final beta = await betaOptIn();
-      final release =
-          beta ? await _newestBetaRelease() : await _latestStableRelease();
+      final release = beta
+          ? await _newestBetaRelease()
+          : await _latestStableRelease();
       if (release == null) return null;
 
       final rawTag = ((release['tag_name'] as String?) ?? '').trim();
@@ -74,8 +84,10 @@ class UpdateService {
       if (compareVersions(version, pkg.version) <= 0) return null;
       if (respectSkip && await _skippedVersion() == version) return null;
 
-      final apk = _pickApk(
-          (release['assets'] as List?) ?? const [], await _deviceAbis());
+      final apk = pickApk(
+        (release['assets'] as List?) ?? const [],
+        await _deviceAbis(),
+      );
       if (apk == null) return null;
 
       return UpdateInfo(
@@ -91,33 +103,39 @@ class UpdateService {
     }
   }
 
+  /// GET the first URL that answers; later ones are only tried if it throws.
+  @visibleForTesting
+  Future<T?> getFirst<T>(List<String> urls) async {
+    Object? last;
+    for (final url in urls) {
+      try {
+        final res = await _dio.get<T>(
+          url,
+          options: Options(
+            headers: const {'Accept': 'application/vnd.github+json'},
+            receiveTimeout: const Duration(seconds: 12),
+            sendTimeout: const Duration(seconds: 12),
+          ),
+        );
+        return res.data;
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last!;
+  }
+
   /// Latest **stable** release — GitHub's /releases/latest excludes
   /// pre-releases, so this is the toggle-off behaviour (unchanged from before).
   Future<Map<String, dynamic>?> _latestStableRelease() async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      _latestUrl,
-      options: Options(
-        headers: const {'Accept': 'application/vnd.github+json'},
-        receiveTimeout: const Duration(seconds: 12),
-        sendTimeout: const Duration(seconds: 12),
-      ),
-    );
-    return res.data;
+    return getFirst<Map<String, dynamic>>(_latestUrls);
   }
 
   /// Newest release **including pre-releases** — the toggle-on behaviour.
   /// Scans the recent releases list and returns the highest version by
   /// [compareVersions]; skips drafts.
   Future<Map<String, dynamic>?> _newestBetaRelease() async {
-    final res = await _dio.get<List<dynamic>>(
-      _releasesUrl,
-      options: Options(
-        headers: const {'Accept': 'application/vnd.github+json'},
-        receiveTimeout: const Duration(seconds: 12),
-        sendTimeout: const Duration(seconds: 12),
-      ),
-    );
-    final list = res.data;
+    final list = await getFirst<List<dynamic>>(_releasesUrls);
     if (list == null || list.isEmpty) return null;
     Map<String, dynamic>? best;
     var bestVer = '';
@@ -231,7 +249,8 @@ class UpdateService {
   /// and the smaller package installs more reliably (a partial/oversized APK is
   /// what surfaces as "package appears to be invalid"). Fall back to the
   /// universal APK, then any .apk. Returns (name, url, size) or null.
-  (String, String, int)? _pickApk(List assets, List<String> abis) {
+  @visibleForTesting
+  (String, String, int)? pickApk(List assets, List<String> abis) {
     final apks = <(String, String, int)>[];
     for (final a in assets) {
       if (a is! Map) continue;
@@ -265,7 +284,9 @@ class UpdateService {
   static int compareVersions(String a, String b) {
     final pa = _parseVersion(a);
     final pb = _parseVersion(b);
-    final len = pa.core.length > pb.core.length ? pa.core.length : pb.core.length;
+    final len = pa.core.length > pb.core.length
+        ? pa.core.length
+        : pb.core.length;
     for (var i = 0; i < len; i++) {
       final x = i < pa.core.length ? pa.core[i] : 0;
       final y = i < pb.core.length ? pb.core[i] : 0;
@@ -287,8 +308,10 @@ class UpdateService {
     final dash = s.indexOf('-');
     final corePart = dash >= 0 ? s.substring(0, dash) : s;
     final label = dash >= 0 ? s.substring(dash + 1) : null;
-    final core =
-        corePart.split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+    final core = corePart
+        .split('.')
+        .map((e) => int.tryParse(e.trim()) ?? 0)
+        .toList();
     int? pre;
     if (label != null) {
       final m = RegExp(r'(\d+)').firstMatch(label);
