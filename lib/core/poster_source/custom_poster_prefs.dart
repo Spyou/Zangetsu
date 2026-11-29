@@ -1,0 +1,183 @@
+import 'package:flutter/foundation.dart';
+import 'package:hive/hive.dart';
+
+import '../hive/safe_box.dart';
+
+/// Where a custom poster may be applied. Each maps to a real Zangetsu
+/// surface, so a user can keep RPDB-style art on Home without replacing the
+/// covers in Search or My List.
+enum CustomPosterSurface {
+  home('home'),
+  continueWatching('continue_watching'),
+  collections('collections'),
+  library('library'),
+  search('search'),
+  details('details');
+
+  const CustomPosterSurface(this.key);
+
+  final String key;
+
+  static CustomPosterSurface? fromKey(String key) {
+    for (final surface in values) {
+      if (surface.key == key) return surface;
+    }
+    return null;
+  }
+}
+
+/// Persisted Custom Poster Source settings.
+///
+/// Mirrors NuvioMobile's `CustomPosterUrlRepository` + storage: one trimmed
+/// URL pattern, an on/off switch, and a per-surface allow-list that defaults
+/// to every surface. Reads are synchronous because poster cards resolve during
+/// build; Hive is only touched on init and on an actual change.
+///
+/// Like [StreamingPrefs] and [AnimationPrefs], the class is static and
+/// box-guarded: with no Hive box open (widget tests, first frame) it keeps an
+/// in-memory copy and simply skips persistence.
+class CustomPosterPrefs {
+  CustomPosterPrefs._();
+
+  static const String boxName = 'custom_poster_source';
+  static const String _patternKey = 'pattern';
+  static const String _enabledKey = 'enabled';
+  static const String _surfacesKey = 'enabledSurfaces';
+
+  /// Bumped on every write. Poster cards listen so changing or clearing the
+  /// pattern updates art already on screen without a restart.
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  static String? _memoryPattern;
+  static bool _memoryEnabled = true;
+  static Set<CustomPosterSurface>? _memorySurfaces;
+
+  static Box? get _box =>
+      Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
+
+  static Future<void> init() async {
+    if (!Hive.isBoxOpen(boxName)) await openBoxSafely(boxName);
+  }
+
+  /// The saved pattern, trimmed. Empty means "not configured".
+  static String get pattern {
+    final stored = _box?.get(_patternKey);
+    final value = stored is String ? stored : _memoryPattern;
+    return (value ?? '').trim();
+  }
+
+  /// Master switch. Defaults to on, like Nuvio (a saved pattern is active).
+  static bool get enabled {
+    final stored = _box?.get(_enabledKey);
+    return stored is bool ? stored : _memoryEnabled;
+  }
+
+  /// Surfaces the pattern applies to. Defaults to all of them.
+  static Set<CustomPosterSurface> get enabledSurfaces {
+    final stored = _box?.get(_surfacesKey);
+    final List<dynamic>? raw = stored is List
+        ? stored
+        : _memorySurfaces?.map((s) => s.key).toList();
+    if (raw == null) return CustomPosterSurface.values.toSet();
+    final result = <CustomPosterSurface>{};
+    for (final key in raw) {
+      final surface = CustomPosterSurface.fromKey('$key');
+      if (surface != null) result.add(surface);
+    }
+    return result;
+  }
+
+  static bool isSurfaceEnabled(CustomPosterSurface surface) =>
+      enabledSurfaces.contains(surface);
+
+  /// The pattern a surface should use, or an empty string when the feature,
+  /// that surface, or the pattern itself is off. Resolvers short-circuit on
+  /// empty, so no network request is made for a disabled surface.
+  static String patternForSurface(CustomPosterSurface surface) {
+    if (!enabled) return '';
+    if (!isSurfaceEnabled(surface)) return '';
+    return pattern;
+  }
+
+  static Future<void> setPattern(String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      await clearPattern();
+      return;
+    }
+    final box = _box;
+    if (box != null) {
+      await box.put(_patternKey, trimmed);
+    } else {
+      _memoryPattern = trimmed;
+    }
+    revision.value++;
+  }
+
+  static Future<void> clearPattern() async {
+    final box = _box;
+    if (box != null) {
+      await box.delete(_patternKey);
+    } else {
+      _memoryPattern = null;
+    }
+    revision.value++;
+  }
+
+  static Future<void> setEnabled(bool value) async {
+    final box = _box;
+    if (box != null) {
+      await box.put(_enabledKey, value);
+    } else {
+      _memoryEnabled = value;
+    }
+    revision.value++;
+  }
+
+  static Future<void> setSurfaceEnabled(
+    CustomPosterSurface surface,
+    bool value,
+  ) async {
+    final updated = enabledSurfaces..toggle(surface, value);
+    final keys = [for (final s in updated) s.key];
+    final box = _box;
+    if (box != null) {
+      await box.put(_surfacesKey, keys);
+    } else {
+      _memorySurfaces = updated;
+    }
+    revision.value++;
+  }
+
+  /// Clear the pattern and restore every surface. Used by the section's
+  /// Reset action, and by tests for isolation.
+  static Future<void> reset() async {
+    final box = _box;
+    if (box != null) {
+      await box.deleteAll([_patternKey, _enabledKey, _surfacesKey]);
+    }
+    _memoryPattern = null;
+    _memoryEnabled = true;
+    _memorySurfaces = null;
+    revision.value++;
+  }
+
+  /// Test-only: drop the in-memory copy without touching Hive.
+  @visibleForTesting
+  static void resetMemoryForTest() {
+    _memoryPattern = null;
+    _memoryEnabled = true;
+    _memorySurfaces = null;
+    revision.value++;
+  }
+}
+
+extension on Set<CustomPosterSurface> {
+  void toggle(CustomPosterSurface surface, bool value) {
+    if (value) {
+      add(surface);
+    } else {
+      remove(surface);
+    }
+  }
+}
