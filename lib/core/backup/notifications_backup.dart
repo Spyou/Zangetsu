@@ -1,5 +1,4 @@
 import '../announce/announcement.dart';
-import '../mode/content_mode.dart';
 import '../notify/subscription_store.dart';
 
 /// The "Notifications & subscribed shows" backup bundle: the shows you get
@@ -59,7 +58,10 @@ class NotificationsBackup {
             }
           }
           if (local == null) {
-            await subs.add(incoming);
+            // Exactly as backed up (keeps its subscribe time), and a removal
+            // made here earlier is undone: the backup is the later word.
+            await subs.put(incoming);
+            await subs.clearRemoval(incoming.sourceId, incoming.url);
             changed = true;
           } else if (incoming.lastCount > local.lastCount) {
             await subs.setCount(local.sourceId, local.url, incoming.lastCount);
@@ -94,7 +96,7 @@ class NotificationsBackup {
       for (final raw in rows) {
         if (raw is! Map) continue;
         try {
-          await feed.restoreRow(_clean(raw));
+          await feed.restoreRow(raw);
         } catch (_) {
           failures.add('A notification');
         }
@@ -102,41 +104,4 @@ class NotificationsBackup {
     }
     return failures;
   }
-
-  /// A row from a backup, reduced to the fields we know and the right types, so a
-  /// hand-edited or newer file can't put junk into the list.
-  static Map<String, dynamic> _clean(Map raw) {
-    String? str(String k) {
-      final v = raw[k];
-      return v is String && v.isNotEmpty ? v : null;
-    }
-
-    final headers = raw['imageHeaders'];
-    return {
-      'id': (raw['id'] ?? '').toString(),
-      'title': (raw['title'] ?? '').toString(),
-      'body': (raw['body'] ?? '').toString(),
-      'type': (raw['type'] ?? 'info').toString(),
-      'actionLabel': str('actionLabel'),
-      'actionUrl': _webUrl(str('actionUrl')),
-      'date': str('date'),
-      'imageUrl': str('imageUrl'),
-      if (str('sourceId') != null) 'sourceId': str('sourceId'),
-      if (str('showUrl') != null) 'showUrl': str('showUrl'),
-      if (ContentMode.values.any((m) => m.name == raw['mode']))
-        'mode': raw['mode'],
-      if (headers is Map)
-        'imageHeaders': headers.map((k, v) => MapEntry('$k', '$v')),
-      'seen': raw['seen'] == true,
-      'receivedAt': raw['receivedAt'] is num
-          ? (raw['receivedAt'] as num).toInt()
-          : 0,
-    };
-  }
-
-  /// Only real web links ever open from a notification (see [Announcement]).
-  static String? _webUrl(String? u) =>
-      u != null && (u.startsWith('http://') || u.startsWith('https://'))
-      ? u
-      : null;
 }

@@ -5362,6 +5362,18 @@ abstract class AppLocalizations {
   /// **'This removes every notification from this list for good. The shows you subscribed to stay.'**
   String get clearAllNotificationsMessage;
 
+  /// No description provided for @installSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install {source} to get alerts'**
+  String installSourceForAlerts(String source);
+
+  /// No description provided for @installShowSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install this show\'s source to get alerts'**
+  String get installShowSourceForAlerts;
+
   /// No description provided for @nothingWatchedYet.
   ///
   /// In en, this message translates to:

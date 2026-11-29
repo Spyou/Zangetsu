@@ -1,5 +1,6 @@
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/hive_key.dart';
+import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
 /// A developer announcement fetched from the app's public announcements.json.
@@ -255,13 +256,53 @@ class AnnouncementStore {
         raw.first as String,
   ];
 
-  /// Adds [row] (a map from [rows]) unless that id is stored or was deleted.
-  /// Keeps `seen` and `receivedAt` as they were. Returns whether it was added.
+  /// A row from a backup or the cloud, reduced to the fields we know and the
+  /// right types, so a hand-edited or newer file can't put junk into the list.
+  static Map<String, dynamic> cleanRow(Map raw) {
+    String? str(String k) {
+      final v = raw[k];
+      return v is String && v.isNotEmpty ? v : null;
+    }
+
+    // Only real web links ever open from a notification.
+    String? web(String? u) =>
+        u != null && (u.startsWith('http://') || u.startsWith('https://'))
+        ? u
+        : null;
+
+    final headers = raw['imageHeaders'];
+    return {
+      'id': (raw['id'] ?? '').toString(),
+      'title': (raw['title'] ?? '').toString(),
+      'body': (raw['body'] ?? '').toString(),
+      'type': (raw['type'] ?? 'info').toString(),
+      'actionLabel': str('actionLabel'),
+      'actionUrl': web(str('actionUrl')),
+      'date': str('date'),
+      'imageUrl': str('imageUrl'),
+      if (str('sourceId') != null) 'sourceId': str('sourceId'),
+      if (str('showUrl') != null) 'showUrl': str('showUrl'),
+      if (ContentMode.values.any((m) => m.name == raw['mode']))
+        'mode': raw['mode'],
+      if (headers is Map)
+        'imageHeaders': headers.map((k, v) => MapEntry('$k', '$v')),
+      'seen': raw['seen'] == true,
+      'receivedAt': raw['receivedAt'] is num
+          ? (raw['receivedAt'] as num).toInt()
+          : 0,
+    };
+  }
+
+  /// Adds [row] (a map from [rows], a backup or the cloud) unless that id is
+  /// stored or was deleted. Keeps `seen` and `receivedAt` as they were. Returns
+  /// whether it was added.
   Future<bool> restoreRow(Map row) async {
-    final id = (row['id'] ?? '').toString();
-    final title = (row['title'] ?? '').toString();
-    if (id.isEmpty || title.isEmpty || has(id)) return false;
-    await _box.put(_key(id), Map<String, dynamic>.from(row));
+    final clean = cleanRow(row);
+    final id = clean['id'] as String;
+    if (id.isEmpty || (clean['title'] as String).isEmpty || has(id)) {
+      return false;
+    }
+    await _box.put(_key(id), clean);
     return true;
   }
 
@@ -272,4 +313,23 @@ class AnnouncementStore {
     await _box.delete(_key(id));
     await _bury(id);
   }
+
+  /// Every deletion with the time it was made, for syncing.
+  List<({String id, int at})> deletions() => [
+    for (final raw in _box.values)
+      if (raw is List && raw.length >= 2 && raw.first is String)
+        (id: raw.first as String, at: (raw[1] as num?)?.toInt() ?? 0),
+  ];
+
+  /// Applies a deletion made elsewhere at [at] (keeps that time, so the two
+  /// sides agree on when it happened).
+  Future<void> applyDeletedAt(String id, int at) async {
+    if (id.isEmpty) return;
+    await _box.delete(_key(id));
+    await _box.put(_tombstone(id), [id, at]);
+  }
+
+  /// Wipes everything: notifications and the record of deleted ones. Used when
+  /// the signed-in account changes, so one account's list never reaches another.
+  Future<void> clearLocal() => _box.clear();
 }

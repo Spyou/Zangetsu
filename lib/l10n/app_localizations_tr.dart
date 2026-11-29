@@ -2820,6 +2820,15 @@ class AppLocalizationsTr extends AppLocalizations {
       'This removes every notification from this list for good. The shows you subscribed to stay.';
 
   @override
+  String installSourceForAlerts(String source) {
+    return 'Install $source to get alerts';
+  }
+
+  @override
+  String get installShowSourceForAlerts =>
+      'Install this show\'s source to get alerts';
+
+  @override
   String get nothingWatchedYet => 'Henüz izlenen bir şey yok';
 
   @override

@@ -750,6 +750,8 @@
   "notificationsCleared": "Notifications cleared",
   "clearAllNotificationsQuestion": "Clear all notifications?",
   "clearAllNotificationsMessage": "This removes every notification from this list for good. The shows you subscribed to stay.",
+  "installSourceForAlerts": "Install {source} to get alerts",
+  "installShowSourceForAlerts": "Install this show's source to get alerts",
   "nothingWatchedYet": "Nothing watched yet",
   "nothingReadYet": "Nothing read yet",
   "checkingForNewEpisodes": "Checking for new episodes…",

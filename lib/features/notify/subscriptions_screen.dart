@@ -10,6 +10,7 @@ import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/notify/cs_notify.dart';
 import '../../core/notify/notification_router.dart';
+import '../../core/repository/catalogue_repository.dart';
 import '../../core/notify/subscription_checker.dart';
 import '../../core/notify/subscription_store.dart';
 import '../../core/theme/app_colors.dart';
@@ -17,6 +18,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/states.dart';
 import '../announce/announcement_sheet.dart';
 import '../detail/detail_screen.dart';
+import '../sources/providers_hub_screen.dart';
 import 'subscriptions_screen_tv.dart';
 import '../../l10n/l10n.dart';
 
@@ -139,8 +141,30 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (mounted) setState(() {});
   }
 
-  String _sourceLabel(String sourceId) =>
-      sourceId.startsWith('cs:') ? sourceId.substring(3) : sourceId;
+  /// What to call the source of [s]: its saved name, else something readable.
+  String _sourceLabel(Subscription s) =>
+      s.sourceName ??
+      (s.sourceId.startsWith('cs:') ? s.sourceId.substring(3) : s.sourceId);
+
+  /// True when the source this show belongs to isn't installed on this phone
+  /// (a show restored from the account onto a fresh install, say). Its alerts
+  /// can't run until the source is added.
+  bool _sourceMissing(Subscription s) =>
+      sl.isRegistered<CatalogueRepository>() &&
+      !sl<CatalogueRepository>().hasSource(s.sourceId);
+
+  String _installHint(Subscription s) => s.sourceName != null
+      ? context.l10n.installSourceForAlerts(s.sourceName!)
+      : context.l10n.installShowSourceForAlerts;
+
+  /// Without its source the show can't be opened, so a tap goes to where
+  /// sources are added; coming back re-checks.
+  Future<void> _openSources() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ProvidersHubScreen()));
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -281,39 +305,56 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
   );
 
-  Widget _subscriptionTile(Subscription s) => ListTile(
-    onTap: () => _openDetail(s),
-    leading: ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: SizedBox(
-        width: 44,
-        height: 62,
-        child: (s.cover != null && s.cover!.isNotEmpty)
-            ? CachedNetworkImage(
-                imageUrl: s.cover!,
-                httpHeaders: s.coverHeaders,
-                fit: BoxFit.cover,
-                // 44x62 thumb: decode small, not full poster.
-                memCacheWidth: 132,
-                errorWidget: (_, _, _) => ColoredBox(color: AppColors.surface2),
-              )
-            : ColoredBox(color: AppColors.surface2),
+  Widget _subscriptionTile(Subscription s) {
+    final missing = _sourceMissing(s);
+    return ListTile(
+      onTap: missing ? _openSources : () => _openDetail(s),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(
+          width: 44,
+          height: 62,
+          child: (s.cover != null && s.cover!.isNotEmpty)
+              ? CachedNetworkImage(
+                  imageUrl: s.cover!,
+                  httpHeaders: s.coverHeaders,
+                  fit: BoxFit.cover,
+                  // 44x62 thumb: decode small, not full poster.
+                  memCacheWidth: 132,
+                  errorWidget: (_, _, _) =>
+                      ColoredBox(color: AppColors.surface2),
+                )
+              : ColoredBox(color: AppColors.surface2),
+        ),
       ),
-    ),
-    title: Text(
-      s.title,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppText.body.copyWith(color: AppColors.textPrimary),
-    ),
-    subtitle: Text(_sourceLabel(s.sourceId), style: AppText.caption),
-    trailing: IconButton(
-      icon: const Icon(
-        Icons.notifications_off_outlined,
-        color: AppColors.textSecondary,
+      title: Text(
+        s.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.body.copyWith(color: AppColors.textPrimary),
       ),
-      tooltip: context.l10n.turnOff,
-      onPressed: () => _remove(s),
-    ),
-  );
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_sourceLabel(s), style: AppText.caption),
+          if (missing)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                _installHint(s),
+                style: AppText.caption.copyWith(color: AppColors.accent),
+              ),
+            ),
+        ],
+      ),
+      trailing: IconButton(
+        icon: const Icon(
+          Icons.notifications_off_outlined,
+          color: AppColors.textSecondary,
+        ),
+        tooltip: context.l10n.turnOff,
+        onPressed: () => _remove(s),
+      ),
+    );
+  }
 }

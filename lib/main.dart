@@ -1,3 +1,4 @@
+import 'core/notify/notify_sync.dart';
 import 'core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -731,6 +732,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         sl<WatchHistory>().retryPending(),
         sl<ReadHistory>().retryPending(),
       ]);
+      // Subscribed shows and notifications; their own, longer freshness.
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().reconcileIfStale();
+      }
     }());
   }
 
@@ -842,6 +847,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 15));
       if (!isCurrentUser()) return;
       final profileId = sl<ViewerProfileStore>().activeId;
+      // Before anything is pulled: if this phone last belonged to a different
+      // account, its lists are wiped first so they can't be uploaded into this
+      // one (see NotifySync.adoptUser).
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(userId);
+        unawaited(sl<NotifySync>().reconcileIfStale());
+      }
       await Future.wait([
         sl<MyListStore>().seedCloudIfNeeded(),
         sl<WatchHistory>().seedCloudIfNeeded(),
@@ -909,6 +921,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         }
       }
 
+      // Subscribed shows and notifications follow the account: adopt it (which
+      // wipes another account's leftovers first), then merge both ways.
+      final uid = state.user?.id;
+      if (uid != null && sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(uid);
+        unawaited(sl<NotifySync>().reconcile());
+      }
       if (isAppleTv) {
         unawaited(
           sync().timeout(const Duration(seconds: 20)).catchError((_) {}),
@@ -917,6 +936,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         await sync();
       }
     } else if (state.status == AuthStatus.unauthenticated) {
+      if (sl.isRegistered<NotifySync>()) await sl<NotifySync>().forgetUser();
       await sl<ViewerProfileStore>().loadForUser();
       await sl<MyListStore>().clearLocal();
       await sl<WatchHistory>().clearLocal();

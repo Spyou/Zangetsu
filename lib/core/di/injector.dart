@@ -1,3 +1,4 @@
+import 'package:watch_app/core/notify/notify_sync.dart';
 import 'package:watch_app/core/notify/cs_notify.dart';
 import 'package:watch_app/core/backup/notifications_backup.dart';
 import 'package:watch_app/core/notify/episode_alert_log.dart';
@@ -1236,6 +1237,27 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // messages as a bottom sheet + a Notifications-screen history entry.
   await AnnouncementStore.init();
   sl.registerSingleton<AnnouncementStore>(AnnouncementStore());
+  // Subscribed shows and the Notifications list follow the account, so they come
+  // back after a reinstall. Needs both stores above.
+  sl.registerSingleton<NotifySync>(
+    NotifySync(
+      remote: CloudNotifyRemote(
+        sl<SupabaseService>(),
+        vpsClient: vpsClient,
+        accessToken: cloudAccessToken,
+      ),
+      subscriptions: sl<SubscriptionStore>(),
+      announcements: sl<AnnouncementStore>(),
+      currentUserId: currentUserId,
+      // CloudStream's background job (native) has to learn about shows that
+      // arrived from the account.
+      onSubscriptionsChanged: CsNotify.sync,
+      sourceName: (id) {
+        final name = sl<CatalogueRepository>().displayName(id);
+        return name.isEmpty || name == id ? null : name;
+      },
+    )..start(),
+  );
   sl.registerSingleton<AnnouncementService>(
     AnnouncementService(sl<Dio>(), sl<AnnouncementStore>()),
   );
