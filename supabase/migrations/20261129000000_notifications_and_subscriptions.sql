@@ -1,10 +1,11 @@
 -- Subscribed shows and the Notifications list, saved to the account so they
 -- come back after a reinstall once the user signs in.
 --
--- Run on BOTH backends (Supabase and the VPS Postgres): the app reaches either
--- one through CloudPostgrest and both need the same two tables. There is no
--- bridge journal for these: that bridge only exists for tables old app versions
--- already wrote to, and no old version knows these.
+-- The app's cloud data lives on the VPS (see CloudPostgrest); Supabase only
+-- issues login tokens. The file that matters for the app is the VPS flavour in
+-- supabase/vps/. This copy keeps hosted Supabase in step in case it is ever used
+-- for data again. There is no bridge journal for these tables: that bridge only
+-- exists for tables old app versions already wrote to, and none knew these.
 --
 -- Rows are never hard-deleted by the app. A removal sets `deleted_at`, so a
 -- stale copy on another device can't bring it back (the same rule the app uses
