@@ -2231,6 +2231,7 @@
 	"manifestUrlHint": "https://.../index.json",
 	"repoUrl": "Repo URL",
 	"repoUrlHint": "https://.../repo.json",
+	"repoUrlOrShortcodeHint": "Repository URL or shortcode",
 	"customNameOptional": "Custom name (optional)",
 	"leaveBlankToUseRepo": "Leave blank to use the repo",
 	"alreadyInstalledSourcesStay": "Already-installed sources from this repo stay installed. ",

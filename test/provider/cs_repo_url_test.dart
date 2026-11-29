@@ -194,7 +194,7 @@ void main() {
     test('a bare code resolves through the Location header', () async {
       const target = 'https://example.com/repo.json';
       expect(
-        await resolveCsRepoUrl('megarepo', probe: (_) async => target),
+        await resolveCsRepoUrl('examplecode', probe: (_) async => target),
         target,
       );
     });
@@ -202,13 +202,13 @@ void main() {
     test('surrounding whitespace is trimmed before the lookup', () async {
       String? seen;
       await resolveCsRepoUrl(
-        '  phisherrepo \n',
+        '  othercode \n',
         probe: (code) async {
           seen = code;
           return 'https://example.com/p.json';
         },
       );
-      expect(seen, 'phisherrepo');
+      expect(seen, 'othercode');
     });
 
     test('case is preserved — cutt.ly codes are case sensitive', () async {
@@ -226,13 +226,13 @@ void main() {
     test('the ! prefix is passed through for the py.md form', () async {
       String? seen;
       final out = await resolveCsRepoUrl(
-        '!phisherrepo',
+        '!othercode',
         probe: (code) async {
           seen = code;
           return 'https://example.com/p.json';
         },
       );
-      expect(seen, '!phisherrepo');
+      expect(seen, '!othercode');
       expect(out, 'https://example.com/p.json');
     });
   });
@@ -304,7 +304,7 @@ void main() {
     test('a timeout becomes a clear short-code error', () async {
       await expectLater(
         resolveCsRepoUrl(
-          'megarepo',
+          'examplecode',
           probe: (_) async => throw TimeoutException('slow'),
         ),
         throwsA(
@@ -320,7 +320,7 @@ void main() {
     test('a network error becomes a clear short-code error', () async {
       await expectLater(
         resolveCsRepoUrl(
-          'megarepo',
+          'examplecode',
           probe: (_) async => throw const SocketException('offline'),
         ),
         throwsA(
@@ -336,7 +336,7 @@ void main() {
     test('any other lookup failure is surfaced too', () async {
       await expectLater(
         resolveCsRepoUrl(
-          'megarepo',
+          'examplecode',
           probe: (_) async => throw Exception('boom'),
         ),
         throwsA(
@@ -356,7 +356,7 @@ void main() {
         {'url': 'https://example.com/repo.json'},
       ];
       final resolved = await resolveCsRepoUrl(
-        'megarepo',
+        'examplecode',
         probe: (_) async => 'https://example.com/repo.json',
       );
       expect(csRepoUrlIsInstalled(repos, resolved), isTrue);
@@ -367,7 +367,7 @@ void main() {
         {'url': 'https://example.com/repo.json'},
       ];
       final resolved = await resolveCsRepoUrl(
-        'phisherrepo',
+        'othercode',
         probe: (_) async => 'https://other.example/repo.json',
       );
       expect(csRepoUrlIsInstalled(repos, resolved), isFalse);

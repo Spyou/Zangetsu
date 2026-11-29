@@ -7894,6 +7894,12 @@ abstract class AppLocalizations {
   /// **'https://.../repo.json'**
   String get repoUrlHint;
 
+  /// No description provided for @repoUrlOrShortcodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository URL or shortcode'**
+  String get repoUrlOrShortcodeHint;
+
   /// No description provided for @customNameOptional.
   ///
   /// In en, this message translates to:

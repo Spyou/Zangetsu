@@ -4426,6 +4426,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get repoUrlHint => 'https://.../repo.json';
 
   @override
+  String get repoUrlOrShortcodeHint => 'Repository URL or shortcode';
+
+  @override
   String get customNameOptional => 'Nama kustom (opsional)';
 
   @override

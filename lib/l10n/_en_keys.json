@@ -818,5 +818,6 @@
   "presenceButtonLabelHint": "Open in Zangetsu",
   "presenceShowWhenPaused": "Show when paused",
   "presenceBrowsingTitle": "Show browsing title",
-  "presencePreview": "Preview"
+  "presencePreview": "Preview",
+  "repoUrlOrShortcodeHint": "Repository URL or shortcode"
 }

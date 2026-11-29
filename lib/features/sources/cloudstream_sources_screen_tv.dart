@@ -1190,7 +1190,7 @@ class _CsScreenTvAddRepoDialogState extends State<_CsScreenTvAddRepoDialog> {
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: context.l10n.repoUrl,
-                hintText: 'Repository URL or shortcode',
+                hintText: context.l10n.repoUrlOrShortcodeHint,
               ),
             ),
             const SizedBox(height: 10),

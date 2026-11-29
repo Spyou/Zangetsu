@@ -96,7 +96,7 @@ String normalizeCsRepoUrl(String raw) {
 ///
 /// This is the async half of CloudStream's `parseRepoUrl`: direct URLs pass
 /// through, `cloudstreamrepo://` / `https://cs.repo/?` are normalized, and a
-/// bare short code (`megarepo`, `phisherrepo`, …) is resolved through
+/// bare short code (`examplecode`, `othercode`, …) is resolved through
 /// `https://cutt.ly/<code>` with redirects disabled. CloudStream's `!code`
 /// form goes through `https://py.md/<code>` instead.
 ///
@@ -146,7 +146,7 @@ Future<String> resolveCsRepoUrl(String raw, {CsShortcodeProbe? probe}) async {
 /// Whether [url] is already one of the persisted CloudStream repos.
 ///
 /// Kept next to the resolver so a short code is compared in its RESOLVED form:
-/// adding `megarepo` when `https://example.com/repo.json` is installed must be
+/// adding `examplecode` when `https://example.com/repo.json` is installed must be
 /// caught as a duplicate, not recorded as a second repo.
 bool csRepoUrlIsInstalled(Iterable<Map<dynamic, dynamic>> repos, String url) =>
     repos.any((repo) => (repo['url'] ?? '').toString() == url);
