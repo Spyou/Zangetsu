@@ -5,6 +5,7 @@ import '../stremio/stremio_backup.dart';
 import 'backup_payload.dart';
 import 'sources_backup.dart';
 import 'library_backup.dart';
+import 'notifications_backup.dart';
 import 'settings_backup.dart';
 
 class RestoreReport {
@@ -22,13 +23,16 @@ class BackupService {
     DateTime Function()? now,
     Future<void> Function()? authorize,
     StremioBackup Function()? stremio,
+    NotificationsBackup? notifications,
   }) : _now = now ?? DateTime.now,
        _authorize = authorize,
-       _stremio = stremio;
+       _stremio = stremio,
+       _notifications = notifications;
   final StremioBackup Function()? _stremio;
   final SourcesBackup _sources;
   final LibraryBackup _library;
   final SettingsBackup _settings;
+  final NotificationsBackup? _notifications;
   final DateTime Function() _now;
   final Future<void> Function()? _authorize;
   bool _authorized = false;
@@ -55,6 +59,10 @@ class BackupService {
     }
     if (bundles.contains(BackupBundle.settings)) {
       out[BackupBundle.settings] = _settings.build();
+    }
+    if (bundles.contains(BackupBundle.notifications) &&
+        _notifications != null) {
+      out[BackupBundle.notifications] = _notifications.build();
     }
     return wrapPayload(out, createdAtIso: _now().toUtc().toIso8601String());
   }
@@ -124,6 +132,11 @@ class BackupService {
           restored.add(b);
         case BackupBundle.settings:
           await _settings.merge(d);
+          restored.add(b);
+        case BackupBundle.notifications:
+          final n = _notifications;
+          if (n == null) continue;
+          failures.addAll(await n.merge(d));
           restored.add(b);
       }
     }

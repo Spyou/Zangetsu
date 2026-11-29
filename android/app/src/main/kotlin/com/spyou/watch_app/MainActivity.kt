@@ -1024,6 +1024,20 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             runOnUiThread { result.success(true) }
                         }
                     }
+                    // The new-episode alerts the background worker raised while the
+                    // app wasn't looking, as JSON; clears the queue. Dart records
+                    // them into the Notifications list.
+                    "takePendingEpisodeAlerts" -> {
+                        val prefs = getSharedPreferences(
+                            "zangetsu_cs",
+                            android.content.Context.MODE_PRIVATE,
+                        )
+                        val raw = prefs.getString("pending_alerts", null)
+                        if (!raw.isNullOrEmpty()) {
+                            prefs.edit().remove("pending_alerts").apply()
+                        }
+                        result.success(raw)
+                    }
                     // Run the CS subscription check once, now (e.g. "Check now").
                     "checkSubscriptionsNow" -> {
                         runCatching {

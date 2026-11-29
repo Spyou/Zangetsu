@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/hive/hive_key.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
 import '../mode/content_mode.dart';
@@ -90,19 +91,28 @@ class SubscriptionStore {
       .where((s) => s.url.isNotEmpty)
       .toList();
 
-  bool contains(String sourceId, String url) =>
-      _box.containsKey('$sourceId|$url');
+  /// The box key. A show url can carry a multi-kilobyte blob, and a key over 255
+  /// bytes corrupts the whole box on a release build (see [hiveKey]). Ordinary
+  /// keys are unchanged.
+  static String _k(String sourceId, String url) => hiveKey('$sourceId|$url');
 
-  Future<void> add(Subscription sub) => _box.put(sub.key, sub.toMap());
+  bool contains(String sourceId, String url) =>
+      _box.containsKey(_k(sourceId, url));
+
+  Future<void> add(Subscription sub) =>
+      _box.put(_k(sub.sourceId, sub.url), sub.toMap());
 
   Future<void> remove(String sourceId, String url) =>
-      _box.delete('$sourceId|$url');
+      _box.delete(_k(sourceId, url));
 
   /// Persist a fresh episode count after a check.
   Future<void> setCount(String sourceId, String url, int count) async {
-    final raw = _box.get('$sourceId|$url');
+    final raw = _box.get(_k(sourceId, url));
     if (raw is Map) {
-      await _box.put('$sourceId|$url', Subscription.fromMap(raw).copyWith(lastCount: count).toMap());
+      await _box.put(
+        _k(sourceId, url),
+        Subscription.fromMap(raw).copyWith(lastCount: count).toMap(),
+      );
     }
   }
 }

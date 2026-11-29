@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/settings_widgets.dart';
 
 import '../../core/announce/announcement.dart';
@@ -8,6 +9,7 @@ import '../../core/di/injector.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/notify/cs_notify.dart';
+import '../../core/notify/notification_router.dart';
 import '../../core/notify/subscription_checker.dart';
 import '../../core/notify/subscription_store.dart';
 import '../../core/theme/app_colors.dart';
@@ -31,6 +33,11 @@ class SubscriptionsScreen extends StatefulWidget {
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   SubscriptionStore get _store => sl<SubscriptionStore>();
   AnnouncementStore get _announcements => sl<AnnouncementStore>();
+
+  /// Ids hidden from the list right now. A swiped Dismissible has to leave the
+  /// tree on the very next frame, but the store write below is async, so the row
+  /// is hidden here first.
+  final Set<String> _hidden = {};
 
   @override
   void initState() {
@@ -62,6 +69,66 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Deletes one notification for good, with Undo. It stays deleted: the feed
+  /// and push code ask the store before adding anything back.
+  Future<void> _deleteAnnouncement(Announcement a) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    setState(() => _hidden.add(a.id));
+    final removed = await _announcements.remove(a.id);
+    if (mounted) setState(() => _hidden.remove(a.id));
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.notificationDeleted),
+          action: removed == null
+              ? null
+              : SnackBarAction(
+                  label: l10n.undo,
+                  onPressed: () async {
+                    await _announcements.putBack(removed);
+                    if (mounted) setState(() {});
+                  },
+                ),
+        ),
+      );
+  }
+
+  Future<void> _clearAnnouncements() async {
+    final ok = await AppDialog.confirm(
+      context,
+      title: context.l10n.clearAllNotificationsQuestion,
+      message: context.l10n.clearAllNotificationsMessage,
+      confirmLabel: context.l10n.clearAll,
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    setState(() => _hidden.addAll(_announcements.all().map((a) => a.id)));
+    final removed = await _announcements.clearAll();
+    if (mounted) setState(_hidden.clear);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.notificationsCleared),
+          action: removed.isEmpty
+              ? null
+              : SnackBarAction(
+                  label: l10n.undo,
+                  onPressed: () async {
+                    for (final raw in removed) {
+                      await _announcements.putBack(raw);
+                    }
+                    if (mounted) setState(() {});
+                  },
+                ),
+        ),
+      );
+  }
+
   Future<void> _checkNow() async {
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
@@ -79,13 +146,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   Widget build(BuildContext context) {
     if (sl<AppMode>().isTv) return const SubscriptionsScreenTv();
     final subs = _store.all();
-    final announcements = _announcements.all();
+    final announcements = [
+      for (final a in _announcements.all())
+        if (!_hidden.contains(a.id)) a,
+    ];
     final empty = subs.isEmpty && announcements.isEmpty;
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: settingsAppBar(
         context.l10n.notifications,
         actions: [
+          if (announcements.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_outlined),
+              tooltip: context.l10n.clearAll,
+              onPressed: _clearAnnouncements,
+            ),
           if (subs.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
@@ -132,6 +208,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final (icon, tint) = switch (a.type) {
       'warning' => (Icons.warning_amber_rounded, const Color(0xFFF2B01E)),
       'update' => (Icons.system_update_rounded, AppColors.accent),
+      'episode' => (Icons.play_circle_outline_rounded, AppColors.accent),
       _ => (Icons.campaign_rounded, AppColors.accent),
     };
     final iconAvatar = CircleAvatar(
@@ -140,19 +217,24 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       child: Icon(icon, color: tint, size: 20),
     );
     final hasImage = a.imageUrl != null && a.imageUrl!.isNotEmpty;
-    return ListTile(
-      // Re-open the full message (with its action button) in the sheet.
-      onTap: () => showAnnouncementSheet(context, a),
+    final tile = ListTile(
+      // A new-episode alert opens that show; anything else re-opens the full
+      // message (with its action button) in the sheet.
+      onTap: a.isEpisodeAlert
+          ? () => openShowFromNotification('${a.sourceId}|${a.showUrl}')
+          : () => showAnnouncementSheet(context, a),
       leading: hasImage
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(a.isEpisodeAlert ? 6 : 8),
               child: SizedBox(
                 width: 44,
-                height: 44,
+                // A show's cover is a portrait poster; a news image is square.
+                height: a.isEpisodeAlert ? 62 : 44,
                 child: CachedNetworkImage(
                   imageUrl: a.imageUrl!,
+                  httpHeaders: a.imageHeaders,
                   fit: BoxFit.cover,
-                  // 44x44 icon: decode small.
+                  // 44px icon: decode small.
                   memCacheWidth: 132,
                   errorWidget: (_, _, _) => iconAvatar,
                 ),
@@ -176,8 +258,28 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               overflow: TextOverflow.ellipsis,
               style: AppText.caption,
             ),
+      // The same action, for anyone who doesn't know to swipe.
+      trailing: IconButton(
+        icon: Icon(Icons.close_rounded, color: AppColors.textSecondary),
+        tooltip: context.l10n.delete,
+        onPressed: () => _deleteAnnouncement(a),
+      ),
+    );
+    return Dismissible(
+      key: ValueKey('announcement-${a.id}'),
+      onDismissed: (_) => _deleteAnnouncement(a),
+      background: _swipeBackground(Alignment.centerLeft),
+      secondaryBackground: _swipeBackground(Alignment.centerRight),
+      child: tile,
     );
   }
+
+  Widget _swipeBackground(Alignment alignment) => Container(
+    alignment: alignment,
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    color: Colors.red.withValues(alpha: 0.85),
+    child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+  );
 
   Widget _subscriptionTile(Subscription s) => ListTile(
     onTap: () => _openDetail(s),

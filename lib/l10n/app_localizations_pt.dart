@@ -2824,6 +2824,22 @@ class AppLocalizationsPt extends AppLocalizations {
   String get clearAll => 'Limpar tudo';
 
   @override
+  String get undo => 'Undo';
+
+  @override
+  String get notificationDeleted => 'Notification deleted';
+
+  @override
+  String get notificationsCleared => 'Notifications cleared';
+
+  @override
+  String get clearAllNotificationsQuestion => 'Clear all notifications?';
+
+  @override
+  String get clearAllNotificationsMessage =>
+      'This removes every notification from this list for good. The shows you subscribed to stay.';
+
+  @override
   String get nothingWatchedYet => 'Nada assistido ainda';
 
   @override
@@ -4136,6 +4152,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get appSettingsBundle => 'Configurações do app';
+
+  @override
+  String get notificationsBundle => 'Notifications';
+
+  @override
+  String get subscribedShowsAndNotifications =>
+      'Subscribed shows and your notifications list';
 
   @override
   String get playerSubtitlesQualityPreferences =>

@@ -1,3 +1,6 @@
+import 'package:watch_app/core/notify/cs_notify.dart';
+import 'package:watch_app/core/backup/notifications_backup.dart';
+import 'package:watch_app/core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -864,6 +867,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       ),
       LibraryBackup(),
       SettingsBackup(),
+      notifications: NotificationsBackup(
+        subscriptions: () => sl<SubscriptionStore>(),
+        announcements: () => sl<AnnouncementStore>(),
+        // CloudStream alerts run in a native background job, which has to learn
+        // about restored subscriptions.
+        onSubscriptionsChanged: CsNotify.sync,
+      ),
       stremio: () => sl<StremioBackup>(),
       authorize: () => (sl<ProfileLockStore>() as SyncedProfileLockStore)
           .requireBackupAccess(),
@@ -1210,8 +1220,16 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // launch/resume.
   await SubscriptionStore.init();
   sl.registerSingleton<SubscriptionStore>(SubscriptionStore());
+  // The alert log writes into the Notifications list. The store is only a
+  // wrapper over its Hive box, which is opened a few lines below, before any
+  // check can run.
+  sl.registerSingleton<EpisodeAlertLog>(EpisodeAlertLog(AnnouncementStore()));
   sl.registerSingleton<SubscriptionChecker>(
-    SubscriptionChecker(sl<CatalogueRepository>(), sl<SubscriptionStore>()),
+    SubscriptionChecker(
+      sl<CatalogueRepository>(),
+      sl<SubscriptionStore>(),
+      sl<EpisodeAlertLog>(),
+    ),
   );
 
   // Developer announcements: read a public JSON feed on launch and surface new

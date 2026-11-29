@@ -56,11 +56,46 @@ class SubscriptionWorker(ctx: Context, params: WorkerParameters) :
             val count = (detail["episodes"] as? List<*>)?.size ?: 0
             if (count <= 0 || count <= last) continue
             // last == 0 is a fresh baseline (just subscribed) — seed silently.
-            if (last > 0) notify(o.optString("title", "New episode"), count, apiName, url)
+            if (last > 0) {
+                notify(o.optString("title", "New episode"), count, apiName, url)
+                queueAlert(prefs, o.optString("title", ""), count, apiName, url)
+            }
             o.put("lastCount", count)
             changed = true
         }
         if (changed) prefs.edit().putString("subscriptions", arr.toString()).apply()
+    }
+
+    /**
+     * This worker can run with the app closed, so it can't write to the in-app
+     * Notifications list. It leaves each alert here and the app collects them on
+     * its next launch or resume (see MainActivity "takePendingEpisodeAlerts").
+     * Capped, so a phone that never opens the app can't grow it without limit.
+     */
+    private fun queueAlert(
+        prefs: android.content.SharedPreferences,
+        title: String,
+        episode: Int,
+        apiName: String,
+        url: String,
+    ) {
+        runCatching {
+            val queue = JSONArray(prefs.getString(PENDING_KEY, "[]") ?: "[]")
+            queue.put(
+                org.json.JSONObject()
+                    .put("apiName", apiName)
+                    .put("url", url)
+                    .put("title", title)
+                    .put("episode", episode)
+                    .put("at", System.currentTimeMillis()),
+            )
+            // Keep the newest 200.
+            val trimmed = JSONArray()
+            for (i in maxOf(0, queue.length() - 200) until queue.length()) {
+                trimmed.put(queue.get(i))
+            }
+            prefs.edit().putString(PENDING_KEY, trimmed.toString()).apply()
+        }
     }
 
     private fun notify(title: String, episode: Int, apiName: String, url: String) {
@@ -100,5 +135,6 @@ class SubscriptionWorker(ctx: Context, params: WorkerParameters) :
 
     companion object {
         const val CHANNEL = "zangetsu_new_episodes"
+        const val PENDING_KEY = "pending_alerts"
     }
 }
