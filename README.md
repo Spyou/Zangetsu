@@ -40,7 +40,6 @@
 
 <p align="center">
   <a href="#-overview"><b>Overview</b></a> ·
-  <a href="#-screenshots"><b>Screenshots</b></a> ·
   <a href="#️-download"><b>Download</b></a> ·
   <a href="#-tech-stack"><b>Tech Stack</b></a> ·
   <a href="#-faq"><b>FAQ</b></a> ·
@@ -73,34 +72,6 @@ It focuses on **discovery**, **tracking**, **syncing**, and **personal library m
 
 ---
 
-## 📸 Screenshots
-
-<div align="center">
-
-<table>
-<tr>
-<td align="center">
-<img src=".github/screenshots/home.png" width="185" alt="Home"/>
-<br/><b>🏠 Home</b>
-</td>
-<td align="center">
-<img src=".github/screenshots/search.png" width="185" alt="Search"/>
-<br/><b>🔍 Search</b>
-</td>
-<td align="center">
-<img src=".github/screenshots/detail.png" width="185" alt="Detail"/>
-<br/><b>📄 Details</b>
-</td>
-<td align="center">
-<img src=".github/screenshots/my-list.png" width="185" alt="My List"/>
-<br/><b>📋 My List</b>
-</td>
-</tr>
-</table>
-
-</div>
-
----
 
 ## ⬇️ Download
 
