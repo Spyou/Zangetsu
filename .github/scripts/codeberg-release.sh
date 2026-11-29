@@ -25,6 +25,7 @@ files=("${ASSET_DIR}"/*)
 [ ${#files[@]} -gt 0 ] || { echo "no assets in ${ASSET_DIR}" >&2; exit 1; }
 
 for f in "${files[@]}"; do
+  [ -f "$f" ] || continue
   n=$(basename "$f")
   if jq -e --arg n "$n" '.assets[]? | select(.name==$n)' rel.json >/dev/null; then
     echo "skip $n (already on Codeberg)"; continue
