@@ -44,6 +44,10 @@ class _CsTvViewState extends State<_CsTvView> {
             ),
           ),
         );
+    } on CsRepoShortcodeException catch (e) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('$e')));
     } catch (e) {
       messenger
         ..clearSnackBars()
@@ -1186,7 +1190,7 @@ class _CsScreenTvAddRepoDialogState extends State<_CsScreenTvAddRepoDialog> {
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: context.l10n.repoUrl,
-                hintText: context.l10n.repoUrlHint,
+                hintText: 'Repository URL or shortcode',
               ),
             ),
             const SizedBox(height: 10),

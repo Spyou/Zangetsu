@@ -1505,15 +1505,16 @@ class CloudStreamManager extends ChangeNotifier {
     // Tidy the paste first: a link copied out of chat or a browser arrives
     // wrapped in <>/quotes, with a trailing full stop, or with no scheme at
     // all — and the native fetch rejects anything java.net.URL won't parse.
-    // Normalising here means the tidied URL is what gets stored and looked up
-    // below, so the repo isn't recorded under a string we can't fetch again.
-    final url = normalizeCsRepoUrl(rawUrl);
+    // A bare short code is resolved here too, so the URL that gets stored and
+    // looked up below is the real repo URL (and an already-installed repo is
+    // caught as a duplicate).
+    final url = await resolveCsRepoUrl(rawUrl);
     try {
       final repo = await _csChannel.invokeMethod<Map<dynamic, dynamic>>(
         'addRepo',
         {'url': url},
       );
-      final existed = _repos.any((r) => (r['url'] ?? '').toString() == url);
+      final existed = csRepoUrlIsInstalled(_repos, url);
       _upsertRepo(repo, fallbackUrl: url);
       if (claim) {
         await profiles?.addOwner(
