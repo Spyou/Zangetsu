@@ -57,13 +57,17 @@ class CustomPosterSource {
   static String contentTypeForItem(MediaItem item) {
     if (item.tmdbIsTv) return 'series';
     final id = item.id;
+    // An id that says "movie" wins over the blanket anime rule below, so an
+    // anime film that carries a movie id isn't asked for as a series.
+    if (id.startsWith('movie:') || id.startsWith('tmdb:movie:')) return 'movie';
     if (id.startsWith('series:') ||
         id.startsWith('tv:') ||
-        id.startsWith('tmdb:tv:') ||
-        item.type == ProviderType.anime) {
+        id.startsWith('tmdb:tv:')) {
       return 'series';
     }
-    return 'movie';
+    // The model has no film/series flag for anime, so an anime without a movie
+    // id is treated as a series (the common case).
+    return item.type == ProviderType.anime ? 'series' : 'movie';
   }
 
   /// Custom poster for a Continue Watching entry.

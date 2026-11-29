@@ -714,4 +714,49 @@ void main() {
       expect(ids1, equals(ids2));
     });
   });
+
+  group('content type for {type}', () {
+    MediaItem anime(String id) => MediaItem(
+      id: id,
+      title: 't',
+      url: 'u',
+      type: ProviderType.anime,
+      sourceId: 's',
+      genres: const [],
+    );
+
+    test('an anime with a movie id is a movie, a plain anime a series', () {
+      expect(
+        CustomPosterSource.contentTypeForItem(anime('movie:tt1')),
+        'movie',
+      );
+      expect(
+        CustomPosterSource.contentTypeForItem(anime('tmdb:movie:5')),
+        'movie',
+      );
+      expect(CustomPosterSource.contentTypeForItem(anime('mal:20')), 'series');
+    });
+  });
+
+  group('prefs cache', () {
+    test('a change shows up on the next read, without a restart', () async {
+      CustomPosterPrefs.resetMemoryForTest();
+      expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), '');
+      await CustomPosterPrefs.setPattern('https://x.test/{imdb_id}');
+      expect(
+        CustomPosterPrefs.patternForSurface(CustomPosterSurface.home),
+        'https://x.test/{imdb_id}',
+      );
+      await CustomPosterPrefs.setSurfaceEnabled(
+        CustomPosterSurface.home,
+        false,
+      );
+      expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), '');
+      expect(
+        CustomPosterPrefs.patternForSurface(CustomPosterSurface.search),
+        'https://x.test/{imdb_id}',
+      );
+      await CustomPosterPrefs.reset();
+    });
+  });
 }

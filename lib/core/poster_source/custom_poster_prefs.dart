@@ -55,12 +55,37 @@ class CustomPosterPrefs {
 
   static Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
 
+  // Poster cards read these during build, once per card per frame. The values
+  // only change when [revision] does, so they are computed once per revision
+  // instead of re-reading Hive and rebuilding the surface set every time.
+  static int _cacheRevision = -1;
+  static String _cachedPattern = '';
+  static bool _cachedEnabled = true;
+  static bool _cachedHideLabels = true;
+  static Set<CustomPosterSurface> _cachedSurfaces = const {};
+
+  static void _refreshCache() {
+    if (_cacheRevision == revision.value) return;
+    _cacheRevision = revision.value;
+    _cachedPattern = _readPattern();
+    _cachedEnabled = _readEnabled();
+    _cachedHideLabels = _readHideLabels();
+    _cachedSurfaces = _readSurfaces();
+  }
+
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) await openBoxSafely(boxName);
+    // The box just became readable: drop anything cached from before it.
+    revision.value++;
   }
 
   /// The saved pattern, trimmed. Empty means "not configured".
   static String get pattern {
+    _refreshCache();
+    return _cachedPattern;
+  }
+
+  static String _readPattern() {
     final stored = _box?.get(_patternKey);
     final value = stored is String ? stored : _memoryPattern;
     return (value ?? '').trim();
@@ -68,12 +93,22 @@ class CustomPosterPrefs {
 
   /// Master switch. Defaults to on (a saved pattern is active).
   static bool get enabled {
+    _refreshCache();
+    return _cachedEnabled;
+  }
+
+  static bool _readEnabled() {
     final stored = _box?.get(_enabledKey);
     return stored is bool ? stored : _memoryEnabled;
   }
 
   /// Surfaces the pattern applies to. Defaults to all of them.
   static Set<CustomPosterSurface> get enabledSurfaces {
+    _refreshCache();
+    return {..._cachedSurfaces};
+  }
+
+  static Set<CustomPosterSurface> _readSurfaces() {
     final stored = _box?.get(_surfacesKey);
     final List<dynamic>? raw = stored is List
         ? stored
@@ -93,6 +128,11 @@ class CustomPosterPrefs {
   /// usual quality / score / sub-dub / progress tags would overlap it. On by
   /// default; turn it off in Settings to keep the labels over custom art.
   static bool get hideLabelsOnCustom {
+    _refreshCache();
+    return _cachedHideLabels;
+  }
+
+  static bool _readHideLabels() {
     final stored = _box?.get(_hideLabelsKey);
     return stored is bool ? stored : (_memoryHideLabels ?? true);
   }
@@ -107,8 +147,10 @@ class CustomPosterPrefs {
     revision.value++;
   }
 
-  static bool isSurfaceEnabled(CustomPosterSurface surface) =>
-      enabledSurfaces.contains(surface);
+  static bool isSurfaceEnabled(CustomPosterSurface surface) {
+    _refreshCache();
+    return _cachedSurfaces.contains(surface);
+  }
 
   /// The pattern a surface should use, or an empty string when the feature,
   /// that surface, or the pattern itself is off. Resolvers short-circuit on
