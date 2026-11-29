@@ -11,6 +11,7 @@ import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
 import '../detail/detail_screen.dart';
@@ -261,6 +262,7 @@ class _BrowseSourceScreenTvViewState extends State<_BrowseSourceScreenTvView> {
             autofocus: i == 0,
             title: item.title,
             logoItem: item,
+            surface: CustomPosterSurface.collections,
             imageUrl: item.cover,
             wideImageUrl: item.banner,
             headers: item.coverHeaders,

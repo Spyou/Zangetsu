@@ -208,6 +208,7 @@ class TvRail extends StatelessWidget {
                             child: PosterCard(
                               title: item.title,
                               logoItem: item,
+                              surface: CustomPosterSurface.home,
                               imageUrl: item.cover,
                               wideImageUrl: item.banner,
                               headers: item.coverHeaders,

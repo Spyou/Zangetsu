@@ -81,6 +81,7 @@ import 'source_catalogue_home_content.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/row_skeleton.dart';
 import '../../core/ui/source_switcher.dart';
 import '../../core/ui/states.dart';
@@ -1209,6 +1210,7 @@ class _HomeViewState extends State<_HomeView> {
             child: PosterCard(
               title: items[i].title,
               logoItem: items[i],
+              surface: CustomPosterSurface.home,
               imageUrl: items[i].cover,
               headers: items[i].coverHeaders,
               cellWidth: widths[i],
