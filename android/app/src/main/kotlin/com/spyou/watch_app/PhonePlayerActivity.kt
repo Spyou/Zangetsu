@@ -675,29 +675,12 @@ class PhonePlayerActivity : Activity() {
             loadingTitle.visibility = View.GONE
         }
         controls = findViewById(R.id.controls)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(controls) { view, insets ->
-            val cutout = insets.displayCutout
-            // The video can fill the window while controls avoid the camera edge.
-            val left = cutout?.safeInsetLeft ?: 0
-            val right = cutout?.safeInsetRight ?: 0
-            view.setPadding(left, 0, right, 0)
-            // A padded container also clips its children to the padding box by
-            // default, which cut the shadows off at the cutout edge.
-            (view as? ViewGroup)?.clipToPadding = false
-            // The shadows sit inside this padded box, so without this they stop
-            // at the cutout and leave a bright strip of video on that side. A
-            // negative margin lets them run out to the real screen edge.
-            for (id in intArrayOf(R.id.top_scrim, R.id.bottom_scrim)) {
-                val scrim = view.findViewById<View>(id) ?: continue
-                val lp = scrim.layoutParams as? FrameLayout.LayoutParams ?: continue
-                if (lp.leftMargin != -left || lp.rightMargin != -right) {
-                    lp.leftMargin = -left
-                    lp.rightMargin = -right
-                    scrim.layoutParams = lp
-                }
-            }
-            insets
-        }
+        // No horizontal cutout inset on the controls, same as the mpv player.
+        // The camera sits mid-edge, well clear of the top and bottom bars, and
+        // honouring its inset only shunted the whole control set sideways: a
+        // wide gap on the camera side, a thin one opposite, and the play button
+        // off the screen centre. The shadows and the controls now both run
+        // edge to edge with equal margins.
         quickActions = findViewById(R.id.quick_actions)
         btnPlay = findViewById(R.id.btn_play)
         seek = findViewById(R.id.seek)
