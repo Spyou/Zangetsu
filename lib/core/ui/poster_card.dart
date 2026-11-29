@@ -161,11 +161,17 @@ int _responsiveColumns(
   required double minimumCellWidth,
   required double spacing,
   required int maxColumns,
+  int minColumns = 1,
 }) {
   final widthLimit = ((availableWidth + spacing) / (minimumCellWidth + spacing))
       .floor()
       .clamp(1, maxColumns);
-  return desired.clamp(1, widthLimit).toInt();
+  // A floor as well as a ceiling: landscape cards used to fall to one
+  // full-width column on a phone when "Large" subtracted one from a base of
+  // two. Clamp the floor to the width limit so a genuinely tiny window can
+  // still use one column rather than overflowing.
+  final floor = minColumns < widthLimit ? minColumns : widthLimit;
+  return desired.clamp(floor, widthLimit).toInt();
 }
 
 /// [tabletFit] false keeps the phone count even on a wide screen, for grids
@@ -191,7 +197,11 @@ int posterGridColumns(BuildContext context, {bool tabletFit = true}) {
     availableWidth: availableWidth,
     minimumCellWidth: wide ? 110 : 72,
     spacing: 12,
-    maxColumns: 6,
+    // Landscape cards are already wide; two across is the phone maximum. The
+    // size preference changes their row width and height, not the column
+    // count, so "Large" can never take over the screen.
+    maxColumns: wide ? 2 : 6,
+    minColumns: wide ? 2 : 1,
   );
 }
 
@@ -410,7 +420,10 @@ class _PosterCardState extends State<PosterCard> {
         fit: artFit,
         fadeInDuration: sl.isRegistered<AppMode>() && sl<AppMode>().isTv
             ? Duration.zero
-            : const Duration(milliseconds: 180),
+            // Match [imageFadeIn]'s 250ms so cached-network and native-image
+            // cards settle at the same speed while scrolling a row.
+            : const Duration(milliseconds: 250),
+        fadeInCurve: Curves.easeOut,
         placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
         errorWidget: (_, _, _) {
           final failed = {...failedUrls, url};
