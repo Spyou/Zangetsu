@@ -477,6 +477,23 @@ void main() {
       await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}');
       expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), 'https://example.com/{imdb_id}');
     });
+
+    test('hideLabelsOnCustomPosters defaults to true', () {
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
+    });
+
+    test('hideLabelsOnCustomPosters round-trips', () async {
+      await CustomPosterPrefs.setHideLabelsOnCustom(false);
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isFalse);
+      await CustomPosterPrefs.setHideLabelsOnCustom(true);
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
+    });
+
+    test('reset restores hideLabelsOnCustomPosters', () async {
+      await CustomPosterPrefs.setHideLabelsOnCustom(false);
+      await CustomPosterPrefs.reset();
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
+    });
   });
 
   group('CustomPosterSource', () {

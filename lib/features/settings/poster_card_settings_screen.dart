@@ -440,6 +440,26 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
                 );
               },
             ),
+            ValueListenableBuilder<int>(
+              valueListenable: CustomPosterPrefs.revision,
+              builder: (context, _, _) {
+                return SettingsTile(
+                  icon: Icons.label_off_outlined,
+                  title: 'Hide labels on custom posters',
+                  subtitle:
+                      'Custom art often includes its own ratings — hide our badges so they do not overlap',
+                  subtitleMaxLines: 2,
+                  onTap: () => CustomPosterPrefs.setHideLabelsOnCustom(
+                    !CustomPosterPrefs.hideLabelsOnCustom,
+                  ),
+                  trailing: Switch.adaptive(
+                    value: CustomPosterPrefs.hideLabelsOnCustom,
+                    activeThumbColor: AppColors.accent,
+                    onChanged: CustomPosterPrefs.setHideLabelsOnCustom,
+                  ),
+                );
+              },
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
@@ -475,7 +495,10 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
                 children: [
                   Expanded(
                     child: FilledButton(
-                      onPressed: _dirty ? _save : null,
+                      // Never persist a pattern the resolver would reject.
+                      onPressed: _dirty && _validationError == null
+                          ? _save
+                          : null,
                       child: Text(l10n.save),
                     ),
                   ),

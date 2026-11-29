@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../poster_source/custom_poster_prefs.dart';
 import 'image_fade.dart';
 import '../aniyomi/aniyomi_image_provider.dart';
 import '../mihon/mihon_image_provider.dart';
@@ -49,6 +50,23 @@ class ContinueCard extends StatefulWidget {
 
 class _ContinueCardState extends State<ContinueCard> {
   bool _pressed = false;
+  bool _customArtFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    CustomPosterPrefs.revision.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    CustomPosterPrefs.revision.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() => _customArtFailed = false);
+  }
 
   void _handleTapDown(TapDownDetails _) => setState(() => _pressed = true);
   void _handleTapUp(TapUpDetails _) => setState(() => _pressed = false);
@@ -60,8 +78,13 @@ class _ContinueCardState extends State<ContinueCard> {
     final memW = (widget.cellWidth * dpr).round();
     final p = widget.progress.clamp(0.0, 1.0);
     final usingCustom =
+        !_customArtFailed &&
         widget.fallbackImageUrl != null &&
         widget.fallbackImageUrl != widget.imageUrl;
+    final hideLabels = usingCustom && CustomPosterPrefs.hideLabelsOnCustom;
+    final artUrl = usingCustom
+        ? widget.imageUrl
+        : (widget.fallbackImageUrl ?? widget.imageUrl);
 
     Widget artwork(String url, [Set<String> failedUrls = const {}]) {
       final fallbackUrl =
@@ -79,7 +102,14 @@ class _ContinueCardState extends State<ContinueCard> {
         placeholder: (context, url) => ColoredBox(color: AppColors.surface2),
         errorWidget: (context, url, err) {
           final failed = {...failedUrls, url};
-          if (fallbackUrl != null) return artwork(fallbackUrl, failed);
+          if (fallbackUrl != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_customArtFailed) {
+                setState(() => _customArtFailed = true);
+              }
+            });
+            return artwork(fallbackUrl, failed);
+          }
           return ColoredBox(color: AppColors.surface2);
         },
       );
@@ -102,7 +132,7 @@ class _ContinueCardState extends State<ContinueCard> {
               fit: StackFit.expand,
               children: [
                 // ── Landscape art (fills the 16:9 cell) ─────────────────────
-                if (widget.imageUrl == null || widget.imageUrl!.isEmpty)
+                if (artUrl == null || artUrl.isEmpty)
                   ColoredBox(color: AppColors.surface2)
                 else if (!usingCustom &&
                     (widget.headers?['x-ani-src'] != null ||
@@ -114,11 +144,11 @@ class _ContinueCardState extends State<ContinueCard> {
                       widget.headers?['x-ani-src'] != null
                           ? AniyomiImage(
                               int.parse(widget.headers!['x-ani-src']!),
-                              widget.imageUrl!,
+                              artUrl,
                             )
                           : MihonImage(
                               int.parse(widget.headers!['x-mihon-src']!),
-                              widget.imageUrl!,
+                              artUrl,
                             ),
                       width: memW,
                     ),
@@ -128,53 +158,57 @@ class _ContinueCardState extends State<ContinueCard> {
                         ColoredBox(color: AppColors.surface2),
                   )
                 else
-                  artwork(widget.imageUrl!),
+                  artwork(artUrl),
 
-                // ── Bottom scrim so the title/episode stay legible ──────────
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.center,
-                      colors: [Color(0xD9000000), Color(0x00000000)],
+                // Custom artwork often carries its own text. Hide our labels
+                // (and the scrim behind them) so nothing overlaps the art.
+                if (!hideLabels) ...[
+                  // ── Bottom scrim so the title/episode stay legible ────────
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.center,
+                        colors: [Color(0xD9000000), Color(0x00000000)],
+                      ),
                     ),
                   ),
-                ),
 
-                // ── Title + episode label, bottom-left (above the bar) ──────
-                Positioned(
-                  left: 10,
-                  right: 10,
-                  bottom: 9,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (widget.subtitle != null &&
-                          widget.subtitle!.isNotEmpty) ...[
-                        const SizedBox(height: 1),
+                  // ── Title + episode label, bottom-left (above the bar) ────
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    bottom: 9,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          widget.subtitle!,
+                          widget.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            fontSize: 11,
+                          style: AppText.body.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
+                        if (widget.subtitle != null &&
+                            widget.subtitle!.isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            widget.subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
 
                 // ── Resume progress bar pinned to the base ──────────────────
                 // FractionallySizedBox (not Expanded/flex) so 0% and 100% both
