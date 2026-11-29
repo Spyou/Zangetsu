@@ -1573,6 +1573,12 @@ class PhonePlayerActivity : Activity() {
         seekBar.layoutParams = seekParams
         seek.thumb = getDrawable(if (mini) R.drawable.phone_watch_seek_thumb else R.drawable.phone_player_seek_thumb)
         seek.progressDrawable = getDrawable(if (mini) R.drawable.phone_watch_seek_track else R.drawable.phone_player_seek_track)
+        // The buffered line, drawn rounded at both ends (the XML clip cut it flat).
+        (seek.progressDrawable.mutate() as? android.graphics.drawable.LayerDrawable)
+            ?.setDrawableByLayerId(
+                android.R.id.secondaryProgress,
+                RoundedLevelDrawable(getColor(R.color.phone_player_buffered), dp(if (mini) 3 else 6)),
+            )
         val radius = seek.thumb.intrinsicWidth / 2
         seek.setPadding(radius, dp(if (mini) 7 else 6), radius, dp(if (mini) 7 else 6))
         seek.thumbOffset = radius
@@ -4388,6 +4394,9 @@ class PhonePlayerActivity : Activity() {
         if (d > 0) {
             val pos = p.currentPosition
             syncSkipSegments(p, pos, d)
+            // The lighter section of the bar: how far ahead of you is already
+            // downloaded, like the mpv player's buffered line.
+            seek.secondaryProgress = (p.bufferedPosition * 1000 / d).toInt().coerceIn(0, 1000)
             if (!scrubbing) {
                 // Keep the drawable at the current position when rotation replaces the track.
                 seek.progress = (pos * 1000 / d).toInt().coerceIn(0, 1000)
