@@ -17,6 +17,7 @@ class ContinueCard extends StatefulWidget {
     super.key,
     required this.title,
     this.imageUrl,
+    this.fallbackImageUrl,
     this.headers,
     required this.progress,
     this.subtitle,
@@ -27,6 +28,11 @@ class ContinueCard extends StatefulWidget {
 
   final String title;
   final String? imageUrl;
+
+  /// Original episode thumbnail / cover. When [imageUrl] is a custom poster
+  /// that fails to load, the card retries this once, inside the same image
+  /// slot — no flicker, no layout change.
+  final String? fallbackImageUrl;
   final Map<String, String>? headers;
 
   /// Playback progress in [0, 1].
@@ -53,6 +59,31 @@ class _ContinueCardState extends State<ContinueCard> {
     final dpr = MediaQuery.of(context).devicePixelRatio;
     final memW = (widget.cellWidth * dpr).round();
     final p = widget.progress.clamp(0.0, 1.0);
+    final usingCustom =
+        widget.fallbackImageUrl != null &&
+        widget.fallbackImageUrl != widget.imageUrl;
+
+    Widget artwork(String url, [Set<String> failedUrls = const {}]) {
+      final fallbackUrl =
+          widget.fallbackImageUrl != null &&
+              widget.fallbackImageUrl != url &&
+              !failedUrls.contains(widget.fallbackImageUrl)
+          ? widget.fallbackImageUrl
+          : null;
+      return CachedNetworkImage(
+        imageUrl: url,
+        httpHeaders: url == widget.fallbackImageUrl ? widget.headers : null,
+        memCacheWidth: memW,
+        fit: BoxFit.cover,
+        fadeInDuration: const Duration(milliseconds: 180),
+        placeholder: (context, url) => ColoredBox(color: AppColors.surface2),
+        errorWidget: (context, url, err) {
+          final failed = {...failedUrls, url};
+          if (fallbackUrl != null) return artwork(fallbackUrl, failed);
+          return ColoredBox(color: AppColors.surface2);
+        },
+      );
+    }
 
     return RepaintBoundary(
       child: GestureDetector(
@@ -73,8 +104,9 @@ class _ContinueCardState extends State<ContinueCard> {
                 // ── Landscape art (fills the 16:9 cell) ─────────────────────
                 if (widget.imageUrl == null || widget.imageUrl!.isEmpty)
                   ColoredBox(color: AppColors.surface2)
-                else if (widget.headers?['x-ani-src'] != null ||
-                    widget.headers?['x-mihon-src'] != null)
+                else if (!usingCustom &&
+                    (widget.headers?['x-ani-src'] != null ||
+                        widget.headers?['x-mihon-src'] != null))
                   // Cloudflare-walled Aniyomi/Mihon image — load via the source's
                   // native client instead of CachedNetworkImage.
                   Image(
@@ -96,17 +128,7 @@ class _ContinueCardState extends State<ContinueCard> {
                         ColoredBox(color: AppColors.surface2),
                   )
                 else
-                  CachedNetworkImage(
-                    imageUrl: widget.imageUrl!,
-                    httpHeaders: widget.headers,
-                    memCacheWidth: memW,
-                    fit: BoxFit.cover,
-                    fadeInDuration: const Duration(milliseconds: 180),
-                    placeholder: (context, url) =>
-                        ColoredBox(color: AppColors.surface2),
-                    errorWidget: (context, url, err) =>
-                        ColoredBox(color: AppColors.surface2),
-                  ),
+                  artwork(widget.imageUrl!),
 
                 // ── Bottom scrim so the title/episode stay legible ──────────
                 const DecoratedBox(

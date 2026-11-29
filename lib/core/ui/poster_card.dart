@@ -6,6 +6,8 @@ import '../cache/app_image_cache.dart';
 import '../di/injector.dart';
 import '../metadata/title_logo_service.dart';
 import '../models/media_item.dart';
+import '../poster_source/custom_poster_prefs.dart';
+import '../poster_source/custom_poster_source.dart';
 import '../stremio/stremio_poster_shape.dart';
 import '../playback/playback_prefs.dart';
 
@@ -45,6 +47,7 @@ class PosterCard extends StatefulWidget {
     this.progressBadge,
     this.topRightBadge,
     this.wideOverride,
+    this.surface,
   });
   final String title;
   final String? imageUrl;
@@ -89,6 +92,11 @@ class PosterCard extends StatefulWidget {
   /// Home catalogue artwork can declare its shape independently of preferences.
   final bool? wideOverride;
   final double cellWidth;
+
+  /// Which Custom Poster Source surface this card belongs to. Null keeps the
+  /// original poster — used by the settings preview, where showing the user's
+  /// live service would hide the very card style they are tuning.
+  final CustomPosterSurface? surface;
 
   /// When false, omit an external title. An inside-image title still follows
   /// the saved placement setting, including TV cards.
@@ -259,6 +267,7 @@ class _PosterCardState extends State<PosterCard> {
   void initState() {
     super.initState();
     PlaybackPrefs.posterRevision.addListener(_refresh);
+    CustomPosterPrefs.revision.addListener(_refresh);
   }
 
   void _refresh() {
@@ -269,6 +278,7 @@ class _PosterCardState extends State<PosterCard> {
   @override
   void dispose() {
     PlaybackPrefs.posterRevision.removeListener(_refresh);
+    CustomPosterPrefs.revision.removeListener(_refresh);
     super.dispose();
   }
 
@@ -306,13 +316,24 @@ class _PosterCardState extends State<PosterCard> {
     );
     final titleBoxHeight = _posterTitleHeight(MediaQuery.textScalerOf(context));
     final stremio = widget.logoItem?.sourceId == 'stremio';
-    final artUrl = stremio
+    final originalArtUrl = stremio
         ? stremioPosterImage(widget.logoItem!, landscape: landscapeMode)
         : widget.wideOverride == null &&
               wide &&
               widget.wideImageUrl?.isNotEmpty == true
         ? widget.wideImageUrl
         : widget.imageUrl;
+    // The settings preview (surface == null) keeps the real artwork. Every
+    // other caller opts into a surface so the per-surface toggles are honest.
+    final customArtUrl = widget.surface == null || widget.logoItem == null
+        ? null
+        : CustomPosterSource.urlForItem(
+            widget.logoItem!,
+            surface: widget.surface!,
+            shape: wide ? 'landscape' : 'poster',
+          );
+    final usingCustomArt = customArtUrl != null;
+    final artUrl = customArtUrl ?? originalArtUrl;
     final overlayTitle =
         titleInside ||
         (stremio &&
@@ -326,8 +347,10 @@ class _PosterCardState extends State<PosterCard> {
     final artFit = BoxFit.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final memW = (widget.cellWidth * dpr).round();
-    final aniSrcId = artUrl == widget.imageUrl ? _aniSrcId : null;
-    final mihonSrcId = artUrl == widget.imageUrl ? _mihonSrcId : null;
+    final aniSrcId =
+        !usingCustomArt && artUrl == widget.imageUrl ? _aniSrcId : null;
+    final mihonSrcId =
+        !usingCustomArt && artUrl == widget.imageUrl ? _mihonSrcId : null;
     // Only wire the press-scale handlers when this card is actually tappable.
     // On TV the card is wrapped in a TvFocusable and passed onTap: null — if we
     // still attached onTapDown/Up/Cancel they'd claim the tap in the gesture
@@ -354,6 +377,15 @@ class _PosterCardState extends State<PosterCard> {
       ],
     );
     Widget networkArtwork(String url, [Set<String> failedUrls = const {}]) {
+      // A custom URL gets exactly one silent retry with the real poster. The
+      // retry runs inside the same CachedNetworkImage error callback, so the
+      // layout never changes and a 404/timeout is invisible to the user.
+      final fallbackUrl =
+          originalArtUrl != null &&
+              originalArtUrl != url &&
+              !failedUrls.contains(originalArtUrl)
+          ? originalArtUrl
+          : null;
       return CachedNetworkImage(
         imageUrl: url,
         cacheManager: AppImageCache.manager,
@@ -366,7 +398,8 @@ class _PosterCardState extends State<PosterCard> {
         placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
         errorWidget: (_, _, _) {
           final failed = {...failedUrls, url};
-          final next = stremio
+          if (fallbackUrl != null) return networkArtwork(fallbackUrl, failed);
+          final next = stremio && !usingCustomArt
               ? stremioPosterImage(
                   widget.logoItem!,
                   landscape: landscapeMode,

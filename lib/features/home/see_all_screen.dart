@@ -8,6 +8,7 @@ import '../../core/stremio/stremio_poster_shape.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/reveal_item.dart';
 import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/zmode_ids.dart';
@@ -35,6 +36,7 @@ class SeeAllScreen extends StatefulWidget {
     this.onSearch,
     this.filterKind,
     this.initialFilters = const MetaFilters(),
+    this.surface = CustomPosterSurface.home,
   });
 
   final String title;
@@ -66,6 +68,9 @@ class SeeAllScreen extends StatefulWidget {
   onSearch;
   final ZKind? filterKind;
   final MetaFilters initialFilters;
+
+  /// Custom Poster Source surface for this grid. See [CustomPosterSurface].
+  final CustomPosterSurface surface;
 
   @override
   State<SeeAllScreen> createState() => _SeeAllScreenState();
@@ -247,6 +252,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
         onSearch: widget.onSearch,
         filterKind: widget.filterKind,
         initialFilters: widget.initialFilters,
+        surface: widget.surface,
       );
     }
     final cellW = posterGridCellWidth(context);
@@ -366,6 +372,7 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
                       child: PosterCard(
                         title: item.title,
                         logoItem: item,
+                        surface: widget.surface,
                         imageUrl: item.cover,
                         wideImageUrl: item.banner,
                         genres: item.genres,
