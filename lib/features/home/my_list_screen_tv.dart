@@ -24,6 +24,7 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/states.dart';
 import '../../core/ui/tracker_entry_sheet.dart';
@@ -387,6 +388,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           autofocus: autofocusFirst && i == 0,
           title: entry.item.title,
           logoItem: entry.item,
+          surface: CustomPosterSurface.library,
           topLeftBadge: behindLabel(entry, context.l10n.comingSoonShort),
           topRightBadge: entry.item.sourceId == stremioSourceId
               ? const StremioLibraryBadge()

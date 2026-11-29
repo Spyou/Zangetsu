@@ -38,6 +38,7 @@ import '../../core/ui/placement_slide.dart';
 import 'animated_library_grid.dart';
 import '../../core/ui/disintegrating_poster.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/series_stacked_cover.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/ui/states.dart';
@@ -1453,6 +1454,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     final card = PosterCard(
       title: entry.item.title,
       logoItem: entry.item,
+      surface: CustomPosterSurface.library,
       topLeftBadge: behindLabel(entry, context.l10n.comingSoonShort),
       topRightBadge: entry is SeriesCardEntry
           ? null

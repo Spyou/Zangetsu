@@ -31,6 +31,7 @@ import '../playback/series_groups.dart';
 import '../playback/list_status_store.dart';
 import '../playback/my_list.dart';
 import '../playback/playback_prefs.dart';
+import '../poster_source/custom_poster_prefs.dart';
 import '../playback/pinned_sources.dart';
 import '../playback/search_history.dart';
 import '../playback/search_prefs.dart';
@@ -457,6 +458,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   sl.registerSingleton<TitlePrefsStore>(TitlePrefsStore());
   await HomeCache.init();
   await PlaybackPrefs.init();
+  await CustomPosterPrefs.init();
   // One-time: Android phones default to the native ExoPlayer player. Absent
   // choices (fresh installs) AND the old Built-in default (empty string —
   // that was the default, not a stance) both move; real external apps stay.

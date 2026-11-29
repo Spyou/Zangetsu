@@ -6,6 +6,8 @@ import '../cache/app_image_cache.dart';
 import '../di/injector.dart';
 import '../metadata/title_logo_service.dart';
 import '../models/media_item.dart';
+import '../poster_source/custom_poster_prefs.dart';
+import '../poster_source/custom_poster_source.dart';
 import '../stremio/stremio_poster_shape.dart';
 import '../playback/playback_prefs.dart';
 
@@ -45,6 +47,7 @@ class PosterCard extends StatefulWidget {
     this.progressBadge,
     this.topRightBadge,
     this.wideOverride,
+    this.surface,
   });
   final String title;
   final String? imageUrl;
@@ -89,6 +92,11 @@ class PosterCard extends StatefulWidget {
   /// Home catalogue artwork can declare its shape independently of preferences.
   final bool? wideOverride;
   final double cellWidth;
+
+  /// Which Custom Poster Source surface this card belongs to. Null keeps the
+  /// original poster — used by the settings preview, where showing the user's
+  /// live service would hide the very card style they are tuning.
+  final CustomPosterSurface? surface;
 
   /// When false, omit an external title. An inside-image title still follows
   /// the saved placement setting, including TV cards.
@@ -255,20 +263,26 @@ bool posterTitleInside(
 class _PosterCardState extends State<PosterCard> {
   bool _pressed = false;
 
+  /// Set when a custom URL fails so the card sticks to the original poster.
+  /// Cleared on any settings change so a new pattern is picked up at once.
+  bool _customArtFailed = false;
+
   @override
   void initState() {
     super.initState();
     PlaybackPrefs.posterRevision.addListener(_refresh);
+    CustomPosterPrefs.revision.addListener(_refresh);
   }
 
   void _refresh() {
     if (!mounted) return;
-    setState(() {});
+    setState(() => _customArtFailed = false);
   }
 
   @override
   void dispose() {
     PlaybackPrefs.posterRevision.removeListener(_refresh);
+    CustomPosterPrefs.revision.removeListener(_refresh);
     super.dispose();
   }
 
@@ -306,15 +320,32 @@ class _PosterCardState extends State<PosterCard> {
     );
     final titleBoxHeight = _posterTitleHeight(MediaQuery.textScalerOf(context));
     final stremio = widget.logoItem?.sourceId == 'stremio';
-    final artUrl = stremio
+    final originalArtUrl = stremio
         ? stremioPosterImage(widget.logoItem!, landscape: landscapeMode)
         : widget.wideOverride == null &&
               wide &&
               widget.wideImageUrl?.isNotEmpty == true
         ? widget.wideImageUrl
         : widget.imageUrl;
+    // The settings preview (surface == null) keeps the real artwork. Every
+    // other caller opts into a surface so the per-surface toggles are honest.
+    final customArtUrl = _customArtFailed ||
+            widget.surface == null ||
+            widget.logoItem == null
+        ? null
+        : CustomPosterSource.urlForItem(
+            widget.logoItem!,
+            surface: widget.surface!,
+            shape: wide ? 'landscape' : 'poster',
+          );
+    final usingCustomArt = customArtUrl != null;
+    // Services like RPDB bake ratings into the artwork. When enabled, drop
+    // every overlay label for this card so nothing is drawn on top of it.
+    final hideLabels = usingCustomArt && CustomPosterPrefs.hideLabelsOnCustom;
+    final artUrl = customArtUrl ?? originalArtUrl;
     final overlayTitle =
-        titleInside ||
+        !hideLabels &&
+        (titleInside ||
         (stremio &&
             landscapeMode &&
             (_posterPrefs?.posterTitlePlacement ??
@@ -322,12 +353,14 @@ class _PosterCardState extends State<PosterCard> {
                 PosterTitlePlacement.adaptive &&
             widget.logoItem!.landscapePoster?.trim().isNotEmpty != true &&
             widget.logoItem!.banner?.trim().isNotEmpty == true &&
-            artUrl == widget.logoItem!.banner);
+            artUrl == widget.logoItem!.banner));
     final artFit = BoxFit.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final memW = (widget.cellWidth * dpr).round();
-    final aniSrcId = artUrl == widget.imageUrl ? _aniSrcId : null;
-    final mihonSrcId = artUrl == widget.imageUrl ? _mihonSrcId : null;
+    final aniSrcId =
+        !usingCustomArt && artUrl == widget.imageUrl ? _aniSrcId : null;
+    final mihonSrcId =
+        !usingCustomArt && artUrl == widget.imageUrl ? _mihonSrcId : null;
     // Only wire the press-scale handlers when this card is actually tappable.
     // On TV the card is wrapped in a TvFocusable and passed onTap: null — if we
     // still attached onTapDown/Up/Cancel they'd claim the tap in the gesture
@@ -337,11 +370,17 @@ class _PosterCardState extends State<PosterCard> {
     final interactive = widget.onTap != null || widget.onLongPress != null;
     final prefs = _posterPrefs;
     final hasBottomBadges =
-        widget.tags.isNotEmpty ||
-        (prefs?.posterProgressBadge == true && widget.progressBadge != null);
+        !hideLabels &&
+        (widget.tags.isNotEmpty ||
+            (prefs?.posterProgressBadge == true &&
+                widget.progressBadge != null));
     final showGenre =
-        wide && prefs?.posterGenreBadge == true && widget.genres.isNotEmpty;
-    final showAdult = prefs?.posterAdultBadge == true && widget.isAdult;
+        !hideLabels &&
+        wide &&
+        prefs?.posterGenreBadge == true &&
+        widget.genres.isNotEmpty;
+    final showAdult =
+        !hideLabels && prefs?.posterAdultBadge == true && widget.isAdult;
     final hasRightBadges = showGenre || showAdult;
     final bottomBadges = Wrap(
       spacing: 4,
@@ -354,6 +393,15 @@ class _PosterCardState extends State<PosterCard> {
       ],
     );
     Widget networkArtwork(String url, [Set<String> failedUrls = const {}]) {
+      // A custom URL gets exactly one silent retry with the real poster. The
+      // retry runs inside the same CachedNetworkImage error callback, so the
+      // layout never changes and a 404/timeout is invisible to the user.
+      final fallbackUrl =
+          originalArtUrl != null &&
+              originalArtUrl != url &&
+              !failedUrls.contains(originalArtUrl)
+          ? originalArtUrl
+          : null;
       return CachedNetworkImage(
         imageUrl: url,
         cacheManager: AppImageCache.manager,
@@ -366,7 +414,17 @@ class _PosterCardState extends State<PosterCard> {
         placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
         errorWidget: (_, _, _) {
           final failed = {...failedUrls, url};
-          final next = stremio
+          if (fallbackUrl != null) {
+            // Show the original art in this frame, then rebuild so its labels
+            // come back and we stop retrying the broken custom URL.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_customArtFailed) {
+                setState(() => _customArtFailed = true);
+              }
+            });
+            return networkArtwork(fallbackUrl, failed);
+          }
+          final next = stremio && !usingCustomArt
               ? stremioPosterImage(
                   widget.logoItem!,
                   landscape: landscapeMode,
@@ -431,12 +489,13 @@ class _PosterCardState extends State<PosterCard> {
                         const DecoratedBox(
                           decoration: BoxDecoration(gradient: _posterTextScrim),
                         ),
-                      if (widget.topRightBadge != null ||
+                      if (!hideLabels &&
+                          (widget.topRightBadge != null ||
                           (widget.qualityBadge != null &&
                               (prefs?.posterQualityBadge ?? true)) ||
                           (widget.scoreBadge != null &&
                               widget.qualityBadge == null &&
-                              (prefs?.posterScoreBadge ?? true)))
+                              (prefs?.posterScoreBadge ?? true))))
                         Positioned(
                           top: 6,
                           right: 6,
@@ -460,10 +519,11 @@ class _PosterCardState extends State<PosterCard> {
                             ],
                           ),
                         ),
-                      if ((widget.topLeftBadge != null &&
+                      if (!hideLabels &&
+                          ((widget.topLeftBadge != null &&
                               (prefs?.posterBehindBadge ?? true)) ||
                           (widget.dubBadge != null &&
-                              (prefs?.posterAudioBadge ?? true)))
+                              (prefs?.posterAudioBadge ?? true))))
                         Positioned(
                           top: 6,
                           left: 6,

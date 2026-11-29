@@ -171,7 +171,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "de": [
@@ -460,7 +476,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "es": [
@@ -749,7 +781,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "fr": [
@@ -1038,7 +1086,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "id": [
@@ -1213,7 +1277,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "it": [
@@ -1502,7 +1582,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "ja": [
@@ -1791,7 +1887,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "pt": [
@@ -1966,7 +2078,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "tr": [
@@ -2141,7 +2269,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "zh": [
@@ -2430,7 +2574,23 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ],
 
   "zh_TW": [
@@ -2719,6 +2879,22 @@
     "autoPlayerFallbackDescription",
     "ambientPlayer",
     "ambientPlayerDescription",
-    "portraitVideoEdgeToEdge"
+    "portraitVideoEdgeToEdge",
+    "customPosterSection",
+    "customPosterUse",
+    "customPosterUseSub",
+    "customPosterHideLabels",
+    "customPosterHideLabelsSub",
+    "customPosterHelp",
+    "customPosterUrlLabel",
+    "customPosterActive",
+    "customPosterApplyTo",
+    "customPosterPlaceholders",
+    "customPosterSurfaceHome",
+    "customPosterSurfaceContinue",
+    "customPosterSurfaceCollections",
+    "customPosterSurfaceLibrary",
+    "customPosterSurfaceSearch",
+    "customPosterSurfaceDetails"
   ]
 }
