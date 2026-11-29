@@ -49,6 +49,7 @@ import '../detail/detail_screen.dart';
 import 'cubit/my_list_cubit.dart';
 import 'series_screen.dart';
 import 'cubit/tracker_list_cubit.dart';
+import 'arrange_tabs_screen.dart';
 import 'library_filter.dart';
 import 'library_tabs.dart';
 import 'my_list_screen_tv.dart';
@@ -140,6 +141,8 @@ class _MyListView extends StatefulWidget {
 
 class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
   late WatchStatus? _statusFilter = widget.initialStatus; // null = All
+  // Until a tab is tapped, the first tab (Watching by default) is on screen.
+  bool _pickedTab = false;
 
   /// Selected AniList custom list, or null. Separate from [_categoryFilter]:
   /// that one is ours and local, this one is AniList's own and lives on their
@@ -664,6 +667,22 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                 child: Text(menuContext.l10n.newEpisodeBadges),
               );
             },
+          ),
+        if (isMyList)
+          MenuItemButton(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ArrangeTabsScreen(
+                    reading: _selectedKind(context).isReading,
+                  ),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+            style: _libraryMenuItemStyle(),
+            leadingIcon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            child: const Text('Arrange tabs'),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1260,7 +1279,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
     // One entry per tab, in the order the row draws them. Each carries its own
     // test rather than a shared filter field, so the pages can live side by
     // side in a TabBarView and be swiped between.
-    final views = <LibraryTab>[
+    final builtViews = <LibraryTab>[
       LibraryTab(
         id: 'all',
         label: context.l10n.all,
@@ -1304,6 +1323,12 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
             test: (e) => e.customLists.contains(name),
           ),
     ];
+    final views = isMyList
+        ? orderLibraryTabs(builtViews, (t) => t.id)
+        : builtViews;
+    final selectedId = (_pickedTab || widget.initialStatus != null || !isMyList)
+        ? _selectedTabId
+        : views.first.id;
 
     // The + creates a list on the AniList account; on My List it makes a local
     // category. Same gesture, different home. Parked beside the row rather
@@ -1315,7 +1340,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
               ? () => _createAniListList(context, tracker)
               : null);
     final selectedView = views.firstWhere(
-      (view) => view.id == _selectedTabId,
+      (view) => view.id == selectedId,
       orElse: () => views.first,
     );
     final shuffleCandidates = modeEntries
@@ -1335,7 +1360,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
     return LibraryTabs(
       tabs: views,
-      selectedId: _selectedTabId,
+      selectedId: selectedId,
       onSelected: _selectTab,
       onAdd: onAdd,
       bodyFor: (view) {
@@ -1504,6 +1529,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
 
   void _selectTab(String id) {
     setState(() {
+      _pickedTab = true;
       _statusFilter = null;
       _categoryFilter = null;
       _customListFilter = null;
