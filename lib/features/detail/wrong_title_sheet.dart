@@ -10,6 +10,7 @@ import '../../core/models/media_item.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/ui/reveal_item.dart';
 import '../../core/ui/states.dart';
@@ -919,6 +920,7 @@ class _Results extends StatelessWidget {
         Widget cell = PosterCard(
           title: r.title,
           logoItem: r,
+          surface: CustomPosterSurface.details,
           imageUrl: r.cover,
           wideImageUrl: r.banner,
           genres: r.genres,

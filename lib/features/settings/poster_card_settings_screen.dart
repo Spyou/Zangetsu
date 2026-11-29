@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../core/di/injector.dart';
 import '../../core/metadata/tmdb.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
+import '../../core/poster_source/custom_poster_url_resolver.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/poster_card.dart';
@@ -315,6 +318,8 @@ class _PosterCardSettingsScreenState extends State<PosterCardSettingsScreen> {
               ),
             ],
           ),
+          const SettingsSectionLabel('Custom Poster Source'),
+          CustomPosterSourceSection(),
         ],
       ),
     );
@@ -348,4 +353,263 @@ class _PosterCardSettingsScreenState extends State<PosterCardSettingsScreen> {
       ],
     ),
   );
+}
+
+class CustomPosterSourceSection extends StatefulWidget {
+  const CustomPosterSourceSection({super.key});
+  @override
+  State<CustomPosterSourceSection> createState() =>
+      CustomPosterSourceSectionState();
+}
+
+class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
+  late TextEditingController _controller;
+  String? _validationError;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: CustomPosterPrefs.pattern);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onPatternChanged(String value) {
+    setState(() {
+      _dirty = value != CustomPosterPrefs.pattern;
+      _validationError = CustomPosterUrlResolver.validatePattern(value);
+    });
+  }
+
+  Future<void> _save() async {
+    await CustomPosterPrefs.setPattern(_controller.text);
+    setState(() {
+      _dirty = false;
+      _controller.text = CustomPosterPrefs.pattern;
+    });
+  }
+
+  Future<void> _clear() async {
+    await CustomPosterPrefs.clearPattern();
+    setState(() {
+      _dirty = false;
+      _controller.clear();
+      _validationError = null;
+    });
+  }
+
+  Future<void> _reset() async {
+    await CustomPosterPrefs.reset();
+    setState(() {
+      _dirty = false;
+      _controller.text = CustomPosterPrefs.pattern;
+      _validationError = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final isActive = CustomPosterPrefs.pattern.trim().isNotEmpty;
+
+    return SettingsCard(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueListenableBuilder<int>(
+              valueListenable: CustomPosterPrefs.revision,
+              builder: (context, _, _) {
+                return SettingsTile(
+                  icon: Icons.image_outlined,
+                  title: 'Use custom posters',
+                  subtitle: 'Replace posters with art from an external service',
+                  subtitleMaxLines: 2,
+                  onTap: () =>
+                      CustomPosterPrefs.setEnabled(!CustomPosterPrefs.enabled),
+                  trailing: Switch.adaptive(
+                    value: CustomPosterPrefs.enabled,
+                    activeThumbColor: AppColors.accent,
+                    onChanged: (v) => CustomPosterPrefs.setEnabled(v),
+                  ),
+                );
+              },
+            ),
+            ValueListenableBuilder<int>(
+              valueListenable: CustomPosterPrefs.revision,
+              builder: (context, _, _) {
+                return SettingsTile(
+                  icon: Icons.label_off_outlined,
+                  title: 'Hide labels on custom posters',
+                  subtitle:
+                      'Custom art often includes its own ratings — hide our badges so they do not overlap',
+                  subtitleMaxLines: 2,
+                  onTap: () => CustomPosterPrefs.setHideLabelsOnCustom(
+                    !CustomPosterPrefs.hideLabelsOnCustom,
+                  ),
+                  trailing: Switch.adaptive(
+                    value: CustomPosterPrefs.hideLabelsOnCustom,
+                    activeThumbColor: AppColors.accent,
+                    onChanged: CustomPosterPrefs.setHideLabelsOnCustom,
+                  ),
+                );
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                'Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {imdb_id}, {tmdb_id}, {id}, {type}, {shape} are replaced per title. If a placeholder has no value, the original poster is kept.',
+                style: AppText.caption.copyWith(color: AppColors.textSecondary),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _controller,
+                onChanged: _onPatternChanged,
+                maxLines: 2,
+                style: AppText.body.copyWith(
+                  fontFamily: 'monospace',
+                ),
+                decoration: InputDecoration(
+                  labelText: 'URL pattern',
+                  hintText:
+                      'https://example.com/poster?id={imdb_id}&type={type}',
+                  errorText: _validationError,
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      // Never persist a pattern the resolver would reject.
+                      onPressed: _dirty && _validationError == null
+                          ? _save
+                          : null,
+                      child: Text(l10n.save),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: isActive ? _clear : null,
+                      child: Text(l10n.clear),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (isActive)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _reset,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.accent,
+                          side: BorderSide(color: AppColors.accent),
+                        ),
+                        child: Text(l10n.reset),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (isActive) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  'Custom poster source is active',
+                  style: AppText.caption.copyWith(color: AppColors.accent),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Apply custom posters to',
+                  style: AppText.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: CustomPosterPrefs.revision,
+                builder: (context, _, _) {
+                  return Column(
+                    children: [
+                      for (final surface in CustomPosterSurface.values)
+                        _SurfaceToggleRow(
+                          surface: surface,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Supported placeholders: {id}, {id_type}, {typed_id}, {type}, {shape}, {imdb_id}, {tmdb_id}, {tvdb_id}, {kitsu_id}, {anilist_id}, {mal_id}, {anidb_id}. Optional form: {imdb_id?}. Pipe syntax: {imdb_id|tmdb_id|tvdb_id}.',
+                style: AppText.caption.copyWith(
+                  color: AppColors.textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SurfaceToggleRow extends StatelessWidget {
+  const _SurfaceToggleRow({required this.surface});
+
+  final CustomPosterSurface surface;
+
+  static String _label(BuildContext context, CustomPosterSurface surface) {
+    switch (surface) {
+      case CustomPosterSurface.home:
+        return 'Home rows';
+      case CustomPosterSurface.continueWatching:
+        return 'Continue Watching';
+      case CustomPosterSurface.collections:
+        return 'Collections';
+      case CustomPosterSurface.library:
+        return 'My List / Library';
+      case CustomPosterSurface.search:
+        return 'Search results';
+      case CustomPosterSurface.details:
+        return 'Detail screen (Recommendations, Relations)';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = CustomPosterPrefs.isSurfaceEnabled(surface);
+    return SettingsTile(
+      icon: Icons.check_circle_outline,
+      title: _label(context, surface),
+      subtitle: '',
+      subtitleMaxLines: 1,
+      onTap: () {
+        CustomPosterPrefs.setSurfaceEnabled(surface, !enabled);
+      },
+      trailing: Switch.adaptive(
+        value: enabled,
+        activeThumbColor: AppColors.accent,
+        onChanged: (v) => CustomPosterPrefs.setSurfaceEnabled(surface, v),
+      ),
+    );
+  }
 }

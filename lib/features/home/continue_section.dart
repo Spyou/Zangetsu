@@ -7,6 +7,8 @@ import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/playback/watch_history.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
+import '../../core/poster_source/custom_poster_source.dart';
 import '../../core/reading/read_history.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/continue_card.dart';
@@ -223,19 +225,33 @@ class ContinueWatchingRow extends StatelessWidget {
           final e = history[i];
           final key = watchGhostKey(e);
           final exiting = exitingIds.contains(key) && onExited != null;
-          Widget card = ContinueCard(
-            title: e.showTitle,
-            // Prefer the landscape episode thumbnail; fall back to the
-            // portrait cover (older entries / sources without them).
-            imageUrl: e.thumbnail ?? e.cover,
-            headers: e.coverHeaders,
-            progress: e.progress,
-            cellWidth: 190,
-            subtitle: e.episodeNumber != null
-                ? 'Episode ${e.episodeNumber!.toInt()}'
-                : null,
-            onTap: () => onResume(e),
-            onLongPress: () => onLongPress(e),
+          final originalImage = e.thumbnail ?? e.cover;
+          Widget card = ValueListenableBuilder<int>(
+            valueListenable: CustomPosterPrefs.revision,
+            builder: (context, _, _) {
+              final customImage = CustomPosterSource.urlForHistory(
+                e,
+                surface: CustomPosterSurface.continueWatching,
+                shape: 'landscape',
+              );
+              return ContinueCard(
+                title: e.showTitle,
+                // Prefer the landscape episode thumbnail; fall back to the
+                // portrait cover (older entries / sources without them).
+                // A custom poster, when configured, replaces the art and
+                // keeps the original for the load-error retry.
+                imageUrl: customImage ?? originalImage,
+                fallbackImageUrl: originalImage,
+                headers: e.coverHeaders,
+                progress: e.progress,
+                cellWidth: 190,
+                subtitle: e.episodeNumber != null
+                    ? 'Episode ${e.episodeNumber!.toInt()}'
+                    : null,
+                onTap: () => onResume(e),
+                onLongPress: () => onLongPress(e),
+              );
+            },
           );
           if (exiting) {
             card = DisintegratingPoster(
