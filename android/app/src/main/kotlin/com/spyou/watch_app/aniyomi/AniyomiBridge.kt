@@ -228,7 +228,11 @@ class AniyomiBridge(
                             val fl = if (!filtersJson.isNullOrBlank()) {
                                 src.getFilterList().also { AniyomiFilterJson.applySelectionJson(it, filtersJson) }
                             } else {
-                                AnimeFilterList()
+                                // Extensions read their default filters (JKAnime does, and
+                                // crashes on an empty list), as Aniyomi and our manga bridge
+                                // pass them. A source whose list can't be built keeps the
+                                // old empty list.
+                                runCatching { src.getFilterList() }.getOrElse { AnimeFilterList() }
                             }
                             val page2 = src.getSearchAnime(page, query, fl)
                             AniyomiJson.animesToJson(page2.animes)
@@ -618,6 +622,9 @@ private fun MethodChannel.Result.failWith(err: Throwable, code: String) {
     if (cf != null) {
         error("CLOUDFLARE", cf.url, null)
     } else {
+        // Dart only gets the type and message, so keep the stack in logcat:
+        // a NullPointerException from inside an extension is otherwise untraceable.
+        android.util.Log.e("AniyomiBridge", "$code failed", err)
         error(code, "${err::class.java.simpleName}: ${err.message}", null)
     }
 }
