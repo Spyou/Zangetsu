@@ -103,6 +103,58 @@ class _Field extends StatelessWidget {
   }
 }
 
+/// "Forgot password?" for every sign-in screen: asks for the account email
+/// (prefilled with [email]) and sends a Supabase reset link. Works signed out.
+Future<void> showForgotPasswordDialog(
+  BuildContext context, {
+  String email = '',
+}) async {
+  final controller = TextEditingController(text: email);
+  final target = await showDialog<String>(
+    context: context,
+    builder: (dctx) => AlertDialog(
+      title: Text(context.l10n.resetPassword),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            "Enter your account email and we'll send a link to set a new "
+            'password.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: context.l10n.email,
+              hintText: context.l10n.youExampleCom,
+            ),
+            onSubmitted: (v) => Navigator.of(dctx).pop(v.trim()),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dctx).pop(),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dctx).pop(controller.text.trim()),
+          child: Text(context.l10n.sendLink),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (target == null || target.isEmpty || !context.mounted) return;
+  final err = await sl<AuthCubit>().sendRecovery(target);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(err ?? context.l10n.resetLinkSent)));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Login
 // ─────────────────────────────────────────────────────────────────────────────
@@ -132,55 +184,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (ok && context.mounted) Navigator.of(context).pop();
   }
 
-  /// context.l10n.forgotPassword — ask for the account email and send an Appwrite
-  /// recovery link (completed on the hosted reset page). Works while signed out.
-  Future<void> _forgotPassword(BuildContext context) async {
-    final controller = TextEditingController(text: _email.text.trim());
-    final email = await showDialog<String>(
-      context: context,
-      builder: (dctx) => AlertDialog(
-        title: Text(context.l10n.resetPassword),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              "Enter your account email and we'll send a link to set a new "
-              'password.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: context.l10n.email,
-                hintText: context.l10n.youExampleCom,
-              ),
-              onSubmitted: (v) => Navigator.of(dctx).pop(v.trim()),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dctx).pop(),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dctx).pop(controller.text.trim()),
-            child: Text(context.l10n.sendLink),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (email == null || email.isEmpty || !context.mounted) return;
-    final err = await context.read<AuthCubit>().sendRecovery(email);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(err ?? context.l10n.resetLinkSent)));
-  }
-
   @override
   Widget build(BuildContext context) {
     if (sl<AppMode>().isTv) return const LoginScreenTv();
@@ -204,7 +207,8 @@ class _LoginScreenState extends State<LoginScreen> {
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: TextButton(
-            onPressed: () => _forgotPassword(context),
+            onPressed: () =>
+                showForgotPasswordDialog(context, email: _email.text.trim()),
             child: Text(context.l10n.forgotPassword),
           ),
         ),

@@ -11,7 +11,7 @@ import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
 import '../auth/auth_cubit.dart';
-import '../auth/auth_screens.dart' show SignupScreen;
+import '../auth/auth_screens.dart' show SignupScreen, showForgotPasswordDialog;
 
 /// Fades + lifts its child in once when [active] is true, staggered by
 /// [order].
@@ -478,6 +478,14 @@ class _OnbAccountPageState extends State<OnbAccountPage> {
           ),
         ),
         const SizedBox(height: 6),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            onPressed: () =>
+                showForgotPasswordDialog(context, email: _email.text.trim()),
+            child: Text(context.l10n.forgotPassword),
+          ),
+        ),
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: TextButton(
