@@ -88,6 +88,9 @@ class AppleCompanion {
   /// Commands that can take many seconds; presses are refused while one runs.
   // Catalogue requests can hold the wire for many seconds.
   static const _slowActions = {
+    'skipSettings',
+    'playerSettings',
+    'setPlayerSetting',
     'catalogues',
     'search',
     'detail',
@@ -995,6 +998,7 @@ class AppleCompanion {
       return {'ok': true};
     }
     if ([
+      'skipSettings',
       'catalogues',
       'search',
       'detail',

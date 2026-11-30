@@ -32,6 +32,9 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
   /// Human-readable Bluetooth status from native code, shown in settings.
   String bluetoothDetail = '';
 
+  /// Skip preferences waiting to be pushed to the TV on the next poll tick.
+  Map<String, dynamic>? _pendingSkip;
+
   /// Guards against overlapping poll ticks.
   bool _polling = false;
 
@@ -89,6 +92,7 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
     if (_started) return;
     _started = true;
     WidgetsBinding.instance.addObserver(this);
+    PlaybackPrefs.remoteSkipChanges.addListener(_skipChanged);
     RemoteKeyboardPrompter.start();
     await refreshConnection();
     // Phones that never paired a TV pay nothing: the poller only runs while a
@@ -105,6 +109,7 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
       _polling = true;
       await refreshConnection();
       if (companion) {
+        if (_pendingSkip != null) await _pushSkip(_pendingSkip!);
         try {
           await command('state');
         } catch (_) {}
@@ -182,6 +187,38 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
       error = userMessage(e);
       notifyListeners();
     }
+  }
+
+  /// Sends queued skip settings once without blocking the state poll.
+  ///
+  /// A TV that refuses them (an older build answers "Unknown command") drops
+  /// the values instead of retrying every tick, and the refusal never shows
+  /// as an error banner. A lost link keeps them for the next tick.
+  Future<void> _pushSkip(Map<String, dynamic> values) async {
+    final before = error;
+    try {
+      await command('skipSettings', values);
+      if (identical(values, _pendingSkip)) _pendingSkip = null;
+    } catch (e) {
+      if (e is! PlatformException &&
+          connected &&
+          identical(values, _pendingSkip)) {
+        _pendingSkip = null;
+      }
+      error = before;
+      notifyListeners();
+    }
+  }
+
+  /// Forwards shared skip preferences; the remote does not maintain separate skip settings.
+  void _skipChanged() {
+    if (!sl.isRegistered<PlaybackPrefs>()) return;
+    final p = sl<PlaybackPrefs>();
+    _pendingSkip = {
+      'skipIntro': p.skipIntro,
+      'megaSkip': p.megaSkip,
+      'megaSkipSeconds': p.megaSkipSeconds,
+    };
   }
 
   /// Dispatches touch controls; releases bypass queued commands to avoid stuck held keys.
@@ -391,6 +428,7 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    PlaybackPrefs.remoteSkipChanges.removeListener(_skipChanged);
     playback.dispose();
     keyboard.dispose();
     super.dispose();

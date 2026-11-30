@@ -64,8 +64,9 @@ class RemotePanel extends StatelessWidget {
   /// Open the connection manager, the QR scanner and phone-side search.
   final VoidCallback onManage, onScan, onSearch;
 
-  /// Called with a shortcut id (`phone`, `episodes`, `sources`, `quality`,
-  /// `audio`, `subtitles`) from the now-playing chips.
+  /// Called with a shortcut id (`episodes`, `sources`, `quality`, `audio`,
+  /// `subtitles`, `tvSettings`) from the now-playing chips; `tvSettings` is
+  /// shown only when the TV reports `settingsVersion: 1`.
   final ValueChanged<String> onShortcut;
 
   /// Sends a remote command name with its arguments to the TV, for example
@@ -352,12 +353,12 @@ class RemotePanel extends StatelessWidget {
     );
 
     const shortcutItems = [
-      ('phone', 'Phone', 'Continue on phone', Icons.smartphone_rounded),
       ('episodes', 'Episodes', 'Episodes', Icons.video_library_outlined),
       ('sources', 'Sources', 'Sources', Icons.source_outlined),
       ('quality', 'Quality', 'Quality', Icons.high_quality_outlined),
       ('audio', 'Audio', 'Audio', Icons.audiotrack_rounded),
       ('subtitles', 'Subtitles', 'Subtitles', Icons.subtitles_outlined),
+      ('tvSettings', 'TV settings', 'TV player settings', Icons.tune_rounded),
     ];
     final chips = SizedBox(
       height: 40,
@@ -366,7 +367,9 @@ class RemotePanel extends StatelessWidget {
         child: Row(
           children: [
             for (final item in shortcutItems)
-              if (item.$1 != 'quality' || state['qualitySelection'] != false)
+              if ((item.$1 != 'quality' ||
+                      state['qualitySelection'] != false) &&
+                  (item.$1 != 'tvSettings' || state['settingsVersion'] == 1))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _Pill(
