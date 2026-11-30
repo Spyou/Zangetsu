@@ -4,8 +4,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:media_kit/media_kit.dart'
-    show AudioTrack, SubtitleTrack, Track;
+import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack, Track;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -939,7 +938,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _applyPlayerSystemUi();
     // Fullscreen holds the saved orientation, or follows the sensor.
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   void _enterWatchPage({bool fromRotation = false}) {
@@ -949,7 +948,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => _presentation = PlayerPresentation.watchPage);
     _portraitMode = true;
     _applyPlayerSystemUi();
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   /// Physical orientation the last presentation decision was made for. Manual
@@ -992,7 +991,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (initial == PlayerPresentation.watchPage) {
       _startAmbientSampler();
       _portraitMode = true;
-      SystemChrome.setPreferredOrientations(_orientationLock);
+      unawaited(_lockOrientation());
     } else {
       _applyOrientationWhenCovered();
     }
@@ -1112,6 +1111,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _portraitMode ? 'portrait' : 'landscape',
         );
 
+  static const MethodChannel _deviceChannel = MethodChannel(
+    'com.spyou.watch_app/device',
+  );
+
+  /// Applies [_orientationLock]. Flutter turns "landscape left + right" into
+  /// USER_LANDSCAPE, which obeys the phone's Auto-rotate toggle, so with it off
+  /// the player never flips to the other landscape side. On a phone in plain
+  /// landscape we then ask Android for SENSOR_LANDSCAPE, like the Android
+  /// player, so it flips either way.
+  Future<void> _lockOrientation() async {
+    await SystemChrome.setPreferredOrientations(_orientationLock);
+    // Re-read after the await: a later call (portrait toggle, closing the
+    // player) may have changed the lock, and must not be overridden here.
+    final lock = _orientationLock;
+    final bothLandscapes =
+        lock.length == 2 &&
+        lock.contains(DeviceOrientation.landscapeLeft) &&
+        lock.contains(DeviceOrientation.landscapeRight);
+    if (!mounted ||
+        !Platform.isAndroid ||
+        sl<AppMode>().isTv ||
+        !bothLandscapes) {
+      return;
+    }
+    try {
+      await _deviceChannel.invokeMethod<void>('sensorLandscape');
+    } catch (_) {
+      // Older native build: keep Flutter's landscape lock as it was.
+    }
+  }
+
   /// Manual layout changes hold that orientation for this session.
   /// The saved orientation preference is unchanged.
   void _toggleOrientation() {
@@ -1128,7 +1158,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _followSensor = false;
       _portraitMode = !_portraitMode;
     });
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
     _bumpControls();
   }
 
@@ -1138,7 +1168,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _applyOrientation() {
     if (_orientationApplied || !mounted || _docked) return;
     _orientationApplied = true;
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   /// Apply orientation after the opening transition so its snapshot cannot
@@ -2697,7 +2727,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     // Back to whichever orientation you were watching in — not landscape by
     // default, or a portrait session would end up sideways after a settings trip.
-    await SystemChrome.setPreferredOrientations(_orientationLock);
+    await _lockOrientation();
     _applyPlayerSystemUi();
     if (!mounted) return;
     if (wasPlaying && !_c.player.state.playing) _c.togglePlay();
@@ -5413,9 +5443,7 @@ class _ScreenRemotePlayer implements TvRemotePlayer {
       case 'seek':
         _guardSeek();
         final dur = c.player.state.duration.inMilliseconds;
-        c.seekTo(
-          Duration(milliseconds: _int(cmd['positionMs']).clamp(0, dur)),
-        );
+        c.seekTo(Duration(milliseconds: _int(cmd['positionMs']).clamp(0, dur)));
       case 'seekBy':
         _guardSeek();
         c.seekBy(

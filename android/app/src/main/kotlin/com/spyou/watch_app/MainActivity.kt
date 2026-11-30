@@ -1455,6 +1455,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                 "libmpv.so missing from ${library.parent}; ABIs=${android.os.Build.SUPPORTED_ABIS.joinToString()}", null)
                         }
                     }
+                    // Both landscape sides by sensor, even with Auto-rotate off. Flutter's
+                    // own landscape lock maps to USER_LANDSCAPE, which obeys that toggle.
+                    "sensorLandscape" -> {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        result.success(null)
+                    }
                     "isTv" -> {
                         val uiModeManager = getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager
                         val isTv = uiModeManager.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
