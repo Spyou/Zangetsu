@@ -174,8 +174,11 @@ class _SearchScreenState extends State<SearchScreen> {
         // metadata search no longer shows — Home already carries Trending,
         // Popular and Recently released, and repeating them here cost a
         // request per visit and showed the wrong mode's picks anyway (it
-        // was fetched once and cached for the life of the bloc).
-        if (scope != SearchScope.library && widget.fixedSourceId != 'stremio') {
+        // was fetched once and cached for the life of the bloc). The TV
+        // search page never shows the strip either, so TV skips the fetch.
+        if (!sl<AppMode>().isTv &&
+            scope != SearchScope.library &&
+            widget.fixedSourceId != 'stremio') {
           bloc.add(const SearchStarted());
         }
         final q = widget.initialQuery?.trim();

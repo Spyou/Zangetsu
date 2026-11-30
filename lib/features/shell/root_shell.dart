@@ -55,7 +55,8 @@ import 'root_shell_tv.dart';
 /// field.
 ///
 /// [searchFixedSourceId] pins the Search page to one source catalogue. TV
-/// leaves it null; the phone dock passes [dockSearchFixedSourceId].
+/// passes [tvSearchFixedSourceId]; the phone dock passes
+/// [dockSearchFixedSourceId].
 List<Widget> buildShellPages(
   ValueNotifier<int>? searchFocusSignal, {
   bool homeIsActive = true,
@@ -93,6 +94,19 @@ String? dockSearchFixedSourceId([ContentMode? mode]) {
           : null);
   if (m == null) return HomeCataloguePrefs.sourceId;
   return HomeCataloguePrefs.sourceIdFor(m);
+}
+
+/// What the TV Search rail page searches: the installed source Home's Source
+/// Catalogue is showing in [mode] (the current mode when omitted), or null
+/// for the usual metadata search.
+///
+/// Unlike [dockSearchFixedSourceId] this leaves Stremio out: the TV search
+/// page has no Stremio results layout, so a Stremio Home keeps the metadata
+/// search it had before.
+String? tvSearchFixedSourceId([ContentMode? mode]) {
+  if (!HomeCataloguePrefs.sourceSelected) return null;
+  final id = dockSearchFixedSourceId(mode);
+  return id == 'stremio' ? null : id;
 }
 
 /// App-level navigation shell — a reorderable dock (3-5 tabs, [NavPrefs])
