@@ -17,6 +17,7 @@ import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
+import '../../core/tv/tv_marquee_text.dart';
 import '../../core/tv/tv_poster_tile.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
@@ -30,6 +31,9 @@ import '../../core/zmode/genre_catalog.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../../core/zmode/zmode_module.dart';
 import '../../core/zmode/zmode_prefs.dart';
+import '../companion/tv_search_source_bridge.dart';
+import '../search/search_target.dart';
+import '../../core/zmode/metadata_provider_prefs.dart';
 import '../detail/detail_screen.dart';
 import 'genres_screen_tv.dart';
 import 'tv_search_input_screen.dart';
@@ -57,6 +61,10 @@ class SearchScreenTv extends StatefulWidget {
     this.forceMode,
     this.fixedSourceId,
     this.fixedSourceName,
+    this.metadataPrefer,
+    this.target,
+    this.onTargetPicked,
+    this.initialFilters,
   });
 
   final String? initialQuery;
@@ -74,6 +82,22 @@ class SearchScreenTv extends StatefulWidget {
   /// Pins this screen to Home's selected Source Catalogue source.
   final String? fixedSourceId;
   final String? fixedSourceName;
+
+  /// Metadata provider picked for this search; null runs on the saved one.
+  final PreferredProvider? metadataPrefer;
+
+  /// What this search runs on, shown on the target chip; null hides the
+  /// chip (no target can be named).
+  final SearchTarget? target;
+
+  /// Asks the parent to rebuild the search for another target, with the
+  /// text typed so far.
+  final void Function(SearchTarget target, String draft, MetaFilters filters)?
+  onTargetPicked;
+
+  /// Catalogue filters already applied when the page opens (carried over a
+  /// target switch).
+  final MetaFilters? initialFilters;
 
   @override
   State<SearchScreenTv> createState() => _SearchScreenTvState();
@@ -110,6 +134,17 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initialQuery ?? '');
+    final carried = widget.initialFilters;
+    if (carried != null && carried.isNotEmpty) {
+      _metaFilters = carried;
+      // Classic metadata search takes them through its bloc; New style
+      // reads _metaFilters for its recommendations directly.
+      if (_isLibrary) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_newSearch) applyMetaFilters(context, carried);
+        });
+      }
+    }
     _controller.addListener(_onFieldText);
     if (sl.isRegistered<SearchPrefs>()) {
       _stylePrefs = sl<SearchPrefs>();
@@ -178,15 +213,22 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   /// Searches the current catalogue with the same source and genre restrictions.
   Future<List<MediaItem>> _loadTypingRecommendations(String query) async {
     if (_isLibrary && sl.isRegistered<MetadataRepository>()) {
-      return sl<MetadataRepository>().tvSearchWithSourceRecovery(
-        query,
-        filters: _metaFilters,
-      );
+      final prefer = widget.metadataPrefer;
+      return prefer == null
+          ? sl<MetadataRepository>().tvSearchWithSourceRecovery(
+              query,
+              filters: _metaFilters,
+            )
+          : sl<MetadataRepository>().tvSearchWithSourceRecovery(
+              query,
+              filters: _metaFilters,
+              prefer: prefer,
+            );
     }
     if (sl.isRegistered<SourceRepository>()) {
       final result = await sl<SourceRepository>().searchStatus(
         query,
-        sourceId: widget.fixedSourceId,
+        sourceId: _pinnedSourceId,
         cache: true,
       );
       return result.items;
@@ -226,6 +268,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
 
   @override
   void dispose() {
+    TvSearchSourceBridge.instance.detach(this);
     _stylePrefs?.removeListener(_onStyleChanged);
     ZModePrefs.revision.removeListener(_onStreamKind);
     _controller.removeListener(_onFieldText);
@@ -246,7 +289,34 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   }
 
   void _openDetail(MediaItem item) {
-    Navigator.push(context, DetailScreen.route(item));
+    // A metadata result opens on the provider this search ran on.
+    final prefer = _isLibrary ? widget.metadataPrefer : null;
+    Navigator.push(context, DetailScreen.route(item, prefer: prefer));
+  }
+
+  /// Whether Filters and Genres can apply here: a provider picked for this
+  /// search always can (one that cannot filter hands filtered searches to
+  /// AniList or TMDB); otherwise the saved provider decides, since a source
+  /// or Stremio search switches to it for filters.
+  bool get _metaSupportsFilters {
+    if (!sl.isRegistered<MetadataRepository>()) return false;
+    if (_isLibrary && widget.metadataPrefer != null) return true;
+    return sl<MetadataRepository>().supportsFilters;
+  }
+
+  /// Filters exist only for metadata search: on a source or Stremio target,
+  /// applying [filters] switches this search to the saved metadata provider
+  /// with them. Returns false when there is no metadata target to switch to.
+  bool _switchToMetadataWith(MetaFilters filters) {
+    final onPicked = widget.onTargetPicked;
+    if (onPicked == null) return false;
+    for (final t in _targets()) {
+      if (t.isMetadata) {
+        onPicked(t, _controller.text, filters);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Records submitted drafts without navigating away from inline search.
@@ -268,16 +338,18 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       context,
       _metaFilters,
       useDialog: true,
+      canFilter: _metaSupportsFilters,
     );
     if (picked == null || !mounted) return;
+    if (!_isLibrary && _switchToMetadataWith(picked)) return;
     setState(() => _metaFilters = picked);
-    if (!_newSearch) applyMetaFilters(context, _metaFilters);
+    // Only a metadata search takes these filters into its bloc.
+    if (!_newSearch && _isLibrary) applyMetaFilters(context, _metaFilters);
   }
 
   /// Applies a genre directly to New search without opening the Classic page.
   Future<void> _openNewGenres() async {
-    if (!sl.isRegistered<MetadataRepository>() ||
-        !sl<MetadataRepository>().supportsFilters) {
+    if (!_metaSupportsFilters) {
       await _openMetaFilters();
       return;
     }
@@ -323,11 +395,11 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       ),
     );
     if (picked == null || !mounted) return;
-    setState(
-      () => _metaFilters = _metaFilters.copyWith(
-        genres: picked.isEmpty ? [] : [picked],
-      ),
+    final withGenre = _metaFilters.copyWith(
+      genres: picked.isEmpty ? [] : [picked],
     );
+    if (!_isLibrary && _switchToMetadataWith(withGenre)) return;
+    setState(() => _metaFilters = withGenre);
   }
 
   /// Places source, genre, and filter actions beneath the compact keyboard.
@@ -338,6 +410,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       String label,
       VoidCallback action, {
       bool selected = false,
+      bool marquee = false,
     }) => TvFocusable(
       key: ValueKey(id),
       waitForKeyUp: true,
@@ -358,73 +431,94 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
           color: focused || selected ? Colors.white : AppColors.surface2,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: focused || selected
-                    ? Colors.black
-                    : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: focused || selected
-                      ? Colors.black
-                      : AppColors.textPrimary,
+        // A long label (source names) scrolls instead of shrinking.
+        child: marquee
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: focused || selected
+                        ? Colors.black
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: TvMarqueeText(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: focused || selected
+                            ? Colors.black
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 16,
+                      color: focused || selected
+                          ? Colors.black
+                          : AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: focused || selected
+                            ? Colors.black
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
-    if (!_isLibrary) {
-      if (widget.fixedSourceId != null) {
-        return Text(
-          '${context.l10n.searching} ${widget.fixedSourceName ?? widget.fixedSourceId}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        );
-      }
-      return BlocBuilder<SearchBloc, SearchState>(
-        buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
-        builder: (context, state) => Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            chip(
-              'tv-search-scope-all',
-              Icons.travel_explore_rounded,
-              context.l10n.allSources,
-              () => context.read<SearchBloc>().add(
-                const SearchScopeChanged(false),
-              ),
-              selected: !state.currentSourceOnly,
+    // All-sources search (Z Mode off): keep the All / Current chips, above
+    // the Filters / Genres / target row.
+    final Widget? scopeChips = !_isLibrary && _pinnedSourceId == null
+        ? BlocBuilder<SearchBloc, SearchState>(
+            buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
+            builder: (context, state) => Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                chip(
+                  'tv-search-scope-all',
+                  Icons.travel_explore_rounded,
+                  context.l10n.allSources,
+                  () => context.read<SearchBloc>().add(
+                    const SearchScopeChanged(false),
+                  ),
+                  selected: !state.currentSourceOnly,
+                ),
+                chip(
+                  'tv-search-scope-current',
+                  Icons.filter_center_focus_rounded,
+                  context.l10n.currentSource,
+                  () => context.read<SearchBloc>().add(
+                    const SearchScopeChanged(true),
+                  ),
+                  selected: state.currentSourceOnly,
+                ),
+              ],
             ),
-            chip(
-              'tv-search-scope-current',
-              Icons.filter_center_focus_rounded,
-              context.l10n.currentSource,
-              () => context.read<SearchBloc>().add(
-                const SearchScopeChanged(true),
-              ),
-              selected: state.currentSourceOnly,
-            ),
-          ],
-        ),
-      );
-    }
+          )
+        : null;
     final count = metaFilterActiveCount(_metaFilters);
-    return LayoutBuilder(
+    final controls = LayoutBuilder(
       builder: (context, constraints) {
         // Match the three action-key columns, including their horizontal inset.
         Widget slot(Widget child) => SizedBox(
@@ -453,6 +547,22 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
                 _openNewGenres,
               ),
             ),
+            // What the search runs on; OK opens the list to change it.
+            if (_currentTarget != null)
+              slot(
+                BlocBuilder<SearchBloc, SearchState>(
+                  buildWhen: (a, b) => a.switchedSourceId != b.switchedSourceId,
+                  builder: (context, _) => chip(
+                    'tv-search-target',
+                    Icons.swap_horiz_rounded,
+                    _currentTarget == null
+                        ? context.l10n.searchIn
+                        : _targetName(_currentTarget!),
+                    _openTargetPicker,
+                    marquee: true,
+                  ),
+                ),
+              ),
             if (count > 0)
               slot(
                 chip(
@@ -466,11 +576,18 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         );
       },
     );
+    if (scopeChips == null) return controls;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [scopeChips, const SizedBox(height: 6), controls],
+    );
   }
 
   Widget _libraryControls() {
     final filterCount = metaFilterActiveCount(_metaFilters);
     final showAdult =
+        sl.isRegistered<PlaybackPrefs>() &&
         sl<PlaybackPrefs>().adultMetadata &&
         (!sl.isRegistered<ViewerProfileStore>() ||
             sl<ViewerProfileStore>().adultMetadataAllowed);
@@ -540,6 +657,10 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
               );
             },
           ),
+          if (_currentTarget != null) ...[
+            const SizedBox(width: 12),
+            _targetPill(),
+          ],
           const SizedBox(width: 12),
           Expanded(child: _activeFilterChips()),
           if (showAdult) ...[const SizedBox(width: 12), _tvAdultToggle()],
@@ -581,7 +702,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
               semanticLabel: label,
               onTap: () {
                 setState(() => _metaFilters = without);
-                applyMetaFilters(context, without);
+                if (_isLibrary) applyMetaFilters(context, without);
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -624,7 +745,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
               onTap: () {
                 final cleared = MetaFilters(adult: _metaFilters.adult);
                 setState(() => _metaFilters = cleared);
-                applyMetaFilters(context, cleared);
+                if (_isLibrary) applyMetaFilters(context, cleared);
               },
               builder: (focused) => Padding(
                 padding: const EdgeInsets.symmetric(
@@ -653,7 +774,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       variant: TvFocusVariant.pill,
       onTap: () {
         setState(() => _metaFilters = _metaFilters.copyWith(adult: !on));
-        applyMetaFilters(context, _metaFilters);
+        if (_isLibrary) applyMetaFilters(context, _metaFilters);
       },
       builder: (focused) {
         final active = on || focused;
@@ -684,6 +805,8 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     );
   }
 
+  /// All sources / Current source chips for an all-sources search (Z Mode
+  /// off), as before the target chip existed.
   Widget _sourcesScopeChips() {
     return BlocBuilder<SearchBloc, SearchState>(
       buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
@@ -763,18 +886,241 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     );
   }
 
-  Widget _fixedSourceLabel() => Padding(
-    padding: const EdgeInsets.fromLTRB(48, 0, 48, 12),
-    child: Text(
-      '${context.l10n.searching} ${widget.fixedSourceName ?? widget.fixedSourceId}',
-      style: AppText.body.copyWith(color: AppColors.accent),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+  /// `Searching <target>` pill for the Classic layout; OK opens
+  /// [_openTargetPicker] so D-pad users can change what Search runs on.
+  Widget _targetPill() => BlocBuilder<SearchBloc, SearchState>(
+    buildWhen: (a, b) => a.switchedSourceId != b.switchedSourceId,
+    builder: (context, _) => TvFocusable(
+      key: const ValueKey('tv-search-target'),
+      // Open on release, like the New-style chip, so the release of this OK
+      // press cannot land on the list it opens.
+      waitForKeyUp: true,
+      requireKeyDown: true,
+      variant: TvFocusVariant.float,
+      scale: 1.0,
+      borderRadius: 999,
+      semanticLabel: _targetLabel,
+      onTap: _openTargetPicker,
+      builder: (focused) {
+        final fg = focused ? Colors.black : AppColors.accent;
+        return Container(
+          decoration: BoxDecoration(
+            color: focused ? Colors.white : AppColors.surface2,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.swap_horiz_rounded, size: 20, color: fg),
+              const SizedBox(width: 8),
+              // Long source names scroll like a song title.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: TvMarqueeText(
+                  _targetLabel,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     ),
   );
 
+  /// Source this pinned search queries now (switched on this page, or the
+  /// Home Source Catalogue one); null when Search is not pinned to a source.
+  String? get _pinnedSourceId =>
+      context.read<SearchBloc>().pinnedSourceId ?? widget.fixedSourceId;
+
+  /// What this search runs on now: the pinned source (which can change
+  /// inside the bloc) or else the target the parent reports.
+  SearchTarget? get _currentTarget {
+    final pinned = _pinnedSourceId;
+    if (pinned != null) return SearchTarget.source(pinned);
+    final target = widget.target;
+    // After an Anime <-> Movie/TV switch a picked provider may no longer
+    // apply (the repository then uses the saved one); name that instead.
+    if (target != null && target.isMetadata) {
+      final targets = _targets();
+      if (!targets.contains(target)) {
+        for (final t in targets) {
+          if (t.isMetadata) return t;
+        }
+      }
+    }
+    return target;
+  }
+
+  /// Display name of [target] here.
+  String _targetName(SearchTarget target) {
+    final fixedName = widget.fixedSourceName;
+    if (fixedName != null && target.sourceId == widget.fixedSourceId) {
+      return fixedName;
+    }
+    return searchTargetName(target, allSources: context.l10n.allSources);
+  }
+
+  /// `Searching <target>` for the chip and pill.
+  String get _targetLabel {
+    final target = _currentTarget;
+    return target == null
+        ? context.l10n.searchIn
+        : '${context.l10n.searching} ${_targetName(target)}';
+  }
+
+  /// Targets the picker and the phone remote offer: metadata providers,
+  /// Stremio, all sources (only when Z Mode is off) and installed sources.
+  List<SearchTarget> _targets() =>
+      tvSearchTargets(includeAllSources: !ZModePrefs.enabled);
+
+  /// What the phone remote shows for this search: the current target and
+  /// every target it can switch to (`{id, name, sources: [{id, name}]}`).
+  Map<String, dynamic>? _remoteSnapshot() {
+    if (!mounted) return null;
+    final current = _currentTarget;
+    if (current == null) return null;
+    return {
+      'id': current.id,
+      'name': _targetName(current),
+      'sources': [
+        for (final t in _targets()) {'id': t.id, 'name': _targetName(t)},
+      ],
+    };
+  }
+
+  /// Shares this search with the phone remote while it is the page on screen
+  /// (active rail tab, no route on top), and stops sharing otherwise. Runs
+  /// after each build: the shell rebuilds this page on every tab switch, and
+  /// [routeIsCurrent] comes from [ModalRoute.of] in build so a route covering
+  /// it rebuilds it too.
+  void _syncRemoteSource(bool routeIsCurrent) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final onScreen =
+          _currentTarget != null && _isActiveShellTab && routeIsCurrent;
+      if (onScreen) {
+        TvSearchSourceBridge.instance.attach(
+          this,
+          snapshot: _remoteSnapshot,
+          onSwitch: (id) {
+            final target = SearchTarget.fromId(id);
+            if (target == null || !_targets().contains(target)) {
+              throw StateError('That source is not available on the TV.');
+            }
+            _switchTarget(target);
+          },
+          changes: context.read<SearchBloc>().stream,
+        );
+      } else {
+        TvSearchSourceBridge.instance.detach(this);
+      }
+    });
+  }
+
+  /// D-pad list of everything this search can run on, focus on the current
+  /// one. Picking one changes this search page only; the saved metadata
+  /// provider and Home's catalogue stay as they are.
+  Future<void> _openTargetPicker() async {
+    final current = _currentTarget;
+    final targets = _targets();
+    if (targets.isEmpty) return;
+    final picked = await showDialog<SearchTarget>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(context.l10n.searchIn),
+        children: [
+          SizedBox(
+            width: 420,
+            height: 360,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                for (final t in targets)
+                  TvFocusable(
+                    key: ValueKey('tv-search-target-${t.id}'),
+                    waitForKeyUp: true,
+                    // The OK that opened this list must not pick a row.
+                    requireKeyDown: true,
+                    autofocus:
+                        t == current ||
+                        (!targets.contains(current) &&
+                            identical(t, targets.first)),
+                    onTap: () => Navigator.pop(dialogContext, t),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _targetName(t),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (t == current) const Icon(Icons.check, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _switchTarget(picked);
+  }
+
+  /// Switches this search to [target] (from the page's picker or the phone
+  /// remote). One source to another stays in this search (results swap in
+  /// place); anything else asks [SearchScreen] to rebuild the search for the
+  /// new target, carrying the typed text over.
+  void _switchTarget(SearchTarget target) {
+    if (!mounted || target == _currentTarget) return;
+    final bloc = context.read<SearchBloc>();
+    final id = target.sourceId;
+    if (id != null &&
+        bloc.fixedSourceId != null &&
+        (id == bloc.fixedSourceId ||
+            bloc.switchableSources().any((s) => s.id == id))) {
+      _switchSource(id);
+      return;
+    }
+    widget.onTargetPicked?.call(target, _controller.text, _metaFilters);
+  }
+
+  /// Switches this pinned search to [sourceId] inside the bloc. A typed but
+  /// not yet submitted query is searched on the new source too, so the
+  /// results panel never comes up empty.
+  void _switchSource(String sourceId) {
+    if (!mounted) return;
+    final bloc = context.read<SearchBloc>();
+    bloc.add(SearchPinnedSourceChanged(sourceId));
+    final draft = _controller.text.trim();
+    if (draft.isNotEmpty && draft != bloc.state.query.trim()) {
+      bloc.add(SearchRunRequested(draft));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Only the small watcher depends on the route, so a route pushed over
+    // the shell does not rebuild this whole (often offstage) page.
+    return _RouteCurrentWatcher(
+      onBuild: _syncRemoteSource,
+      child: _buildPage(context),
+    );
+  }
+
+  /// The search page itself; see [build].
+  Widget _buildPage(BuildContext context) {
     if (_newSearch) {
       Widget keyboard(SearchState? state) => TvSearchInputScreen(
         key: const ValueKey('tv-new-search-page'),
@@ -783,7 +1129,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         inlineSearch: true,
         controls: _newSearchControls(),
         requestKey:
-            '${_metaFilters.toJson()}:${widget.fixedSourceId}:${ZModePrefs.streamKind}',
+            '${_metaFilters.toJson()}:${state?.switchedSourceId ?? widget.fixedSourceId}:${ZModePrefs.streamKind}',
         recentQueries: widget.history?.recent() ?? const [],
         loadRecommendations: _loadTypingRecommendations,
         onQueryChanged: (query) => _controller.text = query,
@@ -906,12 +1252,14 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
                       ],
                     ),
                   ),
-                  if (_isLibrary)
+                  if (_isLibrary || _pinnedSourceId != null)
                     _libraryControls()
-                  else if (widget.fixedSourceId != null)
-                    _fixedSourceLabel()
-                  else
+                  else ...[
                     _sourcesScopeChips(),
+                    // Filters, Genres and the target pill, as on every
+                    // other target.
+                    if (widget.target != null) _libraryControls(),
+                  ],
                   // ── Results / states ──────────────────────────────────────────────
                   Expanded(
                     child: BlocBuilder<SearchBloc, SearchState>(
@@ -970,10 +1318,10 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   ///
   /// Hidden when the catalogue cannot filter, exactly as the phone card is.
   Widget _genresEntry() {
-    final canFilter =
-        sl.isRegistered<MetadataRepository>() &&
-        sl<MetadataRepository>().supportsFilters;
-    if (!canFilter) return const SizedBox.shrink();
+    if (!_metaSupportsFilters) return const SizedBox.shrink();
+    // Browses on the provider this search runs on (the saved one for a
+    // source or Stremio search).
+    final prefer = _isLibrary ? widget.metadataPrefer : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(48, 4, 48, 0),
       child: Align(
@@ -984,7 +1332,9 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
           waitForKeyUp: true,
           semanticLabel: context.l10n.genres,
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const GenresScreenTv()),
+            MaterialPageRoute<void>(
+              builder: (_) => GenresScreenTv(prefer: prefer),
+            ),
           ),
           builder: (focused) {
             final fg = focused ? Colors.black : AppColors.accent;
@@ -1328,5 +1678,24 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         );
       },
     );
+  }
+}
+
+/// Calls [onBuild] with whether its route is the current one, on every build
+/// of its own: the first one and each time the route's status changes. Keeps
+/// that route dependency off the large search page around it.
+class _RouteCurrentWatcher extends StatelessWidget {
+  const _RouteCurrentWatcher({required this.onBuild, required this.child});
+
+  /// Receives `ModalRoute.of(context)?.isCurrent`, true outside any route.
+  final void Function(bool routeIsCurrent) onBuild;
+
+  /// The page shown unchanged.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    onBuild(ModalRoute.of(context)?.isCurrent ?? true);
+    return child;
   }
 }

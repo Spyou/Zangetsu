@@ -162,3 +162,15 @@ class SearchRetryRequested extends SearchEvent {
   @override
   List<Object?> get props => [sourceId];
 }
+
+/// Switches a pinned (Home Source Catalogue) search to [sourceId] for this
+/// search page only, and re-runs the current query there.
+class SearchPinnedSourceChanged extends SearchEvent {
+  const SearchPinnedSourceChanged(this.sourceId);
+
+  /// Installed source to search from now on.
+  final String sourceId;
+
+  @override
+  List<Object?> get props => [sourceId];
+}

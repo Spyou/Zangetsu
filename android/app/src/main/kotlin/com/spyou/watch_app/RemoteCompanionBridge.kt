@@ -164,6 +164,10 @@ class RemoteCompanionBridge(activity: Activity) {
                 "receiverDartPlayer" -> { CompanionReceiver.dartPlayer = call.arguments == true; result.success(null) }
                 "receiverClosePlayer" -> { TvPlayerActivity.active?.finish(); result.success(null) }
                 // Dart pushes the selected TV text box (JSON) or null; state replies embed it.
+                "receiverSearchSource" -> {
+                    CompanionReceiver.searchSource = (call.arguments as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    result.success(null)
+                }
                 "receiverKeyboard" -> {
                     CompanionReceiver.keyboard = (call.arguments as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
                     result.success(null)

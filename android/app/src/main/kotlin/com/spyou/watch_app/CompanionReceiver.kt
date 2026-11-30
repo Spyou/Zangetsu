@@ -86,6 +86,8 @@ object CompanionReceiver {
     @Volatile var keyboard: JSONObject? = null
     /** Phone keyboard commands that are forwarded to the Dart TvKeyboardBridge. */
     val keyboardActions = setOf("keyboardOpen", "keyboardInput", "keyboardSubmit", "keyboardDismiss")
+    /** Source of the open TV Search page pushed from Dart ({id, name, sources}); written on the main thread. */
+    @Volatile var searchSource: JSONObject? = null
     /** True while the TCP listener is running. */
     val hosting get() = server != null
 
@@ -247,6 +249,7 @@ object CompanionReceiver {
         connections.forEach { runCatching { it.close() } }; connections.clear()
         pin = ""; port = 0; bluetoothStatus = "Bluetooth off"
         keyboard = null
+        searchSource = null
     }
 
     /** Revokes client credentials and rotates pairing secrets before another pairing attempt. */
@@ -473,6 +476,11 @@ object CompanionReceiver {
         if (CompanionVisibility.foreground && !CompanionVisibility.playerForeground) keyboard?.let { JSONObject(it.toString()) } ?: JSONObject.NULL
         else JSONObject.NULL
 
+    /** Copy of the pushed Search page source, only while the app (not the player) is in front. */
+    private fun searchSourceSnapshot(): Any =
+        if (CompanionVisibility.foreground && !CompanionVisibility.playerForeground) searchSource?.let { JSONObject(it.toString()) } ?: JSONObject.NULL
+        else JSONObject.NULL
+
     /** Keyboard reply used when no text box can take phone input right now. */
     private fun keyboardRefused() = JSONObject().put("ok", false).put("keyboard", JSONObject.NULL)
 
@@ -521,6 +529,7 @@ object CompanionReceiver {
                 fun withApp(state: JSONObject) = state
                     .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
                     .put("keyboardVersion", 1).put("keyboard", keyboardSnapshot())
+                    .put("searchSource", searchSourceSnapshot())
                 if (player != null) {
                     done(withApp(player.companionState()))
                 } else if (dartPlayer && channel != null) {
@@ -547,6 +556,17 @@ object CompanionReceiver {
                         override fun notImplemented() { done(keyboardRefused()) }
                     })
                 }
+            } else if (action == "searchSource") {
+                // Switches the open TV Search page's source; Dart answers {ok, searchSource} or {error}.
+                val bridge = channel ?: error("Catalogue is not ready")
+                check(CompanionVisibility.foreground && !CompanionVisibility.playerForeground) { "Open Search on the TV first." }
+                bridge.invokeMethod("request", command.toString(), object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        done((result as? String)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject().put("error", "TV search did not answer"))
+                    }
+                    override fun error(code: String, message: String?, details: Any?) { done(JSONObject().put("error", message ?: "TV search failed")) }
+                    override fun notImplemented() { done(JSONObject().put("error", "Update Zangetsu on the TV")) }
+                })
             } else if (action == "systemVolume" || action == "systemMute") {
                 val audio = (activity ?: player ?: error("TV unavailable")).getSystemService(android.media.AudioManager::class.java)
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (action == "systemMute") android.media.AudioManager.ADJUST_TOGGLE_MUTE else if (command.optInt("direction") > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)

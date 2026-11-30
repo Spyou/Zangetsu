@@ -14,6 +14,7 @@ import '../../core/tv/tv_focusable.dart';
 import '../../core/zmode/anilist_catalogue.dart';
 import '../../core/zmode/genre_catalog.dart';
 import '../../core/zmode/metadata_filters.dart';
+import '../../core/zmode/metadata_provider_prefs.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../../core/zmode/zmode_module.dart';
@@ -33,7 +34,11 @@ import 'see_all_screen.dart';
 /// focusable tiles, a wider grid, and no [Navigator] chrome, because this is a
 /// rail destination rather than a pushed page.
 class GenresScreenTv extends StatefulWidget {
-  const GenresScreenTv({super.key});
+  const GenresScreenTv({super.key, this.prefer});
+
+  /// Metadata provider to browse on instead of the saved one (the provider
+  /// picked for the TV search this was opened from); null uses the saved one.
+  final PreferredProvider? prefer;
 
   @override
   State<GenresScreenTv> createState() => _GenresScreenTvState();
@@ -51,9 +56,12 @@ class _GenresScreenTvState extends State<GenresScreenTv> {
       (!sl.isRegistered<ViewerProfileStore>() ||
           sl<ViewerProfileStore>().adultMetadataAllowed);
 
-  bool get _canFilter =>
-      sl.isRegistered<MetadataRepository>() &&
-      sl<MetadataRepository>().supportsFilters;
+  bool get _canFilter {
+    if (!sl.isRegistered<MetadataRepository>()) return false;
+    final prefer = widget.prefer;
+    // A picked provider that cannot filter browses on one that can.
+    return prefer != null || sl<MetadataRepository>().supportsFilters;
+  }
 
   ZKind get _kind =>
       browseKindFor(sl<ContentModeCubit>().state, ZModePrefs.streamKind);
@@ -83,6 +91,7 @@ class _GenresScreenTvState extends State<GenresScreenTv> {
       final res = await sl<MetadataRepository>().searchFiltered(
         '',
         filters: genreFilters(kAdultGenre),
+        prefer: widget.prefer,
       );
       final withCover = res.where((m) => m.cover?.isNotEmpty ?? false);
       if (withCover.isEmpty || !mounted) return;
@@ -111,7 +120,11 @@ class _GenresScreenTvState extends State<GenresScreenTv> {
     setState(() => _opening = genre);
     List<MediaItem> first;
     try {
-      first = await repo.searchFiltered('', filters: filters);
+      first = await repo.searchFiltered(
+        '',
+        filters: filters,
+        prefer: widget.prefer,
+      );
     } catch (_) {
       first = const [];
     }
@@ -122,9 +135,16 @@ class _GenresScreenTvState extends State<GenresScreenTv> {
         builder: (_) => SeeAllScreen(
           title: genre,
           items: first,
-          onTap: (m) => Navigator.push(context, DetailScreen.route(m)),
-          onLoadMore: (page) =>
-              repo.searchFiltered('', filters: filters, page: page),
+          onTap: (m) => Navigator.push(
+            context,
+            DetailScreen.route(m, prefer: widget.prefer),
+          ),
+          onLoadMore: (page) => repo.searchFiltered(
+            '',
+            filters: filters,
+            page: page,
+            prefer: widget.prefer,
+          ),
         ),
       ),
     );

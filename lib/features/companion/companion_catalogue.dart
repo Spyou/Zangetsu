@@ -15,6 +15,7 @@ import '../../core/tv/tv_keyboard_bridge.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../player/tv_native_player.dart';
 import 'tv_remote_settings.dart';
+import 'tv_search_source_bridge.dart';
 
 /// TV-side handler for phone remote catalogue requests (search, detail, play, player remote, keyboard).
 ///
@@ -71,7 +72,9 @@ class CompanionCatalogue {
       // An open mpv player reloads every skip pref on any skip key.
       final mpv = TvRemotePlayers.current;
       if (mpv != null) {
-        unawaited(mpv.applySetting('skipIntro', p.skipIntro).catchError((_) {}));
+        unawaited(
+          mpv.applySetting('skipIntro', p.skipIntro).catchError((_) {}),
+        );
       }
     });
     channel.setMethodCallHandler((call) async {
@@ -244,6 +247,9 @@ class CompanionCatalogue {
       case 'keyboardDismiss':
         // Phone keyboard: Android native 'request' path and Apple catalogue.
         return TvKeyboardBridge.instance.handle(request);
+      case 'searchSource':
+        // Phone remote switching the open TV Search page's source.
+        return TvSearchSourceBridge.instance.handle(request);
       default:
         throw StateError('Unsupported catalogue command');
     }
