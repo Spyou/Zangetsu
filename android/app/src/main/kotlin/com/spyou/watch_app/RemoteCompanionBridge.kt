@@ -154,6 +154,14 @@ class RemoteCompanionBridge(activity: Activity) {
                     })
                 }
                 "receiverForget" -> { CompanionReceiver.forgetPhones(); result.success(receiverState()) }
+                // Dart pushes the TV's skip prefs ({skipIntro, megaSkip, megaSkipSeconds}) to the open native player.
+                "receiverSkipPrefs" -> { TvPlayerActivity.active?.companionSkipPrefs(JSONObject(call.arguments as Map<*, *>)); result.success(null) }
+                // Remote TV settings: applies the given keys live to the native player and returns its live values (null without one).
+                "receiverPlayerSettings" -> result.success(TvPlayerActivity.active?.let { it.companionSettings(JSONObject(call.arguments as Map<*, *>)); it.companionLive() })
+                // Live speed / sleep timer of the native player for the settings snapshot; null without one.
+                "receiverPlayerLive" -> result.success(TvPlayerActivity.active?.companionLive())
+                // Dart reports whether its mpv player is registered, so state polls and commands go to Dart.
+                "receiverDartPlayer" -> { CompanionReceiver.dartPlayer = call.arguments == true; result.success(null) }
                 "receiverClosePlayer" -> { TvPlayerActivity.active?.finish(); result.success(null) }
                 // Dart pushes the selected TV text box (JSON) or null; state replies embed it.
                 "receiverKeyboard" -> {
@@ -481,7 +489,7 @@ class RemoteCompanionBridge(activity: Activity) {
     fun sendCompanion(command: JSONObject, result: MethodChannel.Result) = sendCompanion(command, result, generation, false)
 
     /** Actions that only read from the TV, so sending them twice can never do something twice. */
-    private val retryableActions = setOf("state", "catalogues", "search", "detail")
+    private val retryableActions = setOf("state", "catalogues", "search", "detail", "playerSettings")
 
     /**
      * Runs one exchange on the preferred link. [gen] is the connection generation the request
