@@ -428,9 +428,20 @@ class SourceCatalogueHomeContentState
     // No hero lives in this widget to absorb the dropped first row the way
     // the main Home screen's does — show every row the source returned.
     final rows = sections;
+    // A source can return several rows from one home entry (AllMovieLand
+    // returns eight from "Home"), and every row then carries the same
+    // categoryId. Count repeats so each row still gets its own key.
+    final seen = <String, int>{};
     final keys = [
       for (var i = 0; i < rows.length; i++)
-        ValueKey(rows[i].more?.categoryId ?? '${rows[i].title}:$i'),
+        ValueKey((
+          rows[i].more?.categoryId ?? '${rows[i].title}:$i',
+          seen.update(
+            rows[i].more?.categoryId ?? '${rows[i].title}:$i',
+            (n) => n + 1,
+            ifAbsent: () => 0,
+          ),
+        )),
     ];
     final indices = {for (var i = 0; i < keys.length; i++) keys[i]: i};
     return SliverMainAxisGroup(
