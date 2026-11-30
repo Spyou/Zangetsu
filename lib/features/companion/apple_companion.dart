@@ -7,6 +7,7 @@ import '../../core/platform/apple_tv.dart';
 import '../../core/tv/tv_keyboard_bridge.dart';
 import '../../core/ui/global_messenger.dart';
 import 'companion_wire.dart';
+import 'tv_search_source_bridge.dart';
 
 /// Method channel the remote UI talks to on every platform.
 ///
@@ -950,6 +951,10 @@ class AppleCompanion {
         'keyboard': player['active'] == true || !_keyboardReachable
             ? null
             : TvKeyboardBridge.instance.snapshot(),
+        // Source of the open Search page, under the same conditions.
+        'searchSource': player['active'] == true || !_keyboardReachable
+            ? null
+            : TvSearchSourceBridge.instance.snapshot(),
       };
     }
     // The AVKit modal pauses Flutter's lifecycle, so skip the guard while it plays.
@@ -1005,8 +1010,12 @@ class AppleCompanion {
       'play',
       'browseStatus',
       'openFromPhone',
+      'searchSource',
     ].contains(action)) {
       if (catalogue == null) throw StateError('Catalogue is not ready');
+      if (action == 'searchSource' && playerActive) {
+        throw StateError('Open Search on the TV first.');
+      }
       return catalogue!(c);
     }
     const playerActions = [

@@ -40,6 +40,7 @@ import '../../core/stremio/stremio_ref.dart';
 import '../../core/state/active_source_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/zmode/metadata_provider_prefs.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/l10n.dart';
@@ -65,6 +66,7 @@ import 'see_all_screen.dart';
 import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
 import '../search/bloc/search_state.dart';
+import '../search/search_target.dart';
 
 /// Dedicated search screen pushed from the Home header search icon.
 /// What a freshly opened Search starts filtered by.
@@ -160,25 +162,83 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchScope.sources => sl<SourceRepository>(),
   };
 
-  Widget _searchTree(SearchScope scope) {
+  /// TV only: the target picked on the search page (metadata provider,
+  /// Stremio, all sources or one source), for this page only. Null follows
+  /// Home: [_scope] and [SearchScreen.fixedSourceId].
+  SearchTarget? _tvTarget;
+
+  /// Typed text carried into the search rebuilt by a target switch.
+  String? _carryQuery;
+
+  /// Catalogue filters carried into the search rebuilt by a target switch.
+  MetaFilters? _carryFilters;
+
+  @override
+  void didUpdateWidget(SearchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Home picked another catalogue: it decides again what Search runs on.
+    if (oldWidget.fixedSourceId != widget.fixedSourceId) {
+      _tvTarget = null;
+      _carryQuery = null;
+      _carryFilters = null;
+    }
+  }
+
+  /// What the TV search runs on now, for its target chip; null when it
+  /// cannot be named (no metadata provider registered).
+  SearchTarget? _tvTargetFor(SearchScope scope, String? sourceId) {
+    final picked = _tvTarget;
+    if (picked != null) return picked;
+    if (sourceId != null) return SearchTarget.source(sourceId);
+    if (scope == SearchScope.sources) return const SearchTarget.allSources();
+    final targets = tvSearchTargets();
+    return targets.isNotEmpty && targets.first.isMetadata
+        ? targets.first
+        : null;
+  }
+
+  /// Switches the TV search to [target], carrying [draft] (searched on the
+  /// new target when not empty) and the catalogue [filters] over.
+  void _onTvTargetPicked(
+    SearchTarget target,
+    String draft,
+    MetaFilters filters,
+  ) {
+    setState(() {
+      _tvTarget = target;
+      _carryQuery = draft.trim().isEmpty ? null : draft.trim();
+      _carryFilters = filters.isEmpty ? null : filters;
+    });
+  }
+
+  Widget _searchTree(
+    SearchScope scope, {
+    String? sourceId,
+    PreferredProvider? prefer,
+    String? initialQuery,
+  }) {
     return BlocProvider(
-      key: ValueKey((scope, widget.fixedSourceId)),
+      key: ValueKey((scope, sourceId, prefer)),
       create: (_) {
         final bloc = SearchBloc(
           repo: _repoForScope(scope),
           history: sl<SearchHistory>(),
           forceMode: widget.forceMode,
-          fixedSourceId: widget.fixedSourceId,
+          fixedSourceId: sourceId,
+          metadataPrefer: scope == SearchScope.library ? prefer : null,
         );
         // SearchStarted only fetches the idle "Top picks" strip, which the
         // metadata search no longer shows — Home already carries Trending,
         // Popular and Recently released, and repeating them here cost a
         // request per visit and showed the wrong mode's picks anyway (it
-        // was fetched once and cached for the life of the bloc).
-        if (scope != SearchScope.library && widget.fixedSourceId != 'stremio') {
+        // was fetched once and cached for the life of the bloc). The TV
+        // search page never shows the strip either, so TV skips the fetch.
+        if (!sl<AppMode>().isTv &&
+            scope != SearchScope.library &&
+            sourceId != 'stremio') {
           bloc.add(const SearchStarted());
         }
-        final q = widget.initialQuery?.trim();
+        final q = initialQuery?.trim();
         // An initial query (e.g. "see all results" from Home) runs the
         // full search straight away rather than waiting for the user to
         // type.
@@ -191,17 +251,21 @@ class _SearchScreenState extends State<SearchScreen> {
       // duplication of bloc creation.
       child: sl<AppMode>().isTv
           ? SearchScreenTv(
-              initialQuery: widget.initialQuery,
+              initialQuery: initialQuery,
               history: sl<SearchHistory>(),
               scope: scope,
               forceMode: widget.forceMode,
-              fixedSourceId: widget.fixedSourceId,
-              fixedSourceName: widget.fixedSourceId == null
+              fixedSourceId: sourceId,
+              fixedSourceName: sourceId == null
                   ? null
-                  : sl<SourceRepository>().displayName(widget.fixedSourceId!),
+                  : sl<SourceRepository>().displayName(sourceId),
+              metadataPrefer: prefer,
+              target: _tvTargetFor(scope, sourceId),
+              onTargetPicked: _onTvTargetPicked,
+              initialFilters: _carryFilters,
             )
           : _SearchView(
-              initialQuery: widget.initialQuery,
+              initialQuery: initialQuery,
               showBack: widget.showBack,
               focusSignal: widget.focusSignal,
               scope: scope,
@@ -221,10 +285,40 @@ class _SearchScreenState extends State<SearchScreen> {
     // rebuilding the offstage Search tab (results grid + bloc tree) while
     // Home is visible is a multi-second hitch. [SearchScreenTv] skips
     // stream-kind rebuilds unless the Search shell tab is active.
-    if (sl<AppMode>().isTv) return _searchTree(_scope);
+    if (sl<AppMode>().isTv) {
+      // A pick that no longer applies (content mode or Anime <-> Movie/TV
+      // changed, source removed) falls back to following Home.
+      final picked = _tvTarget;
+      if (picked != null &&
+          !tvSearchTargets(
+            includeAllSources: !ZModePrefs.enabled,
+          ).contains(picked)) {
+        _tvTarget = null;
+        _carryQuery = null;
+        _carryFilters = null;
+      }
+      final target = _tvTarget;
+      final scope = target == null
+          ? _scope
+          : target.isMetadata
+          ? SearchScope.library
+          : SearchScope.sources;
+      return _searchTree(
+        scope,
+        sourceId: target == null ? widget.fixedSourceId : target.sourceId,
+        prefer: target?.provider,
+        // After a pick only the carried text runs, never the route's own
+        // starting query again.
+        initialQuery: target != null ? _carryQuery : widget.initialQuery,
+      );
+    }
     return ValueListenableBuilder<int>(
       valueListenable: ZModePrefs.revision,
-      builder: (context, _, _) => _searchTree(_scope),
+      builder: (context, _, _) => _searchTree(
+        _scope,
+        sourceId: widget.fixedSourceId,
+        initialQuery: widget.initialQuery,
+      ),
     );
   }
 }
@@ -316,7 +410,7 @@ class _SearchViewState extends State<_SearchView>
   /// pending skeletons, so a mismatch shows up as skeletons for sources that
   /// are never queried.
   List<({String id, String name})> get _modeSources {
-    final fixedSourceId = widget.fixedSourceId;
+    final fixedSourceId = context.read<SearchBloc>().pinnedSourceId;
     if (fixedSourceId != null) {
       return _repo.loadedSources
           .where((source) => source.id == fixedSourceId)
@@ -1125,9 +1219,11 @@ class _SearchViewState extends State<_SearchView>
   /// active source live via [ActiveSourceCubit], same as the old pill did.
   Widget _sourceLine() {
     return BlocBuilder<SearchBloc, SearchState>(
-      buildWhen: (p, c) => p.currentSourceOnly != c.currentSourceOnly,
+      buildWhen: (p, c) =>
+          p.currentSourceOnly != c.currentSourceOnly ||
+          p.switchedSourceId != c.switchedSourceId,
       builder: (context, state) {
-        final fixedSourceId = widget.fixedSourceId;
+        final fixedSourceId = context.read<SearchBloc>().pinnedSourceId;
         final currentOnly = fixedSourceId != null || state.currentSourceOnly;
         return BlocBuilder<ActiveSourceCubit, String>(
           builder: (context, activeId) {
@@ -1140,7 +1236,7 @@ class _SearchViewState extends State<_SearchView>
               behavior: HitTestBehavior.opaque,
               onTap: fixedSourceId == null
                   ? () => _openSourcePicker(context)
-                  : null,
+                  : () => _openPinnedSourcePicker(context),
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
                 // Tighter above than below: the search field already carries
@@ -1172,12 +1268,11 @@ class _SearchViewState extends State<_SearchView>
                       ),
                     ),
                     const SizedBox(width: 5),
-                    if (fixedSourceId == null)
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 16,
-                        color: AppColors.textTertiary,
-                      ),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: AppColors.textTertiary,
+                    ),
                   ],
                 ),
               ),
@@ -1196,6 +1291,75 @@ class _SearchViewState extends State<_SearchView>
   /// already-existing event — [SearchScopeChanged] alone no-ops when the
   /// current-source-only flag doesn't change — so that case sets the new
   /// active source then dispatches [SearchSubmitted] to re-run against it.
+  /// Bottom sheet for a pinned (Home Source Catalogue) search: the installed
+  /// sources for the current mode, the one in use checked. Picking one
+  /// switches this search page to it and re-runs the query; Home's catalogue
+  /// and the active source are left alone.
+  void _openPinnedSourcePicker(BuildContext context) {
+    final bloc = context.read<SearchBloc>();
+    final current = bloc.pinnedSourceId;
+    final sources = bloc.switchableSources();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.hairline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(context.l10n.searchIn, style: AppText.headline),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: sources.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: AppColors.hairline),
+                  itemBuilder: (context, i) {
+                    final s = sources[i];
+                    return _sourcePickerRow(
+                      label: s.name,
+                      selected: s.id == current,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        if (s.id == current) return;
+                        bloc.add(SearchPinnedSourceChanged(s.id));
+                        // Refill the idle "Top picks" strip from the new
+                        // source, as a freshly opened search would.
+                        if (widget.scope != SearchScope.library) {
+                          bloc.add(const SearchStarted());
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openSourcePicker(BuildContext context) {
     final bloc = context.read<SearchBloc>();
     final activeCubit = context.read<ActiveSourceCubit>();
@@ -1632,10 +1796,11 @@ class _SearchViewState extends State<_SearchView>
       buildWhen: (p, c) =>
           p.currentSourceOnly != c.currentSourceOnly ||
           p.aniFiltersBySource != c.aniFiltersBySource ||
-          p.mihonFiltersBySource != c.mihonFiltersBySource,
+          p.mihonFiltersBySource != c.mihonFiltersBySource ||
+          p.switchedSourceId != c.switchedSourceId,
       builder: (context, state) {
         if (!state.currentSourceOnly) return const SizedBox.shrink();
-        final fixedSourceId = widget.fixedSourceId;
+        final fixedSourceId = context.read<SearchBloc>().pinnedSourceId;
         if (fixedSourceId != null) {
           return _sourceFilterButton(fixedSourceId, state);
         }

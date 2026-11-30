@@ -30,6 +30,7 @@ class RemotePanel extends StatelessWidget {
     this.inRemoteTab = false,
     this.systemControls = true,
     this.onKeyboard,
+    this.onSearchSource,
     this.onRetry,
     this.prefs,
   });
@@ -75,6 +76,11 @@ class RemotePanel extends StatelessWidget {
 
   /// Opens the phone keyboard; shown only for TVs advertising keyboardVersion 1.
   final VoidCallback? onKeyboard;
+
+  /// Opens the list of sources for the TV Search page; shown only while the
+  /// TV reports a `searchSource` (its Search page is on a Home Source
+  /// Catalogue source).
+  final VoidCallback? onSearchSource;
 
   /// Look-and-feel store; defaults to [RemotePrefs.instance].
   final RemotePrefs? prefs;
@@ -263,6 +269,14 @@ class RemotePanel extends StatelessWidget {
           'Keyboard',
           onKeyboard!,
           dot: state['keyboard'] is Map,
+          fit: navFit,
+        ),
+      if (onSearchSource != null && browsing && state['searchSource'] is Map)
+        pill(
+          Icons.swap_horiz_rounded,
+          'Source',
+          onSearchSource!,
+          tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
           fit: navFit,
         ),
     ]);

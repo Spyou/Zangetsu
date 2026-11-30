@@ -357,6 +357,11 @@ class SearchState extends Equatable {
   /// The source returned nothing more, so paging stops asking.
   final bool filteredBrowseAtEnd;
 
+  /// Source picked on the search page for a pinned (Home Source Catalogue)
+  /// search, replacing the pinned one for this search page only; null keeps
+  /// the pinned source. See [SearchBloc.pinnedSourceId].
+  final String? switchedSourceId;
+
   /// Whether a filters-only browse is currently showing.
   bool get hasFilteredBrowse => filteredBrowse.isNotEmpty;
 
@@ -390,6 +395,7 @@ class SearchState extends Equatable {
     this.filteredBrowseLoadingMore = false,
     this.filteredBrowseLoading = false,
     this.filteredBrowseAtEnd = false,
+    this.switchedSourceId,
   });
 
   /// True when any client-side filter narrows the results (drives the active
@@ -737,6 +743,7 @@ class SearchState extends Equatable {
     bool? filteredBrowseLoadingMore,
     bool? filteredBrowseLoading,
     bool? filteredBrowseAtEnd,
+    String? switchedSourceId,
   }) => SearchState(
     status: status ?? this.status,
     query: query ?? this.query,
@@ -765,6 +772,7 @@ class SearchState extends Equatable {
         filteredBrowseLoadingMore ?? this.filteredBrowseLoadingMore,
     filteredBrowseLoading: filteredBrowseLoading ?? this.filteredBrowseLoading,
     filteredBrowseAtEnd: filteredBrowseAtEnd ?? this.filteredBrowseAtEnd,
+    switchedSourceId: switchedSourceId ?? this.switchedSourceId,
   );
 
   @override
@@ -794,5 +802,6 @@ class SearchState extends Equatable {
     filteredBrowseLoadingMore,
     filteredBrowseLoading,
     filteredBrowseAtEnd,
+    switchedSourceId,
   ];
 }

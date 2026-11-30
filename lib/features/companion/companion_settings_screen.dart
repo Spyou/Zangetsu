@@ -286,6 +286,26 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
     );
   }
 
+  /// Lets the user pick another source for the TV Search page from the
+  /// `searchSource` the TV reported, then tells the TV to switch to it.
+  Future<void> _switchTvSearchSource() async {
+    final info = _playback.value['searchSource'];
+    if (info is! Map || info['sources'] is! List) return;
+    final sources = [
+      for (final s in info['sources'] as List)
+        if (s is Map && s['id'] is String) s,
+    ];
+    final current = info['id'];
+    final index = await _choose('Search on TV in', [
+      for (final s in sources)
+        s['id'] == current ? '${s['name']} (current)' : '${s['name']}',
+    ]);
+    if (index == null || !mounted) return;
+    final id = sources[index]['id'];
+    if (id == current) return;
+    await _command('searchSource', values: {'sourceId': id});
+  }
+
   /// Discovers reachable TVs or enumerates bonded devices, then asks the user to choose.
   Future<void> _find({bool bluetooth = false}) async {
     List<Map<String, dynamic>> devices = [];
@@ -694,6 +714,7 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
               (ModalRoute.of(context)?.isCurrent ?? true),
           child: RemotePanel(
             onKeyboard: () => RemoteKeyboardSheet.show(context, manual: true),
+            onSearchSource: _switchTvSearchSource,
             inRemoteTab: !widget.showBack,
             systemControls: !Platform.isIOS && _session.hid,
             connected: _connected,

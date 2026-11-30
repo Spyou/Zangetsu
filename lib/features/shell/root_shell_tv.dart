@@ -447,10 +447,16 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       );
   }
 
-  List<Widget> _buildPages({required bool deferStartupPrompts}) {
+  List<Widget> _buildPages({
+    required bool deferStartupPrompts,
+    required String? searchSourceId,
+  }) {
     final shared = buildShellPages(
       _searchFocusSignal,
       homeIsActive: _index == 0,
+      // Search stays on the source Home's Source Catalogue is showing, like
+      // the phone's Search tab.
+      searchFixedSourceId: searchSourceId,
       // Like the phone shell: no update / community / announcement prompt
       // while the launch profile picker is still up (it would open on top of
       // the picker and the picker's close could pop it instead).
@@ -697,12 +703,16 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
         ? sl<ViewerProfileStore>()
         : null;
     final deferStartupPrompts = ProfileShellScope.shouldDeferTabs(context);
+    final searchSourceId = tvSearchFixedSourceId();
     final pageContext =
         '$_index:${profiles?.dataProfileId}:${profiles?.contextRevision.value}'
-        ':$deferStartupPrompts';
+        ':$deferStartupPrompts:$searchSourceId';
     // Opening the dock must not rebuild every Home/Search/Settings page.
     if (_cachedPages == null || _cachedPageContext != pageContext) {
-      _cachedPages = _buildPages(deferStartupPrompts: deferStartupPrompts);
+      _cachedPages = _buildPages(
+        deferStartupPrompts: deferStartupPrompts,
+        searchSourceId: searchSourceId,
+      );
       _cachedPageContext = pageContext;
     }
     final pages = _cachedPages!;

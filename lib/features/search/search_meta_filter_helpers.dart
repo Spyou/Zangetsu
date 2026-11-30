@@ -58,13 +58,16 @@ Future<MetaFilters?> pickMetaFilters(
   BuildContext context,
   MetaFilters current, {
   bool useDialog = false,
+  bool? canFilter,
 }) async {
   if (!sl.isRegistered<ContentModeCubit>()) return null;
   final kind = browseKindFor(
     sl<ContentModeCubit>().state,
     ZModePrefs.streamKind,
   );
-  if (!sl<MetadataRepository>().supportsFilters) {
+  // [canFilter] lets a search run on another provider than the saved one
+  // (TV search target) say whether its filters will apply.
+  if (!(canFilter ?? sl<MetadataRepository>().supportsFilters)) {
     final needed = (kind == ZKind.movie || kind == ZKind.tv)
         ? 'TMDB'
         : 'AniList';
