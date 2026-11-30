@@ -14,8 +14,9 @@ import '../../core/repository/catalogue_repository.dart';
 import '../../core/tv/tv_keyboard_bridge.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../player/tv_native_player.dart';
+import 'tv_remote_settings.dart';
 
-/// TV-side handler for phone remote catalogue requests (search, detail, play, handoff, keyboard).
+/// TV-side handler for phone remote catalogue requests (search, detail, play, player remote, keyboard).
 ///
 /// The TV owns source resolution. The phone only receives display data and IDs,
 /// so a paired phone can never make the TV fetch an arbitrary URL.
@@ -56,6 +57,23 @@ class CompanionCatalogue {
   /// get a JSON string back; each request times out after 75 seconds.
   static void bind() {
     AppleCompanion.instance.catalogue = _handle;
+    PlaybackPrefs.remoteSkipChanges.addListener(() {
+      final p = sl<PlaybackPrefs>();
+      unawaited(
+        channel
+            .invokeMethod<void>('receiverSkipPrefs', {
+              'skipIntro': p.skipIntro,
+              'megaSkip': p.megaSkip,
+              'megaSkipSeconds': p.megaSkipSeconds,
+            })
+            .catchError((_) {}),
+      );
+      // An open mpv player reloads every skip pref on any skip key.
+      final mpv = TvRemotePlayers.current;
+      if (mpv != null) {
+        unawaited(mpv.applySetting('skipIntro', p.skipIntro).catchError((_) {}));
+      }
+    });
     channel.setMethodCallHandler((call) async {
       if (call.method != 'request') throw MissingPluginException();
       try {
@@ -79,6 +97,25 @@ class CompanionCatalogue {
   ) async {
     final repo = sl<SourceRepository>();
     switch (request['action']) {
+      case 'skipSettings':
+        final p = sl<PlaybackPrefs>();
+        await p.setSkipIntro(request['skipIntro'] == true);
+        await p.setMegaSkip(request['megaSkip'] == true);
+        await p.setMegaSkipSeconds((request['megaSkipSeconds'] as num).toInt());
+        return {'ok': true};
+      case 'playerState':
+        return TvRemotePlayers.state();
+      case 'playerCommand':
+        return TvRemotePlayers.command(
+          Map<String, dynamic>.from(request['command'] as Map),
+        );
+      case 'playerSettings':
+        return TvRemoteSettings.snapshot();
+      case 'setPlayerSetting':
+        return TvRemoteSettings.apply(
+          request['key'] as String,
+          request['value'],
+        );
       case 'browseStatus':
         browsing.value = (request['title'] as String? ?? '').substring(
           0,
@@ -276,6 +313,10 @@ class CompanionCatalogue {
     );
     final resume = sl<ResumeStore>();
     await channel.invokeMethod<void>('receiverClosePlayer');
+    // The mpv player is not an activity, so close it here as well.
+    try {
+      await TvRemotePlayers.current?.command({'action': 'closePlayer'});
+    } catch (_) {}
     await Future<void>.delayed(const Duration(milliseconds: 400));
     await resume.save(
       sourceId,

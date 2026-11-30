@@ -75,6 +75,9 @@ object CompanionReceiver {
     var bluetoothStatus = "Bluetooth off"; private set
     /** Flutter channel used to forward catalogue and keyboard requests to Dart; set by MainActivity. */
     var channel: MethodChannel? = null
+
+    /** True while a Dart (mpv) TV player is registered; set by RemoteCompanionBridge receiverDartPlayer. */
+    @Volatile var dartPlayer = false
     /** Current main activity, used for key events and system volume when no player is open. */
     var activity: Activity? = null
     /** Last playback/catalogue error reported to the phone in the "state" reply. */
@@ -474,21 +477,62 @@ object CompanionReceiver {
     private fun keyboardRefused() = JSONObject().put("ok", false).put("keyboard", JSONObject.NULL)
 
     /**
+     * Sends [request] to Dart over [channel] (`request` method) and hands the parsed JSON
+     * reply to [onReply], or null when the channel is missing, Dart fails or the reply
+     * does not parse. Main thread only; [onReply] runs exactly once.
+     */
+    private fun askDart(request: JSONObject, onReply: (JSONObject?) -> Unit) {
+        val bridge = channel ?: return onReply(null)
+        bridge.invokeMethod("request", request.toString(), object : MethodChannel.Result {
+            override fun success(result: Any?) { onReply(runCatching { JSONObject(result as String) }.getOrNull()) }
+            override fun error(code: String, message: String?, details: Any?) { onReply(null) }
+            override fun notImplemented() { onReply(null) }
+        })
+    }
+
+    /**
      * Runs only allowlisted app/player actions on the main thread and returns one result.
-     * Catalogue and keyboard actions go to Dart over [channel]; key, volume and player actions
-     * run natively. [done] is called exactly once, with {"error": ...} on failure.
+     * Catalogue and keyboard actions go to Dart over [channel]; key and volume actions run
+     * natively. Player state and commands go to [TvPlayerActivity] when it is open, or to
+     * Dart for the mpv player while [dartPlayer] is set. [done] is called exactly once,
+     * with {"error": ...} on failure.
      */
     private fun dispatch(command: JSONObject, done: (JSONObject) -> Unit) {
         try {
             val action = command.optString("action")
             val player = TvPlayerActivity.active
             if (action == "closePlayer") {
-                player?.finish()
-                done(JSONObject().put("ok", true))
+                if (player != null) {
+                    player.finish()
+                    done(JSONObject().put("ok", true))
+                } else if (dartPlayer && channel != null) {
+                    // The mpv player closes its own route on Dart's side. Its reply still
+                    // carries the pre-close state, so answer a plain ok like the native path.
+                    askDart(JSONObject().put("action", "playerCommand").put("command", command)) {
+                        done(JSONObject().put("ok", true))
+                    }
+                } else {
+                    done(JSONObject().put("ok", true))
+                }
             } else if (action == "state") {
-                done((JSONObject().put("active", false).put("title", "Choose something to watch on TV").put("playbackError", catalogueError ?: JSONObject.NULL))
+                /** Idle reply used when no TV player reports state. */
+                fun idle() = JSONObject().put("active", false).put("title", "Choose something to watch on TV").put("playbackError", catalogueError ?: JSONObject.NULL)
+                /** Adds the app/keyboard fields every state reply carries. */
+                fun withApp(state: JSONObject) = state
                     .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
-                    .put("keyboardVersion", 1).put("keyboard", keyboardSnapshot()))
+                    .put("keyboardVersion", 1).put("keyboard", keyboardSnapshot())
+                if (player != null) {
+                    done(withApp(player.companionState()))
+                } else if (dartPlayer && channel != null) {
+                    askDart(JSONObject().put("action", "playerState")) { reply ->
+                        if (reply != null && reply.optBoolean("active")) {
+                            done(reply.put("appForeground", CompanionVisibility.foreground)
+                                .put("keyboardVersion", 1).put("keyboard", JSONObject.NULL))
+                        } else done(withApp(idle()))
+                    }
+                } else {
+                    done(withApp(idle()))
+                }
             } else if (action in keyboardActions) {
                 // Phone keyboard v1: TvKeyboardBridge answers {ok, keyboard}; never an error key.
                 val bridge = channel
@@ -515,8 +559,8 @@ object CompanionReceiver {
                 target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
                 target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
                 done(JSONObject().put("ok", true))
-            } else if (action in setOf("catalogues", "search", "detail", "play", "browseStatus", "openFromPhone")) {
-                check(action != "play" || player == null) { "Close the current TV video before opening another title. Episode switching is available in the controller." }
+            } else if (action in setOf("skipSettings", "playerSettings", "setPlayerSetting", "catalogues", "search", "detail", "play", "browseStatus", "openFromPhone")) {
+                check(action != "play" || (player == null && !dartPlayer)) { "Close the current TV video before opening another title. Episode switching is available in the controller." }
                 if (action == "play" || action == "openFromPhone") catalogueError = null
                 val bridge = channel ?: error("Catalogue is not ready")
                 bridge.invokeMethod("request", command.toString(), object : MethodChannel.Result {
@@ -524,8 +568,15 @@ object CompanionReceiver {
                     override fun error(code: String, message: String?, details: Any?) { done(JSONObject().put("error", message ?: code)) }
                     override fun notImplemented() { done(JSONObject().put("error", "Catalogue is not ready")) }
                 })
+            } else if (player != null) {
+                player.companionCommand(command)
+                done(player.companionState().put("ok", true))
+            } else if (dartPlayer && channel != null) {
+                askDart(JSONObject().put("action", "playerCommand").put("command", command)) { reply ->
+                    done(reply ?: JSONObject().put("error", "Player is not ready"))
+                }
             } else {
-                error("Unknown command")
+                error("Start a video on the TV first")
             }
         } catch (e: Exception) { done(JSONObject().put("error", e.message ?: "Command failed")) }
     }

@@ -152,6 +152,204 @@ class TvPlayerActivity : Activity() {
     private var lastVideoRatio: Float? = null
 
     private var player: ExoPlayer? = null
+
+    /**
+     * Fingerprint of the options the phone remote last saw (player instance,
+     * episode, url, track list). Source/track commands carry it back so a pick
+     * made from a stale list is rejected instead of selecting the wrong item.
+     */
+    private fun companionOptionsVersion() = "${System.identityHashCode(this)}:$currentIndex:${currentUrl?.hashCode()}:${player?.currentTracks?.hashCode()}"
+
+    /**
+     * Snapshots player capabilities, options and progress for contextual remote
+     * controls. [CompanionReceiver] sends this JSON to the phone as the reply to
+     * a state poll and after every command: title/episode, position/duration,
+     * playing/buffering, volume, skip availability, tracks, sources and the
+     * `optionsVersion` the phone must echo back. `player` and `settingsVersion`
+     * tell the phone which TV settings it can offer. Main thread only.
+     */
+    fun companionState(): org.json.JSONObject {
+        val p = player
+        val tracks = org.json.JSONArray()
+        p?.currentTracks?.groups?.forEachIndexed { groupIndex, group ->
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                val format = group.getTrackFormat(i)
+                val label = if (group.type == C.TRACK_TYPE_VIDEO && format.height > 0) "${format.height}p"
+                    else format.label ?: format.language ?: "Track ${i + 1}"
+                tracks.put(org.json.JSONObject().put("group", groupIndex).put("track", i)
+                    .put("type", group.type).put("label", label).put("selected", group.isTrackSelected(i)))
+            }
+        }
+        return org.json.JSONObject().put("active", p != null)
+            .put("player", "native").put("settingsVersion", 1)
+            .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
+            .put("megaSkipEnabled", intent.getBooleanExtra(EXTRA_MEGASKIP, true)).put("megaSkipSeconds", megaSkipSecs)
+            .put("canSkipIntro", skipIntroEnabled && skipIntervals.any { (p?.currentPosition ?: -1) >= it.start && (p?.currentPosition ?: -1) < it.end })
+            .put("skipLabel", if (::skipButton.isInitialized) skipButton.text.toString() else "Skip Intro")
+            .put("title", intent.getStringExtra(EXTRA_TITLE) ?: "Zangetsu")
+            .put("episodeLabel", episodeLabels.getOrNull(currentIndex) ?: intent.getStringExtra(EXTRA_EP_LABEL) ?: "")
+            .put("episodeIndex", currentIndex).put("episodes", org.json.JSONArray(episodeLabels.toList()))
+            .put("optionsVersion", companionOptionsVersion())
+            .put("positionMs", p?.currentPosition ?: 0).put("durationMs", (p?.duration ?: 0).coerceAtLeast(0))
+            .put("playing", p?.playWhenReady == true).put("buffering", switching || p?.playbackState == Player.STATE_BUFFERING)
+            .put("volume", ((p?.volume ?: 1f) * 100).toInt())
+            .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)
+            .put("tracks", tracks).put("sources", org.json.JSONArray(episodeSources.mapIndexed { index, source ->
+                org.json.JSONObject().put("index", index).put("label", source["label"] ?: "Source ${index + 1}")
+            }))
+    }
+
+    /**
+     * Applies allowlisted playback commands and rejects stale source/track selections.
+     * [command] is the phone's JSON with an `action` (toggle, seek, episode,
+     * source, track, ...) plus its fields. Called by
+     * [CompanionReceiver] on the main thread; invalid or stale requests throw,
+     * and the receiver turns the exception message into the phone's error text.
+     */
+    fun companionCommand(command: org.json.JSONObject) {
+        val p = player ?: error("Player is not ready")
+        when (command.getString("action")) {
+            "toggle" -> { userPaused = p.playWhenReady; if (userPaused) p.pause() else p.play(); reportTiming(playing = !userPaused) }
+            "rewind", "forward" -> seekBy(if (command.getString("action") == "rewind") -10000 else 10000)
+            "previous", "next" -> {
+                check(!switching) { "An episode is already loading" }
+                val index = currentIndex + if(command.getString("action") == "previous") -1 else 1
+                require(index in 0 until episodeCount) { "No episode in that direction" }; loadEpisode(index)
+            }
+            "skipIntro" -> { check(skipIntroEnabled) { "Skip Intro is disabled in settings." }; performIntroSkip() }
+            "megaSkip" -> { check(intent.getBooleanExtra(EXTRA_MEGASKIP, true)) { "Mega Skip is disabled in settings." }; seekBy(megaSkipSecs * 1000L) }
+            "playing" -> {
+                val playing = command.getBoolean("value")
+                userPaused = !playing
+                if (playing) p.play() else p.pause()
+                reportTiming(playing = playing)
+            }
+            "seek", "seekBy" -> {
+                check(p.isCurrentMediaItemSeekable) { "This stream cannot seek" }
+                val target = if (command.getString("action") == "seek") command.getLong("positionMs")
+                    else p.currentPosition + command.getLong("deltaMs").coerceIn(-60000, 60000)
+                p.seekTo(target.coerceIn(0, p.duration.coerceAtLeast(0)))
+            }
+            "volume" -> p.volume = command.getInt("value").coerceIn(0, 100) / 100f
+            "episode" -> {
+                val index = command.getInt("index")
+                require(index in 0 until episodeCount) { "No episode in that direction" }
+                check(!switching) { "An episode is already loading" }
+                loadEpisode(index)
+            }
+            "source" -> {
+                check(command.optString("optionsVersion") == companionOptionsVersion()) { "Player options changed. Open the source list again." }
+                check(command.getInt("episodeIndex") == currentIndex && !switching) { "Episode changed. Refresh and try again." }
+                val index = command.getInt("index")
+                require(index in episodeSources.indices) { "Source unavailable" }
+                loadSource(index)
+            }
+            "track" -> {
+                check(command.optString("optionsVersion") == companionOptionsVersion()) { "Player options changed. Open the track list again." }
+                check(command.getInt("episodeIndex") == currentIndex && !switching) { "Episode changed. Refresh and try again." }
+                val type = command.getInt("type")
+                require(type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_TEXT))
+                val index = command.getInt("group")
+                if (index < 0) {
+                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(type).setTrackTypeDisabled(type, type == C.TRACK_TYPE_TEXT).build()
+                } else {
+                    val group = p.currentTracks.groups.getOrNull(index) ?: error("Track list changed")
+                    val track = command.getInt("track")
+                    require(group.type == type && track in 0 until group.length && group.isTrackSupported(track))
+                    applyOverride(type, group, track)
+                }
+            }
+            else -> error("Unknown playback command")
+        }
+    }
+
+    /**
+     * Applies TV player settings sent from the phone remote (via Dart's
+     * `receiverPlayerSettings`). Only the keys present in [settings] change:
+     * subtitleScale, subtitlePosition, subtitleColorHex, subtitleBgOpacity,
+     * subtitleOutlineType (+ subtitleEdgeType), speed, sleepMinutes and
+     * subtitleFont. Dart has already saved the prefs, so nothing is echoed back
+     * except the font, which [applyCaptionFont] stages through Dart. Main thread only.
+     */
+    fun companionSettings(settings: org.json.JSONObject) {
+        var style = false
+        if (settings.has("subtitleScale")) {
+            subScale = settings.getDouble("subtitleScale").toFloat(); style = true
+        }
+        if (settings.has("subtitlePosition")) {
+            subPositionPref = settings.getInt("subtitlePosition").coerceIn(0, 100); style = true
+        }
+        if (settings.has("subtitleColorHex")) {
+            val hex = settings.getString("subtitleColorHex")
+            subColorHex = hex; subFg = parseColorHex(hex); style = true
+        }
+        if (settings.has("subtitleBgOpacity")) {
+            subBgOpacity = settings.getDouble("subtitleBgOpacity").toFloat().coerceIn(0f, 1f)
+            subBgColor = ((subBgOpacity * 255).toInt() shl 24); style = true
+        }
+        if (settings.has("subtitleOutlineType")) {
+            subOutlineId = settings.getString("subtitleOutlineType")
+            subEdgeType = settings.optInt("subtitleEdgeType", CaptionStyleCompat.EDGE_TYPE_OUTLINE); style = true
+        }
+        if (settings.has("speed")) {
+            speed = settings.getDouble("speed").toFloat().coerceIn(0.25f, 4f)
+            if (!speedEngaged) player?.playbackParameters = PlaybackParameters(speed)
+            if (::btnSpeed.isInitialized) updateSpeedPillLabel()
+        }
+        if (settings.has("sleepMinutes")) companionSleep(settings.getInt("sleepMinutes"))
+        if (style) applySubtitleStyleLive()
+        if (settings.has("subtitleFont")) {
+            val font = settings.getString("subtitleFont")
+            if (font != subFontFamily) applyCaptionFont(font)
+        }
+    }
+
+    /** Elapsed-realtime moment the remote's sleep timer pauses playback; 0 when no timed sleep is set. */
+    private var sleepEndsAt = 0L
+
+    /** True when the remote asked to pause at the end of the current episode instead of autoplaying the next. */
+    private var sleepEndOfEpisode = false
+
+    /** Pauses playback when the remote's sleep timer runs out. */
+    private val sleepRunnable = Runnable {
+        sleepEndsAt = 0L
+        player?.pause()
+        userPaused = true
+        reportTiming(playing = false)
+    }
+
+    /**
+     * Sets the remote's sleep timer: [minutes] 0 = off, -1 = stop at the end of
+     * this episode, 1..600 = pause after that many minutes. Replaces any timer
+     * already running. Main thread only.
+     */
+    fun companionSleep(minutes: Int) {
+        handler.removeCallbacks(sleepRunnable)
+        sleepEndsAt = 0L
+        sleepEndOfEpisode = minutes == -1
+        if (minutes > 0) {
+            val delay = minutes.coerceAtMost(600) * 60_000L
+            sleepEndsAt = android.os.SystemClock.elapsedRealtime() + delay
+            handler.postDelayed(sleepRunnable, delay)
+        }
+    }
+
+    /**
+     * Live values the TV settings snapshot reads from this player: `speed` and
+     * `sleepMinutes` (0 = off, -1 = end of episode, otherwise minutes left,
+     * rounded up). Main thread only; read via `receiverPlayerLive`.
+     */
+    fun companionLive(): Map<String, Any?> = mapOf(
+        "speed" to speed.toDouble(),
+        "sleepMinutes" to when {
+            sleepEndOfEpisode -> -1
+            sleepEndsAt > 0L -> kotlin.math.ceil((sleepEndsAt - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0) / 60000.0).toInt().coerceAtLeast(1)
+            else -> 0
+        },
+    )
+
     private var reported = false
     private var accent = DEFAULT_ACCENT
 
@@ -515,7 +713,10 @@ class TvPlayerActivity : Activity() {
                 if (state == Player.STATE_READY) reportTimingIfNeeded()
                 // Autoplay the next episode when this one finishes. Honour
                 // auto-skip filler the same way the Flutter player does.
-                if (state == Player.STATE_ENDED && !switching && currentIndex < episodeCount - 1) {
+                // A remote "end of episode" sleep timer stops here instead of autoplaying.
+                if (state == Player.STATE_ENDED && sleepEndOfEpisode) {
+                    sleepEndOfEpisode = false
+                } else if (state == Player.STATE_ENDED && !switching && currentIndex < episodeCount - 1) {
                     loadEpisode(nextAutoplayIndex())
                 }
             }
@@ -1047,6 +1248,29 @@ class TvPlayerActivity : Activity() {
             // and back — ▼ from the video reaches it, ▲ from the button row too.
             if (!rowFocused && !menuOpen) skipButton.requestFocus()
         }
+    }
+
+    /**
+     * Applies the shared skip settings so player and remote buttons have one configuration.
+     * [settings] holds `skipIntro`, `megaSkip` and `megaSkipSeconds` (clamped
+     * to 5..180); pushed from Dart via [RemoteCompanionBridge] (`receiverSkipPrefs`).
+     */
+    fun companionSkipPrefs(settings: org.json.JSONObject) {
+        skipIntroEnabled = settings.optBoolean("skipIntro", true)
+        megaSkipSecs = settings.optInt("megaSkipSeconds", 85).coerceIn(5, 180)
+        intent.putExtra(EXTRA_MEGASKIP, settings.optBoolean("megaSkip", true))
+        if (::btnMegaskip.isInitialized) {
+            btnMegaskip.text = "+${megaSkipSecs}s"
+            btnMegaskip.visibility = if (intent.getBooleanExtra(EXTRA_MEGASKIP, true)) View.VISIBLE else View.GONE
+        }
+        if (::skipButton.isInitialized) updateSkip()
+    }
+
+    /** Seeks past the skip interval under the playhead; used by the phone remote's Skip Intro. */
+    private fun performIntroSkip() {
+        val p = player ?: return
+        val interval = skipIntervals.firstOrNull { p.currentPosition >= it.start && p.currentPosition < it.end } ?: return
+        p.seekTo(interval.end); seekTarget = -1L; reportTiming(positionMs = interval.end); hideSkip()
     }
 
     private fun hideSkip() {

@@ -1666,6 +1666,20 @@ class _DetailViewState extends State<_DetailView>
     return mounted ? picked : null;
   }
 
+  /// Whether this play will be sent to the connected TV by [PlayerScreen]'s
+  /// 'Play on TV' form, so the phone's link sheets (Stremio links, "choose
+  /// link before playing", the external player's pick) must not open: the TV
+  /// picks its own link. Evaluates [PlayerScreen.sendsToTv] with the same
+  /// inputs the pushed [PlayerScreen] gets, so the two always agree (no TV
+  /// connected, or a long-press player or mirror choice, keeps the phone);
+  /// downloads return earlier. Otherwise the sheets behave exactly as before.
+  bool _sendsToTv({PlayerChoice? playerOverride, VideoSource? initialSource}) =>
+      PlayerScreen.sendsToTv(
+        sourceId: widget.item.sourceId,
+        initialSource: initialSource,
+        playerOverride: playerOverride?.package,
+      );
+
   Future<void> _openPlayer(
     List<Episode> episodes,
     int index,
@@ -1725,6 +1739,11 @@ class _DetailViewState extends State<_DetailView>
       }
     }
     if (!mounted) return;
+    // Play on TV: the TV resolves and picks its own link, so skip the sheets.
+    final toTv = _sendsToTv(
+      playerOverride: playerOverride,
+      initialSource: initialSource,
+    );
     // A Stremio link played before (this episode, or the show's release group)
     // is re-picked by the player itself, so the sheet only opens when there's
     // nothing remembered. Play mirror (long-press) is how you choose again.
@@ -1735,7 +1754,8 @@ class _DetailViewState extends State<_DetailView>
           episodes[index].url,
           widget.item.url,
         );
-    if (!stremioRemembered &&
+    if (!toTv &&
+        !stremioRemembered &&
         usesStremioLinks(widget.item.sourceId, initialSource: initialSource)) {
       final picked = await _pickStremioSource(episodes, index, detail);
       if (!mounted || picked == null) return;
@@ -1767,7 +1787,8 @@ class _DetailViewState extends State<_DetailView>
             null;
     // Stremio has its own links sheet (above); a remembered Stremio link falls
     // through here, and must go straight to the player, not this sheet.
-    if (widget.item.sourceId != stremioSourceId &&
+    if (!toTv &&
+        widget.item.sourceId != stremioSourceId &&
         initialSource == null &&
         index >= 0 &&
         index < episodes.length &&
