@@ -37,7 +37,7 @@ class _TvContinueRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 0),
+      padding: const EdgeInsets.only(top: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -45,18 +45,19 @@ class _TvContinueRail extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 48),
             child: Text(
               context.l10n.continueWatching,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.86),
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          // Landscape art + two lines of text below; snug headroom for the
-          // focused card's scale-up (Clip.none lets it spill, so no crop).
+          const SizedBox(height: 10),
+          // Landscape art only (the title shows in the home backdrop); snug
+          // headroom for the focused card's scale-up (Clip.none lets it
+          // spill, so no crop).
           SizedBox(
-            height: _cardHeight + 60,
+            height: _cardHeight + 14,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -107,8 +108,8 @@ class _TvContinueRail extends StatelessWidget {
   }
 }
 
-/// TV-only LANDSCAPE progress card (16:9 art + progress overlay, with the
-/// title and a sub line below) — the data-agnostic card the local Continue
+/// TV-only LANDSCAPE progress card (16:9 art with the episode label and
+/// progress bar on it; the title shows in the home backdrop) — the data-agnostic card the local Continue
 /// Watching rail AND the tracker rows build from. Landscape reads better on
 /// TV than the shared portrait ContinueCard; that shared widget is left
 /// untouched for the phone.
@@ -179,6 +180,39 @@ class _TvLandscapeCard extends StatelessWidget {
                       )
                     else
                       ColoredBox(color: AppColors.surface2),
+                    // Episode label on the art, over a soft scrim.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0),
+                              Colors.black.withValues(alpha: 0.7),
+                            ],
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 18, 10, 11),
+                          child: ExcludeSemantics(
+                            child: Text(
+                              sub,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -195,33 +229,6 @@ class _TvLandscapeCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          // Both excluded — the focusable above already announces title + sub
-          // together via semanticLabel.
-          ExcludeSemantics(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          ExcludeSemantics(
-            child: Text(
-              sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
               ),
             ),
           ),

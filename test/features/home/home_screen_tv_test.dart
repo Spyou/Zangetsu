@@ -567,7 +567,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Continue Watching'), findsOneWidget);
-    expect(find.text('Local Show'), findsOneWidget);
+    // The card has no title text under it; its focusable names the show.
+    expect(
+      tester
+          .widgetList<TvFocusable>(find.byType(TvFocusable))
+          .where((f) => f.semanticLabel?.startsWith('Local Show,') ?? false),
+      hasLength(1),
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() async {
