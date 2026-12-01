@@ -20,6 +20,17 @@ Novel read-aloud
   https://pub.dev/packages/flutter_tts
   scrollable_positioned_list (Dart project authors), BSD-3-Clause
   https://pub.dev/packages/scrollable_positioned_list
+  sherpa-onnx (k2-fsa), Apache-2.0 — runs the downloadable Piper voices
+  https://github.com/k2-fsa/sherpa-onnx
+  Piper voices (downloaded on demand, not bundled). Voice datasets:
+    LJSpeech (Keith Ito), Kristin, Norman, John, Bryce (LibriVox), public domain
+    Kathleen, Joe (OHF-Voice), CC0
+    Cori (NVIDIA Hi-Fi Multi-Speaker English TTS), CC BY 4.0, https://www.openslr.org/109/
+    Alba (University of Edinburgh), CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/3270
+    Aru (University of Liverpool Acoustics Research Unit), CC BY 4.0
+    Northern English male, CC BY-SA 4.0, http://www.openslr.org/83/
+    Sam (Accenture non-binary voice), Apache-2.0
+  espeak-ng data shipped with each voice, GPL-3.0
 
 AndroidX Jetpack Compose
   https://developer.android.com/jetpack/compose

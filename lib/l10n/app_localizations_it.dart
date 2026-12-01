@@ -6040,4 +6040,63 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get ttsNoText => 'This chapter has no text to read aloud.';
+
+  @override
+  String get ttsVoice => 'Voice';
+
+  @override
+  String get ttsSystemVoice => 'Phone voice';
+
+  @override
+  String get ttsVoiceDownloadFailed =>
+      'Couldn’t download the voice. Check your connection and try again.';
+
+  @override
+  String get ttsVoiceUnavailable =>
+      'This voice isn’t available on this device. Using the phone voice.';
+
+  @override
+  String get ttsFemale => 'Female';
+
+  @override
+  String get ttsMale => 'Male';
+
+  @override
+  String get ttsNeutral => 'Neutral';
+
+  @override
+  String get ttsAllVoices => 'All';
+
+  @override
+  String get ttsRemoveVoice => 'Remove download';
+
+  @override
+  String ttsVoiceSheetHint(int mb) {
+    return 'Each voice downloads once (about $mb MB) and then works offline.';
+  }
+
+  @override
+  String ttsEngineNote(int mb) {
+    return 'The first one also downloads a $mb MB engine.';
+  }
+
+  @override
+  String get ttsDownload => 'Download';
+
+  @override
+  String get ttsNames => 'Names';
+
+  @override
+  String get ttsReader => 'Reader';
+
+  @override
+  String get ttsUnpacking => 'Unpacking…';
+
+  @override
+  String get ttsStartingVoice => 'Starting voice…';
+
+  @override
+  String ttsDownloadingPercent(int percent) {
+    return 'Downloading $percent%';
+  }
 }

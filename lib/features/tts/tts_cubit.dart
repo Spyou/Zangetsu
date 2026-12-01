@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+// The app's normal narration pace as a fraction of each engine's default.
+const novelNarrationBaseRate = 0.75;
 
 enum TtsSleep { off, minutes15, minutes30, endOfChapter }
 
@@ -17,9 +21,13 @@ typedef TtsState = ({
   TtsSleep sleep,
 });
 
+typedef TtsWord = ({int start, int end});
+
 abstract interface class TtsOutput {
   Future<bool> activate();
-  Future<bool> speak(String text, double speed);
+  Future<bool> speak(String text, double speed, ValueChanged<TtsWord> onWord);
+  // Sentences coming up, so a neural voice can render them ahead of time.
+  void prefetch(List<String> upcoming, double speed);
   Future<void> halt();
   Future<void> deactivate();
 }
@@ -45,6 +53,9 @@ class TtsCubit extends Cubit<TtsState> {
   Future<void> _commands = Future.value();
   int _generation = 0;
   Timer? _timer;
+  Timer? _paragraphPause;
+  final _word = ValueNotifier<TtsWord?>(null);
+  ValueListenable<TtsWord?> get word => _word;
   bool _closing = false;
 
   int get sentenceCount => _sentences.length;
@@ -78,6 +89,7 @@ class TtsCubit extends Cubit<TtsState> {
     TtsSleep? sleep,
   }) {
     final position = index ?? state.index;
+    if (position != state.index || playing == false) _word.value = null;
     final location = _sentences.isEmpty ? null : _sentences[position];
     emit((
       paragraph: location?.paragraph ?? 0,
@@ -130,10 +142,27 @@ class TtsCubit extends Cubit<TtsState> {
   }
 
   void _speak() {
+    _paragraphPause?.cancel();
+    _word.value = null;
     final generation = ++_generation;
     final text = _sentences[state.index].text;
+    final speed = state.speed;
+    final future = Future.sync(
+      () => _output.speak(text, speed, (word) {
+        if (generation != _generation || _closing || !state.playing) return;
+        if (word.start >= 0 &&
+            word.end > word.start &&
+            word.end <= text.length) {
+          _word.value = word;
+        }
+      }),
+    );
+    // After speak() so the sentence being said is rendered first.
+    _output.prefetch([
+      for (final s in _sentences.skip(state.index + 1).take(3)) s.text,
+    ], speed);
     unawaited(
-      Future.sync(() => _output.speak(text, state.speed)).then(
+      future.then(
         (spoken) => _speechEnded(generation, spoken),
         onError: (Object error, StackTrace stack) =>
             _speechEnded(generation, false),
@@ -149,8 +178,23 @@ class TtsCubit extends Cubit<TtsState> {
       return;
     }
     if (state.index + 1 < _sentences.length) {
-      _update(index: state.index + 1);
-      _speak();
+      final next = state.index + 1;
+      if (_sentences[next].paragraph == state.paragraph) {
+        _update(index: next);
+        _speak();
+      } else {
+        _paragraphPause = Timer(const Duration(milliseconds: 450), () {
+          unawaited(
+            _run(() async {
+              if (generation != _generation || !state.playing || _closing) {
+                return;
+              }
+              _update(index: next);
+              _speak();
+            }),
+          );
+        });
+      }
       return;
     }
     final stopAtEnd = state.sleep == TtsSleep.endOfChapter;
@@ -166,8 +210,11 @@ class TtsCubit extends Cubit<TtsState> {
   Future<void> pause() => _run(_pause);
 
   Future<void> _pause({bool stopping = false}) async {
+    final betweenParagraphs = _paragraphPause?.isActive ?? false;
+    _paragraphPause?.cancel();
     _generation++;
     _update(
+      index: betweenParagraphs ? state.index + 1 : null,
       playing: false,
       continueChapter: false,
       stopped: stopping ? true : null,
@@ -185,6 +232,7 @@ class TtsCubit extends Cubit<TtsState> {
 
   Future<void> next() => _run(() => _seek(state.index + 1));
   Future<void> previous() => _run(() => _seek(state.index - 1));
+  Future<void> seekTo(int index) => _run(() => _seek(index));
 
   Future<void> startAt(int paragraph, int sentence) => _run(() async {
     final index = _sentences.indexWhere(
@@ -208,7 +256,7 @@ class TtsCubit extends Cubit<TtsState> {
   Future<void> setSpeed(double speed) => _run(() async {
     if (!speed.isFinite || speed == state.speed) return;
     _update(speed: speed.clamp(0.5, 2.0));
-    if (state.playing) {
+    if (state.playing && !(_paragraphPause?.isActive ?? false)) {
       _generation++;
       await _output.halt();
       _speak();
@@ -240,5 +288,6 @@ class TtsCubit extends Cubit<TtsState> {
     _closing = true;
     await stop();
     await super.close();
+    _word.dispose();
   }
 }

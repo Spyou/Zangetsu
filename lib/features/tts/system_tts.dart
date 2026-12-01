@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../../core/platform/apple_tv.dart';
+import 'piper_engine.dart';
+import 'piper_store.dart';
 import 'tts_cubit.dart';
 
 bool get supportsNovelTts =>
@@ -53,6 +55,28 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
   bool _initialized = false;
   bool _active = false;
   int _speechGeneration = 0;
+  double? _speechSpeed;
+  PiperEngine? _piper;
+  String _voiceId = '';
+
+  /// The voice now in use: '' for the phone's own, else a Piper voice id.
+  String get voiceId => _voiceId;
+
+  /// Switch voice. Falls back to the phone's own voice if the downloaded one
+  /// can't start; returns the id actually in use.
+  Future<String> useVoice(String id) async {
+    if (id == _voiceId && (_piper != null || id.isEmpty)) return _voiceId;
+    final old = _piper;
+    _piper = null;
+    await old?.dispose();
+    _voiceId = '';
+    final voice = piperVoiceById(id);
+    if (voice != null) {
+      _piper = await PiperEngine.start(voice);
+      if (_piper != null) _voiceId = id;
+    }
+    return _voiceId;
+  }
 
   Future<void> attach(TtsCubit cubit) async {
     final previous = _cubit;
@@ -78,6 +102,15 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
   }
 
   void _publish(TtsState state) {
+    final current = playbackState.value;
+    final processing = state.stopped
+        ? AudioProcessingState.idle
+        : AudioProcessingState.ready;
+    if (current.playing == state.playing &&
+        current.speed == state.speed &&
+        current.processingState == processing) {
+      return;
+    }
     playbackState.add(
       PlaybackState(
         controls: state.stopped
@@ -89,9 +122,7 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
                 MediaControl.stop,
               ],
         androidCompactActionIndices: state.stopped ? null : const [0, 1, 2],
-        processingState: state.stopped
-            ? AudioProcessingState.idle
-            : AudioProcessingState.ready,
+        processingState: processing,
         playing: state.playing,
         speed: state.speed,
       ),
@@ -124,9 +155,25 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
   }
 
   @override
-  Future<bool> speak(String text, double speed) async {
+  Future<bool> speak(
+    String text,
+    double speed,
+    ValueChanged<TtsWord> onWord,
+  ) async {
+    final piper = _piper;
+    if (piper != null) {
+      final spoken = await piper.speak(text, speed, onWord);
+      if (spoken != null) return spoken;
+      // The voice failed on this sentence: use the phone's own from here on.
+      _piper = null;
+      _voiceId = '';
+      unawaited(piper.dispose());
+    }
     final generation = ++_speechGeneration;
-    await _voice.setSpeechRate(0.5 * speed);
+    if (_speechSpeed != speed) {
+      await _voice.setSpeechRate(0.5 * novelNarrationBaseRate * speed);
+      _speechSpeed = speed;
+    }
     // Stay below the Android input cap even for source text without punctuation.
     final chunks = RegExp(
       r'.{1,1500}(?:\s|$)|.{1,1500}',
@@ -135,8 +182,20 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
     );
     for (final chunk in chunks.allMatches(text)) {
       if (generation != _speechGeneration) return false;
-      final utterance = chunk[0]!.trim();
+      final raw = chunk[0]!;
+      final utterance = raw.trim();
       if (utterance.isEmpty) continue;
+      final offset = chunk.start + raw.indexOf(utterance);
+      _voice.setProgressHandler((spoken, start, end, word) {
+        if (generation == _speechGeneration &&
+            spoken == utterance &&
+            start >= 0 &&
+            end > start &&
+            end <= utterance.length &&
+            !word.contains(RegExp(r'\s'))) {
+          onWord((start: offset + start, end: offset + end));
+        }
+      });
       if (_isIOS) {
         final pending = _utterance = Completer<bool>();
         if (await _voice.speak(utterance) != 1) _finish(false);
@@ -149,7 +208,12 @@ class SystemTts extends BaseAudioHandler implements TtsOutput {
   }
 
   @override
+  void prefetch(List<String> upcoming, double speed) =>
+      _piper?.prefetch(upcoming, speed);
+
+  @override
   Future<void> halt() async {
+    await _piper?.halt();
     _speechGeneration++;
     _finish(false);
     if (_initialized) await _voice.stop();

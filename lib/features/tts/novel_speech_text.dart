@@ -72,11 +72,17 @@ List<List<String>> novelSpeechParagraphs(
     RegExp(r'</(?:div|blockquote|li|h[1-6])\s*>', caseSensitive: false),
     '</p>',
   );
+  var softBreak = false;
   for (final token in tokenizeNovelHtml(blocks)) {
-    if (token.paragraphBreak) {
+    if (token.paragraphBreak || (token.isBreak && softBreak)) {
       flush();
+      softBreak = false;
+    } else if (token.isBreak) {
+      buffer.write(' ');
+      softBreak = true;
     } else {
-      buffer.write(token.isBreak ? ' ' : token.text);
+      buffer.write(token.text);
+      if (token.text.trim().isNotEmpty) softBreak = false;
     }
   }
   flush();

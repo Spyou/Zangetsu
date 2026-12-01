@@ -10455,6 +10455,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This chapter has no text to read aloud.'**
   String get ttsNoText;
+
+  /// No description provided for @ttsVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get ttsVoice;
+
+  /// No description provided for @ttsSystemVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone voice'**
+  String get ttsSystemVoice;
+
+  /// No description provided for @ttsVoiceDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t download the voice. Check your connection and try again.'**
+  String get ttsVoiceDownloadFailed;
+
+  /// No description provided for @ttsVoiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This voice isn’t available on this device. Using the phone voice.'**
+  String get ttsVoiceUnavailable;
+
+  /// No description provided for @ttsFemale.
+  ///
+  /// In en, this message translates to:
+  /// **'Female'**
+  String get ttsFemale;
+
+  /// No description provided for @ttsMale.
+  ///
+  /// In en, this message translates to:
+  /// **'Male'**
+  String get ttsMale;
+
+  /// No description provided for @ttsNeutral.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral'**
+  String get ttsNeutral;
+
+  /// No description provided for @ttsAllVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get ttsAllVoices;
+
+  /// No description provided for @ttsRemoveVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove download'**
+  String get ttsRemoveVoice;
+
+  /// No description provided for @ttsVoiceSheetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each voice downloads once (about {mb} MB) and then works offline.'**
+  String ttsVoiceSheetHint(int mb);
+
+  /// No description provided for @ttsEngineNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The first one also downloads a {mb} MB engine.'**
+  String ttsEngineNote(int mb);
+
+  /// No description provided for @ttsDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get ttsDownload;
+
+  /// No description provided for @ttsNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Names'**
+  String get ttsNames;
+
+  /// No description provided for @ttsReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Reader'**
+  String get ttsReader;
+
+  /// No description provided for @ttsUnpacking.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpacking…'**
+  String get ttsUnpacking;
+
+  /// No description provided for @ttsStartingVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting voice…'**
+  String get ttsStartingVoice;
+
+  /// No description provided for @ttsDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String ttsDownloadingPercent(int percent);
 }
 
 class _AppLocalizationsDelegate

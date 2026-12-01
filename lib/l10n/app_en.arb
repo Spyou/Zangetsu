@@ -3302,5 +3302,43 @@
 	"ttsNameHint": "Name=pronunciation",
 	"ttsVoiceFailed": "Couldn’t start the system voice.",
 	"ttsVoiceFailedRetry": "Couldn’t start the system voice. Tap Play to retry.",
-	"ttsNoText": "This chapter has no text to read aloud."
+	"ttsNoText": "This chapter has no text to read aloud.",
+	"ttsVoice": "Voice",
+	"ttsSystemVoice": "Phone voice",
+	"ttsVoiceDownloadFailed": "Couldn’t download the voice. Check your connection and try again.",
+	"ttsVoiceUnavailable": "This voice isn’t available on this device. Using the phone voice.",
+	"ttsFemale": "Female",
+	"ttsMale": "Male",
+	"ttsNeutral": "Neutral",
+	"ttsAllVoices": "All",
+	"ttsRemoveVoice": "Remove download",
+	"ttsVoiceSheetHint": "Each voice downloads once (about {mb} MB) and then works offline.",
+	"@ttsVoiceSheetHint": {
+		"placeholders": {
+			"mb": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsEngineNote": "The first one also downloads a {mb} MB engine.",
+	"@ttsEngineNote": {
+		"placeholders": {
+			"mb": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsDownload": "Download",
+	"ttsNames": "Names",
+	"ttsReader": "Reader",
+	"ttsUnpacking": "Unpacking…",
+	"ttsStartingVoice": "Starting voice…",
+	"ttsDownloadingPercent": "Downloading {percent}%",
+	"@ttsDownloadingPercent": {
+		"placeholders": {
+			"percent": {
+				"type": "int"
+			}
+		}
+	}
 }

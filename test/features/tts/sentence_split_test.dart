@@ -32,6 +32,13 @@ void main() {
     );
   });
 
+  test('two HTML line breaks start a new spoken paragraph', () {
+    expect(novelSpeechParagraphs('First.<br>\n <br>Second.<br>Third.'), [
+      ['First.'],
+      ['Second.', 'Third.'],
+    ]);
+  });
+
   test('page-flip spans retain formatting, entities and break spacing', () {
     const style = TextStyle(fontSize: 18);
     final spans = novelSpans(

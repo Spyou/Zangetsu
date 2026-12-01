@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,19 +8,26 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../l10n/l10n.dart';
+import 'system_tts.dart';
 import 'tts_cubit.dart';
+import 'tts_controls.dart';
+import 'tts_theme.dart';
 
 class TtsView extends StatefulWidget {
   const TtsView({
     super.key,
     required this.cubit,
+    this.voice,
     required this.style,
+    this.textDirection,
     required this.names,
     required this.onNamesChanged,
   });
 
   final TtsCubit cubit;
+  final SystemTts? voice; // null in tests: no audio service there
   final TextStyle style;
+  final TextDirection? textDirection;
   final Map<String, String> names;
   final ValueChanged<Map<String, String>> onNamesChanged;
 
@@ -38,7 +46,18 @@ class _TtsViewState extends State<TtsView> {
   @override
   void initState() {
     super.initState();
+    _cubit.word.addListener(_followWord);
     _follow(_cubit.state);
+  }
+
+  @override
+  void dispose() {
+    _cubit.word.removeListener(_followWord);
+    super.dispose();
+  }
+
+  void _followWord() {
+    if (_cubit.word.value != null) _follow(_cubit.state);
   }
 
   void _follow(TtsState state) {
@@ -68,10 +87,11 @@ class _TtsViewState extends State<TtsView> {
     final start = sentences
         .take(state.sentence)
         .fold(0, (length, sentence) => length + sentence.length + 1);
+    final word = _cubit.word.value;
     final boxes = text.getBoxesForSelection(
       TextSelection(
-        baseOffset: start,
-        extentOffset: start + sentences[state.sentence].length,
+        baseOffset: start + (word?.start ?? 0),
+        extentOffset: start + (word?.end ?? sentences[state.sentence].length),
       ),
     );
     if (boxes.isEmpty) return;
@@ -79,15 +99,23 @@ class _TtsViewState extends State<TtsView> {
         text.localToGlobal(Offset(0, boxes.first.top)).dy -
         viewport.localToGlobal(Offset.zero).dy;
     final bottom = top + boxes.last.bottom - boxes.first.top;
-    if (top < 0 || bottom > viewport.size.height) {
-      unawaited(
-        _offset.animateScroll(
-          offset: top - 16,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        ),
-      );
+    final height = viewport.size.height;
+    final double offset;
+    if (top < 0 || bottom - top >= height) {
+      offset = top - 16;
+    } else if (bottom > height - 16) {
+      offset = (bottom - height * 0.8).clamp(0.0, top);
+    } else {
+      return;
     }
+    if (offset.abs() < 1) return;
+    unawaited(
+      _offset.animateScroll(
+        offset: offset,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      ),
+    );
   }
 
   Future<void> _editNames() async {
@@ -102,7 +130,10 @@ class _TtsViewState extends State<TtsView> {
           initialValue: text,
           minLines: 3,
           maxLines: 8,
-          decoration: InputDecoration(hintText: context.l10n.ttsNameHint),
+          decoration: InputDecoration(
+            hintText: context.l10n.ttsNameHint,
+            helperText: 'Siobhan=Shivawn',
+          ),
           onChanged: (value) => text = value,
         ),
         actions: [
@@ -138,105 +169,53 @@ class _TtsViewState extends State<TtsView> {
     listenWhen: (previous, current) => previous.index != current.index,
     listener: (_, state) => _follow(state),
     builder: (context, state) {
-      final scheme = Theme.of(context).colorScheme;
-      return SafeArea(
-        child: Column(
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  tooltip: context.l10n.ttsBackToReading,
-                  onPressed: _cubit.stop,
-                  icon: const Icon(Icons.close),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: context.l10n.ttsPreviousSentence,
-                  onPressed: state.index > 0 ? _cubit.previous : null,
-                  icon: const Icon(Icons.skip_previous),
-                ),
-                IconButton(
-                  tooltip: state.playing
-                      ? context.l10n.pause
-                      : context.l10n.play,
-                  onPressed: state.playing ? _cubit.pause : _cubit.play,
-                  icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
-                ),
-                IconButton(
-                  tooltip: context.l10n.ttsNextSentence,
-                  onPressed: state.index + 1 < _cubit.sentenceCount
-                      ? _cubit.next
-                      : null,
-                  icon: const Icon(Icons.skip_next),
-                ),
-                const Spacer(),
-                PopupMenuButton<double>(
-                  tooltip: context.l10n.ttsPlaybackSpeed,
-                  initialValue: state.speed,
-                  onSelected: _cubit.setSpeed,
-                  itemBuilder: (_) => [
-                    for (final speed in [0.75, 1.0, 1.25, 1.5, 2.0])
-                      PopupMenuItem(value: speed, child: Text('$speed×')),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 12,
+      final scheme = ttsScheme();
+      return Column(
+        children: [
+          Expanded(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: SizedBox.expand(
+                    key: _viewport,
+                    child: ScrollablePositionedList.builder(
+                      itemScrollController: _list,
+                      scrollOffsetController: _offset,
+                      initialScrollIndex: state.paragraph,
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                      itemCount: _cubit.paragraphs.length,
+                      itemBuilder: (_, paragraph) => _SpeechParagraph(
+                        textKey: paragraph == state.paragraph
+                            ? _activeText
+                            : null,
+                        sentences: _cubit.paragraphs[paragraph],
+                        active: paragraph == state.paragraph
+                            ? state.sentence
+                            : null,
+                        word: paragraph == state.paragraph ? _cubit.word : null,
+                        style: widget.style,
+                        textDirection: widget.textDirection,
+                        highlight: scheme.primaryContainer,
+                        highlightText: scheme.onPrimaryContainer,
+                        onTap: (sentence) =>
+                            _cubit.startAt(paragraph, sentence),
+                      ),
                     ),
-                    child: Text('${state.speed}×'),
-                  ),
-                ),
-                PopupMenuButton<TtsSleep>(
-                  tooltip: context.l10n.sleepTimer,
-                  initialValue: state.sleep,
-                  onSelected: _cubit.setSleep,
-                  icon: Icon(
-                    state.sleep == TtsSleep.off
-                        ? Icons.bedtime_outlined
-                        : Icons.bedtime,
-                  ),
-                  itemBuilder: (_) => [
-                    for (final (mode, label) in [
-                      (TtsSleep.off, context.l10n.off),
-                      (TtsSleep.minutes15, context.l10n.ttsMinutes(15)),
-                      (TtsSleep.minutes30, context.l10n.ttsMinutes(30)),
-                      (TtsSleep.endOfChapter, context.l10n.ttsEndOfChapter),
-                    ])
-                      PopupMenuItem(value: mode, child: Text(label)),
-                  ],
-                ),
-                IconButton(
-                  tooltip: context.l10n.ttsNamePronunciations,
-                  icon: const Icon(Icons.record_voice_over_outlined),
-                  onPressed: _editNames,
-                ),
-              ],
-            ),
-            if (state.failed) Text(context.l10n.ttsVoiceFailedRetry),
-            Expanded(
-              child: SizedBox.expand(
-                key: _viewport,
-                child: ScrollablePositionedList.builder(
-                  itemScrollController: _list,
-                  scrollOffsetController: _offset,
-                  initialScrollIndex: state.paragraph,
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  itemCount: _cubit.paragraphs.length,
-                  itemBuilder: (_, paragraph) => _SpeechParagraph(
-                    textKey: paragraph == state.paragraph ? _activeText : null,
-                    sentences: _cubit.paragraphs[paragraph],
-                    active: paragraph == state.paragraph
-                        ? state.sentence
-                        : null,
-                    style: widget.style,
-                    highlight: scheme.primaryContainer,
-                    onTap: (sentence) => _cubit.startAt(paragraph, sentence),
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          TtsControls(
+            cubit: _cubit,
+            state: state,
+            voice: widget.voice,
+            onEditNames: _editNames,
+          ),
+        ],
       );
     },
   );
@@ -247,16 +226,22 @@ class _SpeechParagraph extends StatefulWidget {
     required this.textKey,
     required this.sentences,
     required this.active,
+    required this.word,
     required this.style,
     required this.highlight,
+    required this.highlightText,
+    required this.textDirection,
     required this.onTap,
   });
 
   final Key? textKey;
   final List<String> sentences;
   final int? active;
+  final ValueListenable<TtsWord?>? word;
   final TextStyle style;
   final Color highlight;
+  final Color highlightText;
+  final TextDirection? textDirection;
   final ValueChanged<int> onTap;
 
   @override
@@ -280,27 +265,59 @@ class _SpeechParagraphState extends State<_SpeechParagraph> {
       final index = _taps.length;
       _taps.add(TapGestureRecognizer()..onTap = () => widget.onTap(index));
     }
+    final word = widget.word;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Text.rich(
-        key: widget.textKey,
-        TextSpan(
-          children: [
-            for (final (index, sentence) in widget.sentences.indexed)
-              TextSpan(
-                text: index == 0 ? sentence : ' $sentence',
-                style: index == widget.active
-                    ? TextStyle(
-                        backgroundColor: widget.highlight,
-                        color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      )
-                    : null,
-                recognizer: _taps[index],
-              ),
-          ],
-        ),
-        style: widget.style,
-      ),
+      child: word == null
+          ? _text(null)
+          : ValueListenableBuilder(
+              valueListenable: word,
+              builder: (_, word, _) => _text(word),
+            ),
     );
+  }
+
+  Widget _text(TtsWord? word) => Text.rich(
+    key: widget.textKey,
+    TextSpan(
+      children: [
+        for (final (index, sentence) in widget.sentences.indexed)
+          if (index != widget.active)
+            TextSpan(
+              text: index == 0 ? sentence : ' $sentence',
+              recognizer: _taps[index],
+            )
+          else
+            ..._activeSpans(index, sentence, word),
+      ],
+    ),
+    style: widget.style,
+    textDirection: widget.textDirection,
+  );
+
+  List<TextSpan> _activeSpans(int index, String sentence, TtsWord? word) {
+    final tap = _taps[index];
+    final prefix = index == 0 ? '' : ' ';
+    final highlight = TextStyle(
+      backgroundColor: widget.highlight,
+      color: widget.highlightText,
+    );
+    if (word == null || word.end > sentence.length) {
+      return [
+        TextSpan(text: '$prefix$sentence', style: highlight, recognizer: tap),
+      ];
+    }
+    return [
+      TextSpan(
+        text: '$prefix${sentence.substring(0, word.start)}',
+        recognizer: tap,
+      ),
+      TextSpan(
+        text: sentence.substring(word.start, word.end),
+        style: highlight,
+        recognizer: tap,
+      ),
+      TextSpan(text: sentence.substring(word.end), recognizer: tap),
+    ];
   }
 }

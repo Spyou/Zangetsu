@@ -348,20 +348,22 @@ class ReaderSheetShell extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: r,
-                  border: Border.all(color: AppColors.hairline),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 40,
-                      offset: Offset(0, 14),
-                    ),
-                  ],
+              child: RepaintBoundary(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: r,
+                    border: Border.all(color: AppColors.hairline),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 40,
+                        offset: Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(borderRadius: r, child: child),
                 ),
-                child: ClipRRect(borderRadius: r, child: child),
               ),
             ),
           ),

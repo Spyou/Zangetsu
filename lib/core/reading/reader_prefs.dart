@@ -28,6 +28,10 @@ class ReaderPrefs {
   Box get _box => Hive.box(boxName);
 
   // ── Novel ───────────────────────────────────────────────────────────────
+  /// Read-aloud voice: '' = the phone's own, else a Piper voice id.
+  String get novelVoice => _box.get('novelVoice', defaultValue: '') as String;
+  Future<void> setNovelVoice(String id) => _box.put('novelVoice', id);
+
   Map<String, String> get novelPronunciations =>
       (_box.get('novelPronunciations') as Map?)?.cast<String, String>() ??
       const {};
