@@ -1,3 +1,4 @@
+import '../profiles/profile_sources.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
@@ -129,14 +130,21 @@ class ProviderRegistry {
     required ProviderJsFetcher downloader,
     required ProviderRuntimeLoader manager,
     ProviderReposRegistry? repos,
+    ProfileSources? profiles,
   }) : _downloader = downloader,
        _manager = manager,
-       _repos = repos;
+       _repos = repos,
+       _profiles = profiles;
 
   final ProviderJsFetcher _downloader;
   final ProviderRuntimeLoader _manager;
   // Used to resolve a source's manifest flags (e.g. NSFW) by repo + id.
   final ProviderReposRegistry? _repos;
+
+  /// Who owns which source. Null = one shared list (the old behaviour).
+  /// The files and the runtime are always shared; this only decides what each
+  /// profile sees and has switched on.
+  final ProfileSources? _profiles;
 
   /// In-memory sourceId → jsSource for bundled providers. Populated at
   /// seed time (the injector loads these strings from rootBundle) so
@@ -161,7 +169,7 @@ class ProviderRegistry {
   /// is fixing.
   int get revision {
     _watch ??= _box.watch().listen((_) => _revision++);
-    return _revision;
+    return _revision + (_profiles?.revision.value ?? 0);
   }
 
   int _revision = 0;
@@ -192,8 +200,31 @@ class ProviderRegistry {
     return key.substring(0, i);
   }
 
-  /// All installed entries, sorted by composite key for stable ordering.
+  /// The installed entries the ACTIVE profile has, sorted by composite key.
+  /// `enabled` is that profile's own switch.
   List<ProviderRegistryEntry> getAll() {
+    final p = _profiles;
+    if (p == null) return getAllInstalled();
+    return [
+      for (final e in getAllInstalled())
+        if (p.isVisible(
+          ProfileSources.nsJs,
+          providerKey(e.originRepoUrl, e.name),
+        ))
+          e.copyWith(
+            enabled:
+                e.enabled &&
+                !p.isOff(
+                  ProfileSources.nsJs,
+                  providerKey(e.originRepoUrl, e.name),
+                ),
+          ),
+    ];
+  }
+
+  /// Every installed entry on the device, whoever has it. Loading, updating and
+  /// backing up work on this, never on one profile's view.
+  List<ProviderRegistryEntry> getAllInstalled() {
     final keys = _box.keys.map((k) => k.toString()).toList()..sort();
     final out = <ProviderRegistryEntry>[];
     for (final k in keys) {
@@ -207,6 +238,10 @@ class ProviderRegistry {
     }
     return out;
   }
+
+  /// Whether [key] is installed on the device at all, whoever has it. O(1), for
+  /// a row that wants to say "already on this device".
+  bool isInstalledOnDevice(String key) => _box.containsKey(key);
 
   /// First installed entry whose sourceId == [sourceId], or null.
   ProviderRegistryEntry? entryFor(String sourceId) {
@@ -230,7 +265,7 @@ class ProviderRegistry {
     final repos = _repos;
     if (repos == null) return const <String>{};
     final out = <String>{};
-    for (final repo in repos.getAll()) {
+    for (final repo in repos.getAllRaw()) {
       for (final s in repo.sources) {
         if (s.nsfw) out.add(s.id);
       }
@@ -243,7 +278,7 @@ class ProviderRegistry {
   String? typeOf(String sourceId) {
     final repos = _repos;
     if (repos == null) return null;
-    for (final repo in repos.getAll()) {
+    for (final repo in repos.getAllRaw()) {
       for (final s in repo.sources) {
         if (s.id == sourceId) return s.type;
       }
@@ -261,7 +296,7 @@ class ProviderRegistry {
     final repos = _repos;
     if (repos == null) return const <String, String>{};
     final out = <String, String>{};
-    for (final repo in repos.getAll()) {
+    for (final repo in repos.getAllRaw()) {
       for (final s in repo.sources) {
         out.putIfAbsent(s.id, () => s.type);
       }
@@ -289,7 +324,7 @@ class ProviderRegistry {
     }
     final types = <String, String>{};
     final logos = <String, String>{};
-    for (final repo in repos.getAll()) {
+    for (final repo in repos.getAllRaw()) {
       for (final s in repo.sources) {
         types.putIfAbsent(s.id, () => s.type);
         final url = ProviderReposRegistry.resolveLogoUrl(repo, s);
@@ -348,7 +383,14 @@ class ProviderRegistry {
     String version = '1.0.0',
     String logoUrl = '',
     bool force = false,
+
+    /// Add it to the active profile's list. Updates of a source someone
+    /// already has pass false, so they can't hand it to the wrong profile.
+    bool claim = true,
   }) async {
+    if (claim && (_profiles?.isLocked ?? false)) {
+      throw const SourcesLockedException();
+    }
     final resolvedRepo = repoUrl.isEmpty ? kBundledRepoUrl : repoUrl;
     final entry = ProviderRegistryEntry(
       name: sourceId,
@@ -358,7 +400,16 @@ class ProviderRegistry {
       displayName: displayName,
       logoUrl: logoUrl,
     );
-    await _box.put(providerKey(resolvedRepo, sourceId), entry.toJson());
+    final installedKey = providerKey(resolvedRepo, sourceId);
+    final wasInstalled = _box.containsKey(installedKey);
+    await _box.put(installedKey, entry.toJson());
+    if (claim) {
+      await _profiles?.addOwner(
+        ProfileSources.nsJs,
+        installedKey,
+        alreadyOnDevice: wasInstalled,
+      );
+    }
     // Logged because installing was previously silent: a shared log showed the
     // source count jump from 0 to 58 with nothing to explain it, which reads
     // like a boot bug rather than someone restoring a backup. A restore comes
@@ -379,7 +430,10 @@ class ProviderRegistry {
   Future<void> purgeBundled() async {
     final keys = _box.keys
         .map((k) => k.toString())
-        .where((k) => repoUrlOf(k) == kBundledRepoUrl || !k.contains(kProviderKeySep))
+        .where(
+          (k) =>
+              repoUrlOf(k) == kBundledRepoUrl || !k.contains(kProviderKeySep),
+        )
         .toList();
     for (final k in keys) {
       final sourceId = sourceIdOf(k);
@@ -393,8 +447,17 @@ class ProviderRegistry {
   /// when no OTHER installed entry shares its sourceId.
   Future<void> uninstall(String key) async {
     if (!_box.containsKey(key)) return;
+    final p = _profiles;
+    if (p != null && p.isLocked) return; // the main profile's to change
+    // With profiles this only takes the source off the active profile's list.
+    // The file goes when no profile has it; otherwise just re-check whether
+    // anyone still has it switched on.
+    if (p != null && !await p.removeOwner(ProfileSources.nsJs, key)) {
+      await _syncRuntime(key);
+      return;
+    }
     final sourceId = sourceIdOf(key);
-    final remaining = getAll()
+    final remaining = getAllInstalled()
         .where(
           (e) =>
               e.name == sourceId && providerKey(e.originRepoUrl, e.name) != key,
@@ -409,13 +472,35 @@ class ProviderRegistry {
   }
 
   /// Flips the enabled flag at composite [key], loading into / dropping
-  /// from the runtime to match.
+  /// from the runtime to match. With profiles this is the ACTIVE profile's own
+  /// switch; the provider stays loaded while any owner has it on.
   Future<void> setEnabled(String key, bool enabled) async {
+    final p = _profiles;
+    if (p != null && p.isLocked) return; // the main profile's to change
+    if (p != null) {
+      if (!_box.containsKey(key)) return;
+      await p.setOff(ProfileSources.nsJs, key, !enabled);
+      await _syncRuntime(key);
+      return;
+    }
+    await _setGlobalEnabled(key, enabled);
+  }
+
+  /// Make the shared flag (and the runtime) match what the owners want.
+  Future<void> _syncRuntime(String key) async {
+    final p = _profiles;
+    if (p == null) return;
+    await _setGlobalEnabled(key, p.anyOn(ProfileSources.nsJs, key));
+  }
+
+  Future<void> _setGlobalEnabled(String key, bool enabled) async {
     final cur = _box.get(key);
     if (cur == null) return;
-    final entry = ProviderRegistryEntry.fromJson(
+    final before = ProviderRegistryEntry.fromJson(
       Map<String, dynamic>.from(cur),
-    ).copyWith(enabled: enabled);
+    );
+    if (before.enabled == enabled) return;
+    final entry = before.copyWith(enabled: enabled);
     await _box.put(key, entry.toJson());
     if (enabled) {
       await _loadEntryIntoRuntime(entry);
@@ -427,8 +512,11 @@ class ProviderRegistry {
   /// Loads every enabled installed entry into the runtime. Best-effort:
   /// per-entry failures are logged, not thrown, so one broken provider
   /// doesn't sink the app.
-  Future<List<String>> loadAll({bool force = false, Duration? perEntryTimeout}) async {
-    final allEntries = getAll();
+  Future<List<String>> loadAll({
+    bool force = false,
+    Duration? perEntryTimeout,
+  }) async {
+    final allEntries = getAllInstalled();
     final enabledEntries = allEntries.where((e) => e.enabled).toList();
     debugPrint(
       '[ProviderRegistry] loadAll start · '

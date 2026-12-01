@@ -46,7 +46,7 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
         ).showSnackBar(SnackBar(content: Text(state.notice!)));
       },
       child: DefaultTabController(
-        length: 2,
+        length: 3,
         initialIndex: widget.openToRepos ? 1 : 0,
         child: Scaffold(
           backgroundColor: AppColors.bg,
@@ -57,29 +57,23 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
                   : context.l10n.AniAuraProviders,
               style: AppText.barTitle,
             ),
-            bottom: TabBar(
-              indicatorColor: AppColors.accent,
-              indicatorSize: TabBarIndicatorSize.label,
-              labelColor: AppColors.textPrimary,
-              unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: AppText.headline,
-              unselectedLabelStyle: AppText.headline,
-              dividerHeight: 0,
-              tabs: [
-                Tab(text: context.l10n.installed),
-                Tab(text: context.l10n.repositories),
-              ],
-            ),
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: AppColors.accent,
-            foregroundColor: Colors.white,
+          floatingActionButton: sourcesFab(
             onPressed: () => _showAddRepoDialog(context),
+<<<<<<< HEAD:lib/features/sources/AniAura_sources_screen_phone.dart
             icon: const Icon(Icons.add),
             label: Text(
               context.l10n.addAniAuraRepo,
               style: AppText.button.copyWith(color: Colors.white),
             ),
+=======
+            label: context.l10n.addZangetsuRepo,
+>>>>>>> upstream/main:lib/features/sources/zangetsu_sources_screen_phone.dart
           ),
           body: Column(
             children: [
@@ -90,6 +84,7 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
+              const LockedSourcesBanner(),
               // Scoped-entry affordance (Task E3 fix round 1): only shown
               // when opened from the Manga & Novel row. Guarantees the user
               // can always reach every installed source, scoped or not.
@@ -133,6 +128,7 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                       children: [_ZReposSection(query: _query)],
                     ),
+                    const _ZUpdatesTab(),
                   ],
                 ),
               ),
@@ -140,6 +136,42 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Updates tab: installed providers whose repo advertises a newer version.
+class _ZUpdatesTab extends StatelessWidget {
+  const _ZUpdatesTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final bloc = context.read<SourcesBloc>();
+    return BlocBuilder<SourcesBloc, SourcesState>(
+      builder: (context, state) {
+        final versions = state.manifestVersions;
+        final items = <SourceUpdateItem>[];
+        for (final e in state.installed) {
+          final key = ProviderRegistry.providerKey(e.originRepoUrl, e.name);
+          if (!state.hasUpdate(key)) continue;
+          items.add(
+            SourceUpdateItem(
+              id: key,
+              name: e.displayName.isNotEmpty ? e.displayName : e.name,
+              detail: 'v${e.version} → v${versions[key]}',
+              apply: () async {
+                bloc.add(SourceUpdated(key));
+                // The bloc reports a failure as a notice and changes nothing,
+                // so "done" is the update flag clearing.
+                await bloc.stream
+                    .firstWhere((s) => !s.hasUpdate(key))
+                    .timeout(const Duration(seconds: 60));
+              },
+            ),
+          );
+        }
+        return SourceUpdatesTab(items: items);
+      },
     );
   }
 }
@@ -378,7 +410,7 @@ class _ZInstalledGroupState extends State<_ZInstalledGroup> {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
                     children: [
@@ -568,7 +600,7 @@ class _ZRepoSectionState extends State<_ZRepoSection> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -831,7 +863,8 @@ class _ZRepoSourceRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${source.lang} • v${source.version}',
+                  '${source.lang} • v${source.version}'
+                  '${!installed && sl<ProviderRegistry>().isInstalledOnDevice(_key) ? ' • $kOnDeviceTag' : ''}',
                   style: AppText.caption,
                 ),
               ],
@@ -862,9 +895,7 @@ class _ZRepoSourceRow extends StatelessWidget {
                   color: AppColors.textSecondary.withValues(alpha: 0.4),
                 ),
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.installed),
             )

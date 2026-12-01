@@ -1,3 +1,5 @@
+import '../profiles/profile_sources.dart';
+import '../ui/global_messenger.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -1329,6 +1331,42 @@ class ProviderManager implements ProviderRuntimeLoader {
 /// in-memory; the persistence record (pkg → apk path) lives in the
 /// `'aniyomi_installed'` Hive box managed by [AniyomiExtensionService].
 class AniyomiManager extends ChangeNotifier {
+  AniyomiManager({this.profiles}) {
+    // Switching profile or editing a list changes what every screen shows.
+    profiles?.revision.addListener(notifyListeners);
+  }
+
+  /// Which profile has which extension. Null = one shared list (tests). The
+  /// extensions are installed once on the device; this only decides what each
+  /// profile sees, and may add or remove.
+  final ProfileSources? profiles;
+
+  /// Whether the active profile has the extension [pkg].
+  bool owns(String pkg) =>
+      profiles == null || profiles!.isVisible(ProfileSources.nsAni, pkg);
+
+  bool _owned(BaseProvider p) => p is! AniyomiProvider || owns(p.info.pkg);
+
+  /// Take [pkg] off the active profile's list. True when nobody has it any
+  /// more, so the caller can delete the APK and drop the providers; false when
+  /// another profile still has it and nothing on the device should change.
+  /// While the profile is on the main profile's list it only says so and
+  /// returns false.
+  Future<bool> releaseExtension(String pkg) async {
+    final p = profiles;
+    if (p == null) return true;
+    if (p.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return false;
+    }
+    final last = await p.removeOwner(ProfileSources.nsAni, pkg);
+    if (!last) {
+      showGlobalSnack('Removed from this profile');
+      notifyListeners();
+    }
+    return last;
+  }
+
   final Map<String, BaseProvider> _providers = {};
 
   /// Available updates keyed by repo base URL. Mirrors CloudStreamManager._updates.
@@ -1420,8 +1458,12 @@ class AniyomiManager extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  /// All registered Aniyomi providers (`ani:*` source ids).
-  List<BaseProvider> get all => _providers.values.toList();
+  /// The registered Aniyomi providers (`ani:*` source ids) the ACTIVE profile
+  /// has.
+  List<BaseProvider> get all => _providers.values.where(_owned).toList();
+
+  /// Every registered provider on the device, whoever has it.
+  List<BaseProvider> get allInstalled => _providers.values.toList();
 
   /// Resolves a provider by its `ani:<sourceId>` identifier, or null when not
   /// installed.

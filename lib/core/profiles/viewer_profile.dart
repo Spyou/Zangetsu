@@ -2,7 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show PostgrestClient, PostgrestException;
 
 import '../hive/safe_box.dart';
 import '../supabase/cloud_postgrest.dart';
@@ -110,7 +111,19 @@ class ViewerProfileRemote {
         .select()
         .eq('user_key', userId)
         .order('created_at');
-    return (rows as List).cast<Map<String, dynamic>>();
+    try {
+      final deletions = await _cloud
+          .from('viewer_profile_deletions')
+          .select('profile_id')
+          .eq('user_key', userId);
+      return [
+        ...rows,
+        for (final row in deletions) {...row, 'deleted': true},
+      ];
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST205' && error.code != '42P01') rethrow;
+      return rows;
+    }
   }
 
   Future<void> upsert(String userId, ViewerProfile profile) async {
@@ -172,8 +185,36 @@ class ViewerProfileStore {
   final ValueNotifier<int> contextRevision = ValueNotifier(0);
 
   List<ViewerProfile> get profiles => List.unmodifiable(_profiles);
-  List<ViewerProfile> get recoverableProfiles =>
-      List.unmodifiable(_readProfiles(_recoveryKey(_loadedOwner ?? _owner)));
+  List<ViewerProfile> get recoverableProfiles {
+    final owner = _loadedOwner ?? _owner;
+    final dismissed = _dismissedRecoveryIds(owner);
+    return List.unmodifiable(
+      _readProfiles(
+        _recoveryKey(owner),
+      ).where((profile) => !dismissed.contains(profile.id)),
+    );
+  }
+
+  String _dismissedRecoveryKey(String owner) => 'dismissed-recovery:$owner';
+
+  Set<String> _dismissedRecoveryIds(String owner) {
+    final saved = _box.get(_dismissedRecoveryKey(owner));
+    return saved is List ? saved.whereType<String>().toSet() : <String>{};
+  }
+
+  Future<void> dismissRecovery(String profileId, {required String owner}) {
+    if (owner != _owner || owner != (_loadedOwner ?? _owner)) {
+      return Future.value();
+    }
+    return _box
+        .put(_dismissedRecoveryKey(owner), [
+          ..._dismissedRecoveryIds(owner)..add(profileId),
+        ])
+        .then((_) {
+          if (owner == _owner) revision.value++;
+        });
+  }
+
   ViewerProfile get activeProfile =>
       active.value ?? const ViewerProfile(id: kDefaultProfileId, name: 'Home');
   String get activeId => activeProfile.id;
@@ -331,35 +372,50 @@ class ViewerProfileStore {
     try {
       final rows = await remote.listFor(userId);
       if (!isCurrentLoad()) return;
+      final deletedIds = {
+        for (final row in rows)
+          if (row['deleted'] == true &&
+              row['profile_id'] is String &&
+              row['profile_id'] != kDefaultProfileId)
+            row['profile_id'] as String,
+      };
       final cloud = [
         for (final row in rows)
-          if (_validRemoteProfile(row)) _fromRemote(row),
+          if (!deletedIds.contains(row['profile_id']) &&
+              _validRemoteProfile(row))
+            _fromRemote(row),
       ];
       final pending = _pending(owner);
       final cloudIds = cloud.map((profile) => profile.id).toSet();
       mergedRecoverable = {
         for (final profile in recoverable)
-          if (!cloudIds.contains(profile.id)) profile.id: profile,
+          if (!deletedIds.contains(profile.id) &&
+              !cloudIds.contains(profile.id))
+            profile.id: profile,
         for (final profile in local)
           if (profile.id != kDefaultProfileId &&
+              !deletedIds.contains(profile.id) &&
               !cloudIds.contains(profile.id) &&
               pending[profile.id] == null)
             profile.id: profile,
       }.values.toList();
       final unsynced = [
         for (final profile in local)
-          if (pending[profile.id] == _PendingProfileWrite.create ||
-              (pending[profile.id] == _PendingProfileWrite.update &&
-                  cloudIds.contains(profile.id)))
+          if (!deletedIds.contains(profile.id) &&
+              (pending[profile.id] == _PendingProfileWrite.create ||
+                  (pending[profile.id] == _PendingProfileWrite.update &&
+                      cloudIds.contains(profile.id))))
             profile,
       ];
-      final deletedWhileOffline = [
+      final deletedWhileOffline = {
+        for (final profile in [...local, ...recoverable])
+          if (deletedIds.contains(profile.id)) profile.id,
         for (final profile in local)
           if (profile.id != kDefaultProfileId &&
               pending[profile.id] == _PendingProfileWrite.update &&
               !cloudIds.contains(profile.id))
             profile.id,
-      ];
+      };
       var merged = {
         for (final profile in cloud) profile.id: profile,
         for (final profile in unsynced) profile.id: profile,
@@ -375,6 +431,7 @@ class ViewerProfileStore {
       for (final profileId in deletedWhileOffline) {
         await _deleteLocalProfileData(profileId);
         await _setPending(owner, profileId, null);
+        if (!isCurrentLoad()) return;
       }
       for (final profile in unsynced) {
         await remote.upsert(userId, profile);
@@ -585,7 +642,9 @@ class ViewerProfileStore {
   }
 
   Future<bool> delete(String profileId) async {
-    if (profileId == kDefaultProfileId ||
+    final owner = _loadedOwner ?? _owner;
+    if (owner != _owner ||
+        profileId == kDefaultProfileId ||
         _profiles.length <= 1 ||
         !_profiles.any((profile) => profile.id == profileId)) {
       return false;
@@ -606,13 +665,19 @@ class ViewerProfileStore {
         return false;
       }
     }
-    _profiles = _profiles.where((p) => p.id != profileId).toList();
+    if (owner != _owner || owner != (_loadedOwner ?? _owner)) return false;
+    // A cloud list fetched before deletion must not resurrect the profile.
+    _loadRequest++;
+    final remaining = _profiles.where((p) => p.id != profileId).toList();
+    _profiles = remaining;
+    final saved = _saveLocal(owner, remaining);
     revision.value++;
     if (activeId == profileId) await switchTo(kDefaultProfileId);
+    await saved;
+    await _setPending(owner, profileId, null);
+    await dismissRecovery(profileId, owner: owner);
     await _deleteLocalProfileData(profileId);
-    await _saveLocal(_loadedOwner ?? _owner);
-    await _setPending(_loadedOwner ?? _owner, profileId, null);
-    await onProfileDataDeleted?.call(_loadedOwner ?? _owner, profileId);
+    await onProfileDataDeleted?.call(owner, profileId);
     if (photoUrl != null && !photoIsShared) {
       try {
         await _deleteAvatar?.call(photoUrl);

@@ -1,7 +1,6 @@
 // CloudStream sources — phone UI.
 part of 'cloudstream_sources_screen.dart';
 
-
 // ---------------------------------------------------------------------------
 // Phone view
 // ---------------------------------------------------------------------------
@@ -26,34 +25,20 @@ class _CsPhoneViewState extends State<_CsPhoneView> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           title: Text(context.l10n.cloudStream, style: AppText.barTitle),
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelColor: AppColors.textPrimary,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: AppText.headline,
-            unselectedLabelStyle: AppText.headline,
-            dividerHeight: 0,
-            tabs: [
-              Tab(text: context.l10n.installed),
-              Tab(text: context.l10n.repositories),
-            ],
-          ),
+          bottom: sourcesTabBar([
+            context.l10n.installed,
+            context.l10n.repositories,
+            'Updates',
+          ]),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
+        floatingActionButton: sourcesFab(
           onPressed: () => _showAddCsRepoDialog(context),
-          icon: const Icon(Icons.add),
-          label: Text(
-            context.l10n.addCloudStreamRepo,
-            style: AppText.button.copyWith(color: Colors.white),
-          ),
+          label: context.l10n.addCloudStreamRepo,
         ),
         // NOT const: a const TabBarView is canonicalized, so the outer
         // ListenableBuilder's rebuild would hand Flutter the identical subtree
@@ -68,16 +53,45 @@ class _CsPhoneViewState extends State<_CsPhoneView> {
                 onChanged: (q) => setState(() => _query = q),
               ),
             ),
+            const LockedSourcesBanner(),
             Expanded(
               child: TabBarView(
                 children: [
                   _CsInstalledTab(query: _query),
                   _CsReposTab(query: _query),
+                  const _CsUpdatesTab(),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Updates tab: every installed plugin with a newer version in its repo.
+class _CsUpdatesTab extends StatelessWidget {
+  const _CsUpdatesTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = sl<CloudStreamManager>();
+    return ListenableBuilder(
+      listenable: manager,
+      builder: (context, _) => SourceUpdatesTab(
+        items: [
+          for (final g in manager.repoGroups)
+            if (g.url.isNotEmpty)
+              for (final u in manager.updatesFor(g.url))
+                SourceUpdateItem(
+                  id: '${g.url}|${u.internalName}',
+                  name: u.name,
+                  detail: 'v${u.installedVersion} → v${u.onlineVersion}',
+                  group: g.name.isNotEmpty ? g.name : null,
+                  apply: () => manager.updatePlugin(u, repoUrl: g.url),
+                ),
+        ],
       ),
     );
   }
@@ -146,8 +160,9 @@ class _CsReposTab extends StatelessWidget {
         ? all
         : [
             for (final g in all)
-              if (g.catalog
-                  .any((m) => sourceSearchMatches(query, m.name, m.language)))
+              if (g.catalog.any(
+                (m) => sourceSearchMatches(query, m.name, m.language),
+              ))
                 CsRepoGroup(
                   url: g.url,
                   name: g.name,
@@ -167,7 +182,9 @@ class _CsReposTab extends StatelessWidget {
             icon: Icons.cloud_outlined,
             message: searching
                 ? context.l10n.noExtensionsMatchQuery(query.trim())
-                : context.l10n.noCloudStreamReposAddedYetTap(context.l10n.addCSRepo),
+                : context.l10n.noCloudStreamReposAddedYetTap(
+                    context.l10n.addCSRepo,
+                  ),
           )
         else
           BlocBuilder<ActiveSourceCubit, String>(
@@ -212,10 +229,16 @@ Future<void> _showAddCsRepoDialog(BuildContext context) async {
           ),
         ),
       );
+  } on CsRepoShortcodeException catch (e) {
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text('$e')));
   } catch (e) {
     messenger
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(context.l10n.failedToAddRepo('$e'))));
+      ..showSnackBar(
+        SnackBar(content: Text(context.l10n.failedToAddRepo('$e'))),
+      );
   }
 }
 
@@ -482,9 +505,7 @@ Future<void> _uninstallCsPlugin(
     if (!context.mounted || !messenger.mounted) return;
     messenger
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(l10n.uninstallFailed('$e'))),
-      );
+      ..showSnackBar(SnackBar(content: Text(l10n.uninstallFailed('$e'))));
   }
 }
 
@@ -495,7 +516,10 @@ Future<void> _uninstallCsPlugin(
 
 /// Confirms then removes an entire CloudStream repo (its sources too) via
 /// [CloudStreamManager.deleteRepo]; shows a context.l10n.removed snackbar on success.
-Future<void> _confirmDeleteCsRepo(BuildContext context, CsRepoGroup group) async {
+Future<void> _confirmDeleteCsRepo(
+  BuildContext context,
+  CsRepoGroup group,
+) async {
   final messenger = ScaffoldMessenger.of(context);
   final ok = await AppDialog.confirm(
     context,
@@ -542,7 +566,10 @@ Future<void> _checkCsUpdates(BuildContext context, CsRepoGroup group) async {
 
 /// Applies all available updates for a repo (re-download newer `.cs3`s) via
 /// [CloudStreamManager.updateRepo], with progress + an honest result count.
-Future<void> _applyCsRepoUpdates(BuildContext context, CsRepoGroup group) async {
+Future<void> _applyCsRepoUpdates(
+  BuildContext context,
+  CsRepoGroup group,
+) async {
   final messenger = ScaffoldMessenger.of(context);
   messenger
     ..clearSnackBars()
@@ -554,7 +581,9 @@ Future<void> _applyCsRepoUpdates(BuildContext context, CsRepoGroup group) async 
       ..showSnackBar(
         SnackBar(
           content: Text(
-            count == 0 ? context.l10n.alreadyUpToDate : context.l10n.updatedNSources(count),
+            count == 0
+                ? context.l10n.alreadyUpToDate
+                : context.l10n.updatedNSources(count),
           ),
         ),
       );
@@ -639,7 +668,9 @@ class _CsScreenRepoSectionState extends State<_CsScreenRepoSection> {
   Widget build(BuildContext context) {
     final manager = sl<CloudStreamManager>();
     final isOther = group.url.isEmpty;
-    final updates = isOther ? const <CsUpdate>[] : manager.updatesFor(group.url);
+    final updates = isOther
+        ? const <CsUpdate>[]
+        : manager.updatesFor(group.url);
     final catalog = isOther ? _otherCatalog : group.catalog;
     final installedCount = isOther
         ? group.sources.length
@@ -666,7 +697,7 @@ class _CsScreenRepoSectionState extends State<_CsScreenRepoSection> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -827,27 +858,50 @@ class _CsScreenRepoSectionState extends State<_CsScreenRepoSection> {
                           ),
                         )
                       else
-                        for (final plugin in catalog) ...[
-                          const Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            color: AppColors.hairline,
+                        // Lazy rows: a repo can hold hundreds of plugins and an
+                        // eager list built them all in one frame (scroll lag).
+                        // The capped height gives the list a real viewport so
+                        // only visible rows are built.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
                           ),
-                          _CsScreenPluginRow(
-                            plugin: plugin,
-                            repoUrl: group.url,
-                            installed: manager.isPluginInstalled(
-                              plugin.internalName,
-                              repoUrl: group.url,
-                            ),
-                            update: isOther
-                                ? null
-                                : manager.updateFor(
-                                    plugin.internalName,
-                                    group.url,
+                          child: ListView.builder(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            itemCount: catalog.length,
+                            itemBuilder: (context, i) {
+                              final plugin = catalog[i];
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Divider(
+                                    height: 0.5,
+                                    thickness: 0.5,
+                                    color: AppColors.hairline,
                                   ),
+                                  _CsScreenPluginRow(
+                                    key: ValueKey(
+                                      '${group.url}|${plugin.internalName}',
+                                    ),
+                                    plugin: plugin,
+                                    repoUrl: group.url,
+                                    installed: manager.isPluginInstalled(
+                                      plugin.internalName,
+                                      repoUrl: group.url,
+                                    ),
+                                    update: isOther
+                                        ? null
+                                        : manager.updateFor(
+                                            plugin.internalName,
+                                            group.url,
+                                          ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
-                        ],
+                        ),
                     ],
                   ),
           ),
@@ -863,6 +917,7 @@ class _CsScreenRepoSectionState extends State<_CsScreenRepoSection> {
 
 class _CsScreenPluginRow extends StatefulWidget {
   const _CsScreenPluginRow({
+    super.key,
     required this.plugin,
     required this.installed,
     this.repoUrl = '',
@@ -900,17 +955,23 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await sl<CloudStreamManager>()
-          .installPlugin(widget.plugin, repoUrl: widget.repoUrl);
+      await sl<CloudStreamManager>().installPlugin(
+        widget.plugin,
+        repoUrl: widget.repoUrl,
+      );
       messenger
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(content: Text(context.l10n.installedName(widget.plugin.name))),
+          SnackBar(
+            content: Text(context.l10n.installedName(widget.plugin.name)),
+          ),
         );
     } catch (e) {
       messenger
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.installFailed('$e'))));
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.installFailed('$e'))),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -922,8 +983,10 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await sl<CloudStreamManager>()
-          .updatePlugin(update, repoUrl: widget.repoUrl);
+      await sl<CloudStreamManager>().updatePlugin(
+        update,
+        repoUrl: widget.repoUrl,
+      );
       messenger
         ..clearSnackBars()
         ..showSnackBar(
@@ -932,7 +995,9 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
     } catch (e) {
       messenger
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.updateFailed('$e'))));
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.updateFailed('$e'))),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -952,8 +1017,10 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
     // Read live from the manager (not the parent-computed widget.installed) so
     // this row's own setState after _install/_uninstall reflects the new state
     // immediately, even if the parent group hasn't rebuilt.
-    final installed = sl<CloudStreamManager>()
-        .isPluginInstalled(widget.plugin.internalName, repoUrl: widget.repoUrl);
+    final installed = sl<CloudStreamManager>().isPluginInstalled(
+      widget.plugin.internalName,
+      repoUrl: widget.repoUrl,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
       child: Row(
@@ -976,7 +1043,17 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(_meta, style: AppText.caption),
+                Text(
+                  !installed &&
+                          sl<CloudStreamManager>().isPluginInstalled(
+                            widget.plugin.internalName,
+                            repoUrl: widget.repoUrl,
+                            anyProfile: true,
+                          )
+                      ? '$_meta • $kOnDeviceTag'
+                      : _meta,
+                  style: AppText.caption,
+                ),
               ],
             ),
           ),
@@ -1004,11 +1081,13 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
                 foregroundColor: Colors.white,
                 elevation: 0,
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                shape: const StadiumBorder(),
+              ),
+              child: Text(
+                context.l10n.updateArrowVersion(
+                  '${widget.update!.onlineVersion}',
                 ),
               ),
-              child: Text(context.l10n.updateArrowVersion('${widget.update!.onlineVersion}')),
             )
           else if (installed)
             OutlinedButton(
@@ -1019,9 +1098,7 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
                   color: AppColors.textSecondary.withValues(alpha: 0.4),
                 ),
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.installed),
             )
@@ -1029,13 +1106,11 @@ class _CsScreenPluginRowState extends State<_CsScreenPluginRow> {
             FilledButton(
               onPressed: _install,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.accent.withValues(alpha: 0.16),
+                foregroundColor: AppColors.accent,
                 elevation: 0,
                 minimumSize: const Size(96, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
               child: Text(context.l10n.install),
             ),
@@ -1058,8 +1133,7 @@ class _CsScreenAddRepoDialog extends StatefulWidget {
   const _CsScreenAddRepoDialog();
 
   @override
-  State<_CsScreenAddRepoDialog> createState() =>
-      _CsScreenAddRepoDialogState();
+  State<_CsScreenAddRepoDialog> createState() => _CsScreenAddRepoDialogState();
 }
 
 class _CsScreenAddRepoDialogState extends State<_CsScreenAddRepoDialog> {
@@ -1092,7 +1166,7 @@ class _CsScreenAddRepoDialogState extends State<_CsScreenAddRepoDialog> {
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: context.l10n.repoUrl,
-                hintText: context.l10n.repoUrlHint,
+                hintText: context.l10n.repoUrlOrShortcodeHint,
               ),
             ),
             const SizedBox(height: 10),

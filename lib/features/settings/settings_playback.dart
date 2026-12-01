@@ -104,42 +104,6 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
       ..showSnackBar(SnackBar(content: Text(context.l10n.cacheCleared)));
   }
 
-  static List<(String, String)> _bufferSizeOptions(AppLocalizations l10n) => [
-    ('low', l10n.bufferSizeLow),
-    ('default', l10n.bufferSizeDefault),
-    ('high', l10n.bufferSizeHigh),
-  ];
-  static List<(String, String)> _bufferLengthOptions(AppLocalizations l10n) => [
-    ('low', l10n.bufferLengthLow),
-    ('default', l10n.bufferLengthDefault),
-    ('high', l10n.bufferLengthHigh),
-    ('max', l10n.bufferLengthMax),
-  ];
-
-  Future<void> _pickBufferSize() async {
-    final l10n = context.l10n;
-    final picked = await _pick<String>(
-      title: l10n.videoBufferSize,
-      options: _bufferSizeOptions(l10n),
-      current: _prefs.videoBufferSize,
-    );
-    if (picked == null) return;
-    await _prefs.setVideoBufferSize(picked);
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _pickBufferLength() async {
-    final l10n = context.l10n;
-    final picked = await _pick<String>(
-      title: l10n.videoBufferLength,
-      options: _bufferLengthOptions(l10n),
-      current: _prefs.videoBufferLength,
-    );
-    if (picked == null) return;
-    await _prefs.setVideoBufferLength(picked);
-    if (mounted) setState(() {});
-  }
-
   /// Multi-select of which fields the in-player info overlay shows.
   Future<void> _pickPlayerInfo() async {
     final selected = _prefs.playerInfoFields.toSet();
@@ -647,7 +611,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
   /// persists on release.
   Widget _megaSkipDurationRow() {
     double val = _prefs.megaSkipSeconds.toDouble();
-    return StatefulBuilder(
+    final slider = StatefulBuilder(
       builder: (context, setLocal) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: Column(
@@ -716,6 +680,11 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
       ),
     );
+    return SettingsSearchTarget.reveal(
+      context,
+      context.l10n.megaSkipDuration,
+      (_) => slider,
+    );
   }
 
   @override
@@ -723,7 +692,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: settingsAppBar(context.l10n.playback),
-      body: ListView(
+      body: SettingsSearchList(
         // TV focus chrome paints outside the row, so it must not be clipped.
         // Phone has no focus ring — keep the normal clip so rows don't bleed
         // past the list edge while scrolling.
@@ -986,6 +955,17 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 },
               ),
               _toggleRow(
+                icon: Icons.shield_outlined,
+                title: 'Content warnings',
+                subtitle:
+                    'A short card (violence, profanity…) when a movie or show starts. Asks a free community site, using only the title’s IMDb id',
+                value: _prefs.parentalGuide,
+                onChanged: (v) async {
+                  await _prefs.setParentalGuide(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+              _toggleRow(
                 icon: Icons.fast_forward_rounded,
                 title: context.l10n.autoSkipOpening,
                 subtitle: context.l10n.jumpPastTheOPOnItsOwnNoTap,
@@ -1121,21 +1101,18 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   ),
                   onTap: _pickTvDecoderMode,
                 ),
-              // Seek preview (online) removed — the streaming engine was flaky
-              // and re-downloaded video just for thumbnails. Download-file
-              // previews still work (instant + free), so no toggle is needed.
-              /*
-              _toggleRow(
-                icon: Icons.image_outlined,
-                title: 'Seek preview (online)',
-                subtitle: 'Thumbnails while scrubbing streams — costs extra data',
-                value: _prefs.seekPreviewOnline,
-                onChanged: (v) async {
-                  await _prefs.setSeekPreviewOnline(v);
-                  if (mounted) setState(() {});
-                },
-              ),
-              */
+              if ((Platform.isAndroid || Platform.isIOS) && !sl<AppMode>().isTv)
+                _toggleRow(
+                  icon: Icons.close_fullscreen_rounded,
+                  title: context.l10n.inAppMiniPlayer,
+                  subtitle: context.l10n.inAppMiniPlayerSubtitle,
+                  value: _prefs.inAppMiniPlayer,
+                  onChanged: (value) async {
+                    await _prefs.setInAppMiniPlayer(value);
+                    if (!value) dockedPlayer.value?.onClose();
+                    if (mounted) setState(() {});
+                  },
+                ),
               if (Platform.isAndroid && !sl<AppMode>().isTv)
                 _toggleRow(
                   icon: Icons.picture_in_picture_alt_outlined,
@@ -1225,24 +1202,19 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsCard(
             children: [
               SettingsTile(
-                icon: Icons.memory_rounded,
-                title: context.l10n.videoBufferSize,
-                subtitle: _labelFor(
-                  _bufferSizeOptions(context.l10n),
-                  _prefs.videoBufferSize,
-                  context.l10n.bufferSizeDefault,
-                ),
-                onTap: _pickBufferSize,
-              ),
-              SettingsTile(
-                icon: Icons.timelapse_rounded,
-                title: context.l10n.videoBufferLength,
-                subtitle: _labelFor(
-                  _bufferLengthOptions(context.l10n),
-                  _prefs.videoBufferLength,
-                  context.l10n.bufferLengthDefault,
-                ),
-                onTap: _pickBufferLength,
+                icon: Icons.tune_rounded,
+                title: context.l10n.bufferAndCache,
+                subtitle: context.l10n.bufferAndCacheSummary,
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BufferCacheScreen(
+                        showCaches: Platform.isAndroid && !sl<AppMode>().isTv,
+                      ),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                },
               ),
               SettingsTile(
                 icon: Icons.delete_outline_rounded,
@@ -1252,23 +1224,6 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               ),
             ],
           ),
-
-          if (Platform.isAndroid && !sl<AppMode>().isTv)
-            SettingsCard(
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              children: [
-                SettingsTile(
-                  icon: Icons.storage_rounded,
-                  title: context.l10n.androidPlayerCache,
-                  subtitle: context.l10n.androidPlayerCacheSummary,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const NativePlayerCacheScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
 
           // ── Subtitles ───────────────────────────────────────────────────
           SettingsSectionLabel(context.l10n.subtitles),

@@ -31,6 +31,7 @@ class _ControlsOverlay extends StatelessWidget {
     required this.megaSkipSeconds,
     required this.onMegaSkip,
     this.onPip,
+    this.onMinimize,
     this.onSwitchPlayer,
     required this.ambientActive,
     required this.onAmbientToggle,
@@ -77,6 +78,7 @@ class _ControlsOverlay extends StatelessWidget {
   final bool megaSkipEnabled; // MegaSkip pill above the seek bar
   final int megaSkipSeconds;
   final VoidCallback onMegaSkip;
+  final VoidCallback? onMinimize;
   final VoidCallback? onPip; // null = PiP unsupported (hide the button)
   final VoidCallback? onSwitchPlayer; // null = no other engine to switch to
   final bool
@@ -93,7 +95,7 @@ class _ControlsOverlay extends StatelessWidget {
   final VoidCallback onColorProfile; // opens the colour-profile picker
   final bool visible; // drives the bars' slide-in (top drops, bottom rises)
 
-  /// Overflow panel that slides in from the RIGHT (like the episodes panel) —
+  /// Overflow sheet that slides up from the bottom (like the Android player's) —
   /// holds the occasional actions so the control bars stay clean.
   void _showMore(BuildContext context) {
     showPlayerMorePanel(
@@ -108,6 +110,7 @@ class _ControlsOverlay extends StatelessWidget {
       sleepActive: sleepActive,
       onSleep: onSleep,
       onPip: onPip,
+      onMinimize: onMinimize,
       onSwitchPlayer: onSwitchPlayer,
       ambientActive: ambientActive,
       onAmbientToggle: onAmbientToggle,
@@ -129,15 +132,13 @@ class _ControlsOverlay extends StatelessWidget {
     required bool sleepActive,
     required VoidCallback onSleep,
     required VoidCallback? onPip,
+    VoidCallback? onMinimize,
     required VoidCallback? onSwitchPlayer,
     required bool ambientActive,
     required VoidCallback onAmbientToggle,
     bool animatePortraitEntrance = false,
   }) {
-    final portrait =
-        animatePortraitEntrance &&
-        MediaQuery.orientationOf(context) == Orientation.portrait;
-    final reduced = portrait && MediaQuery.disableAnimationsOf(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
     onInteract();
     showGeneralDialog<void>(
       context: context,
@@ -148,127 +149,148 @@ class _ControlsOverlay extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 240),
       pageBuilder: (ctx, _, _) {
-        // Same width and surface as the episodes panel — this slides in from
-        // the same edge with the same motion, so looking different was just
-        // two panels wearing two skins. 40% was wider than it needed to be
-        // for a short list of labels, too.
-        final w = (MediaQuery.of(ctx).size.width * 0.33).clamp(250.0, 360.0);
+        // A bottom sheet, like the Android player's More menu. Capped in width so
+        // it doesn't stretch across a landscape screen.
+        final size = MediaQuery.of(ctx).size;
+        final w = size.width < 520 ? size.width : 520.0;
         return Align(
-          alignment: AlignmentDirectional.centerEnd,
+          alignment: Alignment.bottomCenter,
           child: Material(
             color: Colors.transparent,
             child: FrostedSurface(
               blur: true,
               opacity: 0.88,
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(20),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(20),
               ),
-              // Left inset dropped for the same reason as the episodes panel:
-              // this is pinned to the RIGHT edge, so padding it away from a
-              // cutout on the opposite side just eats its width.
               child: SafeArea(
-                left: false,
+                top: false,
                 child: SizedBox(
                   width: w,
-                  height: double.infinity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 13, 8, 9),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(ctx.l10n.more, style: AppText.title),
-                            ),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                color: AppColors.textSecondary,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: size.height * 0.9),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 13, 8, 9),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  ctx.l10n.more,
+                                  style: AppText.title,
+                                ),
                               ),
-                              tooltip: ctx.l10n.close,
-                              onPressed: () => Navigator.of(ctx).pop(),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppColors.textSecondary,
+                                ),
+                                tooltip: ctx.l10n.close,
+                                onPressed: () => Navigator.of(ctx).pop(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(color: AppColors.hairline, height: 1),
+                        const SizedBox(height: 4),
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _MoreRow(
+                                  icon: Icons.memory_rounded,
+                                  label: ctx.l10n.decoderColon(decoderLabel),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onDecoder();
+                                  },
+                                ),
+                                _MoreRow(
+                                  icon: enhanceActive
+                                      ? Icons.auto_awesome_rounded
+                                      : Icons.auto_awesome_outlined,
+                                  label: ctx.l10n.anime4kEnhancement,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onEnhance();
+                                  },
+                                ),
+                                _MoreRow(
+                                  icon: Icons.palette_outlined,
+                                  label: ctx.l10n.colour,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onColorProfile();
+                                  },
+                                ),
+                                _MoreRow(
+                                  icon: Icons.photo_camera_rounded,
+                                  label: ctx.l10n.snapshot,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onScreenshot();
+                                  },
+                                ),
+                                _MoreRow(
+                                  icon: sleepActive
+                                      ? Icons.bedtime_rounded
+                                      : Icons.bedtime_outlined,
+                                  label: ctx.l10n.sleepTimer,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onSleep();
+                                  },
+                                ),
+                                if (onMinimize != null)
+                                  _MoreRow(
+                                    icon: Icons.close_fullscreen_rounded,
+                                    label: 'Minimize player',
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      onMinimize();
+                                    },
+                                  ),
+                                if (onPip != null)
+                                  _MoreRow(
+                                    icon: Icons.picture_in_picture_alt_rounded,
+                                    label: ctx.l10n.pictureInPicture,
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      onPip();
+                                    },
+                                  ),
+                                if (onSwitchPlayer != null)
+                                  _MoreRow(
+                                    icon: Icons.swap_horiz_rounded,
+                                    label: ctx.l10n.switchPlayer,
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      onSwitchPlayer();
+                                    },
+                                  ),
+                                _MoreRow(
+                                  icon: ambientActive
+                                      ? Icons.gradient_rounded
+                                      : Icons.gradient_outlined,
+                                  label: ambientActive
+                                      ? ctx.l10n.ambientPlayer
+                                      : '${ctx.l10n.ambientPlayer} · ${ctx.l10n.off}',
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onAmbientToggle();
+                                  },
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                      const Divider(color: AppColors.hairline, height: 1),
-                      const SizedBox(height: 4),
-                      _MoreRow(
-                        icon: Icons.memory_rounded,
-                        label: ctx.l10n.decoderColon(decoderLabel),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onDecoder();
-                        },
-                      ),
-                      _MoreRow(
-                        icon: enhanceActive
-                            ? Icons.auto_awesome_rounded
-                            : Icons.auto_awesome_outlined,
-                        label: ctx.l10n.anime4kEnhancement,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onEnhance();
-                        },
-                      ),
-                      _MoreRow(
-                        icon: Icons.palette_outlined,
-                        label: ctx.l10n.colour,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onColorProfile();
-                        },
-                      ),
-                      _MoreRow(
-                        icon: Icons.photo_camera_rounded,
-                        label: ctx.l10n.snapshot,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onScreenshot();
-                        },
-                      ),
-                      _MoreRow(
-                        icon: sleepActive
-                            ? Icons.bedtime_rounded
-                            : Icons.bedtime_outlined,
-                        label: ctx.l10n.sleepTimer,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onSleep();
-                        },
-                      ),
-                      if (onPip != null)
-                        _MoreRow(
-                          icon: Icons.picture_in_picture_alt_rounded,
-                          label: ctx.l10n.pictureInPicture,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            onPip();
-                          },
-                        ),
-                      if (onSwitchPlayer != null)
-                        _MoreRow(
-                          icon: Icons.swap_horiz_rounded,
-                          label: ctx.l10n.switchPlayer,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            onSwitchPlayer();
-                          },
-                        ),
-                      _MoreRow(
-                        icon: ambientActive
-                            ? Icons.gradient_rounded
-                            : Icons.gradient_outlined,
-                        label: ambientActive
-                            ? ctx.l10n.ambientPlayer
-                            : '${ctx.l10n.ambientPlayer} · ${ctx.l10n.off}',
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          onAmbientToggle();
-                        },
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -276,30 +298,10 @@ class _ControlsOverlay extends StatelessWidget {
           ),
         );
       },
-      transitionBuilder: (ctx, anim, _, child) => portrait
-          ? (reduced
-                ? child
-                : FadeTransition(
-                    opacity: CurvedAnimation(
-                      parent: anim,
-                      curve: Curves.easeOut,
-                    ),
-                    child: SlideTransition(
-                      position:
-                          Tween(
-                            begin: const Offset(0, .03),
-                            end: Offset.zero,
-                          ).animate(
-                            CurvedAnimation(
-                              parent: anim,
-                              curve: Curves.easeOutCubic,
-                            ),
-                          ),
-                      child: child,
-                    ),
-                  ))
+      transitionBuilder: (ctx, anim, _, child) => reduced
+          ? child
           : SlideTransition(
-              position: Tween(begin: const Offset(1, 0), end: Offset.zero)
+              position: Tween(begin: const Offset(0, 1), end: Offset.zero)
                   .animate(
                     CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
                   ),
@@ -577,56 +579,58 @@ class _ControlsOverlay extends StatelessWidget {
                   // zones below and toggle the controls like anywhere else.
                   Expanded(
                     child: IgnorePointer(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
+                      child: _ShowAfterFirstFrame(
+                        // Show / episode names stay hidden behind the startup
+                        // loader, then fade in.
+                        controller: c,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    primaryTitle,
+                                    style: AppText.headline.copyWith(
+                                      color: Colors.white,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                // Refresh when Tenrai metadata arrives.
+                                ValueListenableBuilder<Set<int>>(
+                                  valueListenable: c.fillerEpisodes,
+                                  builder: (context, _, _) =>
+                                      c.isFillerAt(state.currentIndex)
+                                      ? const Padding(
+                                          padding: EdgeInsetsDirectional.only(
+                                            start: 8,
+                                          ),
+                                          // No colour passed: TagBadge falls back
+                                          // to the app accent, so the badge
+                                          // follows the user's theme colour.
+                                          child: TagBadge(text: 'FILLER'),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                            if (secondaryLine != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
                                 child: Text(
-                                  primaryTitle,
-                                  style: AppText.headline.copyWith(
-                                    color: Colors.white,
+                                  secondaryLine,
+                                  style: AppText.caption.copyWith(
+                                    color: Colors.white70,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              // Filler comes from the Jikan lookup, not the
-                              // source — Episode.filler is always false here.
-                              // Listened to because that lookup lands long
-                              // after this is first built.
-                              ValueListenableBuilder<Set<int>>(
-                                valueListenable: c.fillerEpisodes,
-                                builder: (context, _, _) =>
-                                    c.isFillerAt(state.currentIndex)
-                                    ? const Padding(
-                                        padding: EdgeInsetsDirectional.only(
-                                          start: 8,
-                                        ),
-                                        // No colour passed: TagBadge falls back
-                                        // to the app accent, so the badge
-                                        // follows the user's theme colour.
-                                        child: TagBadge(text: 'FILLER'),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                          if (secondaryLine != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: Text(
-                                secondaryLine,
-                                style: AppText.caption.copyWith(
-                                  color: Colors.white70,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -699,39 +703,48 @@ class _ControlsOverlay extends StatelessWidget {
                 ),
                 const SizedBox(width: 24),
               ],
-              StreamBuilder<bool>(
-                stream: c.player.stream.buffering,
-                builder: (context, bSnap) {
-                  final buffering = bSnap.data ?? c.player.state.buffering;
-                  // While buffering, show the spinner IN PLACE OF the play/pause
-                  // button — no more spinner-over-button overlap. 58px matches
-                  // _AnimatedPlayPause's disc exactly, so the episode arrows
-                  // don't twitch every time playback stalls.
-                  if (buffering) {
-                    return const SizedBox(
-                      width: 58,
-                      height: 58,
-                      child: Center(
-                        child: SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 3,
-                          ),
-                        ),
-                      ),
-                    );
-                  }
+              StreamBuilder<int?>(
+                stream: c.player.stream.width,
+                initialData: c.player.state.width,
+                builder: (context, frame) {
                   return StreamBuilder<bool>(
-                    stream: c.player.stream.playing,
-                    builder: (context, snap) {
-                      final playing = snap.data ?? c.player.state.playing;
-                      return _AnimatedPlayPause(
-                        playing: playing,
-                        onTap: () {
-                          c.togglePlay();
-                          onInteract();
+                    stream: c.player.stream.buffering,
+                    builder: (context, bSnap) {
+                      final buffering = bSnap.data ?? c.player.state.buffering;
+                      // While buffering, show the spinner IN PLACE OF the play/pause
+                      // button — no more spinner-over-button overlap. 58px matches
+                      // _AnimatedPlayPause's disc exactly, so the episode arrows
+                      // don't twitch every time playback stalls.
+                      if (buffering) {
+                        if ((frame.data ?? 0) <= 0) {
+                          return const SizedBox(width: 58, height: 58);
+                        }
+                        return const SizedBox(
+                          width: 58,
+                          height: 58,
+                          child: Center(
+                            child: SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 3,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      return StreamBuilder<bool>(
+                        stream: c.player.stream.playing,
+                        builder: (context, snap) {
+                          final playing = snap.data ?? c.player.state.playing;
+                          return _AnimatedPlayPause(
+                            playing: playing,
+                            onTap: () {
+                              c.togglePlay();
+                              onInteract();
+                            },
+                          );
                         },
                       );
                     },
@@ -874,3 +887,54 @@ class _ControlsOverlay extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Seek row — current time + slider (stream-bound) + total time.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Fades its child in once the first video frame is up — or playback has
+/// started, so audio-only media (no frame, ever) isn't left without a title.
+/// Latches: a later source switch resetting the width doesn't hide it again.
+class _ShowAfterFirstFrame extends StatefulWidget {
+  const _ShowAfterFirstFrame({required this.controller, required this.child});
+
+  final PlayerCubit controller;
+  final Widget child;
+
+  @override
+  State<_ShowAfterFirstFrame> createState() => _ShowAfterFirstFrameState();
+}
+
+class _ShowAfterFirstFrameState extends State<_ShowAfterFirstFrame> {
+  late bool _shown = _ready();
+  final _subs = <StreamSubscription<Object?>>[];
+
+  bool _ready() {
+    final p = widget.controller.player.state;
+    return (p.width ?? 0) > 0 || p.playing;
+  }
+
+  void _check() {
+    if (!_shown && mounted && _ready()) setState(() => _shown = true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.controller.player.stream;
+    _subs
+      ..add(s.width.listen((_) => _check()))
+      ..add(s.playing.listen((_) => _check()));
+  }
+
+  @override
+  void dispose() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: _shown ? 1 : 0,
+    duration: const Duration(milliseconds: 250),
+    child: widget.child,
+  );
+}

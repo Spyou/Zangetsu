@@ -514,9 +514,48 @@ class MetadataRepository implements CatalogueRepository {
   /// request fails, so a filter button must not appear because the backup
   /// could have honoured it. AniList and TMDB can; MAL and Simkl accept filter
   /// parameters and return unfiltered results, which is worse than refusing.
-  bool get supportsFilters => _isTmdb(_browseKind())
-      ? _videoChain.$1.supportsFilters
-      : _animeChain.$1.supportsFilters;
+  bool get supportsFilters => supportsFiltersFor(null);
+
+  /// [supportsFilters] for a search run on [prefer] instead of the saved
+  /// provider; a [prefer] that does not fit the browse kind is ignored.
+  bool supportsFiltersFor(PreferredProvider? prefer) {
+    if (_isTmdb(_browseKind())) {
+      final forced = switch (prefer) {
+        PreferredProvider.tmdb => _tmdb,
+        PreferredProvider.simkl => _simkl,
+        _ => null,
+      };
+      return (forced ?? _videoChain.$1).supportsFilters;
+    }
+    final forced = switch (prefer) {
+      PreferredProvider.anilist => _al,
+      PreferredProvider.mal => _mal,
+      _ => null,
+    };
+    return (forced ?? _animeChain.$1).supportsFilters;
+  }
+
+  /// Providers one search can be run on for the current browse kind, saved
+  /// one first: AniList / MyAnimeList for anime, manga and novels, TMDB /
+  /// Simkl for movies and TV. Only providers this build has are listed.
+  List<PreferredProvider> searchProviders() {
+    if (_isTmdb(_browseKind())) {
+      final simkl = _simkl != null;
+      final savedSimkl = simkl && _providerPrefs?.video == VideoProvider.simkl;
+      return [
+        if (savedSimkl) PreferredProvider.simkl,
+        PreferredProvider.tmdb,
+        if (simkl && !savedSimkl) PreferredProvider.simkl,
+      ];
+    }
+    final mal = _mal != null;
+    final savedMal = mal && _providerPrefs?.anime == AnimeProvider.mal;
+    return [
+      if (savedMal) PreferredProvider.mal,
+      PreferredProvider.anilist,
+      if (mal && !savedMal) PreferredProvider.mal,
+    ];
+  }
 
   /// Uses enabled, language-compatible source catalogues only when metadata
   /// fails. Source URLs and IDs stay intact so opening a result uses its source.
@@ -567,10 +606,13 @@ class MetadataRepository implements CatalogueRepository {
 
   /// Search and/or browse with filters. An empty [query] plus filters is a
   /// browse; both are the same request to the providers that support it.
+  /// [prefer] runs it on that provider instead of the saved one (one search
+  /// only; the saved choice is untouched).
   Future<List<MediaItem>> searchFiltered(
     String query, {
     MetaFilters? filters,
     int page = 1,
+    PreferredProvider? prefer,
   }) async {
     final k = _browseKind();
     // Enforced here, not just in the sheet: filters are persisted, so a saved
@@ -579,35 +621,48 @@ class MetadataRepository implements CatalogueRepository {
     if (filters != null && filters.adult && !_adultAllowed()) {
       filters = filters.copyWith(adult: false);
     }
+    // A provider picked for this search that ignores filters (MyAnimeList,
+    // Simkl) would return unfiltered rows under the user's filter chips, so
+    // a filtered search runs on the one that filters (AniList, TMDB).
+    if (prefer != null &&
+        (filters?.narrowsCatalogue ?? false) &&
+        !supportsFiltersFor(prefer)) {
+      prefer = _isTmdb(k) ? PreferredProvider.tmdb : PreferredProvider.anilist;
+    }
     final items = _isTmdb(k)
         ? await _viaVideo(
             (c) => c.searchFiltered(query, filters: filters, page: page),
+            prefer: prefer,
           )
         : await _viaAnime(
             (c) => c.searchFiltered(query, k, filters: filters, page: page),
+            prefer: prefer,
           );
     items.forEach(_remember);
     return items;
   }
 
   /// TV's optional source recovery; ordinary catalogue search keeps its
-  /// existing provider and filter behavior on phones.
+  /// existing provider and filter behavior on phones. [prefer] runs the
+  /// metadata part on that provider for this search only.
   Future<List<MediaItem>> tvSearchWithSourceRecovery(
     String query, {
     MetaFilters? filters,
+    PreferredProvider? prefer,
   }) async {
     if (query.trim().isEmpty ||
         (filters?.isNotEmpty ?? false) ||
         _searchCandidates(_browseKind()).isEmpty) {
-      return searchFiltered(query, filters: filters);
+      return searchFiltered(query, filters: filters, prefer: prefer);
     }
     final kind = _browseKind();
     final items = await _searchWithContingency(query, kind, () async {
       final metadata = _isTmdb(kind)
-          ? await _viaVideo((c) => c.searchFiltered(query))
+          ? await _viaVideo((c) => c.searchFiltered(query), prefer: prefer)
           : await _viaAnime(
               (c) => c.searchFiltered(query, kind),
               treatAsFailure: (items) => items.isEmpty,
+              prefer: prefer,
               requestTimeout: const Duration(seconds: 4),
             );
       if (metadata.isEmpty) throw StateError('No metadata results');
@@ -668,16 +723,18 @@ class MetadataRepository implements CatalogueRepository {
     return pageResult;
   }
 
+  /// [prefer] runs this one search on that provider instead of the saved one.
   @override
   Future<List<MediaItem>> search(
     String query, {
     String category = 'sub',
     String? sourceId,
+    PreferredProvider? prefer,
   }) async {
     final k = _browseKind();
     final items = _isTmdb(k)
-        ? await _viaVideo((c) => c.search(query))
-        : await _viaAnime((c) => c.search(query, k));
+        ? await _viaVideo((c) => c.search(query), prefer: prefer)
+        : await _viaAnime((c) => c.search(query, k), prefer: prefer);
     items.forEach(_remember);
     return items;
   }
@@ -690,6 +747,7 @@ class MetadataRepository implements CatalogueRepository {
     String? filtersJson,
     bool cache = false,
     int page = 1,
+    PreferredProvider? prefer,
   }) async {
     final filters = MetaFilters.fromJson(filtersJson);
     // Filters ride the same opaque per-source string the extension sheets use,
@@ -701,8 +759,13 @@ class MetadataRepository implements CatalogueRepository {
     }
     try {
       final items = filters == null
-          ? await search(query)
-          : await searchFiltered(query, filters: filters, page: page);
+          ? await search(query, prefer: prefer)
+          : await searchFiltered(
+              query,
+              filters: filters,
+              page: page,
+              prefer: prefer,
+            );
       return (items: items, outcome: SourceOutcome.ok);
     } catch (_) {
       return (items: const <MediaItem>[], outcome: SourceOutcome.error);

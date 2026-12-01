@@ -138,6 +138,8 @@ void main() {
       bool autoPip = false,
       bool holdSpeed = true,
       bool portraitVideoEdgeToEdge = false,
+      String? loadingArtwork,
+      String? loadingLogo,
     }) => phonePlayerArgs(
       source: source ?? _src(),
       positionMs: positionMs,
@@ -156,6 +158,8 @@ void main() {
       defaultSpeed: 1.0,
       holdSpeed: holdSpeed,
       portraitVideoEdgeToEdge: portraitVideoEdgeToEdge,
+      loadingArtwork: loadingArtwork,
+      loadingLogo: loadingLogo,
       bufferParams: const {
         'minBufferMs': 15000,
         'maxBufferMs': 50000,
@@ -165,7 +169,6 @@ void main() {
       subtitleScale: 1.0,
       subtitleFgColor: 0xFFFFFFFF,
       subtitleBgColor: 0x00000000,
-      subtitleEdgeType: 1,
       subtitleEdgeColor: 0xFF000000,
       subtitlePreference: '',
       autoResume: true,
@@ -175,6 +178,17 @@ void main() {
       megaSkip: megaSkip,
       megaSkipSeconds: megaSkipSeconds,
     );
+
+    test('native launch carries optional artwork and logo separately', () {
+      expect(args(), isNot(contains('loadingArtwork')));
+      expect(args(), isNot(contains('loadingLogo')));
+      final payload = args(
+        loadingArtwork: 'https://example.com/still.jpg',
+        loadingLogo: 'https://example.com/logo.png',
+      );
+      expect(payload['loadingArtwork'], 'https://example.com/still.jpg');
+      expect(payload['loadingLogo'], 'https://example.com/logo.png');
+    });
 
     test(
       'MegaSkip preserves its toggle and amount separately from double-tap seeking',
@@ -222,7 +236,7 @@ void main() {
           diskCacheGb: -5,
         );
         expect(configured['nativeCacheEnabled'], isTrue);
-        expect(configured['nativeCacheMb'], 512);
+        expect(configured['nativeCacheMb'], 2000);
         expect(configured['diskCacheEnabled'], isTrue);
         expect(configured['diskCacheGb'], 1);
       },
@@ -281,7 +295,6 @@ void main() {
         subtitleScale: 1.0,
         subtitleFgColor: 0xFFFFFFFF,
         subtitleBgColor: 0x00000000,
-        subtitleEdgeType: 1,
         subtitleEdgeColor: 0xFF000000,
         subtitlePreference: '',
         autoResume: true,
@@ -310,7 +323,10 @@ void main() {
 
     test('portrait video margins are opt-in for the native player', () {
       expect(args()['portraitVideoEdgeToEdge'], isFalse);
-      expect(args(portraitVideoEdgeToEdge: true)['portraitVideoEdgeToEdge'], isTrue);
+      expect(
+        args(portraitVideoEdgeToEdge: true)['portraitVideoEdgeToEdge'],
+        isTrue,
+      );
     });
 
     test('carries the subtitle position for the native player', () {
@@ -327,7 +343,6 @@ void main() {
         subtitleScale: 1.0,
         subtitleFgColor: 0xFFFFFFFF,
         subtitleBgColor: 0x00000000,
-        subtitleEdgeType: 1,
         subtitleEdgeColor: 0xFF000000,
         subtitlePreference: '',
         subtitlePosition: 40,
@@ -536,35 +551,42 @@ void main() {
     });
   });
 
-  group('phoneShouldScrobbleOnFirstFrame', () {
-    test('only scrobbles the active non-peek start episode once', () {
-      expect(
-        phoneShouldScrobbleOnFirstFrame(
-          playerOpen: true,
-          alreadyScrobbled: false,
-          peek: false,
-          episodeIndex: 2,
-          startIndex: 2,
-        ),
-        isTrue,
-      );
-      for (final values in <({bool open, bool done, bool peek, int index})>[
-        (open: false, done: false, peek: false, index: 2),
-        (open: true, done: true, peek: false, index: 2),
-        (open: true, done: false, peek: true, index: 2),
-        (open: true, done: false, peek: false, index: 3),
-      ]) {
-        expect(
-          phoneShouldScrobbleOnFirstFrame(
-            playerOpen: values.open,
-            alreadyScrobbled: values.done,
-            peek: values.peek,
-            episodeIndex: values.index,
-            startIndex: 2,
-          ),
-          isFalse,
-        );
-      }
+  group('phoneShouldScrobbleOnProgress', () {
+    bool should({
+      bool open = true,
+      bool peek = false,
+      bool done = false,
+      int pos = 0,
+      int dur = 1000,
+      bool ended = false,
+    }) => phoneShouldScrobbleOnProgress(
+      playerOpen: open,
+      peek: peek,
+      alreadyScrobbled: done,
+      positionMs: pos,
+      durationMs: dur,
+      ended: ended,
+    );
+
+    test('opening and closing straight away never counts', () {
+      expect(should(pos: 0), isFalse);
+      expect(should(pos: 5), isFalse);
+      expect(should(pos: 500), isFalse);
+    });
+
+    test('counts once past 92% or when the stream ends', () {
+      expect(should(pos: 919), isFalse);
+      expect(should(pos: 920), isTrue);
+      expect(should(pos: 300, ended: true), isTrue);
+      // No length reported: only a natural end counts.
+      expect(should(pos: 900, dur: 0), isFalse);
+      expect(should(pos: 900, dur: 0, ended: true), isTrue);
+    });
+
+    test('once per episode, and never while closed or peeking', () {
+      expect(should(pos: 990, done: true), isFalse);
+      expect(should(pos: 990, open: false), isFalse);
+      expect(should(pos: 990, peek: true), isFalse);
     });
   });
 
@@ -776,36 +798,38 @@ void main() {
       expect(called, isFalse);
     });
 
-    test('skipped when the preference is off or nothing identifies the title',
-        () async {
-      var called = false;
-      Future<List<({String lang, String url})>> noFetch() async {
-        called = true;
-        return [];
-      }
+    test(
+      'skipped when the preference is off or nothing identifies the title',
+      () async {
+        var called = false;
+        Future<List<({String lang, String url})>> noFetch() async {
+          called = true;
+          return [];
+        }
 
-      expect(
-        await autoDownloadedPhoneSubtitle(
-          existing: const [],
-          autoDownload: false,
-          hasIdentifiers: true,
-          iso2: 'eng',
-          fetch: noFetch,
-        ),
-        isNull,
-      );
-      expect(
-        await autoDownloadedPhoneSubtitle(
-          existing: const [],
-          autoDownload: true,
-          hasIdentifiers: false,
-          iso2: 'eng',
-          fetch: noFetch,
-        ),
-        isNull,
-      );
-      expect(called, isFalse);
-    });
+        expect(
+          await autoDownloadedPhoneSubtitle(
+            existing: const [],
+            autoDownload: false,
+            hasIdentifiers: true,
+            iso2: 'eng',
+            fetch: noFetch,
+          ),
+          isNull,
+        );
+        expect(
+          await autoDownloadedPhoneSubtitle(
+            existing: const [],
+            autoDownload: true,
+            hasIdentifiers: false,
+            iso2: 'eng',
+            fetch: noFetch,
+          ),
+          isNull,
+        );
+        expect(called, isFalse);
+      },
+    );
 
     test('maps the first result to a default track', () async {
       final got = await autoDownloadedPhoneSubtitle(

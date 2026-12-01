@@ -363,6 +363,18 @@ abstract class AppLocalizations {
   /// **'Dismiss'**
   String get dismiss;
 
+  /// No description provided for @dragDownToDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag down to dismiss'**
+  String get dragDownToDismiss;
+
+  /// No description provided for @releaseToDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Release to dismiss'**
+  String get releaseToDismiss;
+
   /// No description provided for @refresh.
   ///
   /// In en, this message translates to:
@@ -2834,6 +2846,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thumbnails while scrubbing streams — costs extra data'**
   String get thumbnailsWhileScrubbingStreamsCostsExtraData;
+
+  /// No description provided for @inAppMiniPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app mini-player'**
+  String get inAppMiniPlayer;
+
+  /// No description provided for @inAppMiniPlayerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep watching while browsing Zangetsu. Pinch to resize.'**
+  String get inAppMiniPlayerSubtitle;
 
   /// No description provided for @autoPictureInPicture.
   ///
@@ -5308,6 +5332,48 @@ abstract class AppLocalizations {
   /// **'Clear all'**
   String get clearAll;
 
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @notificationDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification deleted'**
+  String get notificationDeleted;
+
+  /// No description provided for @notificationsCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications cleared'**
+  String get notificationsCleared;
+
+  /// No description provided for @clearAllNotificationsQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all notifications?'**
+  String get clearAllNotificationsQuestion;
+
+  /// No description provided for @clearAllNotificationsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes every notification from this list for good. The shows you subscribed to stay.'**
+  String get clearAllNotificationsMessage;
+
+  /// No description provided for @installSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install {source} to get alerts'**
+  String installSourceForAlerts(String source);
+
+  /// No description provided for @installShowSourceForAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install this show\'s source to get alerts'**
+  String get installShowSourceForAlerts;
+
   /// No description provided for @nothingWatchedYet.
   ///
   /// In en, this message translates to:
@@ -5487,6 +5553,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Play mirror'**
   String get playMirror;
+
+  /// No description provided for @chooseLinkFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose link before playing'**
+  String get chooseLinkFirst;
+
+  /// No description provided for @chooseLinkFirstSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the link list every time you play an episode'**
+  String get chooseLinkFirstSubtitle;
 
   /// No description provided for @chooseTheSourceBeforeItStarts.
   ///
@@ -5985,6 +6063,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Relations'**
   String get relations;
+
+  /// No description provided for @overview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get overview;
+
+  /// No description provided for @director.
+  ///
+  /// In en, this message translates to:
+  /// **'Director'**
+  String get director;
+
+  /// No description provided for @writer.
+  ///
+  /// In en, this message translates to:
+  /// **'Writer'**
+  String get writer;
 
   /// No description provided for @characters.
   ///
@@ -7372,6 +7468,18 @@ abstract class AppLocalizations {
   /// **'App settings'**
   String get appSettingsBundle;
 
+  /// No description provided for @notificationsBundle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsBundle;
+
+  /// No description provided for @subscribedShowsAndNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed shows and your notifications list'**
+  String get subscribedShowsAndNotifications;
+
   /// No description provided for @playerSubtitlesQualityPreferences.
   ///
   /// In en, this message translates to:
@@ -7839,6 +7947,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'https://.../repo.json'**
   String get repoUrlHint;
+
+  /// No description provided for @repoUrlOrShortcodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository URL or shortcode'**
+  String get repoUrlOrShortcodeHint;
 
   /// No description provided for @customNameOptional.
   ///
@@ -9979,13 +10093,13 @@ abstract class AppLocalizations {
   /// No description provided for @androidNativeCache.
   ///
   /// In en, this message translates to:
-  /// **'Extra memory cache'**
+  /// **'Android Player Native Memory (Experimental)'**
   String get androidNativeCache;
 
   /// No description provided for @androidNativeCacheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Extra read-ahead memory outside the Java heap. Limited by available device memory.'**
+  /// **'Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.'**
   String get androidNativeCacheDescription;
 
   /// No description provided for @androidNativeCacheUnavailable.
@@ -9997,13 +10111,13 @@ abstract class AppLocalizations {
   /// No description provided for @androidDiskCache.
   ///
   /// In en, this message translates to:
-  /// **'Storage cache'**
+  /// **'VOD Disk Cache'**
   String get androidDiskCache;
 
   /// No description provided for @androidDiskCacheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Reuse video data on phone storage. Old cached data is removed when the limit is reached. At least 512 MB of free storage is kept.'**
+  /// **'Save the current progressive stream to disk. Seek-back stays instant past the memory buffer and short network drops keep playing. HLS and DASH are not cached.'**
   String get androidDiskCacheDescription;
 
   /// No description provided for @androidCacheClear.
@@ -10053,6 +10167,396 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Edge-to-edge portrait video'**
   String get portraitVideoEdgeToEdge;
+
+  /// No description provided for @customPosterSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Poster Source'**
+  String get customPosterSection;
+
+  /// No description provided for @customPosterUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use custom posters'**
+  String get customPosterUse;
+
+  /// No description provided for @customPosterUseSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace posters with art from an external service'**
+  String get customPosterUseSub;
+
+  /// No description provided for @customPosterHideLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide labels on custom posters'**
+  String get customPosterHideLabels;
+
+  /// No description provided for @customPosterHideLabelsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom art often includes its own ratings — hide our badges so they do not overlap'**
+  String get customPosterHideLabelsSub;
+
+  /// No description provided for @customPosterHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {examples} are replaced per title. If a placeholder has no value, the original poster is kept.'**
+  String customPosterHelp(String examples);
+
+  /// No description provided for @customPosterUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'URL pattern'**
+  String get customPosterUrlLabel;
+
+  /// No description provided for @customPosterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom poster source is active'**
+  String get customPosterActive;
+
+  /// No description provided for @customPosterApplyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply custom posters to'**
+  String get customPosterApplyTo;
+
+  /// No description provided for @customPosterPlaceholders.
+  ///
+  /// In en, this message translates to:
+  /// **'Supported placeholders: {list}. Optional form: {optional}. Pipe syntax: {pipe}.'**
+  String customPosterPlaceholders(String list, String optional, String pipe);
+
+  /// No description provided for @customPosterSurfaceHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home rows'**
+  String get customPosterSurfaceHome;
+
+  /// No description provided for @customPosterSurfaceContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue Watching'**
+  String get customPosterSurfaceContinue;
+
+  /// No description provided for @customPosterSurfaceCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get customPosterSurfaceCollections;
+
+  /// No description provided for @customPosterSurfaceLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'My List / Library'**
+  String get customPosterSurfaceLibrary;
+
+  /// No description provided for @customPosterSurfaceSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results'**
+  String get customPosterSurfaceSearch;
+
+  /// No description provided for @customPosterSurfaceDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Detail screen (Recommendations, Relations)'**
+  String get customPosterSurfaceDetails;
+
+  /// No description provided for @customBuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Playback Buffers'**
+  String get customBuffer;
+
+  /// No description provided for @customBufferSummaryOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On — your own values'**
+  String get customBufferSummaryOn;
+
+  /// No description provided for @customBufferSummaryOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off — default buffer'**
+  String get customBufferSummaryOff;
+
+  /// No description provided for @customBufferDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Override the player buffer. When off, the player uses its normal buffer.'**
+  String get customBufferDescription;
+
+  /// No description provided for @customBufferWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'These values change how much is buffered before and during playback. A value that is too small can stall, and one that is too large can use more memory.'**
+  String get customBufferWarning;
+
+  /// No description provided for @customBufMin.
+  ///
+  /// In en, this message translates to:
+  /// **'Min Buffer'**
+  String get customBufMin;
+
+  /// No description provided for @customBufMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Buffer'**
+  String get customBufMax;
+
+  /// No description provided for @customBufStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Buffer'**
+  String get customBufStart;
+
+  /// No description provided for @customBufRebuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer After Stall'**
+  String get customBufRebuffer;
+
+  /// No description provided for @customBufBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back Buffer'**
+  String get customBufBack;
+
+  /// No description provided for @customBufMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Target Buffer Size'**
+  String get customBufMemory;
+
+  /// No description provided for @customBufNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Start buffer and buffer after a stall apply to the Android player. The mpv player uses the maximum buffer and the memory limit.'**
+  String get customBufNote;
+
+  /// No description provided for @bufferAndCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer and cache'**
+  String get bufferAndCache;
+
+  /// No description provided for @bufferAndCacheSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, buffering, and disk cache'**
+  String get bufferAndCacheSummary;
+
+  /// No description provided for @bufferSectionMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory cache'**
+  String get bufferSectionMemory;
+
+  /// No description provided for @bufferSectionBuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer'**
+  String get bufferSectionBuffer;
+
+  /// No description provided for @bufferSectionDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk cache'**
+  String get bufferSectionDisk;
+
+  /// No description provided for @bufferMemoryInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Device memory: {gb} GB. Safe buffer limit: {mb} MB.'**
+  String bufferMemoryInfo(String gb, String mb);
+
+  /// No description provided for @bufferCacheSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache Size'**
+  String get bufferCacheSize;
+
+  /// No description provided for @bufferResetDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to defaults'**
+  String get bufferResetDefaults;
+
+  /// No description provided for @ttsListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get ttsListen;
+
+  /// No description provided for @ttsBackToReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to reading'**
+  String get ttsBackToReading;
+
+  /// No description provided for @ttsPreviousSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous sentence'**
+  String get ttsPreviousSentence;
+
+  /// No description provided for @ttsNextSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Next sentence'**
+  String get ttsNextSentence;
+
+  /// No description provided for @ttsPlaybackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get ttsPlaybackSpeed;
+
+  /// No description provided for @ttsMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} minutes'**
+  String ttsMinutes(int count);
+
+  /// No description provided for @ttsEndOfChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'End of chapter'**
+  String get ttsEndOfChapter;
+
+  /// No description provided for @ttsNamePronunciations.
+  ///
+  /// In en, this message translates to:
+  /// **'Name pronunciations'**
+  String get ttsNamePronunciations;
+
+  /// No description provided for @ttsNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name=pronunciation'**
+  String get ttsNameHint;
+
+  /// No description provided for @ttsVoiceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start the system voice.'**
+  String get ttsVoiceFailed;
+
+  /// No description provided for @ttsVoiceFailedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start the system voice. Tap Play to retry.'**
+  String get ttsVoiceFailedRetry;
+
+  /// No description provided for @ttsNoText.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no text to read aloud.'**
+  String get ttsNoText;
+
+  /// No description provided for @ttsVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get ttsVoice;
+
+  /// No description provided for @ttsSystemVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone voice'**
+  String get ttsSystemVoice;
+
+  /// No description provided for @ttsVoiceDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t download the voice. Check your connection and try again.'**
+  String get ttsVoiceDownloadFailed;
+
+  /// No description provided for @ttsVoiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This voice isn’t available on this device. Using the phone voice.'**
+  String get ttsVoiceUnavailable;
+
+  /// No description provided for @ttsFemale.
+  ///
+  /// In en, this message translates to:
+  /// **'Female'**
+  String get ttsFemale;
+
+  /// No description provided for @ttsMale.
+  ///
+  /// In en, this message translates to:
+  /// **'Male'**
+  String get ttsMale;
+
+  /// No description provided for @ttsNeutral.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral'**
+  String get ttsNeutral;
+
+  /// No description provided for @ttsAllVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get ttsAllVoices;
+
+  /// No description provided for @ttsRemoveVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove download'**
+  String get ttsRemoveVoice;
+
+  /// No description provided for @ttsVoiceSheetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each voice downloads once (about {mb} MB) and then works offline.'**
+  String ttsVoiceSheetHint(int mb);
+
+  /// No description provided for @ttsEngineNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The first one also downloads a {mb} MB engine.'**
+  String ttsEngineNote(int mb);
+
+  /// No description provided for @ttsDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get ttsDownload;
+
+  /// No description provided for @ttsNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Names'**
+  String get ttsNames;
+
+  /// No description provided for @ttsReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Reader'**
+  String get ttsReader;
+
+  /// No description provided for @ttsUnpacking.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpacking…'**
+  String get ttsUnpacking;
+
+  /// No description provided for @ttsStartingVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting voice…'**
+  String get ttsStartingVoice;
+
+  /// No description provided for @ttsDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String ttsDownloadingPercent(int percent);
 }
 
 class _AppLocalizationsDelegate

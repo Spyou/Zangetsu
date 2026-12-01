@@ -44,6 +44,10 @@ class _CsTvViewState extends State<_CsTvView> {
             ),
           ),
         );
+    } on CsRepoShortcodeException catch (e) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('$e')));
     } catch (e) {
       messenger
         ..clearSnackBars()
@@ -173,6 +177,7 @@ class _CsTvViewState extends State<_CsTvView> {
                 clipBehavior: Clip.none,
                 padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
                 children: [
+                  const LockedSourcesBanner(),
                   if (_tab == 0)
                     _CsScreenTvInstalledContent(query: _query)
                   else
@@ -1185,7 +1190,7 @@ class _CsScreenTvAddRepoDialogState extends State<_CsScreenTvAddRepoDialog> {
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: context.l10n.repoUrl,
-                hintText: context.l10n.repoUrlHint,
+                hintText: context.l10n.repoUrlOrShortcodeHint,
               ),
             ),
             const SizedBox(height: 10),

@@ -7,14 +7,32 @@ import 'package:AniAura_source_bridge/AniAura_source_bridge.dart';
 
 import '../error/exceptions.dart';
 import '../models/source_pref.dart';
+import '../profiles/profile_sources.dart';
 import '../provider/cf_solve_needed.dart';
 import '../update/update_service.dart';
 import 'mangayomi_provider.dart';
 
 class MangayomiManager extends ChangeNotifier {
-  MangayomiManager(this.service);
+  MangayomiManager(this.service, {this.profiles}) {
+    // Switching profile or editing a list changes what every screen shows.
+    profiles?.revision.addListener(_changed);
+  }
 
   final MangayomiExtensionService service;
+
+  /// Which profile has which source and repo. Null = one shared list (tests).
+  /// The code files are installed once; this only decides what each profile
+  /// sees, and may add or remove.
+  final ProfileSources? profiles;
+
+  bool owns(String sourceId) =>
+      profiles == null || profiles!.isVisible(ProfileSources.nsMg, sourceId);
+
+  /// A profile on the main profile's list can look but not change it.
+  void _requireOwnList() {
+    if (profiles?.isLocked ?? false) throw const SourcesLockedException();
+  }
+
   final Map<String, InstalledMangayomiSource> _installed = {};
   final Map<Uri, List<MangayomiSource>> _catalogues = {};
   final Map<String, MangayomiProvider> _providers = {};
@@ -25,11 +43,27 @@ class MangayomiManager extends ChangeNotifier {
   var _initialized = false;
   var revision = 0;
 
+  /// The sources the ACTIVE profile has.
   List<InstalledMangayomiSource> get installed =>
+      List.unmodifiable(_installed.values.where((i) => owns(i.source.key)));
+
+  /// Every source installed on the device, whoever has it.
+  List<InstalledMangayomiSource> get allInstalled =>
       List.unmodifiable(_installed.values);
-  List<Uri> get repositories => List.unmodifiable(_repositories);
+
+  /// Every repo on the device, whoever added it (for a backup).
+  List<Uri> get allRepositories => List.unmodifiable(_repositories);
+
+  /// The repos the ACTIVE profile has added.
+  List<Uri> get repositories => List.unmodifiable(
+    _repositories.where(
+      (u) =>
+          profiles == null ||
+          profiles!.isVisible(ProfileSources.nsMgRepo, '$u'),
+    ),
+  );
   List<MangayomiSource> get updates => mangayomiOutdatedSources(
-    _installed.values,
+    installed,
     _catalogues.values.expand((sources) => sources),
   );
   int get updateCount => updates.length;
@@ -52,8 +86,11 @@ class MangayomiManager extends ChangeNotifier {
     );
   }
 
-  List<MangayomiProvider> get all =>
-      _installed.keys.map(get).whereType<MangayomiProvider>().toList();
+  List<MangayomiProvider> get all => _installed.keys
+      .where(owns)
+      .map(get)
+      .whereType<MangayomiProvider>()
+      .toList();
 
   MangayomiSource? sourceFor(String sourceId) => _installed[sourceId]?.source;
 
@@ -61,8 +98,15 @@ class MangayomiManager extends ChangeNotifier {
       List.unmodifiable(_catalogues[repository] ?? const []);
 
   Future<List<MangayomiSource>> addRepository(Uri url) async {
+    _requireOwnList();
+    final existed = _repositories.contains(url);
     final sources = await service.addRepository(url);
     _repositories = await service.repositories();
+    await profiles?.addOwner(
+      ProfileSources.nsMgRepo,
+      '$url',
+      alreadyOnDevice: existed,
+    );
     _catalogues[url] = sources;
     notifyListeners();
     return sources;
@@ -76,6 +120,13 @@ class MangayomiManager extends ChangeNotifier {
   }
 
   Future<void> removeRepository(Uri url) async {
+    _requireOwnList();
+    // Only this profile's copy goes; the repo is dropped when nobody has it.
+    final p = profiles;
+    if (p != null && !await p.removeOwner(ProfileSources.nsMgRepo, '$url')) {
+      notifyListeners();
+      return;
+    }
     await service.removeRepository(url);
     _repositories = await service.repositories();
     _catalogues.remove(url);
@@ -83,14 +134,36 @@ class MangayomiManager extends ChangeNotifier {
   }
 
   Future<void> install(MangayomiSource source) async {
+    _requireOwnList();
+    final onDevice = _installed.containsKey(source.key);
+    final p = profiles;
+    if (p != null && onDevice && !owns(source.key)) {
+      // Already on the device for another profile: turning it on here needs no
+      // download.
+      await p.addOwner(ProfileSources.nsMg, source.key, alreadyOnDevice: true);
+      _changed();
+      return;
+    }
     final item = await service.install(source);
     await _dropWorker(source.key);
     _installed[source.key] = item;
     _providers.remove(source.key);
+    await p?.addOwner(
+      ProfileSources.nsMg,
+      source.key,
+      alreadyOnDevice: onDevice,
+    );
     _changed();
   }
 
   Future<void> uninstall(String sourceId) async {
+    _requireOwnList();
+    // Another profile may still have it: then only this profile's copy goes.
+    final p = profiles;
+    if (p != null && !await p.removeOwner(ProfileSources.nsMg, sourceId)) {
+      _changed();
+      return;
+    }
     await service.uninstall(sourceId);
     await _dropWorker(sourceId);
     _installed.remove(sourceId);

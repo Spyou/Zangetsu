@@ -48,6 +48,7 @@ import '../../core/ui/featured_hero.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/ui/source_switcher.dart';
@@ -400,6 +401,11 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       startIndex: 0,
       resume: sl<ResumeStore>(),
       resolveSources: resolveSources,
+      pollSources: (url) async =>
+          (await sl<CatalogueRepository>().polledSources(
+            url,
+            sourceId: item.sourceId,
+          )).sources,
       showUrl: item.url,
       showTitle: item.title,
       cover: item.cover,
@@ -495,6 +501,11 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       startIndex: idx,
       resume: sl<ResumeStore>(),
       resolveSources: resolveSources,
+      pollSources: (url) async =>
+          (await sl<CatalogueRepository>().polledSources(
+            url,
+            sourceId: e.sourceId,
+          )).sources,
       showUrl: e.showUrl,
       showTitle: e.showTitle,
       cover: e.cover,

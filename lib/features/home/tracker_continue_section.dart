@@ -9,6 +9,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../l10n/l10n.dart';
 import 'cubit/tracker_home_rows.dart' show releasedCount;
 
@@ -247,6 +248,7 @@ class _TrackerPosterCard extends StatelessWidget {
                   child: PosterCard(
                     title: entry.item.title,
                     logoItem: entry.item,
+                    surface: CustomPosterSurface.continueWatching,
                     imageUrl: entry.item.cover,
                     headers: entry.item.coverHeaders,
                     cellWidth: cardWidth,
@@ -376,6 +378,7 @@ class TrackerListSection extends StatelessWidget {
         return PosterCard(
           title: e.item.title,
           logoItem: e.item,
+          surface: CustomPosterSurface.continueWatching,
           imageUrl: e.item.cover,
           headers: e.item.coverHeaders,
           cellWidth: posterRowWidth(c),

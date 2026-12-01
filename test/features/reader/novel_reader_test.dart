@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -28,7 +29,9 @@ import 'package:watch_app/core/state/active_source_cubit.dart';
 import 'package:watch_app/core/supabase/supabase_service.dart';
 import 'package:watch_app/core/tracker/tracker.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
+import 'package:watch_app/features/reader/reader_chrome.dart';
 import 'package:watch_app/features/reader/novel_reader_screen.dart';
+import 'package:watch_app/features/tts/system_tts.dart';
 
 /// A fake reading-capable source that hands back canned text per chapter
 /// URL — mirrors `_FakeReadingProvider` in reading_leaf_routing_test.dart,
@@ -90,9 +93,9 @@ class _FakeReadingProvider implements BaseProvider, ReadingProvider {
 
   @override
   Future<ChapterText> getText(String chapterUrl) async => ChapterText(
-        html: '<p>${textByUrl[chapterUrl] ?? 'missing'}</p>',
-        folder: folderByUrl?[chapterUrl],
-      );
+    html: '<p>${textByUrl[chapterUrl] ?? 'missing'}</p>',
+    folder: folderByUrl?[chapterUrl],
+  );
 }
 
 /// A reading source whose `getText` throws on the first call and succeeds on
@@ -442,7 +445,9 @@ void main() {
       if (await dir.exists()) await dir.delete(recursive: true);
     });
 
-    Widget harness() => MaterialApp(
+    Widget harness({
+      Future<SystemTts> Function() createTts = SystemTts.instance,
+    }) => MaterialApp(
       home: NovelReaderScreen(
         sourceId: 'ani:n',
         showId: 'b1',
@@ -450,21 +455,91 @@ void main() {
         cover: null,
         chapters: [chapter('c1', 'u1'), chapter('c2', 'u2')],
         startIndex: 0,
+        createTts: createTts,
       ),
     );
+
+    testWidgets('Back cancels starting Listen before leaving the novel', (
+      tester,
+    ) async {
+      final startup = Completer<SystemTts>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      (harness(createTts: () => startup.future) as MaterialApp)
+                          .home!,
+                ),
+              ),
+              child: const Text('Open novel'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open novel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CustomScrollView));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Listen'));
+      await tester.pump();
+      expect(find.text('Starting voice…'), findsOneWidget);
+      expect(find.byType(ReaderTitlePill), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(
+        find.textContaining('chapter one text', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Open novel'), findsNothing);
+      startup.completeError(StateError('Voice initialization interrupted'));
+
+      await tester.pumpAndSettle();
+      expect(find.text('Starting voice…'), findsNothing);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+    });
 
     testWidgets('renders chapter text and advances to next chapter', (
       tester,
     ) async {
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
-      expect(find.textContaining('chapter one text', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('chapter one text', findRichText: true),
+        findsOneWidget,
+      );
 
       // chrome → next — the scroll body is now a lazy sliver HTML view
       // inside a CustomScrollView (was SingleChildScrollView, then a
       // ListView.builder), so the tap-to-toggle-chrome target moved again.
+      final chapterBody = tester.widget<HtmlWidget>(find.byType(HtmlWidget));
+      final scroll = tester.widget<CustomScrollView>(
+        find.byType(CustomScrollView),
+      );
+      expect(scroll.slivers.last, isA<SliverToBoxAdapter>());
       await tester.tap(find.byType(CustomScrollView));
       await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HtmlWidget>(find.byType(HtmlWidget)),
+        same(chapterBody),
+      );
+
+      await tester.tap(find.byType(ReaderTitlePill));
+      await tester.pumpAndSettle();
+      final chapterList = find.byType(ListView);
+      expect(tester.widget<ListView>(chapterList).shrinkWrap, isFalse);
+      Navigator.of(tester.element(chapterList)).pop();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
 
       // Advancing writes a flushed ReadHistory entry, which is real Hive
       // I/O — run it under runAsync so the fire-and-forget write actually
@@ -475,7 +550,10 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('chapter two text', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('chapter two text', findRichText: true),
+        findsOneWidget,
+      );
 
       // Explicitly dispose the reader (under runAsync, same reason as
       // above) instead of relying on the framework's between-test teardown
@@ -533,12 +611,18 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Retry'), findsOneWidget);
-        expect(find.textContaining('chapter one text', findRichText: true), findsNothing);
+        expect(
+          find.textContaining('chapter one text', findRichText: true),
+          findsNothing,
+        );
 
         await tester.tap(find.text('Retry'));
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('chapter one text', findRichText: true), findsOneWidget);
+        expect(
+          find.textContaining('chapter one text', findRichText: true),
+          findsOneWidget,
+        );
         expect(find.text('Retry'), findsNothing);
 
         // Dispose under runAsync — same reason as the tests above.

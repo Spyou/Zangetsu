@@ -11,6 +11,7 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/lnreader/novel_cloudflare.dart';
 import '../../../core/metadata/episode_metadata_service.dart';
 import '../../../core/metadata/metadata_enrichment.dart';
+import '../../../core/metadata/title_badges.dart';
 import '../../../core/models/episode.dart';
 import '../../../core/models/episode_title.dart';
 import '../../../core/models/media_detail.dart';
@@ -51,7 +52,12 @@ class DetailState extends Equatable {
     this.cloudflareUrl,
     this.episodesLoading = false,
     this.extrasLoading = false,
+    this.badges,
   });
+
+  /// The age tag and IMDb score for the Overview's top row. Null until found,
+  /// and for titles that have neither.
+  final TitleBadges? badges;
 
   final DetailStatus status;
   final MediaDetail? detail;
@@ -99,6 +105,7 @@ class DetailState extends Equatable {
     bool clearCloudflareUrl = false,
     bool? episodesLoading,
     bool? extrasLoading,
+    TitleBadges? badges,
   }) => DetailState(
     status: status ?? this.status,
     detail: detail ?? this.detail,
@@ -114,6 +121,7 @@ class DetailState extends Equatable {
         : (cloudflareUrl ?? this.cloudflareUrl),
     episodesLoading: episodesLoading ?? this.episodesLoading,
     extrasLoading: extrasLoading ?? this.extrasLoading,
+    badges: badges ?? this.badges,
   );
 
   @override
@@ -129,6 +137,7 @@ class DetailState extends Equatable {
     relations,
     seasons,
     cloudflareUrl,
+    badges,
   ];
 }
 
@@ -368,6 +377,9 @@ class DetailCubit extends Cubit<DetailState> {
   /// skip it. A match change makes that mandatory — the episode list is new,
   /// so its per-episode metadata has to be fetched again.
   Future<void> refresh({bool dropCache = true}) async {
+    if (isClosed) return;
+    final revision = ++_categoryRevision;
+    bool stale() => isClosed || revision != _categoryRevision;
     final sw = Stopwatch()..start();
     _log('refresh start dropCache=$dropCache url=$_url');
     // Pull-to-refresh wants genuinely fresh data, so it drops the cache. A
@@ -375,6 +387,7 @@ class DetailCubit extends Cubit<DetailState> {
     // cache, and clearing it throws away every other source's responses too,
     // making the switch (and everything after it) slower for no gain.
     if (dropCache) await _repo.clearHttpCache();
+    if (stale()) return;
     final previous = state.detail;
     try {
       final fresh = await _fetchDetail(
@@ -383,7 +396,7 @@ class DetailCubit extends Cubit<DetailState> {
         // PREVIOUS source's episodes sit on screen, looking like this
         // source's, until the new list lands.
         onPartial: (partial) {
-          if (isClosed || state.status != DetailStatus.success) return;
+          if (stale() || state.status != DetailStatus.success) return;
           _log(
             'refresh partial title="${partial.title}" eps=${partial.episodes.length} '
             '${sw.elapsedMilliseconds}ms',
@@ -397,7 +410,7 @@ class DetailCubit extends Cubit<DetailState> {
           ));
         },
       );
-      if (isClosed) return;
+      if (stale()) return;
       // Same novel-latch fallback as load() — a swallowed fetch failure
       // surfaces as an empty detail, not an exception.
       final latched = fresh.title.isEmpty ? NovelCloudflare.pendingUrl : null;
@@ -429,7 +442,7 @@ class DetailCubit extends Cubit<DetailState> {
       );
       _enrich(merged, force: true);
     } on CloudflareRequiredException catch (e) {
-      if (isClosed) return;
+      if (stale()) return;
       _log('refresh cloudflare required ${e.url} ${sw.elapsedMilliseconds}ms', level: 'W');
       emit(state.copyWith(cloudflareUrl: e.url, episodesLoading: false));
     } catch (e, st) {
@@ -438,7 +451,7 @@ class DetailCubit extends Cubit<DetailState> {
       // Keep what's on screen — a failed pull shouldn't blank the page. The
       // skeleton must still come down though: onPartial may have armed it,
       // and nothing else would ever turn it off.
-      if (isClosed) return;
+      if (stale()) return;
       if (state.status != DetailStatus.error) {
         emit(state.copyWith(episodesLoading: false));
         return;
@@ -448,7 +461,7 @@ class DetailCubit extends Cubit<DetailState> {
       // may no longer be the reason.
       final limited = aniListRateLimitOf(e);
       final offline = limited == null && await isOfflineErrorConfirmed(e);
-      if (isClosed) return;
+      if (stale()) return;
       emit(state.copyWith(
         error: limited != null
             ? 'rate_limited:${limited.seconds}'
@@ -612,6 +625,33 @@ class DetailCubit extends Cubit<DetailState> {
       } catch (_) {/* stays a movie */}
     }
 
+    // Cast and Relations need none of the episode data below, so they start
+    // NOW and run beside it instead of waiting for it. Each result is shown
+    // the moment it lands (see _fetchExtras).
+    //
+    // Cast the source already carries (CloudStream actors/recommendations)
+    // is painted straight away; the richer AniList/TMDB answer replaces it
+    // when it arrives.
+    if (!force &&
+        state.cast.isEmpty &&
+        state.relations.isEmpty &&
+        (detail.castMembers.isNotEmpty || detail.relations.isNotEmpty)) {
+      emit(
+        state.copyWith(cast: detail.castMembers, relations: detail.relations),
+      );
+    }
+    final wantsExtras = d.malId != null ||
+        d.tmdbId != null ||
+        d.type == ProviderType.anime ||
+        d.type == ProviderType.manga ||
+        d.type == ProviderType.novel;
+    final Future<bool>? extrasRun = wantsExtras ? _fetchExtras(d) : null;
+    // The age tag and IMDb score: ids only, no episode data, so they start now
+    // too. Movies and series only; reading titles have neither.
+    if (_wantsBadges(d)) {
+      unawaited(_fetchBadges(d));
+    }
+
     // Fill in per-episode descriptions (AniZip for anime, TMDB season for a
     // movie-source TV series). Best-effort — a miss leaves the row on its date.
     if (d.episodes.isNotEmpty) {
@@ -644,23 +684,9 @@ class DetailCubit extends Cubit<DetailState> {
     // all above (the TMDB step is movie-only, the MAL step anime-only), so
     // without them named here the gate was false three ways and Cast/Relations
     // never loaded for a reading title.
-    if (d.malId != null ||
-        d.tmdbId != null ||
-        d.type == ProviderType.anime ||
-        d.type == ProviderType.manga ||
-        d.type == ProviderType.novel) {
-      try {
-        final extras = await sl<MetadataEnrichment>().fetch(d);
-        if (isClosed) return;
-        if (extras.cast.isNotEmpty || extras.relations.isNotEmpty) {
-          emit(state.copyWith(cast: extras.cast, relations: extras.relations));
-          // After the tab has something to show, not before: the walk costs a
-          // request per hop and nobody is waiting on it.
-          unawaited(_loadSeasons(d));
-          return;
-        }
-      } catch (_) {/* fall through to source-supplied extras */}
-    }
+    //
+    // Started earlier (extrasRun), so this only has to wait for what is left.
+    if (extrasRun != null && await extrasRun) return;
     // Fall back to Cast/Relations the source supplied directly (e.g.
     // CloudStream's actors/recommendations) — so the tabs fill even without ids.
     if (isClosed) return;
@@ -670,6 +696,81 @@ class DetailCubit extends Cubit<DetailState> {
       );
     }
     _log('enrich done ${sw.elapsedMilliseconds}ms');
+  }
+
+  /// Fetches Cast + Relations and shows them as soon as they arrive.
+  ///
+  /// Returns true when it had something to show, so the caller knows not to
+  /// fall back to source-supplied extras. Never throws.
+  Future<bool> _fetchExtras(MediaDetail d) async {
+    try {
+      final extras = await sl<MetadataEnrichment>().fetch(d);
+      if (isClosed) return false;
+      if (extras.cast.isEmpty && extras.relations.isEmpty) return false;
+      emit(state.copyWith(cast: extras.cast, relations: extras.relations));
+      // After the tab has something to show, not before: the walk costs a
+      // request per hop and nobody is waiting on it.
+      unawaited(_loadSeasons(d));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _extrasRetried = false;
+
+  /// One more try at the cast and relations, for when the first one came back
+  /// empty (the services refuse or time out now and then). Asked for by the
+  /// Overview once it has finished loading with nothing to show; does nothing
+  /// if it has already tried again, or there is now something on screen.
+  Future<void> retryExtras() async {
+    final d = state.detail;
+    if (_extrasRetried ||
+        isClosed ||
+        d == null ||
+        state.cast.isNotEmpty ||
+        state.relations.isNotEmpty) {
+      return;
+    }
+    final wantsExtras =
+        d.malId != null ||
+        d.tmdbId != null ||
+        d.type == ProviderType.anime ||
+        d.type == ProviderType.manga ||
+        d.type == ProviderType.novel;
+    if (!wantsExtras) return;
+    _extrasRetried = true;
+    emit(state.copyWith(extrasLoading: true));
+    try {
+      await _fetchExtras(d);
+    } finally {
+      if (!isClosed) emit(state.copyWith(extrasLoading: false));
+    }
+  }
+
+  /// Whether there is anything to look up for the year/tag/credits row: movies,
+  /// series and anime with an id to ask by. Reading titles have none of it.
+  bool _wantsBadges(MediaDetail d) =>
+      d.type != ProviderType.manga &&
+      d.type != ProviderType.novel &&
+      (d.tmdbId != null ||
+          d.imdbId != null ||
+          (d.type == ProviderType.anime && d.malId != null));
+
+  /// Looks up the age tag, IMDb score and credits and shows them when they
+  /// arrive. Capped at a few seconds so a slow service never holds the page.
+  Future<void> _fetchBadges(MediaDetail d) async {
+    TitleBadges? found;
+    try {
+      found = await sl<MetadataEnrichment>().badges(d).timeout(
+        const Duration(seconds: 3),
+      );
+    } catch (_) {
+      // Nothing to show is fine.
+    }
+    if (isClosed) return;
+    if (found == null || found.isEmpty) return;
+    emit(state.copyWith(badges: found));
   }
 
   /// Walks the franchise so the Relations tab can show its seasons in order.
@@ -689,31 +790,35 @@ class DetailCubit extends Cubit<DetailState> {
     }
   }
 
-  /// Sub/Dub re-fetch. No-op when the category is unchanged. Otherwise
-  /// flips to loading for the new category and re-fetches, resetting the
-  /// selected season to 1 (the new audio track may have a different set
-  /// of seasons). Matches the original `onAudioChanged` behavior.
-  Future<void> setCategory(String cat) async {
-    if (cat == state.category) return;
-    emit(state.copyWith(category: cat, status: DetailStatus.loading));
+  bool _switchingCategory = false;
+  int _categoryRevision = 0;
+
+  /// Keep the current list usable until the other version is ready.
+  Future<bool> setCategory(String cat) async {
+    if (isClosed ||
+        _switchingCategory ||
+        state.status != DetailStatus.success ||
+        state.episodesLoading ||
+        cat == state.category) {
+      return true;
+    }
+    _switchingCategory = true;
+    final revision = ++_categoryRevision;
+    bool stale() => isClosed || revision != _categoryRevision;
     try {
       final detail = await _fetchDetail(category: cat);
-      emit(
-        state.copyWith(
-          status: DetailStatus.success,
-          detail: detail,
-          selectedSeason: 1,
-        ),
-      );
-      // Netflix-style: remember THIS title's Sub/Dub choice so reopening it
-      // restores the last-picked category. Only after a successful switch.
+      if (stale()) return true;
       await _prefs.setCategory(_prefsSourceId, _url, cat);
-    } catch (e) {
-      final offline = await isOfflineErrorConfirmed(e);
-      emit(state.copyWith(
-        status: DetailStatus.error,
-        error: offline ? 'offline' : 'load_failed',
-      ));
+      if (stale()) return true;
+      emit(state.copyWith(category: cat, detail: detail, selectedSeason: 1));
+      return true;
+    } catch (e, st) {
+      if (stale()) return true;
+      _log('episode version switch failed: $e', level: 'W');
+      AppLogger.instance.logError(e, st);
+      return false;
+    } finally {
+      _switchingCategory = false;
     }
   }
 
@@ -789,12 +894,8 @@ List<Episode> episodesInSeason(List<Episode> eps, int season) => [
     if ((seasonOf(e) ?? 1) == season) e,
 ];
 
-/// Whether to show the Sub/Dub toggle:
-/// - Only for anime (ProviderType.anime)
-/// - And at least one of subCount / dubCount is non-zero / non-null
-bool showSubDubFor(MediaDetail detail) {
-  if (detail.type != ProviderType.anime) return false;
-  final hasSub = (detail.subCount ?? 0) > 0;
-  final hasDub = (detail.dubCount ?? 0) > 0;
-  return hasSub || hasDub;
-}
+/// Whether this anime offers both episode versions.
+bool showSubDubFor(MediaDetail detail) =>
+    detail.type == ProviderType.anime &&
+    (detail.subCount ?? 0) > 0 &&
+    (detail.dubCount ?? 0) > 0;

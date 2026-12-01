@@ -88,11 +88,61 @@ void main() {
     },
   );
 
+  test('prefetch reuses a successful result for the next episode', () async {
+    var calls = 0;
+    final lookup = TvProgressiveSources((url, category) {
+      calls++;
+      return Stream.value(const [first]);
+    });
+    await lookup.prefetch('episode-2', 'dub');
+    await lookup.prefetch('episode-2', 'dub');
+    expect(await lookup.first('episode-2', 'dub'), [first]);
+    expect(calls, 1);
+    await lookup.dispose();
+  });
+
+  test(
+    'failed prefetch leaves explicit episode playback able to retry',
+    () async {
+      var calls = 0;
+      final lookup = TvProgressiveSources((url, category) {
+        return ++calls == 1
+            ? Stream.error(StateError('offline'))
+            : Stream.value(const [first]);
+      });
+      await lookup.prefetch('episode-2', 'sub');
+      expect(await lookup.first('episode-2', 'sub'), [first]);
+      expect(calls, 2);
+      await lookup.dispose();
+    },
+  );
+
   test('an empty completed sweep does not hang playback', () async {
     final lookup = TvProgressiveSources(
       (url, category) => const Stream.empty(),
     );
     expect(await lookup.first('zm://anime/mal:1/ep/1', 'sub'), isEmpty);
+    await lookup.dispose();
+  });
+
+  test('addMirrors merges fresh links into latest by url', () async {
+    const refreshed = VideoSource(
+      url: 'https://example.com/later',
+      quality: '1080p',
+      label: 'fresh',
+    );
+    const extra = VideoSource(url: 'https://example.com/extra');
+    final lookup = TvProgressiveSources(
+      (url, category) => Stream.value(const [first, later]),
+    );
+    await lookup.first('ep', 'sub');
+
+    lookup.addMirrors('ep', 'sub', const [refreshed, extra]);
+
+    final latest = await lookup.latest('ep', 'sub');
+    expect(latest.map((s) => s.url), [first.url, later.url, extra.url]);
+    expect(latest[1].label, 'fresh');
+    expect(await lookup.latest('ep', 'dub'), const [first, later]);
     await lookup.dispose();
   });
 }

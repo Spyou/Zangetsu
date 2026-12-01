@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
+import '../profiles/profile_sources.dart';
+
 /// A single source entry inside a provider repo manifest. Matches the
 /// minimal v1 manifest schema.
 class RepoSource {
@@ -135,9 +137,13 @@ class ProviderRepoException implements Exception {
 /// Manifests are JSON files listing every source the repo offers:
 /// `{name, description, sources:[{id,name,version,type,lang,file,logo,nsfw}]}`.
 class ProviderReposRegistry {
-  ProviderReposRegistry({required this.dio});
+  ProviderReposRegistry({required this.dio, this.profiles});
 
   final Dio dio;
+
+  /// Which profile added which repo. Null keeps the old one-list-for-all
+  /// behaviour (tests, anything built without profiles).
+  final ProfileSources? profiles;
 
   static const String boxName = 'provider_repos';
 
@@ -149,7 +155,19 @@ class ProviderReposRegistry {
 
   Box<Map> get _box => Hive.box<Map>(boxName);
 
+  /// The repos the ACTIVE profile has added.
   List<ProviderRepo> getAll() {
+    final p = profiles;
+    if (p == null) return getAllRaw();
+    return [
+      for (final r in getAllRaw())
+        if (p.isVisible(ProfileSources.nsRepo, r.url)) r,
+    ];
+  }
+
+  /// Every repo on the device, whoever added it. For background work and
+  /// manifest lookups, which must not depend on who is signed in.
+  List<ProviderRepo> getAllRaw() {
     final out = <ProviderRepo>[];
     for (final raw in _box.values) {
       try {
@@ -182,7 +200,15 @@ class ProviderReposRegistry {
   /// [customName] is used only on first-time fetches — refreshes
   /// preserve the existing override (if any) so manifest pulls don't
   /// clobber a user's rename.
-  Future<ProviderRepo> fetchAndCache(String url, {String? customName}) async {
+  ///
+  /// [claim] adds the repo to the active profile's list. Background refreshes
+  /// of repos someone already has pass false so they can't hand it to whoever
+  /// happens to be signed in.
+  Future<ProviderRepo> fetchAndCache(
+    String url, {
+    String? customName,
+    bool claim = true,
+  }) async {
     final trimmed = url.trim();
     if (trimmed.isEmpty) {
       throw ProviderRepoException('Repo URL is empty');
@@ -224,7 +250,15 @@ class ProviderReposRegistry {
         customName: resolvedCustomName,
         lastSyncedAt: DateTime.now(),
       );
+      final wasThere = _box.containsKey(trimmed);
       await _box.put(trimmed, repo.toJson());
+      if (claim) {
+        await profiles?.addOwner(
+          ProfileSources.nsRepo,
+          trimmed,
+          alreadyOnDevice: wasThere,
+        );
+      }
       return repo;
     } on DioException catch (e) {
       throw ProviderRepoException(
@@ -238,7 +272,12 @@ class ProviderReposRegistry {
   /// Removes a repo from the registry. Already-installed sources from
   /// that repo are NOT uninstalled — they stay in the user's library
   /// until they manually remove them.
+  ///
+  /// With profiles, this only takes the repo off the active profile's list; the
+  /// manifest is deleted once no profile has it.
   Future<void> remove(String url) async {
+    final p = profiles;
+    if (p != null && !await p.removeOwner(ProfileSources.nsRepo, url)) return;
     await _box.delete(url);
   }
 

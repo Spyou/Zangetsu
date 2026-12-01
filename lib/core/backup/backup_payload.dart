@@ -1,4 +1,4 @@
-enum BackupBundle { sources, library, settings }
+enum BackupBundle { sources, library, settings, notifications }
 
 class BackupFormatException implements Exception {
   const BackupFormatException(this.message);

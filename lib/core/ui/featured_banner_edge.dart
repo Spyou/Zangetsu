@@ -10,7 +10,7 @@ import '../theme/app_colors.dart';
 import 'banner_actions.dart';
 import 'featured_carousel.dart' show heroHeightFor;
 import 'featured_hero.dart' show HeroMeta;
-import 'image_fade.dart';
+import 'backdrop_focus.dart';
 import 'mobile_hero_art.dart';
 import 'native_cover_provider.dart';
 import 'poster_palette.dart';
@@ -70,6 +70,10 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
 
   /// Current background tint from [widget.backgroundTint] (null → theme bg).
   Color? _bgTint;
+
+  /// Press feedback for the View Details pill, separate from the banner's
+  /// swipe state so a tap never rebuilds the artwork.
+  bool _viewPressed = false;
 
   @override
   void initState() {
@@ -200,7 +204,7 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
     }
     final item = _pages[_index];
     final banner = _bannerFor(item);
-    final art = mobileHeroArt(item.cover, banner);
+    final art = homeHeroArt(item.cover, banner);
     if (art == null || art.isEmpty) {
       widget.onArtColor?.call(null);
       return;
@@ -237,16 +241,20 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
         _pages,
         _index,
         artwork: (item) {
-          final url = mobileHeroArt(item.cover, _bannerFor(item));
-          return url == null || url.isEmpty
-              ? null
-              : ResizeImage(
-                  nativeCoverProvider(url, item.coverHeaders),
-                  width: mobileHeroDecodeWidth(
-                    item.sourceId,
-                    (mq.size.width * mq.devicePixelRatio).round(),
-                  ),
-                );
+          final url = homeHeroArt(item.cover, _bannerFor(item));
+          if (url == null || url.isEmpty) return null;
+          // The next pages' framing is worked out ahead too, so a page never
+          // waits for it when it comes round.
+          final base = nativeCoverProvider(url, item.coverHeaders);
+          unawaited(backdropFocusFor(base, key: url));
+          return heroImage(
+            base,
+            screenWidth: (mq.size.width * mq.devicePixelRatio).round(),
+            cardHeight: heroCardDecodeHeight(
+              mq.size.height,
+              mq.devicePixelRatio,
+            ),
+          );
         },
       );
     }
@@ -325,50 +333,73 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
                   key: ValueKey('edgeBannerContent-${item.id}'),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 64),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        BannerTitleLogo(
-                          item: item,
-                          maxHeight: 84,
-                          maxWidthFactor: 0.78,
-                          fontSize: 30,
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 18,
-                          child: Center(
-                            child: BannerMetaLine(
-                              metaFuture: widget.meta?.call(item),
-                              reading: widget.reading,
+                    // The title logo resolves after the text placeholder, and
+                    // the two can differ by a few pixels. Animating the block
+                    // size keeps the meta line and button from jumping when it
+                    // swaps in.
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          BannerTitleLogo(
+                            item: item,
+                            maxHeight: 84,
+                            maxWidthFactor: 0.78,
+                            fontSize: 30,
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 18,
+                            child: Center(
+                              child: BannerMetaLine(
+                                metaFuture: widget.meta?.call(item),
+                                reading: widget.reading,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: 148,
-                          height: 48,
-                          child: Material(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            child: InkWell(
-                              key: const ValueKey('edgeBannerViewButton'),
-                              onTap: () => widget.onInfo(item),
-                              borderRadius: BorderRadius.circular(24),
-                              child: Center(
-                                child: Text(
-                                  'View Details',
-                                  style: TextStyle(
-                                    color: AppColors.bg,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                          const SizedBox(height: 22),
+                          SizedBox(
+                            width: 148,
+                            height: 48,
+                            child: AnimatedScale(
+                              scale: _viewPressed ? 0.97 : 1,
+                              duration: const Duration(milliseconds: 120),
+                              curve: Curves.easeOut,
+                              child: Material(
+                                color: Colors.white,
+                                elevation: 6,
+                                shadowColor: Colors.black.withValues(
+                                  alpha: 0.45,
+                                ),
+                                borderRadius: BorderRadius.circular(24),
+                                child: InkWell(
+                                  key: const ValueKey('edgeBannerViewButton'),
+                                  onTap: () => widget.onInfo(item),
+                                  onHighlightChanged: (pressed) {
+                                    if (mounted) {
+                                      setState(() => _viewPressed = pressed);
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(24),
+                                  child: Center(
+                                    child: Text(
+                                      'View Details',
+                                      style: TextStyle(
+                                        color: AppColors.bg,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -378,26 +409,31 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
                   left: 0,
                   right: 0,
                   bottom: 18,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(_pages.length, (index) {
-                      final active = index == _index;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
-                          curve: Curves.easeOut,
-                          width: active ? 20 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(
-                              alpha: active ? 1 : 0.55,
+                  child: Semantics(
+                    label: '${_index + 1} / ${_pages.length}',
+                    child: ExcludeSemantics(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(_pages.length, (index) {
+                          final active = index == _index;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOutCubic,
+                              width: active ? 20 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(
+                                  alpha: active ? 1 : 0.55,
+                                ),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                      );
-                    }),
+                          );
+                        }),
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -408,7 +444,7 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
   }
 
   Widget _artwork(MediaItem item) {
-    final url = mobileHeroArt(item.cover, _bannerFor(item));
+    final url = homeHeroArt(item.cover, _bannerFor(item));
     final provider = url == null || url.isEmpty
         ? null
         : nativeCoverProvider(url, item.coverHeaders);
@@ -440,16 +476,18 @@ class _FeaturedBannerEdgeState extends State<FeaturedBannerEdge>
               fit: StackFit.expand,
               children: [...previousChildren, ?currentChild],
             ),
-            child: Image(
+            child: FocusedHeroImage(
               key: ValueKey(url),
-              image: ResizeImage(
+              source: provider,
+              image: heroImage(
                 provider,
-                width: mobileHeroDecodeWidth(item.sourceId, width),
+                screenWidth: width,
+                cardHeight: heroCardDecodeHeight(
+                  MediaQuery.sizeOf(context).height,
+                  MediaQuery.devicePixelRatioOf(context),
+                ),
               ),
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              frameBuilder: imageFadeIn,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              focusKey: url!,
             ),
           ),
       ],

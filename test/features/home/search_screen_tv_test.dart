@@ -17,6 +17,7 @@ import 'package:watch_app/core/tv/tv_focusable.dart';
 import 'package:watch_app/core/tv/tv_list_focusable.dart';
 import 'package:watch_app/core/tv/tv_text_field.dart';
 import 'package:watch_app/core/zmode/metadata_repository.dart';
+import 'package:watch_app/core/zmode/metadata_provider_prefs.dart';
 import 'package:watch_app/core/zmode/metadata_filters.dart';
 import 'package:watch_app/core/ui/dock_visibility.dart';
 import 'package:watch_app/features/home/search_screen_tv.dart';
@@ -204,6 +205,7 @@ class _FiltersRepo implements MetadataRepository {
     String query, {
     MetaFilters? filters,
     int page = 1,
+    PreferredProvider? prefer,
   }) async {
     requests.add((query: query, filters: filters));
     return const [];
@@ -213,6 +215,7 @@ class _FiltersRepo implements MetadataRepository {
   Future<List<MediaItem>> tvSearchWithSourceRecovery(
     String query, {
     MetaFilters? filters,
+    PreferredProvider? prefer,
   }) => searchFiltered(query, filters: filters);
 
   @override

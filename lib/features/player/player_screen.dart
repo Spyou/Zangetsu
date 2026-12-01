@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:media_kit/media_kit.dart' show Track;
+import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack, Track;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -17,6 +17,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/cache/app_image_cache.dart';
 import '../../core/ui/copy_playback_link.dart';
 import '../../core/di/injector.dart';
+import '../../core/metadata/title_logo_service.dart';
+import '../../core/playback/tv_playback_helpers.dart' show mediaItemForPlayback;
+import '../../core/theme/theme_controller.dart';
 import '../../core/playback/filler_service.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/repository/source_repository.dart';
@@ -26,6 +29,7 @@ import '../../core/playback/external_player.dart';
 import '../../core/logging/app_logger.dart';
 import 'phone_playback_launch.dart';
 import 'episode_player_route.dart';
+import 'in_app_mini_player.dart';
 import 'player_engine_fallback.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_record.dart';
@@ -48,6 +52,7 @@ import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
 import '../detail/stremio_episode_links_sheet.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/playback/parental_guide_service.dart';
 import '../../core/playback/skip_service.dart';
 import '../../core/playback/source_selection.dart';
 import '../../core/playback/subtitle_language.dart';
@@ -58,7 +63,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/episode_unavailable_dialog.dart';
 import '../../core/ui/badge.dart';
-import '../../core/ui/brand_loader.dart';
+import 'playback_loading_title.dart';
 import '../../core/ui/frosted_surface.dart';
 import '../../core/ui/subtitle_language_picker.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf, seasonsOf;
@@ -69,12 +74,16 @@ import '../watch_together/ui/room_panel.dart';
 import '../../core/app_mode.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../settings/settings_screen.dart';
+import '../companion/companion_settings_screen.dart';
+import '../companion/remote_session.dart';
+import '../companion/tv_remote_settings.dart';
 import 'player_controller.dart';
 import 'player_watch_page.dart';
 import 'watch_page_motion.dart';
 import 'watch_page_info.dart';
 import 'player_controls_config.dart';
 import 'player_tv_controls.dart';
+import 'parental_guide_card.dart';
 import 'seek_preview.dart';
 import 'color_profiles.dart';
 import 'shader_presets.dart';
@@ -210,6 +219,8 @@ class PlayerScreen extends StatefulWidget {
     this.showDescription,
     this.cover,
     this.coverHeaders,
+    this.loadingLogo,
+    this.loadingBackdrop,
     this.showUrl,
     this.downloadShowId,
     this.category,
@@ -305,6 +316,8 @@ class PlayerScreen extends StatefulWidget {
   final String? showDescription;
   final String? cover;
   final Map<String, String>? coverHeaders;
+  final String? loadingLogo;
+  final String? loadingBackdrop;
   final String? showUrl;
   final String? category;
 
@@ -334,6 +347,35 @@ class PlayerScreen extends StatefulWidget {
   /// When non-null the player auto-joins this Watch Together room code after
   /// the session is wired. Used by the Join-from-anywhere flow in the sheet.
   final String? joinRoomCode;
+
+  /// Whether a launch with these fields goes to the paired TV ('Play on TV')
+  /// instead of playing here: a phone with remote mode on and a live TV
+  /// connection, and not a local or shared file (a 'local:' source), a
+  /// downloaded/offline episode ([localOnly] or [downloaded]), an explicit
+  /// mirror ([initialSource]) or player ([playerOverride]) choice, or a Watch
+  /// Together launch (a room code to join, or already in a room as host or
+  /// viewer). Those always play on the phone, as does every launch while no
+  /// TV is connected. Shared with the detail screen so its link sheets step
+  /// aside exactly when this screen sends the play to the TV.
+  static bool sendsToTv({
+    required String sourceId,
+    String? joinRoomCode,
+    bool localOnly = false,
+    bool downloaded = false,
+    VideoSource? initialSource,
+    String? playerOverride,
+  }) =>
+      (Platform.isAndroid || Platform.isIOS) &&
+      !sl<AppMode>().isTv &&
+      RemoteSession.instance.remoteMode &&
+      RemoteSession.instance.connected &&
+      initialSource == null &&
+      playerOverride == null &&
+      !sourceId.startsWith('local:') &&
+      !localOnly &&
+      !downloaded &&
+      joinRoomCode == null &&
+      sl<WatchTogetherController>().room == null;
 
   @override
   // Recovery keeps a stable host while replacing only the player session.
@@ -407,6 +449,8 @@ class _PlayerEngineHostState extends State<PlayerScreen> {
       showDescription: widget.showDescription,
       cover: widget.cover,
       coverHeaders: widget.coverHeaders,
+      loadingLogo: widget.loadingLogo,
+      loadingBackdrop: widget.loadingBackdrop,
       showUrl: widget.showUrl,
       downloadShowId: widget.downloadShowId,
       category: failure?.category ?? widget.category,
@@ -563,7 +607,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // which only ever meant the vertical brightness/volume swipes.
   final bool _swipeSeekEnabled = sl<PlaybackPrefs>().swipeSeek;
   final bool _holdSpeedEnabled = sl<PlaybackPrefs>().holdSpeed;
-  final bool _skipIntroEnabled = sl<PlaybackPrefs>().skipIntro;
+  bool _skipIntroEnabled = sl<PlaybackPrefs>().skipIntro;
   // Fields for the in-player info overlay (read once). Shown on demand via the
   // ⓘ button in the top bar, NOT auto with the controls.
   final List<String> _infoFields = sl<PlaybackPrefs>().playerInfoFields;
@@ -573,8 +617,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final bool _alwaysShowQuality = sl<PlaybackPrefs>().alwaysShowQuality;
   // MegaSkip — manual jump-forward button (Aniyomi-style). Read once at open
   // (the player is recreated per session, like the other prefs above).
-  final bool _megaSkipEnabled = sl<PlaybackPrefs>().megaSkip;
-  final int _megaSkipSeconds = sl<PlaybackPrefs>().megaSkipSeconds;
+  bool _megaSkipEnabled = sl<PlaybackPrefs>().megaSkip;
+  int _megaSkipSeconds = sl<PlaybackPrefs>().megaSkipSeconds;
   bool _megaFlash = false; // brief "+Ns" flash shown right after a MegaSkip tap
   Timer? _megaFlashTimer;
   bool _dragIsBrightness = false; // left half = brightness, right half = volume
@@ -610,6 +654,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _sleepEndOfEpisode = false;
   bool _sleepCloseApp = false; // when it fires, exit the app (not just pause)
 
+  /// When the running sleep timer fires; null when none. Reported to the
+  /// phone remote.
+  DateTime? _sleepEndsAt;
+
   bool _chatOpen = false; // in-room chat panel visible
 
   // ── Chromecast ────────────────────────────────────────────────────────────
@@ -622,21 +670,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _tvBarVisible = true;
 
   bool _ready = false; // the player session (cubit) is built
+  /// Remote mode is on: show the 'Play on TV' form instead of a player.
+  bool _remotePlayback = false;
+
+  /// An openFromPhone request to the TV is in flight.
+  bool _sendingToTv = false;
+
+  /// Why the last send to the TV failed, shown on the 'Play on TV' form.
+  String? _remoteError;
+
+  /// Phone-remote hook for this screen's mpv player, registered on Android TV
+  /// when the in-app player starts.
+  _ScreenRemotePlayer? _remoteHook;
   PlayerRouteTeardownLease? _routeTeardownLease;
   // Set when a Watch Together join can't resolve the room's source on this
   // device — show a clear message instead of silently bouncing to a portrait
   // home screen.
   String? _loadError;
 
-  // Picture-in-Picture (Android only; iOS has no PiP path with media_kit).
+  // Android uses its activity window. iOS uses the mpv video texture.
   // `floating` powers the manual button + the status poll; auto-PiP-on-leave is
   // done natively (MainActivity) because the plugin's OnLeavePiP only works on
   // Android 12+ and silently no-ops on older devices.
   final Floating _floating = Floating();
+<<<<<<< HEAD
   static const MethodChannel _pipChannel = MethodChannel('AniAura/pip');
+=======
+  static const MethodChannel _pipChannel = MethodChannel('zangetsu/pip');
+  static const _iosPipChannel = MethodChannel('zangetsu/ios_pip');
+>>>>>>> upstream/main
   bool _pipSupported = false; // device supports PiP + we're on Android
   bool _inPip = false; // currently rendering inside the PiP window
   StreamSubscription<PiPStatus>? _pipSub;
+  StreamSubscription<bool>? _iosPipPlaying;
   // Playing / video-size listeners that keep the PiP window's buttons and
   // aspect ratio current. PiP-only — they don't feed anything else.
   final List<StreamSubscription<dynamic>> _pipStateSubs = [];
@@ -674,6 +740,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Refresh the "enhancement shaders downloaded?" flag so the in-player picker
     // gates correctly (they're fetched on demand from Settings). Fire-and-forget.
     unawaited(ShaderPresets.refreshDownloaded());
+    // Downloads always pass resolveDownloadedSources (even with an online
+    // fallback, when localOnly is false), so it marks a downloaded launch.
+    if (PlayerScreen.sendsToTv(
+      sourceId: widget.sourceId,
+      joinRoomCode: widget.joinRoomCode,
+      localOnly: widget.localOnly,
+      downloaded: widget.resolveDownloadedSources != null,
+      initialSource: widget.initialSource,
+      playerOverride: widget.playerOverride,
+    )) {
+      _remotePlayback = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _sendRemotePlayback(),
+      );
+      return;
+    }
+    _startLocalPlayback();
+  }
+
+  /// Picks the phone player route, closes any docked player and starts
+  /// playback here. Shared by initState and the remote 'Watch on this phone'.
+  void _startLocalPlayback() {
     // Routed through resolvePhonePlayerRoute (unit-tested): the external
     // branch matches any non-empty id, so the native choice must never fall
     // through into it — that pops straight back to Detail.
@@ -691,15 +779,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
       case PhonePlayerRoute.inApp:
         break;
     }
+<<<<<<< HEAD
     _initInApp();
     if (Platform.isAndroid && !sl<AppMode>().isTv && _followSensor) {
       _orientationTurns = const EventChannel('AniAura/player_orientation')
+=======
+    if (dockedPlayer.value == null) {
+      _initInApp();
+    } else {
+      unawaited(_initAfterClosingDock());
+    }
+    if (Platform.isAndroid &&
+        !sl<AppMode>().isTv &&
+        _followSensor &&
+        _orientationTurns == null) {
+      _orientationTurns = const EventChannel('zangetsu/player_orientation')
+>>>>>>> upstream/main
           .receiveBroadcastStream()
           .listen(
-            (_) {
+            (turn) {
               if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
               _followSensor = true;
-              SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+              // The observer only reports a settled posture (dead zone between),
+              // so hold it until the next turn; opening all four sides lets the
+              // system flip on a small tilt. 2 = Configuration.ORIENTATION_LANDSCAPE.
+              SystemChrome.setPreferredOrientations(
+                turn == 2
+                    ? const [
+                        DeviceOrientation.landscapeLeft,
+                        DeviceOrientation.landscapeRight,
+                      ]
+                    : const [DeviceOrientation.portraitUp],
+              );
             },
             onError: (Object error) {
               AppLogger.instance.log(
@@ -837,7 +948,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _applyPlayerSystemUi();
     // Fullscreen holds the saved orientation, or follows the sensor.
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   void _enterWatchPage({bool fromRotation = false}) {
@@ -847,7 +958,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => _presentation = PlayerPresentation.watchPage);
     _portraitMode = true;
     _applyPlayerSystemUi();
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   /// Physical orientation the last presentation decision was made for. Manual
@@ -857,24 +968,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_watchPageEnabled) return;
+    // The remote 'Play on TV' form stays portrait with no player behind it.
+    if (_remotePlayback || !_watchPageEnabled || _docked) return;
     final current = MediaQuery.orientationOf(context);
     if (_lastOrientation == null) {
-      _lastOrientation = current;
-      final initial = initialPresentation(
-        isTv: false,
-        orientation: sl<PlaybackPrefs>().playerOrientation,
-        isLandscape: current == Orientation.landscape,
-      );
-      _presentation = initial;
-      _applyPlayerSystemUi();
-      if (initial == PlayerPresentation.watchPage) {
-        _startAmbientSampler();
-        _portraitMode = true;
-        SystemChrome.setPreferredOrientations(_orientationLock);
-      } else {
-        _applyOrientationWhenCovered();
-      }
+      _applyInitialPresentation(current);
       return;
     }
     final next = rotationPresentation(
@@ -890,6 +988,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Opening layout and orientation for the in-app player, set up once.
+  void _applyInitialPresentation(Orientation current) {
+    _lastOrientation = current;
+    final initial = initialPresentation(
+      isTv: false,
+      orientation: sl<PlaybackPrefs>().playerOrientation,
+      isLandscape: current == Orientation.landscape,
+    );
+    _presentation = initial;
+    _applyPlayerSystemUi();
+    if (initial == PlayerPresentation.watchPage) {
+      _startAmbientSampler();
+      _portraitMode = true;
+      unawaited(_lockOrientation());
+    } else {
+      _applyOrientationWhenCovered();
+    }
+  }
+
+  /// Leaves the remote 'Play on TV' form and plays here instead.
+  void _watchRemoteOnPhone() {
+    RemoteSession.instance.setRemoteMode(false);
+    setState(() => _remotePlayback = false);
+    _startLocalPlayback();
+    // didChangeDependencies skipped this while the remote form was up.
+    if (_watchPageEnabled && !_docked && _lastOrientation == null) {
+      _applyInitialPresentation(MediaQuery.orientationOf(context));
+    }
+  }
+
   /// Fullscreen Back lands on the watch page instead of leaving the player;
   /// the page's own Back uses the normal close guard.
   void _handlePlayerBack() {
@@ -898,6 +1026,79 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     Navigator.of(context).maybePop();
+  }
+
+  /// Sends the chosen episode to the TV ('openFromPhone' with title, source,
+  /// episode number/season, category and resume position), then polls the
+  /// remote playback state for up to ~60 s and swaps to the Remote screen
+  /// once the TV plays it. Errors land in [_remoteError].
+  Future<void> _sendRemotePlayback() async {
+    if (_sendingToTv || !mounted) return;
+    setState(() {
+      _sendingToTv = true;
+      _remoteError = null;
+    });
+    final remote = RemoteSession.instance;
+    try {
+      if (!remote.connected) await remote.reconnect();
+      if (!remote.connected)
+        throw StateError('Open the Remote tab and connect your TV first.');
+      var episodes = widget.episodes;
+      if (episodes.isEmpty && widget.episodesResolver != null)
+        episodes = await widget.episodesResolver!();
+      if (episodes.isEmpty) throw StateError('No episodes are available.');
+      var index = widget.startIndex.clamp(0, episodes.length - 1);
+      if (widget.resumeEpisodeId != null) {
+        final match = episodes.indexWhere(
+          (e) =>
+              e.id == widget.resumeEpisodeId ||
+              e.number == widget.resumeEpisodeNumber,
+        );
+        if (match >= 0) index = match;
+      }
+      final episode = episodes[index];
+      // The TV takes over, so stop any mini-player still playing here.
+      await PhoneNativePlayer.closeDockedPlayback();
+      dockedPlayer.value?.onClose();
+      final result = await remote.command('openFromPhone', {
+        'title': widget.showTitle ?? '',
+        'sourceId': widget.sourceId,
+        if (widget.showUrl?.startsWith('zm://') == true)
+          'canonical': widget.showUrl,
+        'number': episode.number,
+        'season': episode.season,
+        'category': widget.category,
+        'positionMs': widget.resumePosition.inMilliseconds,
+      });
+      for (var attempt = 0; attempt < 120 && mounted; attempt++) {
+        final state = remote.playback.value;
+        if (state['active'] == true &&
+            state['title'] == result['title'] &&
+            state['episodeIndex'] == result['index'] &&
+            state['buffering'] != true) {
+          if (mounted)
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const CompanionSettingsScreen(),
+              ),
+            );
+          return;
+        }
+        if (state['playbackError'] != null)
+          throw StateError(state['playbackError'].toString());
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      throw StateError(
+        'The TV is still loading. Check the Remote tab for its status.',
+      );
+    } catch (e) {
+      if (mounted)
+        setState(
+          () => _remoteError = e.toString().replaceFirst('Bad state: ', ''),
+        );
+    } finally {
+      if (mounted) setState(() => _sendingToTv = false);
+    }
   }
 
   /// Follow the device sensor instead of locking, when the saved default is
@@ -920,6 +1121,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _portraitMode ? 'portrait' : 'landscape',
         );
 
+  static const MethodChannel _deviceChannel = MethodChannel(
+    'com.spyou.watch_app/device',
+  );
+
+  /// Applies [_orientationLock]. Flutter turns "landscape left + right" into
+  /// USER_LANDSCAPE, which obeys the phone's Auto-rotate toggle, so with it off
+  /// the player never flips to the other landscape side. On a phone in plain
+  /// landscape we then ask Android for SENSOR_LANDSCAPE, like the Android
+  /// player, so it flips either way.
+  Future<void> _lockOrientation() async {
+    await SystemChrome.setPreferredOrientations(_orientationLock);
+    // Re-read after the await: a later call (portrait toggle, closing the
+    // player) may have changed the lock, and must not be overridden here.
+    final lock = _orientationLock;
+    final bothLandscapes =
+        lock.length == 2 &&
+        lock.contains(DeviceOrientation.landscapeLeft) &&
+        lock.contains(DeviceOrientation.landscapeRight);
+    if (!mounted ||
+        !Platform.isAndroid ||
+        sl<AppMode>().isTv ||
+        !bothLandscapes) {
+      return;
+    }
+    try {
+      await _deviceChannel.invokeMethod<void>('sensorLandscape');
+    } catch (_) {
+      // Older native build: keep Flutter's landscape lock as it was.
+    }
+  }
+
   /// Manual layout changes hold that orientation for this session.
   /// The saved orientation preference is unchanged.
   void _toggleOrientation() {
@@ -936,7 +1168,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _followSensor = false;
       _portraitMode = !_portraitMode;
     });
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
     _bumpControls();
   }
 
@@ -944,9 +1176,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _orientationApplied = false;
 
   void _applyOrientation() {
-    if (_orientationApplied || !mounted) return;
+    if (_orientationApplied || !mounted || _docked) return;
     _orientationApplied = true;
-    SystemChrome.setPreferredOrientations(_orientationLock);
+    unawaited(_lockOrientation());
   }
 
   /// Apply orientation after the opening transition so its snapshot cannot
@@ -990,7 +1222,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  Future<void> _initAfterClosingDock() async {
+    // This State may have been created during a build of the navigator.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await PhoneNativePlayer.closeDockedPlayback();
+    final dock = dockedPlayer.value;
+    if (dock != null) {
+      dock.onClose();
+      await WidgetsBinding.instance.endOfFrame;
+      await playerRouteTeardownBarrier.waitUntilIdle();
+    }
+    if (mounted) _initInApp();
+  }
+
   void _initInApp() {
+    if (Platform.isAndroid && sl<AppMode>().isTv && _remoteHook == null) {
+      _remoteHook = _ScreenRemotePlayer(this);
+      TvRemotePlayers.register(_remoteHook!);
+    }
     _routeTeardownLease ??= playerRouteTeardownBarrier.acquire();
     if (!_watchPageEnabled) _applyOrientationWhenCovered();
     _applyPlayerSystemUi();
@@ -1155,6 +1405,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// track the PiP status so the UI can collapse to video-only inside the
   /// floating window. Best-effort — any failure just leaves PiP disabled.
   Future<void> _setupPip() async {
+    if (Platform.isIOS && !sl<AppMode>().isTv) {
+      try {
+        final supported = await _iosPipChannel.invokeMethod<bool>('supported');
+        if (mounted && supported == true) setState(() => _pipSupported = true);
+      } on PlatformException {
+        // PiP is optional on this device.
+      } on MissingPluginException {
+        // This host has no iOS PiP bridge.
+      }
+      return;
+    }
     if (!Platform.isAndroid) return;
     try {
       final available = await _floating.isPipAvailable;
@@ -1164,22 +1425,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (!mounted) return;
         final inPip = status == PiPStatus.enabled;
         if (inPip != _inPip) {
-          // Log-only, and the reason is the absence of it: a report about
-          // closing the app while watching in picture-in-picture could not be
-          // read at all, because nothing anywhere recorded that PiP had been
-          // entered. The sole trace was Discord logging `paused` then
-          // `foreground` twice inside 15ms, which is not evidence.
-          //
-          // Read from the Dart-side status stream rather than the Activity
-          // callback on purpose: MainActivity.kt cannot currently be edited
-          // without breaking the Android build (any change to it fails on
-          // CfWebViewSolver), and a log line is not worth that.
           debugPrint(
             '[pip] ${inPip ? 'entered' : 'left'} · '
             'ep=${_c.state.currentIndex} '
             'pos=${_c.player.state.position.inSeconds}s',
           );
           setState(() => _inPip = inPip);
+          if (!inPip && _docked) {
+            SystemChrome.setPreferredOrientations(const [
+              DeviceOrientation.portraitUp,
+            ]);
+          }
         }
         // Re-push on entry. The stream listeners below only fire on CHANGE,
         // and playback usually starts before this async setup finishes — so
@@ -1205,6 +1461,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             _c.seekBy(const Duration(seconds: -10));
           case 'forward':
             _c.seekBy(const Duration(seconds: 10));
+          case 'dismissed':
+            if (_ready) await _c.player.pause();
         }
         return null;
       });
@@ -1241,11 +1499,127 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Enter PiP immediately (the player's PiP button).
   Future<void> _enterPip() async {
     if (!_pipSupported) return;
+    if (Platform.isIOS) {
+      if (!_ready) return;
+      final id = _c.videoController.id.value;
+      if (id == null) return;
+      _iosPipChannel.setMethodCallHandler((call) async {
+        if (!mounted) return;
+        if (call.method == 'setPlaying' && call.arguments is bool) {
+          if (_c.player.state.playing != call.arguments) _c.togglePlay();
+        } else if (call.method == 'skip') {
+          final seconds = call.arguments;
+          if (seconds is num && seconds.isFinite) {
+            _c.seekBy(Duration(milliseconds: (seconds * 1000).round()));
+          }
+        } else if (call.method == 'stopped') {
+          await _iosPipPlaying?.cancel();
+          _iosPipPlaying = null;
+        }
+      });
+      try {
+        final started = await _iosPipChannel.invokeMethod<bool>('start', {
+          'textureId': id,
+          'playing': _c.player.state.playing,
+        });
+        if (mounted && started == true) {
+          await _iosPipPlaying?.cancel();
+          _iosPipPlaying = _c.player.stream.playing.listen((playing) {
+            _iosPipChannel
+                .invokeMethod<void>('playing', playing)
+                .catchError((_) {});
+          });
+        }
+      } on PlatformException {
+        // Playback can continue in the watch page.
+      }
+      return;
+    }
     try {
       await _floating.enable(
         const ImmediatePiP(aspectRatio: Rational.landscape()),
       );
     } catch (_) {}
+  }
+
+  bool _docked = false;
+
+  /// Set while the page reopens from the mini player so it can animate out
+  /// of the dock; cleared after that first frame.
+  bool _restoredFromDock = false;
+
+  /// Back asks the watch page to minimize with its own morph.
+  final _minimizeRequests = ValueNotifier<int>(0);
+
+  bool get _supportsMinimize =>
+      (Platform.isAndroid || Platform.isIOS) &&
+      !sl<AppMode>().isTv &&
+      sl<PlaybackPrefs>().inAppMiniPlayer &&
+      ModalRoute.of(context) is EpisodePlayerRoute;
+
+  VoidCallback? get _minimizeAction =>
+      _supportsMinimize && _ready && !_inPip && _c.state.active != null
+      ? _minimize
+      : null;
+
+  /// [morphed]: the watch page already carried the video to the dock's spot,
+  /// so the mini player appears there as-is instead of fading in.
+  void _minimize({bool morphed = false}) {
+    final route = ModalRoute.of(context);
+    if (route is! EpisodePlayerRoute ||
+        !route.isCurrent ||
+        !_ready ||
+        _c.state.active == null ||
+        _inPip) {
+      return;
+    }
+    final labels = context.l10n;
+    route.dock((video, restore) {
+      setState(() => _docked = true);
+      _stopAmbientSampler();
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      return InAppMiniPlayer(
+        video: video,
+        entranceReady: morphed
+            ? null
+            : _c.videoController.waitUntilFirstFrameRendered,
+        playing: _c.player.state.playing,
+        playingChanges: _c.player.stream.playing,
+        systemPipChanges: Platform.isAndroid && _pipSupported
+            ? _floating.pipStatusStream.map(
+                (status) => status == PiPStatus.enabled,
+              )
+            : null,
+        playPauseLabel: _c.player.state.playing ? labels.pause : labels.play,
+        playLabel: labels.play,
+        pauseLabel: labels.pause,
+        closeLabel: labels.close,
+        restoreLabel: labels.openingLayoutFullscreen,
+        onTogglePlayback: _c.togglePlay,
+        onClose: _leavePlayer,
+        onRestore: () {
+          _lastOrientation = MediaQuery.orientationOf(context);
+          setState(() {
+            _docked = false;
+            _restoredFromDock = true;
+          });
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _restoredFromDock = false,
+          );
+          _orientationApplied = false;
+          if (_presentation == PlayerPresentation.fullscreen) {
+            _applyOrientationWhenCovered();
+          } else {
+            _startAmbientSampler();
+          }
+          _applyPlayerSystemUi();
+          restore();
+        },
+      );
+    });
   }
 
   /// Open the native ExoPlayer activity, then leave this screen. Source errors
@@ -1287,6 +1661,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         startIndex: idx.clamp(0, eps.length - 1),
         resume: widget.resume,
         resolveSources: widget.resolveSources,
+        resolveDownloadedSources: widget.resolveDownloadedSources,
         pollSources: widget.pollSources,
         resumePosition: widget.resumePosition.inMilliseconds,
         peek: widget.peek,
@@ -1297,6 +1672,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         showDescription: widget.showDescription,
         cover: widget.cover,
         coverHeaders: widget.coverHeaders,
+        loadingArtwork: widget.loadingBackdrop,
+        loadingLogo: _loadingLogo,
         category: widget.category ?? 'sub',
         availableCategories: widget.availableCategories,
         history: widget.history,
@@ -1313,6 +1690,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         engineFallback: _engineFallback,
         forceInitialResume: widget.engineRecovery,
         onEngineFallback: (failure) => _nativeEngineFailure = failure,
+        onDocked: () {
+          if (!mounted) return null;
+          final route = ModalRoute.of(context);
+          return route is EpisodePlayerRoute ? route.detachForDock() : null;
+        },
+        onMinimizing: (reveal) {
+          if (!mounted) return;
+          final route = ModalRoute.of(context);
+          if (route is EpisodePlayerRoute) route.revealBehind(reveal);
+        },
       );
       final failure = _nativeEngineFailure;
       if (mounted && failure != null) {
@@ -1590,6 +1977,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // is released on pause, so a paused-and-forgotten player lets the screen time
   // out instead of burning battery at full brightness. Mirrors CloudStream.
   StreamSubscription<bool>? _playingSub;
+
+  // Content-warnings card: asked for once per episode, when its first frame is up.
+  StreamSubscription<int?>? _guideSub;
+  List<ParentalWarning> _guide = const [];
+  int _guideKey = 0;
+  int _guideForIndex = -1;
+
+  Future<void> _maybeShowGuide() async {
+    final index = _c.state.currentIndex;
+    if (_guideForIndex == index) return;
+    _guideForIndex = index;
+    // Anime has no IMDb entry; skip the lookup rather than guess.
+    if (widget.malId != null ||
+        widget.scrobbleTitle != null ||
+        !sl<PlaybackPrefs>().parentalGuide) {
+      return;
+    }
+    final found = await sl<ParentalGuideService>().warnings(
+      imdbId: widget.imdbId,
+      tmdbId: widget.tmdbId,
+      isTv: !widget.isMovie,
+    );
+    if (!mounted || found.isEmpty || index != _c.state.currentIndex) return;
+    setState(() {
+      _guide = found;
+      _guideKey++;
+    });
+  }
+
   StreamSubscription<bool>? _bufferingSub;
   bool _wakelockOn = false;
 
@@ -1665,6 +2081,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // playing/buffering, released on pause. Set up here (not _initInApp) because
     // _c isn't built until this point.
     _playingSub = _c.player.stream.playing.listen((_) => _syncWakelock());
+    _guideSub = _c.player.stream.width.listen((w) {
+      if ((w ?? 0) > 0) _maybeShowGuide();
+    });
     _bufferingSub = _c.player.stream.buffering.listen((_) => _syncWakelock());
     _syncWakelock();
 
@@ -1801,6 +2220,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // DRM handoff, load failure) and once the user has confirmed a close.
   void _leavePlayer() {
     if (!mounted) return;
+    if (_docked) {
+      dockedPlayer.value = null;
+      return;
+    }
     final nav = Navigator.of(context);
     if (nav.canPop()) nav.pop();
   }
@@ -1851,7 +2274,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _fullscreenRotationPull.dispose();
+    _minimizeRequests.dispose();
     _orientationTurns?.cancel();
+    if (_remoteHook != null) TvRemotePlayers.unregister(_remoteHook!);
     AppLogger.instance.log(
       '[player-route] dispose ready=$_ready '
       'loading=${_ready ? _c.state.loadingSources : 'uninitialized'} '
@@ -1876,6 +2301,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _sleepTimer?.cancel();
     _completedSub?.cancel();
     _playingSub?.cancel();
+    _guideSub?.cancel();
     _stopAmbientSampler();
     _ambientFrames.close();
     _bufferingSub?.cancel();
@@ -1887,7 +2313,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     sl<CastController>().removeListener(_onCastStateChanged);
     // Disarm auto-PiP so leaving the closed player can't trigger it, and drop
     // the handler so a stray window button can't reach a dead controller.
-    if (_pipSupported) {
+    if (_pipSupported && Platform.isIOS) {
+      _iosPipPlaying?.cancel();
+      _iosPipChannel.setMethodCallHandler(null);
+      _iosPipChannel.invokeMethod<void>('stop').catchError((_) {});
+    } else if (_pipSupported) {
       _pipChannel.setMethodCallHandler(null);
       _pipChannel.invokeMethod('setAutoPip', false);
     }
@@ -2307,7 +2737,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     // Back to whichever orientation you were watching in — not landscape by
     // default, or a portrait session would end up sideways after a settings trip.
-    await SystemChrome.setPreferredOrientations(_orientationLock);
+    await _lockOrientation();
     _applyPlayerSystemUi();
     if (!mounted) return;
     if (wasPlaying && !_c.player.state.playing) _c.togglePlay();
@@ -2331,19 +2761,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _bumpControls(); // the top-bar zoom label reflects the new mode
   }
 
-  /// The skip button for the current [pos]: an accurate AniSkip "Skip
-  /// Shows "Skip opening/ending" ONLY when inside a real AniSkip interval
-  /// (anime). No blind manual fallback — movies/series with no skip data never
-  /// show an inaccurate "Skip intro".
-  Widget? _skipButtonFor(Duration pos) {
+  /// A manual skip action for the detected segment at [pos].
+  Widget? _skipButtonFor(Duration pos, {required bool controlsVisible}) {
     if (!_skipIntroEnabled) return null;
     for (final iv in _c.currentSkips) {
       // Hide a beat before the interval ends so it doesn't flicker at the edge.
       if (pos >= iv.start && pos < iv.end - const Duration(seconds: 1)) {
-        return _SkipButton(
-          // Only a recap is named. An opening/ending keeps the plain "Skip"
-          // it has always had — no reason to reword what already works.
-          label: isRecapSkip(iv.type) ? 'Skip Recap' : 'Skip',
+        return PlayerSegmentSkipButton(
+          key: ValueKey((_c.state.currentIndex, iv.start, iv.type)),
+          label: skipLabel(iv.type),
+          controlsVisible: controlsVisible,
           onTap: () {
             _c.seekTo(iv.end);
             _bumpControls();
@@ -2352,6 +2779,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     }
     return null;
+  }
+
+  /// Re-reads the Skip Intro / MegaSkip prefs after the phone remote changed
+  /// them on this TV, so the skip pill and MegaSkip button follow at once.
+  void _reloadSkipPrefs() {
+    final p = sl<PlaybackPrefs>();
+    setState(() {
+      _skipIntroEnabled = p.skipIntro;
+      _megaSkipEnabled = p.megaSkip;
+      _megaSkipSeconds = p.megaSkipSeconds;
+    });
   }
 
   /// MegaSkip: jump forward by the configured seconds (clamped to the end) and
@@ -2570,8 +3008,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _sleepEndOfEpisode = endOfEpisode;
       _sleepActive = endOfEpisode || d != null;
     });
+    _sleepEndsAt = d == null ? null : DateTime.now().add(d);
     if (d != null) {
       _sleepTimer = Timer(d, () {
+        _sleepEndsAt = null;
         if (!mounted) return;
         _c.player.pause();
         setState(() => _sleepActive = false);
@@ -2655,49 +3095,55 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         ),
 
-        // Poster-on-start: cover the black surface with the episode's
-        // poster until the first frame decodes, then fade it out. width
-        // emits non-null/>0 once dimensions are known (≈ first frame), and
-        // resets per new media so the poster re-shows each episode.
         Positioned.fill(
           child: StreamBuilder<int?>(
             stream: _c.player.stream.width,
             initialData: _c.player.state.width,
             builder: (context, snap) {
-              final hasFrame = (snap.data ?? 0) > 0;
-              final img =
-                  (_c.currentEpisode.thumbnail?.trim().isNotEmpty ?? false)
-                  ? _c.currentEpisode.thumbnail!.trim()
-                  : (widget.cover ?? '');
+              if ((snap.data ?? 0) > 0) return const SizedBox.shrink();
               return IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: hasFrame || img.isEmpty ? 0 : 1,
-                  duration: const Duration(milliseconds: 350),
-                  child: img.isEmpty
-                      ? const ColoredBox(color: Colors.black)
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CachedNetworkImage(
-                              imageUrl: img,
-                              httpHeaders: widget.coverHeaders,
-                              fit: BoxFit.cover,
-                              errorWidget: (c, u, e) =>
-                                  const ColoredBox(color: Colors.black),
-                            ),
-                            // subtle scrim so it reads as a player background
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0x33000000),
-                              ),
-                            ),
-                          ],
-                        ),
+                child: _loadingBackdropBody(
+                  _c.state.torrentPhase ??
+                      (_c.state.loadingSources
+                          ? 'Finding streams…'
+                          : 'Starting playback…'),
+                  thumb: _c.currentEpisode.thumbnail,
                 ),
               );
             },
           ),
         ),
+        if (_guide.isNotEmpty)
+          // Lines up with the back arrow (32 margin + 12 icon padding). Sits
+          // under the title block while the controls are up, and floats to the
+          // corner once they hide.
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            // Portrait card: the surface already starts below the status bar and
+            // its back button is a 32px circle at 6 (arrow glyph at 13), so use
+            // card-relative offsets there.
+            top:
+                _watchPageEnabled &&
+                    _presentation == PlayerPresentation.watchPage
+                ? (_controlsVisible ? 46 : 12)
+                : MediaQuery.paddingOf(context).top +
+                      (_controlsVisible ? 68 : 24),
+            left:
+                _watchPageEnabled &&
+                    _presentation == PlayerPresentation.watchPage
+                ? 13
+                : 44,
+            child: IgnorePointer(
+              child: ParentalGuideCard(
+                key: ValueKey(_guideKey),
+                warnings: _guide,
+                onDone: () {
+                  if (mounted) setState(() => _guide = const []);
+                },
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -2958,6 +3404,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onScreenshot: _captureScreenshot,
       sleepActive: _sleepActive,
       onSleep: _openSleepSheet,
+      onMinimize: _minimizeAction,
       onPip: _pipSupported ? _enterPip : null,
       onSwitchPlayer: _canSwitchToNative ? _switchToNativePlayer : null,
       ambientActive: sl<PlaybackPrefs>().ambientPlayer,
@@ -3033,6 +3480,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (index < 0 || index >= _c.episodes.length || _c.isClosed) return;
     final ep = _c.episodes[index];
     final playingIndex = _c.state.currentIndex;
+    // Stremio titles keep their own links sheet.
+    if (widget.sourceId == stremioSourceId &&
+        StremioRef.isRef(ep.url) &&
+        sl.isRegistered<StremioManager>()) {
+      final manager = sl<StremioManager>();
+      final ref = StremioRef.parse(ep.url);
+      if (!manager.canOpen(ref)) return;
+      final stremioPick = await showStremioEpisodeLinksSheet(
+        context,
+        manager: manager,
+        ref: ref,
+        title: ep.title.isEmpty ? (widget.showTitle ?? '') : ep.title,
+      );
+      if (stremioPick == null ||
+          !mounted ||
+          _c.isClosed ||
+          _c.state.currentIndex != playingIndex) {
+        return;
+      }
+      await _applyMirrorPick(index, ep, stremioPick);
+      return;
+    }
     final url = _c.categories.length > 1
         ? tvEpisodeUrl(ep.url, _c.activeCategory)
         : ep.url;
@@ -3086,6 +3555,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _c.state.currentIndex != playingIndex) {
       return;
     }
+    await _applyMirrorPick(index, ep, picked);
+  }
+
+  Future<void> _applyMirrorPick(
+    int index,
+    Episode ep,
+    VideoSource picked,
+  ) async {
     if (index == _c.state.currentIndex) {
       await _c.switchSource(picked);
     } else {
@@ -3221,6 +3698,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final nextNum = next == null ? null : episodeNumberInt(next);
     return PlayerWatchPage(
       video: _buildVideoSurface(),
+      skipOverlay: state.loadingSources || state.torrentPhase != null
+          ? null
+          : (controlsVisible) => StreamBuilder<Duration>(
+              stream: _positionBySecond,
+              initialData: _c.player.state.position,
+              builder: (context, snap) =>
+                  _skipButtonFor(
+                    snap.data ?? Duration.zero,
+                    controlsVisible: controlsVisible,
+                  ) ??
+                  const SizedBox.shrink(),
+            ),
       edgeToEdge: prefs.portraitVideoEdgeToEdge,
       header: header,
       isMovie: widget.isMovie,
@@ -3237,6 +3726,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ambientFrameStream: _ambientFrames.stream,
       ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
       positionStream: _c.player.stream.position,
+      loadingOverlay: _loadingBackdropBody(
+        state.torrentPhase ??
+            (state.loadingSources ? 'Finding streams…' : 'Starting playback…'),
+        thumb: _c.currentEpisode.thumbnail,
+      ),
+      previewSource: () {
+        final uri = _c.previewUri;
+        if (uri == null) return null;
+        if (_c.isLocalMedia) {
+          return (uri: uri, headers: _c.previewHeaders, local: true);
+        }
+        final online =
+            Platform.isAndroid &&
+            !sl<AppMode>().isTv &&
+            (uri.startsWith('http'));
+        return online
+            ? (uri: uri, headers: _c.previewHeaders, local: false)
+            : null;
+      },
       durationStream: _c.player.stream.duration,
       playingStream: _c.player.stream.playing,
       initialPlaying: _c.player.state.playing,
@@ -3290,7 +3798,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onPrevious: () => _c.playPrevious(),
       onNext: () => _c.playNext(),
       onFullscreen: _enterFullscreen,
-      onBack: _handleCloseRequest,
+      onMinimize: _minimizeAction == null
+          ? null
+          // With animations off nothing carried the card to the dock, so the
+          // mini player keeps its first-frame wait.
+          : () => _minimize(morphed: !MediaQuery.disableAnimationsOf(context)),
+      startMinimized: _restoredFromDock,
+      minimizeRequests: _minimizeRequests,
+      onBack: _minimizeAction ?? _handleCloseRequest,
       onServer: _openSourceSheet,
       onAudio: () => _openAudioSubsSheet(focus: AudioSubsFocus.audio),
       onSubtitles: () => _openAudioSubsSheet(focus: AudioSubsFocus.subtitles),
@@ -3511,33 +4026,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final initialQuery = (widget.showTitle?.trim().isNotEmpty ?? false)
         ? widget.showTitle!.trim()
         : (widget.scrobbleTitle?.trim() ?? '');
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _SheetSurface(
-        blur: true,
-        opacity: 0.82,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        child: SafeArea(
-          top: false,
-          child: _OnlineSubtitleSheet(
-            initialQuery: initialQuery,
-            // Default the manual search to the preferred language, falling back
-            // to English (the prior default) when no preference is set.
-            initialLanguage:
-                sl<PlaybackPrefs>().preferredSubtitleLanguage.isEmpty
-                ? 'en'
-                : sl<PlaybackPrefs>().preferredSubtitleLanguage,
-            imdbId: widget.imdbId,
-            tmdbId: widget.tmdbId,
-            onApply: (path) async {
-              await _c.setSubtitleFromFile(path);
-              _bumpControls();
-            },
-          ),
-        ),
-      ),
+    showOnlineSubtitleSheet(
+      context,
+      initialQuery: initialQuery,
+      imdbId: widget.imdbId,
+      tmdbId: widget.tmdbId,
+      onApply: (path) async {
+        await _c.setSubtitleFromFile(path);
+        _bumpControls();
+      },
     );
   }
 
@@ -3657,53 +4154,109 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   // ── Build ───────────────────────────────────────────────────────────────
 
-  // Loading backdrop: the episode poster (dimmed under a scrim) behind the
-  // branded spinner, so tapping Play opens straight into a "player that's
-  // loading" instead of a black screen while the source resolves + buffers —
-  // the CloudStream-style instant-player feel. Purely visual; no logic change.
+  String? get _loadingLogo {
+    if (!ThemeController.titleLogo) return null;
+    final supplied = widget.loadingLogo;
+    if (supplied != null && supplied.trim().isNotEmpty) return supplied;
+    if (!sl.isRegistered<TitleLogoService>()) return null;
+    final item = mediaItemForPlayback(
+      sourceId: widget.sourceId,
+      showTitle: widget.showTitle,
+      showUrl: widget.showUrl,
+      tmdbId: widget.tmdbId,
+      tmdbIsTv: widget.tmdbIsTv,
+    );
+    return item == null ? null : sl<TitleLogoService>().cachedLogoFor(item);
+  }
+
+  double? _lastCacheBytes;
+  DateTime? _lastCacheAt;
+
+  /// Bytes/s for the startup loader. `cache-speed` is 0 for HLS (ffmpeg does
+  /// the fetching, not mpv's stream layer), so fall back to how fast the
+  /// demuxer cache is growing between two polls.
+  Future<String?> _loadingSpeed() async {
+    final direct = double.tryParse(await _c.mpvStat('cache-speed') ?? '') ?? 0;
+    if (direct > 0) return '$direct';
+    final fw = double.tryParse(
+      await _c.mpvStat('demuxer-cache-state/fw-bytes') ?? '',
+    );
+    final now = DateTime.now();
+    final prev = _lastCacheBytes;
+    final at = _lastCacheAt;
+    _lastCacheBytes = fw;
+    _lastCacheAt = now;
+    if (fw == null || prev == null || at == null || fw < prev) return null;
+    final secs = now.difference(at).inMilliseconds / 1000;
+    return secs <= 0 ? null : '${(fw - prev) / secs}';
+  }
+
   Widget _loadingBackdropBody(String label, {String? thumb}) {
-    final img = (thumb?.trim().isNotEmpty ?? false)
-        ? thumb!.trim()
-        : (widget.cover ?? '').trim();
+    final backdrop = (widget.loadingBackdrop ?? '').trim();
+    final cover = (widget.cover ?? '').trim();
+    final thumbnail = (thumb ?? '').trim();
+
+    Widget artwork(String url, {required Widget fallback}) {
+      if (url.isEmpty) return fallback;
+      return CachedNetworkImage(
+        imageUrl: url,
+        httpHeaders: playbackArtworkHeaders(url, cover, widget.coverHeaders),
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        memCacheWidth: 1080,
+        errorWidget: (_, _, _) => fallback,
+      );
+    }
+
+    const background = ColoredBox(color: Colors.black);
+    // Show backdrop first, then the episode frame, then the cover.
+    final art = artwork(
+      backdrop,
+      fallback: artwork(
+        thumbnail == backdrop ? '' : thumbnail,
+        fallback: artwork(
+          cover == backdrop || cover == thumbnail ? '' : cover,
+          fallback: background,
+        ),
+      ),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (img.isNotEmpty)
-          CachedNetworkImage(
-            imageUrl: img,
-            httpHeaders: widget.coverHeaders,
-            fit: BoxFit.cover,
-            // It's a dimmed, scrimmed backdrop behind the video — no need to
-            // hold the full-res poster in memory.
-            memCacheWidth: 1080,
-            errorWidget: (c, u, e) => const ColoredBox(color: Colors.black),
-            placeholder: (c, u) => const ColoredBox(color: Colors.black),
-          ),
-        // Scrim (top→bottom) so the spinner + label stay legible over art.
+        background,
+        art,
+        // Light at the top, heavy at the bottom, so the logo and status stay
+        // legible while the artwork still reads.
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x99000000), Color(0xCC000000)],
+              stops: [0, 0.35, 0.7, 1],
+              colors: [
+                Color(0x4D000000),
+                Color(0x99000000),
+                Color(0xCC000000),
+                Color(0xE6000000),
+              ],
             ),
           ),
         ),
-        Center(child: BrandLoader(label: label)),
+        PlaybackLoadingTitle(
+          title: widget.showTitle ?? '',
+          logo: _loadingLogo,
+          status: label,
+          speed: _ready ? _loadingSpeed : null,
+        ),
       ],
     );
   }
 
-  /// Portrait twin of [_loadingBackdropBody]: the same boxed surface card
-  /// (cover art dimmed, loader on top) with skeleton rows below — so opening
-  /// from detail lands straight on the portrait page instead of a fullscreen
-  /// cover interlude that then snaps into portrait. Static: no cubit, no
-  /// streams; it only paints until [_startSession]/[_resolveThenStart] flips
-  /// [_ready], at which point the real watch page takes over with everything
-  /// already in place.
   Widget _watchPageLoadingShell() {
-    final cover = (widget.cover ?? '').trim();
-    final title = (widget.showTitle ?? '').trim();
+    final episodes = widget.episodes;
+    final initialThumb = episodes.isEmpty
+        ? null
+        : episodes[widget.startIndex.clamp(0, episodes.length - 1)].thumbnail;
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -3721,41 +4274,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (cover.isNotEmpty)
-                        CachedNetworkImage(
-                          imageUrl: cover,
-                          httpHeaders: widget.coverHeaders,
-                          fit: BoxFit.cover,
-                          memCacheWidth: 1080,
-                          errorWidget: (c, u, e) =>
-                              const ColoredBox(color: Colors.black),
-                          placeholder: (c, u) =>
-                              const ColoredBox(color: Colors.black),
-                        )
-                      else
-                        const ColoredBox(color: Colors.black),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0x99000000), Color(0xCC000000)],
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        bottom: 60,
-                        child: Align(
-                          alignment: const Alignment(0, 0.5),
-                          child: WatchPlayerButton(
-                            icon: Icons.play_arrow_rounded,
-                            label: context.l10n.loading,
-                            size: 56,
-                            iconSize: 32,
-                            busy: true,
-                            onTap: null,
-                          ),
-                        ),
+                      _loadingBackdropBody(
+                        'Finding streams…',
+                        thumb: initialThumb,
                       ),
                       Positioned(
                         top: 6,
@@ -3775,17 +4296,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: title.isEmpty
-                  ? const _ShellBar(width: 220, height: 18)
-                  : Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.headline.copyWith(
-                        color: Colors.white,
-                        fontSize: 20,
-                      ),
-                    ),
+              // Placeholder bar, never the title: the loader above carries the
+              // logo / show name, and a second copy here was the stray title.
+              child: const _ShellBar(width: 220, height: 18),
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
@@ -3829,6 +4342,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Remote mode: a small 'Play on TV' status form with retry / play here.
+    if (_remotePlayback)
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: AppBar(title: const Text('Play on TV')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_sendingToTv)
+                  const CircularProgressIndicator()
+                else
+                  const Icon(Icons.connected_tv_rounded, size: 48),
+                const SizedBox(height: 20),
+                Text(
+                  _remoteError ??
+                      'Opening ${widget.showTitle ?? 'your episode'} on TV…',
+                  textAlign: TextAlign.center,
+                ),
+                if (!_sendingToTv) ...[
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _sendRemotePlayback,
+                    child: const Text('Try again'),
+                  ),
+                  TextButton(
+                    onPressed: _watchRemoteOnPhone,
+                    child: const Text('Watch on this phone'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    if (_docked) return _buildVideoSurface();
     final route = ModalRoute.of(context);
     // Callers that hand us a resolver (Continue Watching, history, search…)
     // need a visible instant "loading" state: the episode list is still on the
@@ -3839,13 +4390,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_chosenPlayer == PlaybackPrefs.androidPlayerId &&
         widget.episodesResolver != null &&
         !_ready) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: _loadingBackdropBody(context.l10n.loading),
+      // Gone once the native player shows its first frame: from then on the
+      // window above is see-through while dragged, and this must not show.
+      return ValueListenableBuilder<bool>(
+        valueListenable: phoneNativeStarted,
+        builder: (context, started, _) => started
+            ? const SizedBox.shrink()
+            : Scaffold(
+                backgroundColor: Colors.black,
+                body: _loadingBackdropBody(context.l10n.loading),
+              ),
       );
     }
     if (_chosenPlayer == PlaybackPrefs.androidPlayerId &&
-        (route is NativePlayerHandoffRoute || widget.onEngineChange != null)) {
+        ((route is EpisodePlayerRoute && route.nativeHandoff) ||
+            widget.onEngineChange != null)) {
       return const SizedBox.shrink();
     }
     // A Watch Together join that couldn't resolve the room's source — explain
@@ -3912,7 +4471,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
         margin: const EdgeInsets.symmetric(horizontal: 12),
       ),
       child: Scaffold(
-        backgroundColor: Colors.black,
+        // The watch page paints its own black and fades it while it is dragged
+        // into the mini player; a black Scaffold under it would hide the app
+        // that is meant to show through.
+        backgroundColor:
+            _presentation == PlayerPresentation.watchPage &&
+                _c.state.error == null
+            ? Colors.transparent
+            : Colors.black,
         body: BlocConsumer<PlayerCubit, PlayerState>(
           bloc: _c,
           // Nothing ever played: this episode is a dead end, so say so in a
@@ -3949,7 +4515,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             }
             if (state.loadingSources) {
               return _loadingBackdropBody(
-                'Finding the best source…',
+                'Finding streams…',
                 thumb: _c.currentEpisode.thumbnail,
               );
             }
@@ -4201,7 +4767,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   StreamBuilder<bool>(
                     stream: _c.player.stream.buffering,
                     builder: (context, snap) {
-                      final show = (snap.data ?? false) && !_controlsVisible;
+                      final show =
+                          (snap.data ?? _c.player.state.buffering) &&
+                          (_c.player.state.width ?? 0) > 0 &&
+                          !_controlsVisible;
                       return IgnorePointer(
                         child: AnimatedOpacity(
                           opacity: show ? 1 : 0,
@@ -4406,6 +4975,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onSettings: _openSettings,
                           barConfig: _barConfig,
                           onZoom: _cycleFit,
+                          onMinimize: _minimizeAction,
                           onPip: _pipSupported ? _enterPip : null,
                           onSwitchPlayer: _canSwitchToNative
                               ? _switchToNativePlayer
@@ -4509,15 +5079,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                   ),
 
-                  // 6c. Skip button — accurate AniSkip OP/ED intervals (anime) when
-                  // detected. Independent of the controls (stays visible like
-                  // Netflix). No blind/hardcoded fallback — the manual jump-forward
-                  // is MegaSkip (6c-ii) below.
+                  // 6c. Manual skip action for the current segment.
                   if (!_locked && !_upNext && !sl<AppMode>().isTv)
                     StreamBuilder<Duration>(
                       stream: _positionBySecond,
                       builder: (context, snap) {
-                        final btn = _skipButtonFor(snap.data ?? Duration.zero);
+                        final btn = _skipButtonFor(
+                          snap.data ?? Duration.zero,
+                          controlsVisible: _controlsVisible,
+                        );
                         if (btn == null) return const SizedBox.shrink();
                         // Sit low (Netflix-style) while watching; slide up above the
                         // seek bar when the controls are showing so they never clash.
@@ -4645,13 +5215,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // 'direct' pops straight through (canPop true); the other two are vetoed
     // and routed to _handleCloseRequest. This catches the back button, the
     // system/gesture back, and the cast-panel back — all of which maybePop().
-    // Fullscreen with the watch page enabled intercepts first: Back drops to
-    // the watch page instead of leaving the player.
+    // Back goes from fullscreen to the watch page, then docks eligible
+    // playback on the mobile app.
     return PopScope(
       canPop:
-          _presentation == PlayerPresentation.fullscreen && _watchPageEnabled
-          ? false
-          : sl<PlaybackPrefs>().closeConfirmation == 'direct',
+          !(_presentation == PlayerPresentation.fullscreen &&
+              _watchPageEnabled) &&
+          !_supportsMinimize &&
+          sl<PlaybackPrefs>().closeConfirmation == 'direct',
       onPopInvokedWithResult: (didPop, _) {
         AppLogger.instance.log(
           '[player-route] pop didPop=$didPop loading=${_c.state.loadingSources} '
@@ -4664,7 +5235,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _enterWatchPage();
           return;
         }
-        _handleCloseRequest();
+        final minimize = _minimizeAction;
+        if (minimize != null) {
+          // On the watch page Back plays the same morph as dragging down.
+          if (_presentation == PlayerPresentation.watchPage) {
+            _minimizeRequests.value++;
+          } else {
+            minimize();
+          }
+        } else {
+          _handleCloseRequest();
+        }
       },
       child: scaffold,
     );
@@ -4696,5 +5277,339 @@ class _ShellBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
       ),
     );
+  }
+}
+
+/// Phone-remote adapter for this screen's mpv player on Android TV.
+///
+/// Reports the shared player state keys and runs the phone's playback
+/// commands and TV settings through the same controller calls the in-player
+/// controls and sheets make. Registered with [TvRemotePlayers] only on
+/// Android TV.
+class _ScreenRemotePlayer implements TvRemotePlayer {
+  /// Wraps the player screen [s].
+  _ScreenRemotePlayer(this.s);
+
+  /// The player screen whose mpv player this adapter drives.
+  final _PlayerScreenState s;
+
+  @override
+  String get kind => 'mpv';
+
+  /// True once the screen is mounted and its player session exists.
+  bool get _isReady => s.mounted && s._ready;
+
+  /// Audio tracks offered to the phone, the same list as the in-player audio
+  /// sheet (no 'auto' / 'no' entries).
+  List<AudioTrack> get _audio => s._c.mediaAudioTracks;
+
+  /// Subtitle tracks offered to the phone, the same list as the in-player
+  /// subtitle sheet (no 'auto' / 'no' entries).
+  List<SubtitleTrack> get _subs => s._c.mediaSubtitleTracks;
+
+  /// Reads a JSON number (or numeric string) as an int, 0 when missing.
+  static int _int(Object? v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+  /// Episode label in the in-player episodes panel's style:
+  /// `Episode N · title`, or `Episode N` when there is no real name.
+  static String _episodeLabel(Episode e, int i) {
+    final n = e.number?.toInt() ?? (i + 1);
+    final title = episodeDisplayTitle(e, number: n) ?? '';
+    return title.isEmpty ? 'Episode $n' : 'Episode $n · $title';
+  }
+
+  /// The detected skip interval under [pos], or null when there is none.
+  SkipInterval? _skipAt(Duration pos) {
+    for (final iv in s._c.currentSkips) {
+      if (pos >= iv.start && pos < iv.end) return iv;
+    }
+    return null;
+  }
+
+  /// Opaque fingerprint of the episode, stream and track lists, so a source
+  /// or track pick made from a stale phone list is refused.
+  String _optionsVersion() {
+    final st = s._c.state;
+    return '${identityHashCode(this)}:${st.currentIndex}:'
+        '${st.active?.url.hashCode}:'
+        '${Object.hashAll([for (final t in _audio) t.id, for (final t in _subs) t.id, for (final q in st.qualities) q.quality])}';
+  }
+
+  /// Refuses a source or track pick made from an older list or episode.
+  void _guardOptions(Map<String, dynamic> cmd, String list) {
+    if (cmd['optionsVersion'] != _optionsVersion()) {
+      throw StateError('Player options changed. Open the $list list again.');
+    }
+    if (_int(cmd['episodeIndex']) != s._c.state.currentIndex) {
+      throw StateError('Episode changed. Refresh and try again.');
+    }
+  }
+
+  /// Refuses a seek while the stream has no known length.
+  void _guardSeek() {
+    if (s._c.player.state.duration <= Duration.zero) {
+      throw StateError('This stream cannot seek');
+    }
+  }
+
+  @override
+  Map<String, dynamic> state() {
+    if (!_isReady) return {'active': false};
+    final c = s._c;
+    final st = c.state;
+    final ps = c.player.state;
+    final episodes = [
+      for (final (i, e) in c.episodes.indexed) _episodeLabel(e, i),
+    ];
+    final index = st.currentIndex;
+    final skip = s._skipIntroEnabled ? _skipAt(ps.position) : null;
+    final audio = _audio;
+    final subs = _subs;
+    return {
+      'active': true,
+      'playerForeground': ModalRoute.of(s.context)?.isCurrent == true,
+      'title': s.widget.showTitle ?? 'Zangetsu',
+      'episodeLabel': index >= 0 && index < episodes.length
+          ? episodes[index]
+          : '',
+      'episodeIndex': index,
+      'episodes': episodes,
+      'optionsVersion': _optionsVersion(),
+      'positionMs': ps.position.inMilliseconds,
+      'durationMs': ps.duration.inMilliseconds < 0
+          ? 0
+          : ps.duration.inMilliseconds,
+      'playing': ps.playing,
+      'buffering': st.loadingSources || ps.buffering,
+      'volume': ps.volume.round().clamp(0, 100),
+      'playbackError': st.error,
+      'megaSkipEnabled': s._megaSkipEnabled,
+      'megaSkipSeconds': s._megaSkipSeconds,
+      'canSkipIntro': skip != null,
+      'skipLabel': skip != null ? skipLabel(skip.type) : 'Skip Intro',
+      'qualitySelection': st.qualities.isNotEmpty,
+      'sources': [
+        for (final (i, src) in st.sources.indexed)
+          {'index': i, 'label': src.label ?? 'Source ${i + 1}'},
+      ],
+      'tracks': [
+        for (final (i, t) in audio.indexed)
+          {
+            'group': i,
+            'track': 0,
+            'type': 1,
+            'label': t.title ?? t.language ?? 'Track ${i + 1}',
+            'selected': t.id == ps.track.audio.id,
+          },
+        for (final (i, q) in st.qualities.indexed)
+          {
+            'group': i,
+            'track': 0,
+            'type': 2,
+            'label': q.quality,
+            'selected': identical(q, st.activeQuality),
+          },
+        for (final (i, t) in subs.indexed)
+          {
+            'group': i,
+            'track': 0,
+            'type': 3,
+            'label': t.title ?? t.language ?? 'Track ${i + 1}',
+            'selected': t.id == ps.track.subtitle.id,
+          },
+      ],
+    };
+  }
+
+  @override
+  Future<void> command(Map<String, dynamic> cmd) async {
+    if (cmd['action'] == 'closePlayer') {
+      // The phone's Stop button, or a catalogue 'play' that needs the TV free.
+      if (!s.mounted) return;
+      final route = ModalRoute.of(s.context);
+      if (route == null) return;
+      if (route.isCurrent) {
+        unawaited(Navigator.of(s.context).maybePop());
+      } else {
+        Navigator.of(s.context).removeRoute(route);
+      }
+      return;
+    }
+    if (!_isReady) throw StateError('Player is not ready');
+    final c = s._c;
+    final st = c.state;
+    switch (cmd['action']) {
+      case 'toggle':
+        c.togglePlay();
+      case 'playing':
+        if ((cmd['value'] == true) != c.player.state.playing) c.togglePlay();
+      case 'rewind':
+        _guardSeek();
+        c.seekBy(const Duration(seconds: -10));
+      case 'forward':
+        _guardSeek();
+        c.seekBy(const Duration(seconds: 10));
+      case 'seek':
+        _guardSeek();
+        final dur = c.player.state.duration.inMilliseconds;
+        c.seekTo(Duration(milliseconds: _int(cmd['positionMs']).clamp(0, dur)));
+      case 'seekBy':
+        _guardSeek();
+        c.seekBy(
+          Duration(milliseconds: _int(cmd['deltaMs']).clamp(-60000, 60000)),
+        );
+      case 'volume':
+        await c.player.setVolume(_int(cmd['value']).clamp(0, 100).toDouble());
+      case 'previous':
+        if (st.loadingSources) {
+          throw StateError('An episode is already loading');
+        }
+        if (st.currentIndex <= 0) {
+          throw StateError('No episode in that direction');
+        }
+        unawaited(c.playPrevious());
+      case 'next':
+        if (st.loadingSources) {
+          throw StateError('An episode is already loading');
+        }
+        if (!c.hasPlayableNext) {
+          throw StateError('No episode in that direction');
+        }
+        unawaited(c.playNext());
+      case 'episode':
+        final index = _int(cmd['index']);
+        if (index < 0 || index >= c.episodes.length) {
+          throw StateError('No episode in that direction');
+        }
+        if (st.loadingSources) {
+          throw StateError('An episode is already loading');
+        }
+        unawaited(c.openEpisode(index));
+      case 'skipIntro':
+        if (!s._skipIntroEnabled) {
+          throw StateError('Skip Intro is disabled in settings.');
+        }
+        final iv = _skipAt(c.player.state.position);
+        // Nothing under the playhead is a quiet no-op, like the native player.
+        if (iv != null) c.seekTo(iv.end);
+      case 'megaSkip':
+        if (!s._megaSkipEnabled) {
+          throw StateError('Mega Skip is disabled in settings.');
+        }
+        s._megaSkip();
+      case 'source':
+        _guardOptions(cmd, 'source');
+        final index = _int(cmd['index']);
+        if (index < 0 || index >= st.sources.length) {
+          throw StateError('Source unavailable');
+        }
+        unawaited(c.selectSource(st.sources[index]));
+      case 'track':
+        _guardOptions(cmd, 'track');
+        final group = _int(cmd['group']);
+        switch (_int(cmd['type'])) {
+          case 1:
+            final audio = _audio;
+            if (group == -1) {
+              await c.setAudioTrack(AudioTrack.auto());
+            } else if (group >= 0 && group < audio.length) {
+              await c.setAudioTrack(audio[group]);
+            } else {
+              throw StateError('Track list changed');
+            }
+          case 3:
+            final subs = _subs;
+            if (group == -1) {
+              await c.subtitlesOff();
+            } else if (group >= 0 && group < subs.length) {
+              await c.setSubtitle(subs[group]);
+            } else {
+              throw StateError('Track list changed');
+            }
+          case 2:
+            if (group == -1) {
+              unawaited(c.chooseQuality(null));
+            } else if (group >= 0 && group < st.qualities.length) {
+              unawaited(c.chooseQuality(st.qualities[group]));
+            } else {
+              throw StateError('Track list changed');
+            }
+          default:
+            throw StateError('Track list changed');
+        }
+      default:
+        throw StateError('Unknown playback command');
+    }
+  }
+
+  @override
+  Map<String, dynamic> liveValues() {
+    if (!_isReady) return {};
+    final c = s._c;
+    final ends = s._sleepEndsAt;
+    var sleepMinutes = 0;
+    if (s._sleepEndOfEpisode) {
+      sleepMinutes = -1;
+    } else if (ends != null) {
+      final left = (ends.difference(DateTime.now()).inSeconds + 59) ~/ 60;
+      sleepMinutes = left < 1 ? 1 : left;
+    }
+    return {
+      'speed': c.player.state.rate,
+      'subtitleDelayMs': c.subtitleDelay.inMilliseconds,
+      'audioDelayMs': c.audioDelay.inMilliseconds,
+      'sleepMinutes': sleepMinutes,
+    };
+  }
+
+  @override
+  Future<void> applySetting(String key, Object value) async {
+    if (!s.mounted) return;
+    final p = sl<PlaybackPrefs>();
+    switch (key) {
+      case 'subtitleScale':
+      case 'subtitlePosition':
+      case 'subtitleFont':
+      case 'subtitleColorHex':
+      case 'subtitleTextOpacity':
+      case 'subtitleOutlineColorHex':
+      case 'subtitleOutlineType':
+      case 'subtitleOutlineWidth':
+      case 'subtitleBgOpacity':
+        // Already saved by TvRemoteSettings; the next open picks it up.
+        if (s._ready) await s._c.applySubtitleStyle();
+        return;
+      case 'skipIntro':
+      case 'megaSkip':
+      case 'megaSkipSeconds':
+        s._reloadSkipPrefs();
+        return;
+    }
+    if (!s._ready) throw StateError('Player is not ready');
+    final c = s._c;
+    switch (key) {
+      case 'styledSubtitles':
+        if (value != p.styledSubtitles) await c.toggleStyledSubtitles();
+      case 'audioNormalize':
+        if (value != p.audioNormalize) await c.toggleAudioNormalize();
+      case 'subtitleDelayMs':
+        await c.setSubtitleDelay(Duration(milliseconds: _int(value)));
+      case 'audioDelayMs':
+        await c.setAudioDelay(Duration(milliseconds: _int(value)));
+      case 'speed':
+        c.setRateRemembered((value as num).toDouble());
+      case 'sleepMinutes':
+        final minutes = _int(value);
+        if (minutes == 0) {
+          s._setSleep(null);
+        } else if (minutes == -1) {
+          s._setSleep(null, endOfEpisode: true);
+        } else {
+          s._setSleep(Duration(minutes: minutes));
+        }
+      default:
+        throw StateError('Unknown setting');
+    }
   }
 }

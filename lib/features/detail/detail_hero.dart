@@ -16,7 +16,12 @@ class _Hero extends StatelessWidget {
     this.onTapFullscreen,
     this.tint,
     this.imageDecodeWidth = 800,
+    this.pull,
   });
+
+  /// How far the page is being pulled down past its top. The picture (and the
+  /// trailer) zoom with it; the buttons on top do not.
+  final ValueListenable<double>? pull;
 
   final String coverUrl;
   final Map<String, String>? coverHeaders;
@@ -61,25 +66,11 @@ class _Hero extends StatelessWidget {
             ColoredBox(color: AppColors.surface2),
       );
     }
-    return CachedNetworkImage(
-      imageUrl: coverUrl,
-      httpHeaders: coverHeaders,
-      fit: BoxFit.cover,
-      memCacheWidth: imageDecodeWidth,
-      placeholder: (c, u) => ColoredBox(color: AppColors.surface2),
-      errorWidget: (c, u, e) => ColoredBox(color: AppColors.surface2),
-      // The TMDB backdrop upgrade swaps coverUrl in after the hero is already
-      // showing AniList's banner — keep that on screen and crossfade to the
-      // new one instead of dropping to the placeholder in between.
-      useOldImageOnUrlChange: true,
-      fadeOutDuration: const Duration(milliseconds: 300),
-      fadeInDuration: const Duration(milliseconds: 300),
-    );
+    return _FocusedCover(url: coverUrl, headers: coverHeaders);
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = tint;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -90,7 +81,9 @@ class _Hero extends StatelessWidget {
           future: trailer,
           builder: (context, snapshot) {
             final id = snapshot.data;
-            if (id == null || id.isEmpty) return _coverBackdrop();
+            if (id == null || id.isEmpty) {
+              return _Zoom(pull: pull, child: _coverBackdrop());
+            }
             if (defaultTargetPlatform == TargetPlatform.android) {
               return _NativeHeroTrailer(
                 videoId: id,
@@ -99,6 +92,7 @@ class _Hero extends StatelessWidget {
                     ? null
                     : () => onTapFullscreen!(id),
                 placeholder: _coverBackdrop(),
+                pull: pull,
               );
             }
             return _HeroTrailer(
@@ -108,41 +102,10 @@ class _Hero extends StatelessWidget {
                   ? null
                   : () => onTapFullscreen!(id),
               placeholder: _coverBackdrop(),
+              pull: pull,
             );
           },
         ),
-        // Gradients render OVER the video for title readability. No top
-        // fade: the back chip below carries its own background.
-        if (t == null)
-          const IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(gradient: AppColors.scrim),
-            ),
-          )
-        else
-          IgnorePointer(
-            child: ValueListenableBuilder<Color?>(
-              valueListenable: t,
-              builder: (context, c, _) => TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: c ?? AppColors.bg),
-                duration: detailAdaptiveColourDuration,
-                curve: adaptiveColourCurve,
-                builder: (context, page, _) {
-                  final bg = page ?? AppColors.bg;
-                  return DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [bg, bg.withValues(alpha: 0)],
-                        stops: const [0.0, 0.65],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -191,7 +154,10 @@ class _HeroTrailer extends StatefulWidget {
     required this.collapsed,
     required this.placeholder,
     this.onTapFullscreen,
+    this.pull,
   });
+
+  final ValueListenable<double>? pull;
 
   final String videoId;
   final bool collapsed;
@@ -508,21 +474,24 @@ class _HeroTrailerState extends State<_HeroTrailer> with RouteAware {
       fit: StackFit.expand,
       children: [
         // Cover image underneath as placeholder + permanent fallback.
-        widget.placeholder,
+        _Zoom(pull: widget.pull, child: widget.placeholder),
         // The native player, cover-fitted to fill the hero. Faded in once it's
         // actually playing; hidden entirely if extraction/playback errored.
         if (controller != null && !_errored)
           Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: _ready ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeOut,
-                child: Video(
-                  controller: controller,
-                  controls: NoVideoControls,
-                  fit: BoxFit.cover,
-                  fill: Colors.transparent,
+            child: _Zoom(
+              pull: widget.pull,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _ready ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOut,
+                  child: Video(
+                    controller: controller,
+                    controls: NoVideoControls,
+                    fit: BoxFit.cover,
+                    fill: Colors.transparent,
+                  ),
                 ),
               ),
             ),
@@ -626,9 +595,13 @@ class _PlayButton extends StatelessWidget {
     this.onPressed,
     this.icon = Icons.play_arrow_rounded,
     this.loading = false,
+    this.pill = false,
   });
   final String label;
   final VoidCallback? onPressed;
+
+  /// Fully rounded ends (phone). TV keeps the 8px corners it has always had.
+  final bool pill;
 
   /// The episode list hasn't arrived yet. The button can't act, but dimming
   /// it would say "there is nothing to play" — which isn't known yet — so it
@@ -645,9 +618,9 @@ class _PlayButton extends StatelessWidget {
       opacity: enabled || loading ? 1.0 : 0.4,
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(pill ? 26 : 8),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(pill ? 26 : 8),
           onTap: onPressed,
           child: SizedBox(
             height: 52,
@@ -680,8 +653,13 @@ class _DownloadButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.loading = false,
+    this.iconOnly = false,
   });
   final String label;
+
+  /// A round, icon-only button for the phone's Play row. The label becomes the
+  /// tooltip / screen-reader name. TV keeps the full-width labelled button.
+  final bool iconOnly;
 
   /// Null disables the button, dimmed the same way [_PlayButton] dims — the
   /// two sit stacked, so they have to read as disabled the same way.
@@ -692,6 +670,32 @@ class _DownloadButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (iconOnly) {
+      return Opacity(
+        opacity: onPressed != null || loading ? 1.0 : 0.4,
+        child: Tooltip(
+          message: label,
+          child: Material(
+            color: AppColors.surface2,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Icon(
+                  Icons.file_download_outlined,
+                  color: Colors.white,
+                  size: 24,
+                  semanticLabel: label,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Opacity(
       opacity: onPressed != null || loading ? 1.0 : 0.4,
       child: Material(
@@ -721,6 +725,207 @@ class _DownloadButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Zooms its child a little as the page is pulled down, from the middle.
+/// Only the picture and video use it; the buttons over them stay full size.
+class _Zoom extends StatelessWidget {
+  const _Zoom({required this.pull, required this.child});
+
+  final ValueListenable<double>? pull;
+  final Widget child;
+
+  /// Scale added per pixel pulled: a 160px pull zooms the picture 25%.
+  static const double _perPx = 0.25 / 160;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pull;
+    if (p == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: p,
+      builder: (context, pull, child) =>
+          Transform.scale(scale: 1 + pull * _perPx, child: child),
+      child: child,
+    );
+  }
+}
+
+/// The soft bottom edge of the banner.
+///
+/// It is drawn over the banner's CURRENT visible area, not inside the part that
+/// scrolls away. While the banner shrinks the fade shrinks with it, so the
+/// bottom edge of the picture (or playing trailer) is never a hard line.
+/// Eight soft steps from clear to the page colour, fully solid before the very
+/// bottom so no edge of the picture can show through.
+class _HeroFade extends StatelessWidget {
+  const _HeroFade({this.tint});
+
+  /// The adaptive page colour, when that setting is on.
+  final ValueListenable<Color?>? tint;
+
+  static LinearGradient _gradient(Color page) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: const [0.0, 0.14, 0.30, 0.46, 0.62, 0.78, 0.90, 1.0],
+    colors: [
+      for (final a in const [0.0, 0.04, 0.14, 0.34, 0.62, 0.86, 1.0, 1.0])
+        page.withValues(alpha: a),
+    ],
+  );
+
+  /// The fade, plus two solid rows of page colour at the very bottom. The
+  /// picture's last pixel row can otherwise peek through as a faint line.
+  static Widget _layer(Color page) => Stack(
+    fit: StackFit.expand,
+    clipBehavior: Clip.none,
+    children: [
+      DecoratedBox(decoration: BoxDecoration(gradient: _gradient(page))),
+      // A soft shade across the top, like a status-bar scrim. Many trailers
+      // carry their own black bars; this lets them melt into the top edge
+      // instead of showing as a hard band behind the buttons.
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0.0, 0.3, 1.0],
+            colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000)],
+          ),
+        ),
+      ),
+      // Two rows inside and two just past the banner's edge, so a row that is
+      // only half covered by the picture can never show.
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: -2,
+        height: 4,
+        child: ColoredBox(color: page),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tint;
+    if (t == null) {
+      return IgnorePointer(child: _layer(AppColors.bg));
+    }
+    return IgnorePointer(
+      child: ValueListenableBuilder<Color?>(
+        valueListenable: t,
+        builder: (context, c, _) => TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: c ?? AppColors.bg),
+          duration: detailAdaptiveColourDuration,
+          curve: adaptiveColourCurve,
+          builder: (context, page, _) => _layer(page ?? AppColors.bg),
+        ),
+      ),
+    );
+  }
+}
+
+/// The cover backdrop. A wide one in this tall hero is framed on where its
+/// subject is rather than always the middle. The picture is never held back for
+/// that (Detail opens over a preview showing the same picture, and a gap there
+/// reads as a blink): it shows at once, framed from the cache when the focus is
+/// known, and otherwise eases into its framing once that is worked out.
+class _FocusedCover extends StatefulWidget {
+  const _FocusedCover({required this.url, required this.headers});
+
+  final String url;
+  final Map<String, String>? headers;
+
+  @override
+  State<_FocusedCover> createState() => _FocusedCoverState();
+}
+
+class _FocusedCoverState extends State<_FocusedCover> {
+  BackdropFocus? _focus;
+
+  /// The hero's resting shape, kept from the first layout: the box grows and
+  /// shrinks with a pull or a scroll, and neither the framing nor the decode
+  /// size may follow that (a new size would decode the picture again).
+  double _boxAspect = 0;
+  int _decodeWidth = 0;
+  int _decodeHeight = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(widget.url);
+  }
+
+  @override
+  void didUpdateWidget(_FocusedCover old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _load(widget.url);
+  }
+
+  void _load(String url) {
+    _focus = backdropFocusCached(url);
+    if (_focus != null) return;
+    backdropFocusFor(
+      CachedNetworkImageProvider(url, headers: widget.headers),
+      key: url,
+    ).then((focus) {
+      if (!mounted || widget.url != url || focus == null) return;
+      setState(() => _focus = focus);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (_boxAspect == 0 && c.maxHeight > 0) {
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          _boxAspect = c.maxWidth / c.maxHeight;
+          _decodeWidth = (c.maxWidth * dpr).round();
+          _decodeHeight = (c.maxHeight * dpr * 1.15).round();
+        }
+        final bias = _focus?.biasFor(_boxAspect) ?? 0.0;
+        // Decoded to fit the hero in both directions, so a tall picture cannot
+        // cost more than the hero itself needs.
+        final image = heroImage(
+          CachedNetworkImageProvider(widget.url, headers: widget.headers),
+          screenWidth: _decodeWidth,
+          cardHeight: _decodeHeight,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: AppColors.surface2),
+            // The TMDB backdrop upgrade swaps the url in after the hero is
+            // already showing AniList's banner — keep that on screen and
+            // crossfade to the new one instead of dropping to the placeholder.
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, ?current],
+              ),
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(widget.url),
+                tween: Tween<double>(end: bias),
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+                builder: (context, x, _) => Image(
+                  image: image,
+                  fit: BoxFit.cover,
+                  alignment: Alignment(x, 0),
+                  frameBuilder: imageFadeIn,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -44,9 +44,12 @@ const String kLogIntakeUrl = 'https://AniAura-logs.log-intake.workers.dev';
 const String kProfilePickerArtworkManifestUrl =
     'https://avatars.AniAura.online/profile-picker/manifest.json';
 
+<<<<<<< HEAD
 const String kProfileZoomLinesUrl =
     'https://avatars.AniAura.online/profile-picker/anime-zoom-lines-sheet.png?v=1';
 
+=======
+>>>>>>> upstream/main
 /// Developer announcements feed (a plain JSON file in the public app repo).
 /// The app READS this on launch to show in-app announcements — never writes.
 /// Edit + push that file to broadcast a message to every user.

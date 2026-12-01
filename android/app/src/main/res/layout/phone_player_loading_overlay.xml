@@ -14,7 +14,6 @@
         android:id="@+id/loading_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.55"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
 
@@ -32,23 +31,32 @@
         android:paddingStart="32dp"
         android:paddingEnd="32dp">
 
-        <com.spyou.watch_app.PhoneLoadingIndicatorView
-            android:id="@+id/loading_spinner"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:contentDescription="@string/phone_player_desc_loading" />
+        <com.spyou.watch_app.PlaybackTitlePulse
+            android:id="@+id/loading_title_pulse"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-        <TextView
-            android:id="@+id/loading_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="2"
-            android:textColor="@color/phone_player_on_surface"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            <ImageView
+                android:id="@+id/loading_logo"
+                android:layout_width="match_parent"
+                android:layout_height="150dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/loading_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="@color/phone_player_on_surface"
+                android:textSize="30sp"
+                android:textStyle="bold" />
+        </com.spyou.watch_app.PlaybackTitlePulse>
 
         <TextView
             android:id="@+id/loading_episode"
@@ -61,6 +69,18 @@
             android:textSize="13sp" />
 
         <TextView
+            android:id="@+id/loading_error_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:gravity="center"
+            android:text="@string/phone_player_error_title"
+            android:textColor="@color/phone_player_on_surface"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/loading_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -69,11 +89,22 @@
             android:textColor="@color/phone_player_on_surface_variant"
             android:textSize="13sp" />
 
+        <TextView
+            android:id="@+id/loading_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:alpha="0.6"
+            android:gravity="center"
+            android:textColor="@color/phone_player_on_surface_variant"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/loading_actions"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="12dp"
             android:gravity="center"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -81,9 +112,12 @@
             <Button
                 android:id="@+id/btn_loading_retry"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:backgroundTint="@color/phone_player_accent"
-                android:minWidth="120dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:background="@drawable/phone_player_primary_ripple"
+                android:minWidth="72dp"
+                android:paddingHorizontal="16dp"
+                android:stateListAnimator="@null"
                 android:text="@string/phone_player_action_retry"
                 android:textAllCaps="false"
                 android:textColor="@color/phone_player_on_primary" />
@@ -91,10 +125,13 @@
             <Button
                 android:id="@+id/btn_loading_back"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="12dp"
-                android:backgroundTint="@color/phone_player_surface"
-                android:minWidth="120dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/phone_player_icon_ripple"
+                android:minWidth="72dp"
+                android:paddingHorizontal="16dp"
+                android:stateListAnimator="@null"
                 android:text="@string/phone_player_action_back"
                 android:textAllCaps="false"
                 android:textColor="@color/phone_player_on_surface" />

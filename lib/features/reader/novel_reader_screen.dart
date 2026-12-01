@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
@@ -15,6 +17,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
+import '../tts/novel_html_tokens.dart';
+import '../tts/novel_speech_text.dart';
+import '../tts/system_tts.dart';
+import '../tts/tts_cubit.dart';
+import '../tts/tts_view.dart';
 import 'novel_paginator.dart';
 import 'reader_chrome.dart';
 import 'reader_auto_scroll.dart';
@@ -40,6 +47,7 @@ class NovelReaderScreen extends StatefulWidget {
     this.malId,
     this.resolveChapters = false,
     this.peek = false,
+    this.createTts = SystemTts.instance,
   });
 
   final String sourceId;
@@ -49,6 +57,7 @@ class NovelReaderScreen extends StatefulWidget {
   final String? cover;
   final List<Episode> chapters;
   final int startIndex;
+  final Future<SystemTts> Function() createTts;
 
   /// Opened as a look-ahead (or look-back) rather than as your current place:
   /// nothing is persisted. Every write lives behind [_saveProgress] — the
@@ -89,8 +98,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   bool _loading = true;
   String? _error;
   ChapterText? _text;
-  bool _chromeVisible = false;
-  bool _atEnd = false;
+  final _chromeVisible = ValueNotifier(false);
   int _lastScrollSaveMs = 0;
   // Last scroll permille computed while the controller was still attached.
   // `dispose()` flushes progress AFTER the Scrollable has detached, so
@@ -99,6 +107,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   // bar and make the chapter reopen at the top. Manga keeps its position in a
   // retained field for the same reason.
   int _lastScrollPermille = 0;
+
+  SystemTts? _voice;
+  TtsCubit? _tts;
+  StreamSubscription<TtsState>? _ttsSubscription;
+  bool _startingTts = false;
+  bool _cancelledTtsStart = false;
+  bool _listening = false;
+  String? _ttsChapterId;
+  TtsState? _previousSpeech;
+  int _loadRequest = 0;
 
   // Paged (book) mode state — only used when `prefs.novelPaginated` is true.
   // The scroll path above is left completely untouched so the default reader
@@ -134,8 +152,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   @override
   void dispose() {
+    final cubit = _tts;
+    unawaited(_ttsSubscription?.cancel());
+    if (cubit != null) {
+      unawaited(cubit.close().whenComplete(() => _voice?.detach(cubit)));
+    }
     _flushProgress(); // reader close: don't lose the last-read position
     _autoScroll.dispose();
+    _chromeVisible.dispose();
     restoreReaderComfort();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -178,6 +202,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     setState(() {
       _loading = true;
       _error = null;
@@ -187,19 +212,155 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         _chapter.url,
         sourceId: widget.sourceId,
       );
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _text = text;
         _loading = false;
       });
-      _restoreScrollPosition();
+      if (_listening) {
+        final cubit = _tts!;
+        final shouldPlay = cubit.state.continueChapter;
+        final loaded = await _loadSpeech(text, index: 0);
+        if (loaded && mounted && request == _loadRequest && shouldPlay) {
+          await cubit.play();
+        }
+      } else {
+        _restoreScrollPosition();
+      }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
+      if (_listening) unawaited(_tts?.stop());
       setState(() {
         _error = "Couldn't load this chapter.";
         _loading = false;
       });
     }
+  }
+
+  Future<void> _startListening() async {
+    final text = _text;
+    if (text == null || _startingTts) return;
+    _autoScroll.stop();
+    _lastScrollPermille = _currentPermille();
+    setState(() {
+      _startingTts = true;
+      _cancelledTtsStart = false;
+    });
+    try {
+      // Paint the listening screen before waking the audio service or Piper.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _cancelledTtsStart || !identical(text, _text)) return;
+      final voice = _voice ??= await widget.createTts();
+      if (!mounted || _cancelledTtsStart || !identical(text, _text)) return;
+      final cubit = _tts ??= TtsCubit(voice);
+      _ttsSubscription ??= cubit.stream.listen(_onSpeechChanged);
+      await voice.attach(cubit);
+      // The saved voice; falls back to the phone's own if it can't start.
+      await voice.useVoice(sl<ReaderPrefs>().novelVoice);
+      if (!mounted || _cancelledTtsStart || !identical(text, _text)) return;
+      final saved = sl<ReadStore>().sentenceIndex(
+        widget.sourceId,
+        widget.showId,
+        _chapter.id,
+      );
+      if (await _loadSpeech(text, index: saved ?? 0) &&
+          mounted &&
+          !_cancelledTtsStart) {
+        await cubit.play();
+      }
+    } catch (_) {
+      if (mounted && !_cancelledTtsStart) {
+        _showListenMessage(context.l10n.ttsVoiceFailed);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _startingTts = false);
+        if (!_listening && !_cancelledTtsStart) _restoreScrollPosition();
+      }
+    }
+  }
+
+  void _leaveListening() {
+    if (_listening) _flushProgress();
+    setState(() {
+      _cancelledTtsStart = _startingTts;
+      _listening = false;
+    });
+    unawaited(_tts?.stop());
+    _restoreScrollPosition();
+  }
+
+  Future<bool> _loadSpeech(ChapterText text, {required int index}) async {
+    final cubit = _tts!;
+    final chapter = _chapter;
+    final paragraphs = novelSpeechParagraphs(
+      text.html,
+      names: sl<ReaderPrefs>().novelPronunciations,
+    );
+    if (paragraphs.isEmpty) {
+      await cubit.stop();
+      if (mounted) {
+        _showListenMessage(context.l10n.ttsNoText);
+      }
+      return false;
+    }
+    _ttsChapterId = null;
+    _previousSpeech = null;
+    await cubit.load(paragraphs, index: index);
+    if (!mounted ||
+        (_startingTts && _cancelledTtsStart) ||
+        !identical(_text, text) ||
+        cubit.state.stopped) {
+      return false;
+    }
+    _voice?.setChapter(chapter.id, widget.showTitle, _chapterLabel(_index)!);
+    setState(() {
+      _ttsChapterId = chapter.id;
+      _listening = true;
+    });
+    return true;
+  }
+
+  void _showListenMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _onSpeechChanged(TtsState state) {
+    if (!mounted || !_listening) return;
+    if (state.stopped) {
+      setState(() => _listening = false);
+      _restoreScrollPosition();
+      return;
+    }
+    if (_ttsChapterId != _chapter.id || _text == null) return;
+    final previous = _previousSpeech;
+    _previousSpeech = state;
+    if (state.continueChapter && previous?.continueChapter != true) {
+      final next = _nextIndex;
+      if (next != null) {
+        _goToChapter(next); // This flushes progress for the completed chapter.
+        return;
+      }
+      unawaited(_tts?.pause());
+    }
+    if (state.index != previous?.index ||
+        state.completed != previous?.completed ||
+        state.playing != previous?.playing) {
+      _saveProgress(flush: !state.playing);
+    }
+  }
+
+  Future<void> _changePronunciations(Map<String, String> names) async {
+    final cubit = _tts!;
+    final text = _text;
+    if (text == null) return;
+    final wasPlaying = cubit.state.playing;
+    await sl<ReaderPrefs>().setNovelPronunciations(names);
+    if (!mounted || !_listening || !identical(text, _text)) return;
+    final loaded = await _loadSpeech(text, index: cubit.state.index);
+    if (loaded && mounted && wasPlaying) await cubit.play();
   }
 
   /// Jumps to the chapter's saved scroll permille once the fresh content has
@@ -257,11 +418,6 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    final pos = _scrollController.position;
-    final atEnd =
-        pos.maxScrollExtent <= 0 || pos.pixels >= pos.maxScrollExtent - 4;
-    if (atEnd != _atEnd) setState(() => _atEnd = atEnd);
-
     // Throttle routine in-chapter saves to ~once/second.
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastScrollSaveMs < 1000) return;
@@ -339,13 +495,19 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     if (widget.peek) return; // just looking — leave saved progress alone
     if (_text == null) return; // nothing loaded for this chapter yet
     final ep = _chapter;
-    final permille = _currentPermille();
+    final speech = _listening && _ttsChapterId == ep.id ? _tts : null;
+    final permille = speech == null
+        ? _currentPermille()
+        : speech.state.completed
+        ? 1000
+        : (speech.state.index / speech.sentenceCount * 1000).floor();
     sl<ReadStore>().save(
       widget.sourceId,
       widget.showId,
       ep.id,
       pos: permille,
       total: 1000,
+      sentenceIndex: speech?.state.index,
     );
     sl<ReadHistory>().save(
       ReadEntry(
@@ -417,7 +579,6 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       _index = newIndex;
       _text = null;
       _error = null;
-      _atEnd = false;
       _lastScrollSaveMs = 0;
       _lastScrollPermille = 0; // don't carry the old chapter's progress over
       // Drop the old chapter's pages so paged mode re-paginates the new one
@@ -429,54 +590,118 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     _load();
   }
 
-  void _toggleChrome() => setState(() => _chromeVisible = !_chromeVisible);
+  void _toggleChrome() => _chromeVisible.value = !_chromeVisible.value;
 
   @override
   Widget build(BuildContext context) {
     final prefs = sl<ReaderPrefs>();
     final theme = _readerTheme(prefs.theme);
-    return Scaffold(
-      backgroundColor: _dimmedBg(theme, prefs.novelBgOpacity),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => _dispatchTap(d.globalPosition),
-              // Touch pauses; lifting resumes after a grace. See the manga
-              // reader — stopping outright on a drag made a nudge fatal.
-              child: Listener(
-                onPointerDown: (_) => _autoScroll.pauseForTouch(),
-                onPointerUp: (_) => _autoScroll.resumeAfterTouch(),
-                onPointerCancel: (_) => _autoScroll.resumeAfterTouch(),
-                child: ReaderPullChapter(
-                  enabled: prefs.overscrollChapter,
-                  hasPrev: _prevIndex != null,
-                  hasNext: _nextIndex != null,
-                  prevLabel: _chapterLabel(_prevIndex),
-                  nextLabel: _chapterLabel(_nextIndex),
-                  onChangeChapter: (d) =>
-                      _goToChapter(d > 0 ? _nextIndex : _prevIndex),
-                  child: _buildBody(theme, prefs),
+    final listening = _listening || (_startingTts && !_cancelledTtsStart);
+    return PopScope(
+      canPop: !listening,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && listening) _leaveListening();
+      },
+      child: Scaffold(
+        backgroundColor: _dimmedBg(theme, prefs.novelBgOpacity),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: listening
+                  ? SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: 16 + kReaderPillHeight,
+                        ),
+                        child: _buildListeningBody(theme, prefs),
+                      ),
+                    )
+                  : GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => _dispatchTap(d.globalPosition),
+                      // Touch pauses; lifting resumes after a grace. See the manga
+                      // reader — stopping outright on a drag made a nudge fatal.
+                      child: Listener(
+                        onPointerDown: (_) => _autoScroll.pauseForTouch(),
+                        onPointerUp: (_) => _autoScroll.resumeAfterTouch(),
+                        onPointerCancel: (_) => _autoScroll.resumeAfterTouch(),
+                        child: ReaderPullChapter(
+                          enabled: prefs.overscrollChapter,
+                          hasPrev: _prevIndex != null,
+                          hasNext: _nextIndex != null,
+                          prevLabel: _chapterLabel(_prevIndex),
+                          nextLabel: _chapterLabel(_nextIndex),
+                          onChangeChapter: (d) =>
+                              _goToChapter(d > 0 ? _nextIndex : _prevIndex),
+                          child: RepaintBoundary(
+                            child: _buildBody(theme, prefs),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            // Always mounted now (fade instead of build-if-visible) — see the
+            // IgnorePointer inside each for why that doesn't eat page taps.
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: _chromeVisible,
+                builder: (_, visible, _) => Stack(
+                  children: [
+                    _buildTopBar(visible || listening, listening: listening),
+                    if (!listening) _buildBottomBar(visible),
+                  ],
                 ),
               ),
             ),
-          ),
-          // Always mounted now (fade instead of build-if-visible) — see the
-          // IgnorePointer inside each for why that doesn't eat page taps.
-          _buildTopBar(),
-          _buildBottomBar(),
-          if (prefs.autoScrollButton)
-            ReaderAutoScrollButton(
-              autoScroll: _autoScroll,
-              onTap: _openAutoScrollSheet,
-              initialX: prefs.autoScrollButtonX,
-              initialY: prefs.autoScrollButtonY,
-              onMoved: prefs.setAutoScrollButtonPos,
-            ),
-        ],
+            if (!listening && prefs.autoScrollButton)
+              ReaderAutoScrollButton(
+                autoScroll: _autoScroll,
+                onTap: _openAutoScrollSheet,
+                initialX: prefs.autoScrollButtonX,
+                initialY: prefs.autoScrollButtonY,
+                onMoved: prefs.setAutoScrollButtonPos,
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _buildListeningBody(_ReaderTheme theme, ReaderPrefs prefs) {
+    final chapterText = _text;
+    return chapterText == null || _ttsChapterId != _chapter.id
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                if (_startingTts) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    context.l10n.ttsStartingVoice,
+                    style: TextStyle(color: theme.text),
+                  ),
+                ],
+              ],
+            ),
+          )
+        : TtsView(
+            textDirection: resolveNovelDirection(prefs, chapterText.html),
+            key: ValueKey(_ttsChapterId),
+            cubit: _tts!,
+            voice: _voice!,
+            names: prefs.novelPronunciations,
+            onNamesChanged: _changePronunciations,
+            style: TextStyle(
+              fontFamily: novelFontFamily(prefs.fontFamily),
+              fontSize: prefs.fontSize,
+              height: prefs.lineHeight,
+              letterSpacing: prefs.letterSpacing,
+              wordSpacing: prefs.wordSpacing,
+              color: theme.text,
+            ),
+          );
   }
 
   /// Display name for a neighbouring chapter, for the pull indicator.
@@ -510,12 +735,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       wordSpacing: prefs.wordSpacing,
       color: theme.text,
     );
+    // Keep the footer in the scroll extent so reaching the bottom does not
+    // move it away from the reader or trigger a rebuild from the scroll listener.
     final hasNext = _nextIndex != null;
-    // Same condition the old trailing `if (_atEnd && hasNext)` child used —
-    // just expressed as one extra sliver, so it only exists (and only adds
-    // to maxScrollExtent) once the chapter's actually been scrolled to the
-    // bottom.
-    final showNext = _atEnd && hasNext;
     final direction = resolveNovelDirection(prefs, text.html);
 
     // Lazy sliver HTML instead of a paragraph-per-ListView-item — a long
@@ -586,7 +808,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                 },
               ),
             ),
-            if (showNext)
+            if (hasNext)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 28, bottom: 40),
@@ -809,7 +1031,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   // a shared dark overlay reads over any of the three page themes (dark/
   // black/sepia) the same way the player's own control bars read over any
   // video, so these no longer take the page theme as a parameter.
-  Widget _buildTopBar() {
+  Widget _buildTopBar(bool visible, {required bool listening}) {
     // IgnorePointer, not the old `if (_chromeVisible) build it at all` — the
     // bar is always in the tree so AnimatedOpacity has something to fade,
     // but that means it'd otherwise sit invisible on top of the page
@@ -820,10 +1042,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       left: 0,
       right: 0,
       child: IgnorePointer(
-        ignoring: !_chromeVisible,
+        ignoring: !visible,
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 200),
-          opacity: _chromeVisible ? 1 : 0,
+          opacity: visible ? 1 : 0,
           // Same floating pills as the manga reader: back · title (tap for
           // chapters) · settings.
           child: SafeArea(
@@ -835,8 +1057,12 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                 children: [
                   ReaderPillIconButton(
                     icon: Icons.arrow_back_rounded,
-                    tooltip: context.l10n.back,
-                    onTap: () => Navigator.of(context).maybePop(),
+                    tooltip: listening
+                        ? context.l10n.ttsBackToReading
+                        : context.l10n.back,
+                    onTap: listening
+                        ? _leaveListening
+                        : () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(width: 9),
                   Flexible(
@@ -848,6 +1074,18 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                       onTap: _openChapterSheet,
                     ),
                   ),
+                  if (supportsNovelTts && (_text != null || _listening)) ...[
+                    const SizedBox(width: 9),
+                    ReaderPillIconButton(
+                      icon: _listening
+                          ? Icons.headphones_rounded
+                          : Icons.headphones_outlined,
+                      tooltip: _listening
+                          ? context.l10n.ttsBackToReading
+                          : context.l10n.ttsListen,
+                      onTap: listening ? _leaveListening : _startListening,
+                    ),
+                  ],
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
                     icon: Icons.more_vert_rounded,
@@ -883,7 +1121,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       if (!_scrollController.hasClients) return;
       _autoScroll.start(controller: _scrollController);
     }
-    if (_chromeVisible) setState(() => _chromeVisible = false);
+    _chromeVisible.value = false;
   }
 
   void _openAutoScrollSheet() {
@@ -909,7 +1147,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     );
   }
 
-  Widget _buildBottomBar() {
+  Widget _buildBottomBar(bool visible) {
     final hasPrev = _prevIndex != null;
     final hasNext = _nextIndex != null;
     final paged = sl<ReaderPrefs>().novelPaginated;
@@ -919,10 +1157,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       right: 0,
       bottom: 0,
       child: IgnorePointer(
-        ignoring: !_chromeVisible,
+        ignoring: !visible,
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 200),
-          opacity: _chromeVisible ? 1 : 0,
+          opacity: visible ? 1 : 0,
           // One floating pill: prev · page slider · text size · next.
           // The slider only exists in PAGED mode, where pages are discrete and
           // a PageController can jump to one. Scrolling mode has no page to
@@ -1012,6 +1250,17 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       return;
     }
     const rowHeight = 52.0;
+    final contentHeight = _chapters.length * rowHeight;
+    final listHeight = contentHeight.clamp(
+      0.0,
+      MediaQuery.sizeOf(context).height * 0.5,
+    );
+    final controller = ScrollController(
+      initialScrollOffset: ((_index - 2) * rowHeight).clamp(
+        0.0,
+        contentHeight - listHeight,
+      ),
+    );
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -1055,18 +1304,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
               // shrink-wrapped ListView grow the sheet to full height, which
               // reads as a new page rather than a sheet over the reader.
               Flexible(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-                  ),
+                child: SizedBox(
+                  height: listHeight,
                   child: ListView.builder(
-                    shrinkWrap: true,
-                    controller: ScrollController(
-                      initialScrollOffset: ((_index - 2) * rowHeight).clamp(
-                        0,
-                        double.infinity,
-                      ),
-                    ),
+                    controller: controller,
+                    padding: EdgeInsets.zero,
                     itemCount: _chapters.length,
                     itemExtent: rowHeight,
                     itemBuilder: (context, i) {
@@ -1074,7 +1316,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                       return InkWell(
                         onTap: () {
                           Navigator.of(ctx).pop();
-                          if (i != _index) _goToChapter(i);
+                          if (i != _index) {
+                            if (_listening) unawaited(_tts?.pause());
+                            _goToChapter(i);
+                          }
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -1128,7 +1373,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
           ),
         ),
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
   /// Font size + line height only — the two things people reach for mid-read.
@@ -1146,16 +1391,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final prefs = sl<ReaderPrefs>();
-          void apply(VoidCallback change) {
+          void preview(VoidCallback change) {
             change();
             setSheetState(() {});
-            if (mounted) setState(() {});
           }
 
           return readerSheetBody(
             context: ctx,
             title: context.l10n.textSize,
-            subtitle: context.l10n.appliesStraightAway,
             children: [
               readerSheetSection('Text'),
               readerSheetGroup([
@@ -1173,7 +1416,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                     min: 12,
                     max: 28,
                     activeColor: AppColors.accent,
-                    onChanged: (v) => apply(() => prefs.setFontSize(v)),
+                    onChangeEnd: (_) => _refreshReader(),
+                    onChanged: (v) => preview(() => prefs.setFontSize(v)),
                   ),
                 ),
                 readerSheetRow(
@@ -1190,7 +1434,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                     min: 1.2,
                     max: 2.4,
                     activeColor: AppColors.accent,
-                    onChanged: (v) => apply(() => prefs.setLineHeight(v)),
+                    onChangeEnd: (_) => _refreshReader(),
+                    onChanged: (v) => preview(() => prefs.setLineHeight(v)),
                   ),
                 ),
               ]),
@@ -1199,6 +1444,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         },
       ),
     );
+  }
+
+  void _refreshReader() {
+    if (mounted) setState(() {});
   }
 
   void _openSettingsSheet() {
@@ -1260,7 +1509,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                             ),
                           ),
                         ),
-                        Text(context.l10n.readerSettings, style: AppText.headline),
+                        Text(
+                          context.l10n.readerSettings,
+                          style: AppText.headline,
+                        ),
                         readerSheetSection('Text'),
                         readerSheetGroup([
                           readerSheetRow(
@@ -1281,8 +1533,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: 12,
                               max: 28,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setFontSize(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setFontSize(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                           readerSheetRow(
@@ -1293,8 +1548,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: 1.2,
                               max: 2.4,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setLineHeight(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setLineHeight(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                           readerSheetRow(
@@ -1311,8 +1569,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: -0.5,
                               max: 3,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setLetterSpacing(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setLetterSpacing(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                           readerSheetRow(
@@ -1329,8 +1590,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: 0,
                               max: 10,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setWordSpacing(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setWordSpacing(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                           readerSheetRow(
@@ -1364,8 +1628,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: 0,
                               max: 24,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setParagraphSpacing(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setParagraphSpacing(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                         ]),
@@ -1379,8 +1646,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               min: 0,
                               max: 48,
                               activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setMarginWidth(v)),
+                              onChangeEnd: (_) => _refreshReader(),
+                              onChanged: (v) {
+                                prefs.setMarginWidth(v);
+                                setSheetState(() {});
+                              },
                             ),
                           ),
                           readerSheetRow(
@@ -1607,90 +1877,6 @@ String? novelFontFamily(String key) => switch (key) {
   _ => 'Inter',
 };
 
-/// One decoded run of inline HTML — a text run with its bold/italic state,
-/// or a break marker — the unit [novelSpans] walks raw chapter HTML into via
-/// [_tokenizeHtml]. Only used by the paged (book) reader mode now; the
-/// scroll reader hands its HTML straight to `HtmlWidget` instead (see
-/// `_buildBody`).
-class _HtmlToken {
-  const _HtmlToken.text(this.text, {required this.bold, required this.italic})
-    : isBreak = false,
-      paragraphBreak = false;
-  const _HtmlToken.brk({required this.paragraphBreak})
-    : text = '',
-      bold = false,
-      italic = false,
-      isBreak = true;
-
-  final String text;
-  final bool bold;
-  final bool italic;
-  final bool isBreak;
-  // Only meaningful when [isBreak] is true: a closed `</p>` (block boundary)
-  // vs. a bare `<br>` (soft line break within a paragraph, e.g. a poem line).
-  final bool paragraphBreak;
-}
-
-/// Walks HTML into a flat list of [_HtmlToken]s for [novelSpans] (the paged
-/// reader's only remaining consumer) — kept as its own function since it was
-/// pulled out that way rather than folded back inline.
-List<_HtmlToken> _tokenizeHtml(String html) {
-  // `(?:</\1>|$)` (not just `</\1>`) so an unclosed <script>/<style> tag
-  // still gets its raw content stripped through end-of-string instead of
-  // leaking into the rendered chapter.
-  final cleaned = html.replaceAll(
-    RegExp(
-      r'<(script|style)[^>]*>.*?(?:</\1>|$)',
-      caseSensitive: false,
-      dotAll: true,
-    ),
-    '',
-  );
-
-  final tokens = <_HtmlToken>[];
-  final buffer = StringBuffer();
-  var bold = false;
-  var italic = false;
-
-  void flush() {
-    if (buffer.isEmpty) return;
-    tokens.add(_HtmlToken.text(buffer.toString(), bold: bold, italic: italic));
-    buffer.clear();
-  }
-
-  final tagRe = RegExp(r'<[^>]*>');
-  var last = 0;
-  for (final m in tagRe.allMatches(cleaned)) {
-    if (m.start > last) {
-      buffer.write(_unescapeHtml(cleaned.substring(last, m.start)));
-    }
-    final tag = cleaned.substring(m.start, m.end).toLowerCase();
-    if (tag.startsWith('</p') || tag.startsWith('<br')) {
-      flush();
-      tokens.add(_HtmlToken.brk(paragraphBreak: tag.startsWith('</p')));
-    } else if (tag.startsWith('<b') || tag.startsWith('<strong')) {
-      flush();
-      bold = true;
-    } else if (tag.startsWith('</b') || tag.startsWith('</strong')) {
-      flush();
-      bold = false;
-    } else if (tag.startsWith('<i') || tag.startsWith('<em')) {
-      flush();
-      italic = true;
-    } else if (tag.startsWith('</i') || tag.startsWith('</em')) {
-      flush();
-      italic = false;
-    }
-    // everything else (<p>, <div>, <span>, ...): stripped, no-op
-    last = m.end;
-  }
-  if (last < cleaned.length) {
-    buffer.write(_unescapeHtml(cleaned.substring(last)));
-  }
-  flush();
-  return tokens;
-}
-
 /// HTML → styled spans for the novel body. Pure and top-level so it's
 /// unit-testable without pumping a widget.
 ///
@@ -1770,7 +1956,7 @@ List<InlineSpan> novelSpans(
   double paragraphSpacing = 0,
 }) {
   final spans = <InlineSpan>[];
-  for (final t in _tokenizeHtml(html)) {
+  for (final t in tokenizeNovelHtml(html)) {
     if (t.isBreak) {
       spans.add(const TextSpan(text: '\n'));
       if (t.paragraphBreak && paragraphSpacing > 0) {
@@ -1793,54 +1979,4 @@ List<InlineSpan> novelSpans(
     );
   }
   return spans;
-}
-
-const Map<String, String> _htmlEntities = {
-  'amp': '&',
-  'lt': '<',
-  'gt': '>',
-  'quot': '"',
-  'apos': "'",
-  'nbsp': ' ',
-  'mdash': '—',
-  'ndash': '–',
-  'hellip': '…',
-  'lsquo': '‘',
-  'rsquo': '’',
-  'ldquo': '“',
-  'rdquo': '”',
-};
-
-/// Decodes the handful of HTML entities real scraped chapter text actually
-/// contains (named + numeric). Anything unrecognised — including a numeric
-/// reference outside the valid Unicode code point range (`&#99999999;`,
-/// which a source with odd markup can genuinely contain) — is left as-is
-/// rather than crashing: [String.fromCharCode] throws a [RangeError] outside
-/// 0..0x10FFFF, and this runs synchronously from `build()`, well outside the
-/// try/catch that only guards the network fetch in `_load()`.
-///
-/// Lone UTF-16 surrogates (0xD800-0xDFFF) are deliberately NOT special-cased:
-/// `String.fromCharCode` doesn't throw for them (confirmed), it just renders
-/// as tofu — a display quirk, not a crash, so out of scope for this guard.
-String _unescapeHtml(String s) {
-  if (!s.contains('&')) return s;
-  return s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);'), (
-    m,
-  ) {
-    final ref = m.group(1)!;
-    if (ref.startsWith('#x')) {
-      final code = int.tryParse(ref.substring(2), radix: 16);
-      return _charOrRaw(code, m.group(0)!);
-    }
-    if (ref.startsWith('#')) {
-      final code = int.tryParse(ref.substring(1));
-      return _charOrRaw(code, m.group(0)!);
-    }
-    return _htmlEntities[ref] ?? m.group(0)!;
-  });
-}
-
-String _charOrRaw(int? code, String raw) {
-  if (code == null || code < 0 || code > 0x10FFFF) return raw;
-  return String.fromCharCode(code);
 }

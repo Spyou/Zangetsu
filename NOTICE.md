@@ -12,11 +12,37 @@ third-party code it incorporates, and the licenses that apply to those parts.
 Third-party components
 ────────────────────────────────────────────────────────────────────────────
 
+Novel read-aloud
+  audio_service and audio_session (Ryan Heise and contributors), MIT
+  https://pub.dev/packages/audio_service
+  https://pub.dev/packages/audio_session
+  flutter_tts (Daniel Lutton), MIT
+  https://pub.dev/packages/flutter_tts
+  scrollable_positioned_list (Dart project authors), BSD-3-Clause
+  https://pub.dev/packages/scrollable_positioned_list
+  sherpa-onnx (k2-fsa), Apache-2.0 — runs the downloadable Piper voices
+  https://github.com/k2-fsa/sherpa-onnx
+  Piper voices (downloaded on demand, not bundled). Voice datasets:
+    LJSpeech (Keith Ito), Kristin, Norman, John, Bryce (LibriVox), public domain
+    Kathleen, Joe (OHF-Voice), CC0
+    Cori (NVIDIA Hi-Fi Multi-Speaker English TTS), CC BY 4.0, https://www.openslr.org/109/
+    Alba (University of Edinburgh), CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/3270
+    Aru (University of Liverpool Acoustics Research Unit), CC BY 4.0
+    Northern English male, CC BY-SA 4.0, http://www.openslr.org/83/
+    Sam (Accenture non-binary voice), Apache-2.0
+  espeak-ng data shipped with each voice, GPL-3.0
+
 AndroidX Jetpack Compose
   https://developer.android.com/jetpack/compose
   License: Apache-2.0
   Compose UI, Material 3, and Activity integration provide runtime support for
   Android extension settings screens.
+
+Nuvio Mobile (NuvioMedia)
+  https://github.com/NuvioMedia/NuvioMobile
+  License: GPL-3.0
+  The custom poster URL resolver (placeholder syntax, RPDB-style id fallbacks and
+  pattern validation) in `lib/core/poster_source/` is adapted from this project.
 
 CloudStream (recloudstream)
   https://github.com/recloudstream/cloudstream
@@ -121,6 +147,27 @@ without proper attribution or in violation of its license, please open an
 issue or contact Spyou directly (https://github.com/Spyou) so it can be
 corrected or removed.
 
+Phone remote additions
+
+ZXing Android Embedded
+  https://github.com/journeyapps/zxing-android-embedded
+  Dependency: com.journeyapps:zxing-android-embedded:4.3.0
+  License: Apache-2.0. Used for the phone remote QR pairing scanner.
+
+ZXing core
+  https://github.com/zxing/zxing
+  Dependency: com.google.zxing:core:3.5.3
+  License: Apache-2.0. Barcode decoding used by ZXing Android Embedded.
+
+AndroidX Test runner 1.6.2 and ext:junit 1.2.1
+  https://github.com/android/android-test
+  License: Apache-2.0. Used for Android instrumentation tests.
+
+Android Bluetooth HID keyboard
+  API reference: https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice
+  RemoteConnectionService.java implements a Bluetooth HID keyboard using the public
+  android.bluetooth.BluetoothHidDevice API.
+
 Lucide dock icons
   https://lucide.dev
   Six dock icons are rendered from Lucide SVGs with a 1.8 stroke.
@@ -131,3 +178,10 @@ Local Authentication (Flutter)
   https://pub.dev/packages/local_auth
   License: BSD-3-Clause
   Used for optional device-local profile unlock with biometrics.
+
+Contains data from IntroDB (introdb.app), available under the ODbL.
+
+Connected services logos
+  MangaBaka site icon: https://mangabaka.org/images/maomao/96x96.png
+  Discord symbol: https://discord.com/branding
+  The marks belong to their respective owners and identify integrations.

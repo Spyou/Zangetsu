@@ -7,6 +7,7 @@ import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../../l10n/l10n.dart';
@@ -33,6 +34,7 @@ class SeeAllScreenTv extends StatefulWidget {
     this.onSearch,
     this.filterKind,
     this.initialFilters = const MetaFilters(),
+    this.surface = CustomPosterSurface.home,
   });
 
   final String title;
@@ -56,6 +58,7 @@ class SeeAllScreenTv extends StatefulWidget {
   onSearch;
   final ZKind? filterKind;
   final MetaFilters initialFilters;
+  final CustomPosterSurface surface;
 
   @override
   State<SeeAllScreenTv> createState() => _SeeAllScreenTvState();
@@ -349,6 +352,7 @@ class _SeeAllScreenTvState extends State<SeeAllScreenTv> {
                   autofocus: i == 0,
                   title: item.title,
                   logoItem: item,
+                  surface: widget.surface,
                   imageUrl: item.cover,
                   wideImageUrl: item.banner,
                   headers: item.coverHeaders,

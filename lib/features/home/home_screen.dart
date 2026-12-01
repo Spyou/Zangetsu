@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -80,6 +81,7 @@ import 'source_catalogue_home_content.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/row_skeleton.dart';
 import '../../core/ui/source_switcher.dart';
 import '../../core/ui/states.dart';
@@ -191,6 +193,7 @@ class _HomeViewState extends State<_HomeView> {
   @override
   void initState() {
     super.initState();
+    _listenForWidgetResume();
     _sourceCatalogueSelection = HomeCataloguePrefs.sourceSelection;
     _sourceCatalogueSelection.addListener(_onSourceCatalogueSelectionChanged);
     HomeCataloguePrefs.revision.addListener(_onCatalogueRevision);
@@ -292,6 +295,7 @@ class _HomeViewState extends State<_HomeView> {
 
   @override
   void dispose() {
+    _widgetLinkSub?.cancel();
     _sourceCatalogueModeSubscription?.cancel();
     _sourceCatalogueSelection.removeListener(
       _onSourceCatalogueSelectionChanged,
@@ -748,6 +752,8 @@ class _HomeViewState extends State<_HomeView> {
               _repo.sources(u, sourceId: item.sourceId, fast: true),
           history: sl<WatchHistory>(),
           showTitle: item.title,
+          loadingLogo: item.titleLogo,
+          loadingBackdrop: item.banner,
           cover: item.cover,
           coverHeaders: item.coverHeaders,
           showUrl: item.url,
@@ -771,6 +777,49 @@ class _HomeViewState extends State<_HomeView> {
       Platform.isAndroid &&
       sl<PlaybackPrefs>().externalPlayerPackage ==
           PlaybackPrefs.androidPlayerId;
+
+  // The Continue Watching widget opens zangetsu://resume?s=<source>&id=<show>.
+  // Handled here because this is where Home's own resume lives, so a widget
+  // tap runs the very same path as tapping the card.
+  static bool _widgetInitialHandled = false;
+  static String? _lastWidgetLink;
+  static DateTime _lastWidgetAt = DateTime.fromMillisecondsSinceEpoch(0);
+  StreamSubscription<Uri>? _widgetLinkSub;
+
+  void _listenForWidgetResume() {
+    if (!Platform.isAndroid) return;
+    final links = AppLinks();
+    _widgetLinkSub = links.uriLinkStream.listen(_onWidgetLink, onError: (_) {});
+    // The launch link is remembered by the plugin and would be handed to every
+    // Home that gets rebuilt later (profile or mode switch), resuming again.
+    if (_widgetInitialHandled) return;
+    _widgetInitialHandled = true;
+    links
+        .getInitialLink()
+        .then((u) {
+          if (u != null) _onWidgetLink(u);
+        })
+        .catchError((_) {});
+  }
+
+  void _onWidgetLink(Uri uri) {
+    if (uri.scheme != 'zangetsu' || uri.host != 'resume' || !mounted) return;
+    // The launch link can arrive on both the stream and getInitialLink.
+    final now = DateTime.now();
+    if (_lastWidgetLink == '$uri' &&
+        now.difference(_lastWidgetAt) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastWidgetLink = '$uri';
+    _lastWidgetAt = now;
+    final source = uri.queryParameters['s'];
+    final show = uri.queryParameters['id'];
+    final entry = sl<WatchHistory>()
+        .all()
+        .where((e) => e.sourceId == source && e.showId == show)
+        .firstOrNull;
+    if (entry != null) unawaited(_resume(entry));
+  }
 
   /// Resume from Continue Watching. Navigates to the player INSTANTLY; the
   /// player resolves the episode list behind its own branded loader (no blocking
@@ -867,7 +916,10 @@ class _HomeViewState extends State<_HomeView> {
       bottom: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final splitEdgeHeader = edgeBanner && constraints.maxWidth < 520;
+          // Below ~520dp the wordmark, three 48dp actions and a 150dp source
+          // capsule cannot share one row. Edge already stacked; the other
+          // banner styles now stack too instead of overflowing.
+          final splitHeader = constraints.maxWidth < 520;
           final brand = edgeBanner
               ? IconButton(
                   tooltip: 'AniAura',
@@ -907,7 +959,7 @@ class _HomeViewState extends State<_HomeView> {
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: splitEdgeHeader
+            child: splitHeader
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
@@ -1161,6 +1213,7 @@ class _HomeViewState extends State<_HomeView> {
             child: PosterCard(
               title: items[i].title,
               logoItem: items[i],
+              surface: CustomPosterSurface.home,
               imageUrl: items[i].cover,
               headers: items[i].coverHeaders,
               cellWidth: widths[i],
@@ -1840,6 +1893,9 @@ class HomeSearchAction extends StatelessWidget {
 
 ButtonStyle _edgeHeaderButtonStyle() => IconButton.styleFrom(
   backgroundColor: Colors.black.withValues(alpha: 0.5),
+  // A hairline keeps the dark circle readable when the artwork behind it is
+  // pale, without turning the header into a row of outlined buttons.
+  side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
   shape: const CircleBorder(),
 );
 

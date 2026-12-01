@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
 
+import '../../../core/di/injector.dart';
+import '../../../core/profiles/profile_sources.dart';
 import '../../../core/provider/provider_registry.dart';
 import '../../../core/provider/provider_repo_registry.dart';
 import '../../../core/ui/global_messenger.dart';
@@ -43,17 +45,37 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
     _reposSub = _repos.watch().listen((_) {
       if (!isClosed) add(const SourcesRefreshed());
     });
+    _profiles?.revision.addListener(_onProfileSourcesChanged);
 
     add(const SourcesStarted());
   }
 
   final ProviderRegistry _registry;
   final ProviderReposRegistry _repos;
+  final ProfileSources? _profiles = sl.isRegistered<ProfileSources>()
+      ? sl<ProfileSources>()
+      : null;
+
+  void _onProfileSourcesChanged() {
+    if (!isClosed) add(const SourcesRefreshed());
+  }
+
+  /// A profile on the main profile's list can look but not change it.
+  bool get _locked => _profiles?.isLocked ?? false;
+
+  /// True (and tells the user) when the change isn't theirs to make.
+  bool _blocked(Emitter<SourcesState> emit) {
+    if (!_locked) return false;
+    _emitNotice(emit, "This profile uses the main profile's sources.");
+    return true;
+  }
+
   StreamSubscription<BoxEvent>? _registrySub;
   StreamSubscription<BoxEvent>? _reposSub;
 
   @override
   Future<void> close() async {
+    _profiles?.revision.removeListener(_onProfileSourcesChanged);
     await _registrySub?.cancel();
     await _reposSub?.cancel();
     return super.close();
@@ -79,6 +101,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
     SourceInstalled event,
     Emitter<SourcesState> emit,
   ) async {
+    if (_blocked(emit)) return;
     final source = event.source;
     final repo = event.repo;
     try {
@@ -130,6 +153,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
         displayName: source.name,
         version: source.version,
         force: true,
+        claim: false,
       );
       _emitNotice(emit, 'Updated ${source.name} to v${source.version}');
     } catch (e) {
@@ -163,6 +187,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
           displayName: source.name,
           version: source.version,
           force: true,
+          claim: false,
         );
         updated++;
       } catch (_) {}
@@ -179,6 +204,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
     SourceUninstalled event,
     Emitter<SourcesState> emit,
   ) async {
+    if (_blocked(emit)) return;
     await _registry.uninstall(event.key);
     final name = event.displayName ?? ProviderRegistry.sourceIdOf(event.key);
     _emitNotice(emit, 'Removed $name');
@@ -188,11 +214,13 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
     SourceEnabledToggled event,
     Emitter<SourcesState> emit,
   ) async {
+    if (_blocked(emit)) return;
     await _registry.setEnabled(event.key, event.enabled);
     // The box-watch subscription re-emits the fresh snapshot.
   }
 
   Future<void> _onRepoAdded(RepoAdded event, Emitter<SourcesState> emit) async {
+    if (_blocked(emit)) return;
     try {
       final repo = await _repos.fetchAndCache(
         event.url,
@@ -262,6 +290,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
     RepoRemoved event,
     Emitter<SourcesState> emit,
   ) async {
+    if (_blocked(emit)) return;
     await _repos.remove(event.url);
     final name = event.displayName ?? event.url;
     _emitNotice(emit, 'Removed $name');
@@ -284,6 +313,7 @@ class SourcesBloc extends Bloc<SourcesEvent, SourcesState> {
   /// [SourcesNoticeRequested]), or the error message on failure (no notice
   /// — the dialog renders it inline).
   Future<String?> addRepo(String url, {String? customName}) async {
+    if (_locked) return "This profile uses the main profile's sources.";
     try {
       final repo = await _repos.fetchAndCache(url, customName: customName);
       if (!isClosed) add(SourcesNoticeRequested('Added ${repo.displayName}'));

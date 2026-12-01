@@ -1,3 +1,6 @@
+import 'locked_sources_banner.dart';
+import '../../core/profiles/profile_sources.dart';
+import '../../core/ui/global_messenger.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
 import 'package:flutter/material.dart';
@@ -22,6 +25,7 @@ import '../../core/ui/states.dart';
 import 'mihon_repo_tab.dart'
     show kMihonReposBoxName, MihonAddRepoDialog, MihonRepoTab;
 import 'sources_search_field.dart';
+import 'sources_ui.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../l10n/l10n.dart';
 
@@ -59,17 +63,39 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
       await openBoxSafely<String>(kMihonReposBoxName);
     }
     final box = Hive.box<String>(kMihonReposBoxName);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
+
+  /// The repos the ACTIVE profile has added (the list in the box is shared).
+  List<String> _visibleRepos(Box<String> box) =>
+      sl.isRegistered<ProfileSources>()
+      ? sl<ProfileSources>().ownedOf(ProfileSources.nsMihonRepo, box.values)
+      : box.values.toList();
 
   Future<void> _addMihonRepo(String url) async {
     if (!Hive.isBoxOpen(kMihonReposBoxName)) {
       await openBoxSafely<String>(kMihonReposBoxName);
     }
     final box = Hive.box<String>(kMihonReposBoxName);
-    if (box.values.contains(url)) return;
-    await box.add(url);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    final existed = box.values.contains(url);
+    if (existed &&
+        (owners == null || owners.isVisible(ProfileSources.nsMihonRepo, url))) {
+      return;
+    }
+    if (!existed) await box.add(url);
+    await owners?.addOwner(
+      ProfileSources.nsMihonRepo,
+      url,
+      alreadyOnDevice: existed,
+    );
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
 
   Future<void> _removeMihonRepo(String url) async {
@@ -81,15 +107,26 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
         .where((e) => e.value == url)
         .map((e) => e.key)
         .firstOrNull;
-    if (key != null) await box.delete(key);
-    if (mounted) setState(() => _mihonRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    // Only this profile's copy goes; the repo is dropped when nobody has it.
+    final last =
+        owners == null ||
+        await owners.removeOwner(ProfileSources.nsMihonRepo, url);
+    if (key != null && last) await box.delete(key);
+    if (mounted) setState(() => _mihonRepoUrls = _visibleRepos(box));
   }
 
   /// Shows the add-repo dialog and, on a chosen URL, persists it directly.
   Future<void> _showAddMihonRepoDialog(BuildContext context) async {
     final Set<String> alreadyAdded = {};
     if (Hive.isBoxOpen(kMihonReposBoxName)) {
-      alreadyAdded.addAll(Hive.box<String>(kMihonReposBoxName).values);
+      alreadyAdded.addAll(_visibleRepos(Hive.box<String>(kMihonReposBoxName)));
     }
     final url = await showDialog<String>(
       context: context,
@@ -141,7 +178,7 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
@@ -163,29 +200,15 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
               ),
             ),
           ],
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelColor: AppColors.textPrimary,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: AppText.headline,
-            unselectedLabelStyle: AppText.headline,
-            dividerHeight: 0,
-            tabs: [
-              Tab(text: context.l10n.installed),
-              Tab(text: context.l10n.repositories),
-            ],
-          ),
+          bottom: sourcesTabBar([
+            context.l10n.installed,
+            context.l10n.repositories,
+            'Updates',
+          ]),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
+        floatingActionButton: sourcesFab(
           onPressed: widget.onAddRepo,
-          icon: const Icon(Icons.add),
-          label: Text(
-            context.l10n.addMihonRepo,
-            style: AppText.button.copyWith(color: Colors.white),
-          ),
+          label: context.l10n.addMihonRepo,
         ),
         body: Column(
           children: [
@@ -196,6 +219,7 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
                 onChanged: (q) => setState(() => _query = q),
               ),
             ),
+            const LockedSourcesBanner(),
             Expanded(
               child: TabBarView(
                 children: [
@@ -212,11 +236,45 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
                     onRemoveRepo: widget.onRemoveRepo,
                     query: _query,
                   ),
+                  _MihonUpdatesTab(repoUrls: widget.repoUrls),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Updates tab: installed extensions with a newer version in their repo.
+class _MihonUpdatesTab extends StatelessWidget {
+  const _MihonUpdatesTab({required this.repoUrls});
+  final List<String> repoUrls;
+
+  @override
+  Widget build(BuildContext context) {
+    final mgr = sl<MihonManager>();
+    return ListenableBuilder(
+      listenable: mgr,
+      builder: (context, _) => SourceUpdatesTab(
+        items: [
+          for (final url in repoUrls)
+            for (final u in mgr.updatesFor(url))
+              SourceUpdateItem(
+                id: '$url|${u.pkg}',
+                name: u.name,
+                detail: 'Update to v${u.availableVersion}',
+                apply: () async {
+                  final done = await MihonExtensionService().installFromRepo(
+                    u.entry,
+                    manager: mgr,
+                  );
+                  if (done.isEmpty) throw Exception('install failed');
+                  mgr.clearUpdatesForPkg(u.pkg);
+                },
+              ),
+        ],
       ),
     );
   }
@@ -337,7 +395,7 @@ class _MihonInstalledGroupState extends State<_MihonInstalledGroup> {
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         child: Column(
                           children: [
@@ -564,6 +622,8 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
     if (ok != true) return;
 
     final pkg = widget.source.pkg;
+    // Another profile may still have it: then only this profile's copy goes.
+    if (!await sl<MihonManager>().releaseExtension(pkg)) return;
 
     // Removes the box entry and the APK (see MihonExtensionService.uninstall
     // for why the order matters). Returns a reason instead of swallowing it —
@@ -615,6 +675,7 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
     final providers = await MihonExtensionService().installFromRepo(
       update.entry,
       manager: sl<MihonManager>(),
+      claim: false,
     );
     if (providers.isEmpty) throw Exception('Update failed to install');
     sl<MihonManager>().clearUpdatesForPkg(update.pkg);
@@ -651,9 +712,7 @@ class _MihonSourceRowState extends State<_MihonSourceRow> {
               elevation: 0,
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
+              shape: const StadiumBorder(),
             ),
             child: Text(
               context.l10n.updateArrowVersion('${update.availableVersion}'),

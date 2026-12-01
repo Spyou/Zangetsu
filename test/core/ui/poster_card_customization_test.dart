@@ -331,6 +331,81 @@ void main() {
     }
   });
 
+  testWidgets('landscape grids keep two columns at every card size', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => PlaybackPrefs().setPosterCardLayout(PosterCardLayout.wide),
+    );
+    for (final size in PosterCardSize.values) {
+      await tester.runAsync(() => PlaybackPrefs().setPosterLandscapeSize(size));
+      for (final width in [320.0, 360.0, 411.0]) {
+        late int columns;
+        late double cellWidth;
+        late double aspect;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(size: Size(width, 800)),
+              child: Builder(
+                builder: (context) {
+                  columns = posterGridColumns(context);
+                  cellWidth = posterGridCellWidth(context);
+                  aspect = posterGridAspect(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        final reason = '${size.name} at ${width}dp';
+        expect(columns, 2, reason: reason);
+        expect(cellWidth, closeTo((width - 32 - 12) / 2, 0.01), reason: reason);
+        expect(aspect, closeTo(16 / 9, 0.01), reason: reason);
+      }
+    }
+  });
+
+  testWidgets('large landscape cells stay inside a phone grid', (tester) async {
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.runAsync(() async {
+      await PlaybackPrefs().setPosterCardLayout(PosterCardLayout.wide);
+      await PlaybackPrefs().setPosterLandscapeSize(PosterCardSize.large);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: posterGridColumns(context),
+                childAspectRatio: posterGridAspect(context),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 16,
+              ),
+              itemCount: 4,
+              itemBuilder: (context, index) => PosterCard(title: 'Card $index'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final cards = find.byType(PosterCard);
+    expect(cards, findsNWidgets(4));
+    expect(
+      tester.getSize(cards.first).width,
+      closeTo((411 - 32 - 12) / 2, 0.1),
+    );
+    expect(tester.getSize(cards.first).height, closeTo(183.5 * 9 / 16, 1));
+  });
+
   test(
     'poster geometry preserves default sizes and scales only external titles',
     () {
@@ -865,6 +940,11 @@ void main() {
   });
 
   testWidgets('grid geometry switches without a data reload', (tester) async {
+    // These assert phone geometry; Flutter's default 800x600 test surface
+    // would count as a tablet.
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: PosterCardScope(
@@ -921,7 +1001,18 @@ void main() {
             body: Builder(
               builder: (context) => Column(
                 children: [
-                  Text('grid:${posterGridColumns(context)}'),
+                  // Same width as before, but a short side under 600 so this
+                  // keeps measuring the phone grid (a 1080p surface now counts
+                  // as a wide screen).
+                  MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(size: const Size(1920, 400)),
+                    child: Builder(
+                      builder: (context) =>
+                          Text('grid:${posterGridColumns(context)}'),
+                    ),
+                  ),
                   Text('row:${posterRowWidth(context).toStringAsFixed(1)}'),
                   Text('tv:${tvPosterGridColumns(context)}'),
                 ],
@@ -964,17 +1055,20 @@ void main() {
     expect(find.text('row:184.0'), findsOneWidget);
     expect(find.text('tv:4'), findsOneWidget);
 
+    // Landscape grids are two across at every size: the size preference
+    // changes row width/height, never the column count. It used to drop to one
+    // full-width card at Large (and jump to three at Small).
     await saveSize(
       () => PlaybackPrefs().setPosterLandscapeSize(PosterCardSize.small),
     );
-    expect(find.text('grid:3'), findsOneWidget);
+    expect(find.text('grid:2'), findsOneWidget);
     expect(find.text('row:156.4'), findsOneWidget);
     expect(find.text('tv:5'), findsOneWidget);
 
     await saveSize(
       () => PlaybackPrefs().setPosterLandscapeSize(PosterCardSize.large),
     );
-    expect(find.text('grid:1'), findsOneWidget);
+    expect(find.text('grid:2'), findsOneWidget);
     expect(find.text('row:211.6'), findsOneWidget);
     expect(find.text('tv:3'), findsOneWidget);
 

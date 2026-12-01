@@ -1,3 +1,5 @@
+import '../profiles/profile_sources.dart';
+import '../ui/global_messenger.dart';
 import '../models/source_pref.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -325,8 +327,45 @@ class MihonExtensionService {
     Directory? apkDirectory,
     Future<void> Function(String url, String savePath)? downloader,
     MihonManager? manager,
+
+    /// Add it to the active profile's list. Updates of an extension someone
+    /// already has pass false, so they can't hand it to the wrong profile.
+    bool claim = true,
   }) async {
     try {
+      // Profiles: the APK is installed once for the whole device.
+      final owners = GetIt.instance.isRegistered<ProfileSources>()
+          ? GetIt.instance.get<ProfileSources>()
+          : null;
+      final deviceHas =
+          Hive.isBoxOpen(installedBoxName) &&
+          Hive.box<dynamic>(installedBoxName).containsKey(entry.pkg);
+      if (claim && owners != null) {
+        if (owners.isLocked) {
+          showGlobalSnack("This profile uses the main profile's sources.");
+          return [];
+        }
+        final mgr =
+            manager ??
+            (GetIt.instance.isRegistered<MihonManager>()
+                ? GetIt.instance.get<MihonManager>()
+                : null);
+        if (deviceHas &&
+            mgr != null &&
+            !owners.isVisible(ProfileSources.nsMihon, entry.pkg)) {
+          // Already on the device for another profile: turning it on here needs
+          // no download.
+          await owners.addOwner(
+            ProfileSources.nsMihon,
+            entry.pkg,
+            alreadyOnDevice: true,
+          );
+          return mgr.allInstalled
+              .whereType<MihonProvider>()
+              .where((p) => p.pkg == entry.pkg)
+              .toList();
+        }
+      }
       // 1. Resolve the APK save directory.
       final Directory apkDir;
       if (apkDirectory != null) {
@@ -375,6 +414,13 @@ class MihonExtensionService {
               ? GetIt.instance.get<MihonManager>()
               : null);
       effectiveManager?.registerAll(providers);
+      if (claim && owners != null) {
+        await owners.addOwner(
+          ProfileSources.nsMihon,
+          entry.pkg,
+          alreadyOnDevice: deviceHas,
+        );
+      }
 
       return providers;
     } catch (e, st) {

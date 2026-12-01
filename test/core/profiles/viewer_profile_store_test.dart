@@ -387,6 +387,26 @@ void main() {
     expect(cloudStore.profiles.any((item) => item.id == profile.id), isFalse);
   });
 
+  test('a cloud load in flight cannot resurrect a deleted profile', () async {
+    final remote = _DelayedListProfileRemote();
+    final cloudStore = ViewerProfileStore(
+      remote: remote,
+      currentUserId: () => 'test-user',
+    );
+    await cloudStore.loadForUser();
+    final profile = (await cloudStore.create('Guest'))!;
+
+    remote.delay = true;
+    final loading = cloudStore.loadForUser();
+    await remote.snapshotTaken.future;
+    expect(await cloudStore.delete(profile.id), isTrue);
+    remote.releaseSnapshot.complete();
+    await loading;
+
+    expect(cloudStore.profiles.map((item) => item.id), [kDefaultProfileId]);
+    expect(cloudStore.recoverableProfiles, isEmpty);
+  });
+
   test(
     'a cloud-deleted profile is not restored from the local cache',
     () async {
@@ -397,7 +417,7 @@ void main() {
       );
       await first.loadForUser();
       final guest = (await first.create('Guest'))!;
-      remote.rows.remove(guest.id); // Deleted on another device.
+      await remote.delete('test-user', guest.id); // Deleted on another device.
 
       final reloaded = ViewerProfileStore(
         remote: remote,
@@ -407,10 +427,8 @@ void main() {
 
       expect(reloaded.profiles.any((p) => p.id == guest.id), isFalse);
       expect(remote.rows.containsKey(guest.id), isFalse);
-      expect(
-        Hive.box(ViewerProfileStore.boxName).get('recoverable:test-user'),
-        contains(predicate((value) => value is Map && value['id'] == guest.id)),
-      );
+      expect(reloaded.recoverableProfiles, isEmpty);
+      expect(await reloaded.restoreRecoverable(guest.id), isFalse);
     },
   );
 
@@ -444,7 +462,12 @@ void main() {
     remote.offline = true;
     expect(await cloudStore.restoreRecoverable('offline-guest'), isFalse);
     expect(cloudStore.recoverableProfiles.single.id, 'offline-guest');
+    await cloudStore.dismissRecovery('offline-guest', owner: 'test-user');
     remote.offline = false;
+    await cloudStore.loadForUser();
+    expect(cloudStore.recoverableProfiles, isEmpty);
+    expect(remote.rows.containsKey('offline-guest'), isFalse);
+
     expect(await cloudStore.restoreRecoverable('offline-guest'), isTrue);
     expect(remote.rows['offline-guest']?.name, 'Offline Guest');
     expect(cloudStore.profiles.any((p) => p.id == 'offline-guest'), isTrue);
@@ -873,6 +896,22 @@ void main() {
   );
 }
 
+class _DelayedListProfileRemote extends _MemoryProfileRemote {
+  bool delay = false;
+  final snapshotTaken = Completer<void>();
+  final releaseSnapshot = Completer<void>();
+
+  @override
+  Future<List<Map<String, dynamic>>> listFor(String userId) async {
+    final snapshot = await super.listFor(userId);
+    if (delay) {
+      snapshotTaken.complete();
+      await releaseSnapshot.future;
+    }
+    return snapshot;
+  }
+}
+
 class _BlockingDeleteProfileRemote implements ViewerProfileRemote {
   final deleteStarted = Completer<void>();
   final allowDelete = Completer<void>();
@@ -892,10 +931,12 @@ class _BlockingDeleteProfileRemote implements ViewerProfileRemote {
 
 class _MemoryProfileRemote implements ViewerProfileRemote {
   final Map<String, ViewerProfile> rows = {};
+  final deletedIds = <String>{};
   bool offline = false;
 
   @override
   Future<List<Map<String, dynamic>>> listFor(String userId) async => [
+    for (final id in deletedIds) {'profile_id': id, 'deleted': true},
     for (final p in rows.values)
       {
         'profile_id': p.id,
@@ -920,7 +961,7 @@ class _MemoryProfileRemote implements ViewerProfileRemote {
   @override
   Future<void> delete(String userId, String profileId) async {
     if (offline) throw const SocketException('offline');
-    rows.remove(profileId);
+    if (rows.remove(profileId) != null) deletedIds.add(profileId);
   }
 }
 

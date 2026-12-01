@@ -1,10 +1,12 @@
+import 'core/notify/notify_sync.dart';
+import 'core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -53,11 +55,15 @@ import 'core/locale/locale_controller.dart';
 import 'core/zmode/match_store.dart';
 import 'core/zmode/metadata_provider_prefs.dart';
 import 'core/zmode/zmode_prefs.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_font_prefs.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/tv/tv_keyboard_bridge.dart';
 import 'core/tv/tv_route_pop_guard.dart';
 import 'core/tv/tv_viewport.dart';
+import 'features/player/in_app_mini_player.dart';
+import 'features/player/native_player_freeze.dart';
 import 'l10n/app_localizations.dart';
 import 'core/ui/global_messenger.dart';
 import 'core/theme/theme_repaint_observer.dart';
@@ -68,7 +74,10 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/profiles/profile_launch_gate.dart';
 import 'features/shell/root_shell.dart';
 import 'features/watch_together/ui/party_bar.dart';
+import 'features/companion/companion_catalogue.dart';
+import 'features/companion/remote_session.dart';
 import 'features/watch_together/watch_together_controller.dart';
+import 'core/widget/continue_widget_service.dart';
 
 final _authConnectionPhase = ValueNotifier(AuthConnectionPhase.idle);
 bool _authConnectionVerified = false;
@@ -157,6 +166,21 @@ Future<bool> _verifyLaunchAuthConnection() async {
   }
 }
 
+/// Image cache budget in MB: about 2% of the phone's RAM, kept between 80 and
+/// 200. Android only (reads /proc/meminfo); anywhere else it is the old 80.
+int _imageCacheBudgetMb() {
+  if (!Platform.isAndroid) return 80;
+  try {
+    final line = File(
+      '/proc/meminfo',
+    ).readAsLinesSync().firstWhere((l) => l.startsWith('MemTotal:'));
+    final kb = int.parse(RegExp(r'\d+').firstMatch(line)!.group(0)!);
+    return (kb / 1024 * 0.02).round().clamp(80, 200);
+  } catch (_) {
+    return 80;
+  }
+}
+
 Future<void> main() async {
   // Run inside a guarded zone so uncaught async errors land in the shareable
   // in-app log (binding + runApp must share this zone — hence both inside).
@@ -200,10 +224,16 @@ Future<void> main() async {
       // pile up and OOM-crash (default is 100 MB; libmpv adds a big native
       // baseline). On-screen images stay full quality; far-off-screen ones reload
       // from the disk cache.
-      PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20; // 80 MB
+      // Scaled to the phone: a flat 80 MB let the Detail page's big images push
+      // Home's posters out, so they reloaded on the way back. Small-RAM phones
+      // keep the 80 MB floor.
+      final imageCacheMb = _imageCacheBudgetMb();
+      PaintingBinding.instance.imageCache.maximumSizeBytes = imageCacheMb << 20;
       // Cap the count too — the byte ceiling alone lets lots of small images
-      // (cast photos, credits) pile up. 300 is plenty for the visible screens.
-      PaintingBinding.instance.imageCache.maximumSize = 300;
+      // (cast photos, credits) pile up.
+      PaintingBinding.instance.imageCache.maximumSize = imageCacheMb >= 120
+          ? 600
+          : 300;
       // Fire the list-reveal animations promptly as items scroll in — the
       // detector defaults to a 500ms batch interval, which would blank-flash each
       // card before it reveals.
@@ -532,12 +562,29 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
   static const Duration _syncFreshness = Duration(minutes: 10);
   static const Duration _subscriptionCheckCooldown = Duration(minutes: 15);
 
+  Future<void> _collectNativeAlerts() async {
+    if (!sl.isRegistered<EpisodeAlertLog>() ||
+        !sl.isRegistered<SubscriptionStore>()) {
+      return;
+    }
+    try {
+      await sl<EpisodeAlertLog>().recordPendingFromNative(
+        sl<SubscriptionStore>(),
+      );
+    } catch (e) {
+      AppLogger.instance.log('[notify] collecting alerts failed · $e');
+    }
+  }
+
   Future<void> _checkSubscriptions({bool syncCloudStream = false}) async {
     if (!Platform.isAndroid ||
         !sl.isRegistered<SubscriptionChecker>() ||
         !sl.isRegistered<SubscriptionStore>()) {
       return;
     }
+    // Collect what the background CloudStream worker found while the app was
+    // closed. Before the cooldown: resuming should always show them.
+    await _collectNativeAlerts();
     final now = DateTime.now();
     if (_lastSubscriptionCheck != null &&
         now.difference(_lastSubscriptionCheck!) < _subscriptionCheckCooldown) {
@@ -550,6 +597,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       }
       await sl<SubscriptionChecker>().checkAll();
       await CsNotify.checkNow();
+      // That run finishes in the background a few seconds later.
+      unawaited(
+        Future<void>.delayed(const Duration(seconds: 25), _collectNativeAlerts),
+      );
     } catch (e) {
       AppLogger.instance.log('[notify] foreground check failed · $e');
     }
@@ -681,6 +732,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         sl<WatchHistory>().retryPending(),
         sl<ReadHistory>().retryPending(),
       ]);
+      // Subscribed shows and notifications; their own, longer freshness.
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().reconcileIfStale();
+      }
     }());
   }
 
@@ -697,6 +752,21 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       isOffline: () =>
           widget.bootOffline && DateTime.now().isBefore(offlineUntil),
     );
+    // Phone remote wiring. The TV side answers phone requests and brings back
+    // its saved Wi-Fi/Bluetooth receiver; the phone side starts its session
+    // poller so the remote reconnects to the last TV on its own.
+    CompanionCatalogue.bind();
+    if (Platform.isAndroid || Platform.isIOS) {
+      if (sl<AppMode>().isTv) {
+        unawaited(
+          CompanionCatalogue.channel.invokeMethod<void>('restoreReceiver'),
+        );
+        // Serves the phone keyboard for TV text boxes (TV builds only).
+        TvKeyboardBridge.instance.start();
+      } else {
+        unawaited(RemoteSession.instance.start());
+      }
+    }
     if (mounted) {
       setState(() => _depsReady = true);
       if (_bootReady) {
@@ -755,6 +825,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     // a custom notification to all users from the Firebase Console. Independent
     // of onboarding + fire-and-forget so it never delays launch.
     unawaited(PushService.instance.init());
+    unawaited(ContinueWidgetService.instance.init());
     final elapsed = DateTime.now().difference(start);
     // The intro animation is 1600ms, so anything past that is just dead
     // waiting. Give it a hair over (1700) so the logo lands, then go — used
@@ -776,6 +847,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 15));
       if (!isCurrentUser()) return;
       final profileId = sl<ViewerProfileStore>().activeId;
+      // Before anything is pulled: if this phone last belonged to a different
+      // account, its lists are wiped first so they can't be uploaded into this
+      // one (see NotifySync.adoptUser).
+      if (sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(userId);
+        unawaited(sl<NotifySync>().reconcileIfStale());
+      }
       await Future.wait([
         sl<MyListStore>().seedCloudIfNeeded(),
         sl<WatchHistory>().seedCloudIfNeeded(),
@@ -843,6 +921,13 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         }
       }
 
+      // Subscribed shows and notifications follow the account: adopt it (which
+      // wipes another account's leftovers first), then merge both ways.
+      final uid = state.user?.id;
+      if (uid != null && sl.isRegistered<NotifySync>()) {
+        await sl<NotifySync>().adoptUser(uid);
+        unawaited(sl<NotifySync>().reconcile());
+      }
       if (isAppleTv) {
         unawaited(
           sync().timeout(const Duration(seconds: 20)).catchError((_) {}),
@@ -851,6 +936,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         await sync();
       }
     } else if (state.status == AuthStatus.unauthenticated) {
+      if (sl.isRegistered<NotifySync>()) await sl<NotifySync>().forgetUser();
       await sl<ViewerProfileStore>().loadForUser();
       await sl<MyListStore>().clearLocal();
       await sl<WatchHistory>().clearLocal();
@@ -950,6 +1036,50 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
               ? Stack(
                   children: [
                     ?child,
+                    // TV only: "On your phone · <title>" banner while a paired
+                    // phone is browsing a title. Never takes taps or focus.
+                    if (sl.isRegistered<AppMode>() && sl<AppMode>().isTv)
+                      Positioned(
+                        bottom: 24,
+                        left: 48,
+                        right: 48,
+                        child: IgnorePointer(
+                          child: ValueListenableBuilder<String>(
+                            valueListenable: CompanionCatalogue.browsing,
+                            builder: (context, title, _) => title.isEmpty
+                                ? const SizedBox.shrink()
+                                : Center(
+                                    child: Material(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(18),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 20,
+                                          vertical: 12,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.phonelink_rounded,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Flexible(
+                                              child: Text(
+                                                'On your phone · $title',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
                     if (WatchTogetherController.isEnabled)
                       const Positioned(
                         top: 0,
@@ -969,7 +1099,14 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
           return PosterCardScope(
             child: AuthConnectionOverlay(
               phase: _authConnectionPhase,
-              child: isTv ? TvViewport(child: content) : content,
+              child: isTv
+                  ? TvViewport(child: content)
+                  : (Platform.isAndroid || Platform.isIOS) && shellFeatures
+                  ? InAppMiniPlayerHost(
+                      dockedPlayer: dockedPlayer,
+                      child: NativePlayerFreeze(child: content),
+                    )
+                  : content,
             ),
           );
         },

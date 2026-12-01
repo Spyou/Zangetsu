@@ -16,7 +16,7 @@ extension StremioConfiguration on StremioManager {
           true,
       'aliases': Map<String, String>.from(_aliases),
       'installations': [
-        for (final item in installations)
+        for (final item in _installationsFor(kDefaultProfileId))
           {
             'metadata': item.toJson()..['revision'] = 0,
             'url': (await _base(item.id)).toString(),
@@ -81,9 +81,20 @@ extension StremioConfiguration on StremioManager {
     }
     final box = await _box;
     final previous = Map<dynamic, Map>.from(box.toMap());
+    // Account sync describes the main profile's list. Replacing it must not
+    // wipe addons that only another profile has.
+    final others = <String, StremioInstallation>{
+      if (!merge && profiles != null)
+        for (final e in _installations.entries)
+          if (e.key != StremioManager.defaultMetadataId &&
+              !profiles!
+                  .owners(ProfileSources.nsStremio, e.key)
+                  .contains(kDefaultProfileId))
+            e.key: e.value,
+    };
     final next = merge
         ? Map<String, StremioInstallation>.from(_installations)
-        : <String, StremioInstallation>{};
+        : <String, StremioInstallation>{...others};
     final aliases = merge
         ? Map<String, String>.from(_aliases)
         : <String, String>{};
@@ -200,6 +211,7 @@ extension StremioConfiguration on StremioManager {
       ..addAll(aliases);
     _configurationChanged();
     for (final id in obsolete) {
+      await profiles?.dropKey(ProfileSources.nsStremio, id);
       try {
         await _deleteSecret(id);
       } catch (_) {

@@ -174,6 +174,7 @@ class _AniScreenTvViewState extends State<_AniScreenTvView> {
                 clipBehavior: Clip.none,
                 padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
                 children: [
+                  const LockedSourcesBanner(),
                   if (_tab == 0)
                     _AniScreenTvInstalledContent(query: _query)
                   else
@@ -572,19 +573,24 @@ class _AniScreenTvRepoSectionState extends State<_AniScreenTvRepoSection> {
         _installedPkgs.addAll(
           Hive.box<dynamic>(
             AniyomiExtensionService.installedBoxName,
-          ).keys.cast<String>(),
+          ).keys.cast<String>().where(_ownsPkg),
         );
       }
     } catch (_) {}
   }
+
+  /// Installed for the ACTIVE profile (the APK itself is shared).
+  bool _ownsPkg(String pkg) =>
+      !sl.isRegistered<AniyomiManager>() || sl<AniyomiManager>().owns(pkg);
 
   bool _isInstalled(String pkg) {
     if (_installedPkgs.contains(pkg)) return true;
     try {
       if (Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)) {
         return Hive.box<dynamic>(
-          AniyomiExtensionService.installedBoxName,
-        ).containsKey(pkg);
+              AniyomiExtensionService.installedBoxName,
+            ).containsKey(pkg) &&
+            _ownsPkg(pkg);
       }
     } catch (_) {}
     return false;
@@ -785,6 +791,11 @@ class _AniScreenTvExtensionRowState extends State<_AniScreenTvExtensionRow> {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
+      // Another profile may still have it: then only this profile's copy goes.
+      if (!await sl<AniyomiManager>().releaseExtension(widget.entry.pkg)) {
+        widget.onUninstalled();
+        return;
+      }
       if (Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)) {
         await Hive.box<dynamic>(
           AniyomiExtensionService.installedBoxName,

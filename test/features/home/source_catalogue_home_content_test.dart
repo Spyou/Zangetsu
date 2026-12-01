@@ -572,6 +572,67 @@ void main() {
     expect(find.text('Row 99'), findsNothing);
   });
 
+  testWidgets('rows that share one category id all still show', (tester) async {
+    // A source can return many rows from a single home entry, so every row
+    // carries the same categoryId. They must not collide on the list key,
+    // which only breaks when the list rebuilds.
+    final gate = Completer<List<HomeSection>>();
+    final repository = _GatedSourceRepository(const [
+      (id: 'cs:source-a', name: 'Source A'),
+    ], gate);
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return CustomScrollView(
+                slivers: [
+                  SourceCatalogueHomeContent(
+                    sliver: true,
+                    repository: repository,
+                    initialSourceId: 'cs:source-a',
+                    showSourcePicker: false,
+                    sectionBuilder: (section) =>
+                        SizedBox(height: 40, child: Text(section.title)),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    gate.complete([
+      for (var i = 0; i < 3; i++)
+        HomeSection(
+          title: 'Row $i',
+          more: const BrowseMore(
+            sourceId: 'cs:source-a',
+            kind: 'cs_mainpage',
+            categoryId: '["Home","https://example.com/catalog"]',
+          ),
+          items: [
+            MediaItem(
+              id: '$i',
+              title: '$i',
+              url: '/$i',
+              type: ProviderType.movie,
+              sourceId: 'cs:source-a',
+            ),
+          ],
+        ),
+    ]);
+    await tester.pumpAndSettle();
+    rebuild(() {});
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Row 0'), findsOneWidget);
+    expect(find.text('Row 1'), findsOneWidget);
+    expect(find.text('Row 2'), findsOneWidget);
+  });
+
   for (final hasSource in [true, false]) {
     testWidgets(
       'source catalogue excludes Stremio fallback (source: $hasSource)',

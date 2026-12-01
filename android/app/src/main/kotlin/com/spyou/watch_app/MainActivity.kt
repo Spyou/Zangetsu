@@ -1,6 +1,7 @@
 package com.spyou.watch_app
 
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 import androidx.appcompat.app.AppCompatActivity
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterFragment
-import io.flutter.embedding.engine.plugins.util.GeneratedPluginRegister
+import com.ryanheise.audioservice.AudioServicePlugin
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -54,6 +55,11 @@ import java.util.concurrent.Executors
 /// native players (CloudStream etc.) use for seek-bar thumbnails. No second
 /// player, no video surface: just URL + time -> JPEG bytes.
 class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
+    /**
+     * Phone-as-remote bridge (pairing, HID and LAN control of a TV). One
+     * app-wide instance; attaching just points it at this visible activity.
+     */
+    private val companionRemote by lazy { RemoteCompanionBridge.attach(this) }
 
     // Flutter runs in a fragment rather than us extending FlutterActivity,
     // because this activity has to BE an androidx AppCompatActivity.
@@ -214,13 +220,21 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // The manifest meta-data is unchanged; we just have to read it ourselves.
         switchLaunchThemeForNormalTheme()
         super.onCreate(savedInstanceState)
+        // Tracks which of our screens are resumed so the TV can tell a phone
+        // remote whether the app / player is on screen.
+        CompanionVisibility.install(application)
         reconcileIconAliases()
         setContentView(R.layout.activity_main)
         // Survives configuration changes / process death: re-attaching a second
         // fragment would spin up a second FlutterEngine and run the app twice.
         val existing =
             supportFragmentManager.findFragmentByTag(TAG_FLUTTER) as? FlutterFragment
-        flutterFragment = existing ?: FlutterFragment.withNewEngine()
+        // The foreground media service and the fragment must use the same engine.
+        val engine = AudioServicePlugin.getFlutterEngine(this)
+        // A fragment only calls configureFlutterEngine for an engine it creates
+        // itself, never for a cached one — so run our channel setup by hand.
+        configureFlutterEngine(engine)
+        flutterFragment = existing ?: FlutterFragment.withCachedEngine(AudioServicePlugin.getFlutterEngineId())
             .shouldAttachEngineToActivity(true)
             // Flutter owns the back gesture, same as under FlutterActivity.
             .shouldAutomaticallyHandleOnBackPressed(true)
@@ -272,8 +286,11 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         flutterFragment.onTrimMemory(level)
     }
 
+    private var openingExplicitDestination = false
+
     override fun onResume() {
         super.onResume()
+        pip.onResumed()
         playerOrientationObserver?.enable()
         current = java.lang.ref.WeakReference(this)
         // CloudStream plugins that store their own settings grab a per-plugin
@@ -283,9 +300,13 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // returns a real Activity instead of null; otherwise those prefs are never
         // read back and the selection reverts on restart.
         com.lagradost.cloudstream3.CommonActivity.setActivityInstance(this)
+        if (!openingExplicitDestination) PhonePlayerActivity.active?.reopenPausedPip()
+        openingExplicitDestination = false
     }
 
     override fun onPause() {
+        // Stop sending remote input (held keys, volume) once the screen goes away.
+        RemoteCompanionBridge.shared?.releaseControl()
         playerOrientationObserver?.disable()
         phoneVoiceSearch?.cancelActive()
         if (current?.get() === this) current = null
@@ -293,6 +314,15 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // isn't in front. Dart re-enables it when the reader resumes.
         volumeKeyPaging = false
         super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (pip.consumeDismissal()) {
+            pip.onControl?.invoke(PipController.DISMISSED)
+        } else if (!isInPictureInPictureMode) {
+            PhonePlayerActivity.active?.pauseDock()
+        }
     }
 
     // ── Volume-key paging (manga reader) ──────────────────────────────────
@@ -305,6 +335,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     private var volumeKeyChannel: MethodChannel? = null
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // On the remote screen the phone's volume keys change the TV's volume.
+        if (RemoteCompanionBridge.shared?.hardwareVolume(event) == true) return true
         if (volumeKeyPaging) {
             val code = event.keyCode
             if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
@@ -330,6 +362,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     // A "new episode" notification tapped while the app is already running:
     // forward its payload to Dart so it opens that show's Detail.
     override fun onNewIntent(intent: Intent) {
+        openingExplicitDestination =
+            intent.action == Intent.ACTION_VIEW || intent.hasExtra("notif_payload")
         super.onNewIntent(intent)
         flutterFragment.onNewIntent(intent)
         setIntent(intent)
@@ -363,6 +397,23 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
 
     // Window actions, aspect ratio and enter animation — see PipController.
     private val pip by lazy { PipController(this) }
+
+    private var phoneDockAutoPip = false
+    private var phoneDockActive = false
+
+    internal fun updatePhoneDockPip(auto: Boolean, playing: Boolean, width: Int, height: Int) {
+        if (!phoneDockActive) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        phoneDockActive = true
+        phoneDockAutoPip = auto
+        pip.setState(playing, width, height)
+        pip.autoEnter = auto
+    }
+
+    internal fun clearPhoneDockPip(restoring: Boolean = false) {
+        phoneDockActive = false
+        phoneDockAutoPip = false
+        pip.autoEnter = !restoring && autoPipEnabled
+    }
 
     // Set in configureFlutterEngine; used by onNewIntent to hand a tapped
     // "new episode" notification to Dart while the app is already running.
@@ -407,13 +458,36 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     private var playerOrientationObserver: PhoneOrientationObserver? = null
     private var discordPresence: DiscordPresenceBridge? = null
 
+    private var configuredEngine: FlutterEngine? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+<<<<<<< HEAD
         // FlutterActivity.configureFlutterEngine did this for us; FlutterFragment
         // only forwards to the host, and FlutterEngine registers nothing on its
         // own, so without this line NO plugin (shared_preferences, path_provider,
         // media_kit …) would be attached and the app would come up dead.
         GeneratedPluginRegister.registerGeneratedPlugins(flutterEngine)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "AniAura/player_orientation")
+=======
+        // Idempotent: called by hand in onCreate, and again if the fragment ever
+        // does it too.
+        if (configuredEngine === flutterEngine) return
+        configuredEngine = flutterEngine
+        // "zangetsu/companion": Dart <-> native for the phone remote. On the TV,
+        // CompanionReceiver uses it to ask Dart for catalogue actions, and Dart
+        // reports catalogue `playbackError`s here; every other call goes to the
+        // phone-side RemoteCompanionBridge.
+        CompanionReceiver.activity = this
+        CompanionReceiver.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/companion").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "playbackError") {
+                    CompanionReceiver.catalogueError = call.arguments as? String
+                    result.success(null)
+                } else companionRemote.handle(call, result)
+            }
+        }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/player_orientation")
+>>>>>>> upstream/main
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                     playerOrientationObserver?.disable()
@@ -427,6 +501,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 }
             })
         discordPresence = DiscordPresenceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        ContinueWidget.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
 
         // Bridge mega-repo plugins → our repo list: when a plugin's load() calls
         // RepositoryManager.addRepository(...), forward each URL to Dart so it
@@ -477,6 +552,43 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             releaseRetriever()
                             runOnUiThread { result.success(null) }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Online scrub previews — keyframe_thumbs (standalone range-request +
+        // single-keyframe decode, no mpv involved). Same executor as the local
+        // (MMR) "frame" channel above: the two never run for the same preview
+        // session, so sharing the thread is free.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/keyframe_thumbs")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "frame" -> {
+                        val url = call.argument<String>("url")
+                        val positionMs = (call.argument<Number>("positionMs") ?: 0).toLong()
+                        val headers = call.argument<Map<String, String>>("headers")
+                        if (url == null) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        val flatHeaders = headers?.flatMap { (k, v) -> listOf(k, v) }
+                            ?.toTypedArray() ?: arrayOf()
+                        executor.execute {
+                            val bytes = try {
+                                keyframethumbs.Native.requestThumbnail(url, positionMs, flatHeaders)
+                            } catch (e: Throwable) {
+                                android.util.Log.e("KeyframeThumbs", "requestThumbnail failed", e)
+                                null
+                            }
+                            runOnUiThread {
+                                result.success(if (bytes == null || bytes.isEmpty()) null else bytes)
+                            }
+                        }
+                    }
+                    "release" -> executor.execute {
+                        runCatching { keyframethumbs.Native.releaseThumbnailSession() }
+                        runOnUiThread { result.success(null) }
                     }
                     else -> result.notImplemented()
                 }
@@ -692,14 +804,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "AniAura/pip")
         // Same channel both ways now: Dart arms auto-PiP and pushes playback
         // state down it, and a tapped window button comes back up it.
-        pip.onControl = { control -> pipChannel.invokeMethod(control, null) }
+        pip.onControl = { control ->
+            val dock = PhonePlayerActivity.active?.takeIf { it.docked }
+            if (dock == null) pipChannel.invokeMethod(control, null)
+            else dock.onDockPipControl(control)
+        }
         pip.register()
         pipChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "setAutoPip" -> {
                     autoPipEnabled = (call.arguments as? Boolean) ?: false
                     // Android 12+ only; below that onUserLeaveHint covers it.
-                    pip.autoEnter = autoPipEnabled
+                    pip.autoEnter = if (phoneDockActive) phoneDockAutoPip else autoPipEnabled
                     result.success(true)
                 }
                 // Playback state + video size, so the window can show the right
@@ -922,6 +1038,20 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             runCatching { mergeSubscriptions(incoming) }
                             runOnUiThread { result.success(true) }
                         }
+                    }
+                    // The new-episode alerts the background worker raised while the
+                    // app wasn't looking, as JSON; clears the queue. Dart records
+                    // them into the Notifications list.
+                    "takePendingEpisodeAlerts" -> {
+                        val prefs = getSharedPreferences(
+                            "zangetsu_cs",
+                            android.content.Context.MODE_PRIVATE,
+                        )
+                        val raw = prefs.getString("pending_alerts", null)
+                        if (!raw.isNullOrEmpty()) {
+                            prefs.edit().remove("pending_alerts").apply()
+                        }
+                        result.success(raw)
                     }
                     // Run the CS subscription check once, now (e.g. "Check now").
                     "checkSubscriptionsNow" -> {
@@ -1340,6 +1470,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                 "libmpv.so missing from ${library.parent}; ABIs=${android.os.Build.SUPPORTED_ABIS.joinToString()}", null)
                         }
                     }
+                    // Both landscape sides by sensor, even with Auto-rotate off. Flutter's
+                    // own landscape lock maps to USER_LANDSCAPE, which obeys that toggle.
+                    "sensorLandscape" -> {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        result.success(null)
+                    }
                     "isTv" -> {
                         val uiModeManager = getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager
                         val isTv = uiModeManager.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -1465,7 +1601,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         flutterFragment.onUserLeaveHint()
-        if (autoPipEnabled &&
+        val autoEnter = if (phoneDockActive) phoneDockAutoPip else autoPipEnabled
+        if (autoEnter &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             !isInPictureInPictureMode
@@ -1481,7 +1618,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         newConfig: android.content.res.Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        if (isInPictureInPictureMode) pip.applyParams()
+        if (isInPictureInPictureMode) {
+            pip.onEntered()
+            pip.applyParams()
+        } else if (phoneDockActive) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
     }
 
     // Known external video players (package -> display label).
@@ -1698,9 +1840,22 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     private fun launchTvPlayer(call: MethodCall, result: MethodChannel.Result) {
         try {
             val url = call.argument<String>("url")
-            if (url.isNullOrEmpty()) { result.success(mapOf("launched" to false)); return }
+            val resolveOnOpen = call.argument<Boolean>("resolveOnOpen") == true
+            if (url.isNullOrEmpty() && !resolveOnOpen) {
+                result.success(mapOf("launched" to false))
+                return
+            }
             val intent = Intent(this, TvPlayerActivity::class.java)
+            intent.putExtra(TvPlayerActivity.EXTRA_RESOLVE_ON_OPEN, resolveOnOpen)
             intent.putExtra(TvPlayerActivity.EXTRA_URL, url)
+            for (key in listOf("loadingArtwork", "loadingLogo")) {
+                call.argument<String>(key)?.let { intent.putExtra(key, it) }
+            }
+            val artworkHeaders = call.argument<Map<String, String>>("loadingArtworkHeaders")
+            intent.putExtra(
+                "loadingArtworkHeaders",
+                artworkHeaders.orEmpty().flatMap { (key, value) -> listOf(key, value) }.toTypedArray(),
+            )
             call.argument<String>("title")?.let { intent.putExtra(TvPlayerActivity.EXTRA_TITLE, it) }
             call.argument<String>("episodeLabel")?.let { intent.putExtra(TvPlayerActivity.EXTRA_EP_LABEL, it) }
             call.argument<String>("mimeType")?.let { intent.putExtra(TvPlayerActivity.EXTRA_MIME, it) }
@@ -1729,6 +1884,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             intent.putExtra(TvPlayerActivity.EXTRA_BUF_MAX_MS, (call.argument<Number>("maxBufferMs") ?: 0).toInt())
             intent.putExtra(TvPlayerActivity.EXTRA_BUF_BYTES, (call.argument<Number>("targetBufferBytes") ?: 0).toInt())
             intent.putExtra(TvPlayerActivity.EXTRA_BUF_BACK_MS, (call.argument<Number>("backBufferMs") ?: 0).toInt())
+            intent.putExtra(TvPlayerActivity.EXTRA_BUF_START_MS, (call.argument<Number>("startBufferMs") ?: 0).toInt())
+            intent.putExtra(TvPlayerActivity.EXTRA_BUF_REBUFFER_MS, (call.argument<Number>("rebufferMs") ?: 0).toInt())
             intent.putExtra(TvPlayerActivity.EXTRA_SUB_SCALE, (call.argument<Number>("subtitleScale") ?: 1.0).toFloat())
             // Subtitle style is pre-computed Dart-side (captionStyleFromPrefs) so
             // both TV players render identically — pass the finished values.
@@ -1886,6 +2043,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             "durationMs" to (if (dur > 0) dur else 0L),
                             "episodeIndex" to epIndex,
                             "playbackError" to playbackError,
+                            "sourceLookupFailed" to
+                                (data?.getBooleanExtra(TvPlayerActivity.RESULT_SOURCE_LOOKUP_FAILED, false) == true),
                         ),
                     )
                 } catch (_: Exception) {}
@@ -2010,6 +2169,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     }
 
     override fun onDestroy() {
+        companionRemote.detach(this)
+        // Only the activity that owns the receiver tears it down (a recreated
+        // activity may already have taken over).
+        if (CompanionReceiver.activity === this) {
+            CompanionReceiver.activity = null
+            CompanionReceiver.channel = null
+            CompanionReceiver.stop()
+        }
         playerOrientationObserver?.disable()
         playerOrientationObserver = null
         discordPresence?.dispose()

@@ -41,6 +41,8 @@
 	"skip": "Skip",
 	"later": "Later",
 	"dismiss": "Dismiss",
+	"dragDownToDismiss": "Drag down to dismiss",
+	"releaseToDismiss": "Release to dismiss",
 	"refresh": "Refresh",
 	"more": "More",
 	"info": "Info",
@@ -557,6 +559,8 @@
 	"softwareAudioDolbyDTS": "Software audio (Dolby/DTS)",
 	"seekPreviewOnline": "Seek preview (online)",
 	"thumbnailsWhileScrubbingStreamsCostsExtraData": "Thumbnails while scrubbing streams — costs extra data",
+	"inAppMiniPlayer": "In-app mini-player",
+	"inAppMiniPlayerSubtitle": "Keep watching while browsing Zangetsu. Pinch to resize.",
 	"autoPictureInPicture": "Auto picture-in-picture",
 	"shrinkToAFloatingWindowWhenYouLeaveTheApp": "Shrink to a floating window when you leave the app",
 	"showQualityLabel": "Show quality label",
@@ -976,6 +980,14 @@
 	"noMihonSourcesInstalled": "No Mihon sources installed.",
 	"noAniyomiReposAddedYetNTapAddAniyomiRepoToAddOne": "No Aniyomi repos added yet.\\nTap \"Add Aniyomi repo\" to add one.",
 	"clearAll": "Clear all",
+	"undo": "Undo",
+	"notificationDeleted": "Notification deleted",
+	"notificationsCleared": "Notifications cleared",
+	"clearAllNotificationsQuestion": "Clear all notifications?",
+	"clearAllNotificationsMessage": "This removes every notification from this list for good. The shows you subscribed to stay.",
+	"installSourceForAlerts": "Install {source} to get alerts",
+	"@installSourceForAlerts": {"placeholders": {"source": {"type": "String"}}},
+	"installShowSourceForAlerts": "Install this show's source to get alerts",
 	"nothingWatchedYet": "Nothing watched yet",
 	"nothingReadYet": "Nothing read yet",
 	"checkingForNewEpisodes": "Checking for new episodes…",
@@ -1006,6 +1018,8 @@
 	"noDescriptionAvailable": "No description available.",
 	"playWith": "Play with…",
 	"playMirror": "Play mirror",
+	"chooseLinkFirst": "Choose link before playing",
+	"chooseLinkFirstSubtitle": "Show the link list every time you play an episode",
 	"chooseTheSourceBeforeItStarts": "Choose the source before it starts",
 	"reloadLinks": "Reload links",
 	"fetchFreshStreamsIfPlaybackKeepsFailing": "Fetch fresh streams if playback keeps failing",
@@ -1192,6 +1206,9 @@
 	"mangaYouAddAppearHere": "Manga you add appear here",
 	"novelsYouAddAppearHere": "Novels you add appear here",
 	"relations": "Relations",
+	"overview": "Overview",
+	"director": "Director",
+	"writer": "Writer",
 	"characters": "Characters",
 	"noCastInformation": "No cast information",
 	"noRelatedTitles": "No related titles",
@@ -1922,6 +1939,10 @@
 	"libraryBundle": "Library",
 	"myListAndContinueWatching": "My List and Continue Watching",
 	"appSettingsBundle": "App settings",
+	"notificationsBundle": "Notifications",
+	"subscribedShowsAndNotifications": "Subscribed shows and your notifications list",
+	"notificationsBundle": "Notifications",
+	"subscribedShowsAndNotifications": "Subscribed shows and your notifications list",
 	"playerSubtitlesQualityPreferences": "Player, subtitles, quality and preferences",
 	"lastCloudBackup": "Last cloud backup: {when}",
 	"@lastCloudBackup": {
@@ -2222,6 +2243,7 @@
 	"manifestUrlHint": "https://.../index.json",
 	"repoUrl": "Repo URL",
 	"repoUrlHint": "https://.../repo.json",
+	"repoUrlOrShortcodeHint": "Repository URL or shortcode",
 	"customNameOptional": "Custom name (optional)",
 	"leaveBlankToUseRepo": "Leave blank to use the repo",
 	"alreadyInstalledSourcesStay": "Already-installed sources from this repo stay installed. ",
@@ -3183,11 +3205,11 @@
 	"androidPlayerCache": "Android player cache",
 	"androidPlayerCacheSummary": "Optional memory and storage caching",
 	"androidPlayerCacheNote": "Normal buffering is automatic; extra cache is separate. Applies to direct video streams in the experimental Android player. HLS/DASH keep their current buffering. Changes apply when you open the player again.",
-	"androidNativeCache": "Extra memory cache",
-	"androidNativeCacheDescription": "Extra read-ahead memory outside the Java heap. Limited by available device memory.",
+	"androidNativeCache": "Android Player Native Memory (Experimental)",
+	"androidNativeCacheDescription": "Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.",
 	"androidNativeCacheUnavailable": "Native memory caching is unavailable on this device.",
-	"androidDiskCache": "Storage cache",
-	"androidDiskCacheDescription": "Reuse video data on phone storage. Old cached data is removed when the limit is reached. At least 512 MB of free storage is kept.",
+	"androidDiskCache": "VOD Disk Cache",
+	"androidDiskCacheDescription": "Save the current progressive stream to disk. Seek-back stays instant past the memory buffer and short network drops keep playing. HLS and DASH are not cached.",
 	"androidCacheClear": "Clear playback cache",
 	"androidCacheClearBusy": "Close the Android player before clearing its playback cache.",
 	"androidCacheUnavailable": "Could not read the playback cache. Try opening this page again.",
@@ -3195,5 +3217,128 @@
 	"autoPlayerFallbackDescription": "Experimental · Retry failed playback",
 	"ambientPlayer": "Ambient player screen",
 	"ambientPlayerDescription": "Tinted glow behind the portrait player, matched to the video",
-	"portraitVideoEdgeToEdge": "Edge-to-edge portrait video"
+	"portraitVideoEdgeToEdge": "Edge-to-edge portrait video",
+	"customPosterSection": "Custom Poster Source",
+	"customPosterUse": "Use custom posters",
+	"customPosterUseSub": "Replace posters with art from an external service",
+	"customPosterHideLabels": "Hide labels on custom posters",
+	"customPosterHideLabelsSub": "Custom art often includes its own ratings — hide our badges so they do not overlap",
+	"customPosterHelp": "Enter a poster URL pattern from an external service (e.g. RPDB, PostersPlus). Placeholders like {examples} are replaced per title. If a placeholder has no value, the original poster is kept.",
+	"@customPosterHelp": {
+		"placeholders": {
+			"examples": {
+				"type": "String"
+			}
+		}
+	},
+	"customPosterUrlLabel": "URL pattern",
+	"customPosterActive": "Custom poster source is active",
+	"customPosterApplyTo": "Apply custom posters to",
+	"customPosterPlaceholders": "Supported placeholders: {list}. Optional form: {optional}. Pipe syntax: {pipe}.",
+	"@customPosterPlaceholders": {
+		"placeholders": {
+			"list": {
+				"type": "String"
+			},
+			"optional": {
+				"type": "String"
+			},
+			"pipe": {
+				"type": "String"
+			}
+		}
+	},
+	"customPosterSurfaceHome": "Home rows",
+	"customPosterSurfaceContinue": "Continue Watching",
+	"customPosterSurfaceCollections": "Collections",
+	"customPosterSurfaceLibrary": "My List / Library",
+	"customPosterSurfaceSearch": "Search results",
+	"customPosterSurfaceDetails": "Detail screen (Recommendations, Relations)",
+	"customBuffer": "Custom Playback Buffers",
+	"customBufferSummaryOn": "On — your own values",
+	"customBufferSummaryOff": "Off — default buffer",
+	"customBufferDescription": "Override the player buffer. When off, the player uses its normal buffer.",
+	"customBufferWarning": "These values change how much is buffered before and during playback. A value that is too small can stall, and one that is too large can use more memory.",
+	"customBufMin": "Min Buffer",
+	"customBufMax": "Max Buffer",
+	"customBufStart": "Start Buffer",
+	"customBufRebuffer": "Buffer After Stall",
+	"customBufBack": "Back Buffer",
+	"customBufMemory": "Target Buffer Size",
+	"customBufNote": "Start buffer and buffer after a stall apply to the Android player. The mpv player uses the maximum buffer and the memory limit.",
+	"bufferAndCache": "Buffer and cache",
+	"bufferAndCacheSummary": "Memory, buffering, and disk cache",
+	"bufferSectionMemory": "Memory cache",
+	"bufferSectionBuffer": "Buffer",
+	"bufferSectionDisk": "Disk cache",
+	"bufferMemoryInfo": "Device memory: {gb} GB. Safe buffer limit: {mb} MB.",
+	"@bufferMemoryInfo": {
+		"placeholders": {
+			"gb": {
+				"type": "String"
+			},
+			"mb": {
+				"type": "String"
+			}
+		}
+	},
+	"bufferCacheSize": "Cache Size",
+	"bufferResetDefaults": "Reset to defaults",
+	"ttsListen": "Listen",
+	"ttsBackToReading": "Back to reading",
+	"ttsPreviousSentence": "Previous sentence",
+	"ttsNextSentence": "Next sentence",
+	"ttsPlaybackSpeed": "Playback speed",
+	"ttsMinutes": "{count} minutes",
+	"@ttsMinutes": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsEndOfChapter": "End of chapter",
+	"ttsNamePronunciations": "Name pronunciations",
+	"ttsNameHint": "Name=pronunciation",
+	"ttsVoiceFailed": "Couldn’t start the system voice.",
+	"ttsVoiceFailedRetry": "Couldn’t start the system voice. Tap Play to retry.",
+	"ttsNoText": "This chapter has no text to read aloud.",
+	"ttsVoice": "Voice",
+	"ttsSystemVoice": "Phone voice",
+	"ttsVoiceDownloadFailed": "Couldn’t download the voice. Check your connection and try again.",
+	"ttsVoiceUnavailable": "This voice isn’t available on this device. Using the phone voice.",
+	"ttsFemale": "Female",
+	"ttsMale": "Male",
+	"ttsNeutral": "Neutral",
+	"ttsAllVoices": "All",
+	"ttsRemoveVoice": "Remove download",
+	"ttsVoiceSheetHint": "Each voice downloads once (about {mb} MB) and then works offline.",
+	"@ttsVoiceSheetHint": {
+		"placeholders": {
+			"mb": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsEngineNote": "The first one also downloads a {mb} MB engine.",
+	"@ttsEngineNote": {
+		"placeholders": {
+			"mb": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsDownload": "Download",
+	"ttsNames": "Names",
+	"ttsReader": "Reader",
+	"ttsUnpacking": "Unpacking…",
+	"ttsStartingVoice": "Starting voice…",
+	"ttsDownloadingPercent": "Downloading {percent}%",
+	"@ttsDownloadingPercent": {
+		"placeholders": {
+			"percent": {
+				"type": "int"
+			}
+		}
+	}
 }

@@ -1,3 +1,4 @@
+import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_mode.dart';
@@ -14,6 +15,7 @@ import 'package:AniAura_source_bridge/AniAura_source_bridge.dart';
 import 'source_language_sheet.dart';
 import 'source_prefs_screen.dart';
 import 'sources_search_field.dart';
+import 'sources_ui.dart';
 
 import '../../core/models/source_pref.dart';
 import '../../l10n/l10n.dart';
@@ -46,7 +48,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _typeTabs = TabController(length: 4, vsync: this);
     _manager.addListener(_changed);
     _langPrefs?.addListener(_changed);
@@ -369,33 +371,15 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
               icon: const Icon(Icons.add_rounded),
             ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: AppColors.accent,
-          indicatorSize: TabBarIndicatorSize.label,
-          labelColor: AppColors.textPrimary,
-          unselectedLabelColor: AppColors.textSecondary,
-          labelStyle: AppText.headline,
-          unselectedLabelStyle: AppText.headline,
-          dividerHeight: 0,
-          tabs: const [
-            Tab(text: 'Installed'),
-            Tab(text: 'Repositories'),
-          ],
-        ),
+        bottom: sourcesTabBar(const [
+          'Installed',
+          'Repositories',
+          'Updates',
+        ], controller: _tabs),
       ),
       floatingActionButton: isTv
           ? null
-          : FloatingActionButton.extended(
-              backgroundColor: AppColors.accent,
-              foregroundColor: Colors.white,
-              onPressed: _addRepository,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(
-                'Add repository',
-                style: AppText.button.copyWith(color: Colors.white),
-              ),
-            ),
+          : sourcesFab(onPressed: _addRepository, label: 'Add repository'),
       body: Column(
         children: [
           Padding(
@@ -436,16 +420,43 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
               onChanged: _onSearch,
             ),
           ),
+          const LockedSourcesBanner(),
           Expanded(
             child: TabBarView(
               controller: _tabs,
-              children: [_installedTab(), _repositoriesTab(offeredLangs)],
+              children: [
+                _installedTab(),
+                _repositoriesTab(offeredLangs),
+                _updatesTab(),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+
+  /// Updates tab: installed sources whose repo lists a newer version.
+  Widget _updatesTab() => ListenableBuilder(
+    listenable: _manager,
+    builder: (context, _) {
+      final installedVersion = {
+        for (final item in _manager.installed)
+          item.source.key: item.source.version,
+      };
+      return SourceUpdatesTab(
+        items: [
+          for (final source in _manager.updates)
+            SourceUpdateItem(
+              id: source.key,
+              name: source.name,
+              detail: 'v${installedVersion[source.key]} → v${source.version}',
+              apply: () => _manager.install(source),
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _installedTab() {
     var installed = _manager.installed
@@ -556,7 +567,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
                     children: [
@@ -678,7 +689,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -901,7 +912,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
             color: AppColors.textSecondary.withValues(alpha: 0.4),
           ),
           minimumSize: const Size(96, 36),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: const StadiumBorder(),
         ),
         child: const Text('Installed'),
       );
@@ -937,9 +948,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
             foregroundColor: Colors.white,
             elevation: 0,
             minimumSize: const Size(96, 36),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
+            shape: const StadiumBorder(),
           ),
           child: Text(label),
         );

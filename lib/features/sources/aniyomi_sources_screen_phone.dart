@@ -1,7 +1,6 @@
 // Aniyomi sources — phone UI.
 part of 'aniyomi_sources_screen.dart';
 
-
 // ---------------------------------------------------------------------------
 // Phone view
 // ---------------------------------------------------------------------------
@@ -34,7 +33,7 @@ class _AniScreenPhoneViewState extends State<_AniScreenPhoneView> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
@@ -43,40 +42,25 @@ class _AniScreenPhoneViewState extends State<_AniScreenPhoneView> {
             IconButton(
               tooltip: context.l10n.languages,
               icon: const Icon(Icons.language_rounded),
-              onPressed: () =>
-                  showSourceLanguageSheet(
-                    context,
-                    sl<AnimeLangPrefs>(),
-                    present: presentLangCodes(
-                      sl<AniyomiManager>().all,
-                      (p) => p is AniyomiProvider ? p.info.lang : '',
-                    ),
-                  ),
+              onPressed: () => showSourceLanguageSheet(
+                context,
+                sl<AnimeLangPrefs>(),
+                present: presentLangCodes(
+                  sl<AniyomiManager>().all,
+                  (p) => p is AniyomiProvider ? p.info.lang : '',
+                ),
+              ),
             ),
           ],
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelColor: AppColors.textPrimary,
-            unselectedLabelColor: AppColors.textSecondary,
-            labelStyle: AppText.headline,
-            unselectedLabelStyle: AppText.headline,
-            dividerHeight: 0,
-            tabs: [
-              Tab(text: context.l10n.installed),
-              Tab(text: context.l10n.repositories),
-            ],
-          ),
+          bottom: sourcesTabBar([
+            context.l10n.installed,
+            context.l10n.repositories,
+            'Updates',
+          ]),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
+        floatingActionButton: sourcesFab(
           onPressed: widget.onAddRepo,
-          icon: const Icon(Icons.add),
-          label: Text(
-            context.l10n.addAniyomiRepo,
-            style: AppText.button.copyWith(color: Colors.white),
-          ),
+          label: context.l10n.addAniyomiRepo,
         ),
         body: Column(
           children: [
@@ -87,6 +71,7 @@ class _AniScreenPhoneViewState extends State<_AniScreenPhoneView> {
                 onChanged: (q) => setState(() => _query = q),
               ),
             ),
+            const LockedSourcesBanner(),
             Expanded(
               child: TabBarView(
                 children: [
@@ -103,11 +88,45 @@ class _AniScreenPhoneViewState extends State<_AniScreenPhoneView> {
                     onRemoveRepo: widget.onRemoveRepo,
                     query: _query,
                   ),
+                  _AniyomiUpdatesTab(repoUrls: widget.repoUrls),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Updates tab: installed extensions with a newer version in their repo.
+class _AniyomiUpdatesTab extends StatelessWidget {
+  const _AniyomiUpdatesTab({required this.repoUrls});
+  final List<String> repoUrls;
+
+  @override
+  Widget build(BuildContext context) {
+    final mgr = sl<AniyomiManager>();
+    return ListenableBuilder(
+      listenable: mgr,
+      builder: (context, _) => SourceUpdatesTab(
+        items: [
+          for (final url in repoUrls)
+            for (final u in mgr.updatesFor(url))
+              SourceUpdateItem(
+                id: '$url|${u.pkg}',
+                name: u.name,
+                detail: 'Update to v${u.availableVersion}',
+                apply: () async {
+                  final done = await AniyomiExtensionService().installFromRepo(
+                    u.entry,
+                    manager: mgr,
+                  );
+                  if (done.isEmpty) throw Exception('install failed');
+                  mgr.clearUpdatesForPkg(u.pkg);
+                },
+              ),
+        ],
       ),
     );
   }
@@ -141,12 +160,14 @@ class _AniyomiInstalledGroupState extends State<_AniyomiInstalledGroup> {
       listenable: Listenable.merge([sl<AniyomiManager>(), langPrefs]),
       builder: (context, _) {
         final query = widget.query;
-        var sources = sl<AniyomiManager>()
-            .all
-            .where((p) => sourceSearchMatches(
+        var sources = sl<AniyomiManager>().all
+            .where(
+              (p) => sourceSearchMatches(
                 query,
                 p.displayName,
-                p is AniyomiProvider ? p.info.lang : null))
+                p is AniyomiProvider ? p.info.lang : null,
+              ),
+            )
             .toList();
         // Same filter the picker and the browse list use. Without it, picking
         // English left this screen listing every language anyway.
@@ -321,9 +342,14 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     );
     if (ok != true) return;
 
-    final aniProvider =
-        widget.source is AniyomiProvider ? widget.source as AniyomiProvider : null;
+    final aniProvider = widget.source is AniyomiProvider
+        ? widget.source as AniyomiProvider
+        : null;
     final pkg = aniProvider?.info.pkg;
+    // Another profile may still have it: then only this profile's copy goes.
+    if (pkg != null && !await sl<AniyomiManager>().releaseExtension(pkg)) {
+      return;
+    }
 
     const boxName = 'aniyomi_installed';
     if (pkg != null && Hive.isBoxOpen(boxName)) {
@@ -351,7 +377,9 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.uninstalledName(name))));
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.uninstalledName(name))),
+        );
     }
   }
 
@@ -363,11 +391,15 @@ class _AniSourceRowState extends State<_AniSourceRow> {
       await apply(update);
       messenger
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.updatedName(update.name))));
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.updatedName(update.name))),
+        );
     } catch (e) {
       messenger
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.updateFailed('$e'))));
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.updateFailed('$e'))),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -377,8 +409,11 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     // installFromRepo never throws — it returns an empty list on failure —
     // so a failed download must be surfaced here rather than silently
     // reported as a success that clears the update badge.
-    final providers = await AniyomiExtensionService()
-        .installFromRepo(update.entry, manager: sl<AniyomiManager>());
+    final providers = await AniyomiExtensionService().installFromRepo(
+      update.entry,
+      manager: sl<AniyomiManager>(),
+      claim: false,
+    );
     if (providers.isEmpty) throw Exception('Update failed to install');
     sl<AniyomiManager>().clearUpdatesForPkg(update.pkg);
   }
@@ -390,7 +425,8 @@ class _AniSourceRowState extends State<_AniSourceRow> {
     final lang = source is AniyomiProvider ? source.info.lang : '';
     final nameColor = active ? AppColors.accent : AppColors.textPrimary;
     final aniProvider = source is AniyomiProvider ? source : null;
-    final lookup = widget.updateLookupFn ??
+    final lookup =
+        widget.updateLookupFn ??
         (String pkg) => sl<AniyomiManager>().updateFor(pkg);
 
     Widget updateButton() {
@@ -435,7 +471,9 @@ class _AniSourceRowState extends State<_AniSourceRow> {
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
-            SnackBar(content: Text(context.l10n.activeSourceColon(source.displayName))),
+            SnackBar(
+              content: Text(context.l10n.activeSourceColon(source.displayName)),
+            ),
           );
       },
       child: Padding(
@@ -523,10 +561,7 @@ class _AniSourceRowState extends State<_AniSourceRow> {
               // grew an icon tile; 36 still clears the 36dp touch floor.
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(
-                width: 36,
-                height: 36,
-              ),
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
             ),
           ],
         ),

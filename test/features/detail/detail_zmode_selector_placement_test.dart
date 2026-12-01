@@ -374,7 +374,7 @@ const _zmDetail = MediaDetail(
   url: 'zm://anime/mal:5114',
   type: ProviderType.anime,
   sourceId: 'test',
-  // No malId — a non-null one drives _ensureFiller into a real Jikan
+  // No malId — a non-null one drives _ensureFiller into a real Tenrai
   // network call (FillerService.instance is a hardcoded singleton, not
   // injectable here), which never resolves inside a widget test's pump.
   description: 'A synopsis long enough to render its own section.',
@@ -492,6 +492,7 @@ void main() {
     MediaDetail detail, {
     _StubSourceRepository? source,
     bool entering = false,
+    int initialTab = 1,
   }) async {
     final stub = source ?? _StubSourceRepository(detail);
     sl.registerSingleton<SourceRepository>(stub);
@@ -518,13 +519,14 @@ void main() {
                   onPressed: () => Navigator.of(context).push(
                     PageRouteBuilder<void>(
                       transitionDuration: const Duration(seconds: 1),
-                      pageBuilder: (_, _, _) => DetailScreen(item: item),
+                      pageBuilder: (_, _, _) =>
+                          DetailScreen(item: item, initialTab: initialTab),
                     ),
                   ),
                   child: const Text('Open detail'),
                 ),
               )
-            : DetailScreen(item: item),
+            : DetailScreen(item: item, initialTab: initialTab),
       ),
     );
     if (entering) {
@@ -534,6 +536,49 @@ void main() {
     await tester.pump(); // let the cubit's load() resolve
     await tester.pump(); // MatchLine's own build-time resolve, if any
   }
+
+  testWidgets('compact Sub / Dub sits in the phone episode header', (
+    tester,
+  ) async {
+    await pumpDetail(
+      tester,
+      _plainItem,
+      _plainDetail.copyWith(
+        subCount: 51,
+        dubCount: 1,
+        episodes: [
+          for (var i = 1; i <= 51; i++)
+            Episode(id: 'e$i', title: '', url: '/e$i', number: i.toDouble()),
+        ],
+      ),
+    );
+    tester.view.physicalSize = const Size(320, 1200);
+    await tester.pump();
+
+    final header = find.text('Episodes').last;
+    final picker = find.byType(SegmentedButton<String>);
+    expect(
+      tester.getCenter(picker).dx,
+      greaterThan(tester.getRect(header).right),
+    );
+    expect(
+      tester.getCenter(picker).dy,
+      closeTo(tester.getCenter(header).dy, 1),
+    );
+    expect(
+      tester.widget<SegmentedButton<String>>(picker).showSelectedIcon,
+      isFalse,
+    );
+    final firstRange = find
+        .ancestor(of: find.text('1–50'), matching: find.byType(Material))
+        .first;
+    expect(
+      tester.widget<Material>(firstRange).borderRadius,
+      BorderRadius.circular(999),
+    );
+    expect(tester.getSize(firstRange).height, 32);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('movie detail keeps a list row without episode wording', (
     tester,
@@ -806,7 +851,8 @@ void main() {
   testWidgets(
     'a zm:// item shows the selector under the action buttons, above the synopsis',
     (tester) async {
-      await pumpDetail(tester, _zmItem, _zmDetail);
+      // The synopsis lives on the Overview page now, below the header.
+      await pumpDetail(tester, _zmItem, _zmDetail, initialTab: 0);
 
       expect(find.byType(MatchLine), findsOneWidget);
 
@@ -818,9 +864,8 @@ void main() {
           .getTopLeft(find.textContaining('A synopsis long enough'))
           .dy;
 
-      // Sits right after the buttons (below Download) and before the synopsis
-      // section that follows it — the old placement (section 4.5) was AFTER
-      // the synopsis instead.
+      // Sits right after the buttons (below Download) and above everything on
+      // the Overview page, synopsis included.
       expect(matchY, greaterThan(downloadY));
       expect(matchY, lessThan(synopsisY));
     },

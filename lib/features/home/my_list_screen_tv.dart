@@ -14,6 +14,7 @@ import '../../core/playback/my_list.dart';
 import '../../core/stremio/stremio_library_badge.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/prefs/list_sort.dart';
+import 'arrange_tabs_screen.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker_item_url.dart';
@@ -23,6 +24,7 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/states.dart';
 import '../../core/ui/tracker_entry_sheet.dart';
@@ -61,6 +63,8 @@ class MyListScreenTv extends StatefulWidget {
 
 class _MyListScreenTvState extends State<MyListScreenTv> {
   late WatchStatus? _statusFilter = widget.initialStatus;
+  // Until a chip is picked, the first chip (Watching by default) is on screen.
+  bool _pickedFilter = false;
   String? _customListFilter;
   String? _categoryFilter;
   ListSort? _sort = ListSortPrefs.sortBy;
@@ -108,6 +112,19 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     ListSortPrefs.save(next, _sortDesc);
   }
 
+  Future<void> _arrangeTabs() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ArrangeTabsScreen(
+          reading:
+              sl.isRegistered<ContentModeCubit>() &&
+              sl<ContentModeCubit>().state.isReading,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   void _toggleSortDir({required bool isMyList}) {
     setState(() => _sortDesc = !_sortDesc);
     ListSortPrefs.save(_sortFor(isMyList: isMyList), _sortDesc);
@@ -118,6 +135,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
       _statusFilter = null;
       _customListFilter = null;
       _categoryFilter = null;
+      _pickedFilter = true;
       if (id.startsWith('status:')) {
         final name = id.substring(7);
         _statusFilter = WatchStatus.values.firstWhere((s) => s.name == name);
@@ -256,6 +274,19 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     List<String> customListNames = const [],
   }) {
     final statuses = presentLibraryStatuses(entries);
+    // First chip until the user picks one (own list only).
+    var statusFilter = _statusFilter;
+    var selectedId = _selectedFilterId;
+    if (isMyList && !_pickedFilter && widget.initialStatus == null) {
+      final first = orderLibraryTabs([
+        'all',
+        for (final st in statuses) 'status:${st.name}',
+      ], (id) => id).first;
+      selectedId = first;
+      statusFilter = first == 'all'
+          ? null
+          : WatchStatus.values.firstWhere((s) => 'status:${s.name}' == first);
+    }
     final customLists = <String>[...customListNames];
     if (!isMyList) {
       for (final e in entries) {
@@ -273,7 +304,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
       filterLibraryEntries(
         entries,
         status: (_customListFilter == null && _categoryFilter == null)
-            ? _statusFilter
+            ? statusFilter
             : null,
         customList: _customListFilter,
         inCategory: _categoryFilter == null
@@ -296,9 +327,11 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           statuses: statuses,
           customLists: isMyList ? const [] : customLists,
           categories: categories,
-          selectedId: _selectedFilterId,
+          selectedId: selectedId,
           sortLabel: _sortChipLabel(isMyList: isMyList),
           autofocusAll: _connectedTrackers().isEmpty,
+          orderTabs: isMyList,
+          onArrange: isMyList ? _arrangeTabs : null,
           onSelect: _selectFilter,
           onCycleSort: () => _cycleSort(isMyList: isMyList),
           onToggleSortDir: () => _toggleSortDir(isMyList: isMyList),
@@ -355,6 +388,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           autofocus: autofocusFirst && i == 0,
           title: entry.item.title,
           logoItem: entry.item,
+          surface: CustomPosterSurface.library,
           topLeftBadge: behindLabel(entry, context.l10n.comingSoonShort),
           topRightBadge: entry.item.sourceId == stremioSourceId
               ? const StremioLibraryBadge()
@@ -477,6 +511,8 @@ class _FilterChips extends StatelessWidget {
     required this.onSelect,
     required this.onCycleSort,
     required this.onToggleSortDir,
+    required this.orderTabs,
+    this.onArrange,
     this.onShuffle,
   });
 
@@ -490,33 +526,36 @@ class _FilterChips extends StatelessWidget {
   final VoidCallback onCycleSort;
   final VoidCallback onToggleSortDir;
   final VoidCallback? onShuffle;
+  final bool orderTabs;
+  final VoidCallback? onArrange;
 
   @override
   Widget build(BuildContext context) {
     final reading =
         sl.isRegistered<ContentModeCubit>() &&
         sl<ContentModeCubit>().state.isReading;
-    final chips = <Widget>[
-      TvFocusable(
-        autofocus: autofocusAll,
-        variant: TvFocusVariant.float,
-        scale: 1.0,
-        borderRadius: 20,
-        onTap: () => onSelect('all'),
-        child: _Chip(label: context.l10n.all, selected: selectedId == 'all'),
-      ),
-      for (final st in statuses) ...[
-        const SizedBox(width: 12),
+    Widget tab(String id, String label, {bool autofocus = false}) =>
         TvFocusable(
+          autofocus: autofocus,
           variant: TvFocusVariant.float,
           scale: 1.0,
           borderRadius: 20,
-          onTap: () => onSelect('status:${st.name}'),
-          child: _Chip(
-            label: shortLabelFor(st, reading: reading),
-            selected: selectedId == 'status:${st.name}',
-          ),
-        ),
+          onTap: () => onSelect(id),
+          child: _Chip(label: label, selected: selectedId == id),
+        );
+    // All + statuses; the user can rearrange them (own list).
+    final head = <String, String>{
+      'all': context.l10n.all,
+      for (final st in statuses)
+        'status:${st.name}': shortLabelFor(st, reading: reading),
+    };
+    final headIds = orderTabs
+        ? orderLibraryTabs(head.keys.toList(), (id) => id)
+        : head.keys.toList();
+    final chips = <Widget>[
+      for (var i = 0; i < headIds.length; i++) ...[
+        if (i > 0) const SizedBox(width: 12),
+        tab(headIds[i], head[headIds[i]]!, autofocus: i == 0 && autofocusAll),
       ],
       for (final c in categories) ...[
         const SizedBox(width: 12),
@@ -547,6 +586,20 @@ class _FilterChips extends StatelessWidget {
         onLongPress: onToggleSortDir,
         child: _Chip(label: sortLabel, selected: false),
       ),
+      if (onArrange != null) ...[
+        const SizedBox(width: 12),
+        TvFocusable(
+          variant: TvFocusVariant.float,
+          scale: 1.0,
+          borderRadius: 20,
+          onTap: onArrange!,
+          child: const _Chip(
+            label: 'Arrange tabs',
+            selected: false,
+            icon: Icons.swap_horiz_rounded,
+          ),
+        ),
+      ],
       if (onShuffle != null) ...[
         const SizedBox(width: 12),
         TvFocusable(

@@ -1,3 +1,6 @@
+import '../profiles/profile_scope.dart';
+import '../profiles/profile_sources.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'package:watch_app/core/hive/safe_box.dart';
 import 'dart:io';
@@ -16,6 +19,7 @@ import '../models/provider_info.dart';
 import '../models/video_source.dart';
 import 'base_provider.dart';
 import 'cf_solve_needed.dart';
+import 'link_patience.dart';
 import 'cs_repo_url.dart';
 
 /// Native MethodChannel bridging to the CloudStream plugin host. All methods
@@ -200,8 +204,7 @@ class CloudStreamProvider implements BaseProvider {
   /// ambiguous — we send `"<fileId><name>"` and the host matches BOTH,
   /// landing on the exact source. Sources with no file id (unique `cs:<name>`
   /// sources) fall back to the bare name, which the host still accepts.
-  String get hostKey =>
-      (sourcePlugin != null && sourcePlugin!.isNotEmpty)
+  String get hostKey => (sourcePlugin != null && sourcePlugin!.isNotEmpty)
       ? '${sourcePlugin!}$keySep$name'
       : name;
 
@@ -346,6 +349,7 @@ class CloudStreamProvider implements BaseProvider {
       year: (m['year'] as num?)?.toInt().toString(),
       type: itemType(csType),
       sourceId: sourceId,
+      isLive: csType == 'Live' || m['live'] == true,
       // Sub/Dub episode counts → drive the app's Sub/Dub toggle (download +
       // player). Both are reported regardless of the requested category.
       subCount: (m['subCount'] as num?)?.toInt(),
@@ -461,7 +465,22 @@ class CloudStreamProvider implements BaseProvider {
         'loadLinks',
         {'name': hostKey, 'data': episodeUrl, 'fast': fast},
       );
-      return _sourcesFromResult(raw);
+      final first = _sourcesFromResult(raw);
+      // A fast call stops waiting after a few seconds natively, but the resolve
+      // keeps running. A slow source (XD Movies needs ~30s: a session per link,
+      // with retries) then looked like "0 links" and was written off while its
+      // links were still on the way. Keep reading the running resolve until a
+      // link lands or it finishes. Only for a source the viewer picked (see
+      // [patientLinksKey]); the caller's own time budget bounds the wait.
+      final patient = Zone.current[patientLinksKey] == true;
+      if (fast && patient && first.isEmpty && _asMap(raw)['done'] == false) {
+        for (var i = 0; i < 150; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          final polled = await pollVideoSources(episodeUrl);
+          if (polled.sources.isNotEmpty || polled.done) return polled.sources;
+        }
+      }
+      return first;
     } finally {
       _inFlightLinks.remove(key);
     }
@@ -483,10 +502,10 @@ class CloudStreamProvider implements BaseProvider {
       final sep = key.indexOf('|');
       if (sep <= 0) continue;
       try {
-        await _csChannel.invokeMethod(
-          'cancelLinks',
-          {'name': key.substring(0, sep), 'data': key.substring(sep + 1)},
-        );
+        await _csChannel.invokeMethod('cancelLinks', {
+          'name': key.substring(0, sep),
+          'data': key.substring(sep + 1),
+        });
       } catch (_) {
         // Best-effort: a failed cancel just lets that hunt run its cap out.
       }
@@ -880,6 +899,41 @@ class CsRepoGroup {
 /// the owner/repo grouping survives a restart even though the loaded sources
 /// themselves are rebuilt from the native host each launch.
 class CloudStreamManager extends ChangeNotifier {
+  CloudStreamManager({this.profiles}) {
+    // Switching profile or editing a list changes what every CS screen shows.
+    profiles?.revision.addListener(notifyListeners);
+  }
+
+  /// Which profile has which plugin and repo. Null = one shared list (tests).
+  /// The plugin files are installed once on the device; this only decides what
+  /// each profile sees, has switched on, and may add or remove.
+  final ProfileSources? profiles;
+
+  /// Version-agnostic key of a plugin file: `internalName@repoTag`, or just the
+  /// name for a legacy un-tagged file. The version is left out so an update
+  /// (new version in the file id) keeps its owners.
+  static String pluginKey(String sourcePlugin) {
+    final parts = sourcePlugin.split('@');
+    final tag = parts.length > 2 ? parts.sublist(2).join('@') : '';
+    return tag.isEmpty ? parts[0] : '${parts[0]}@$tag';
+  }
+
+  String _ownKey(CloudStreamProvider p) =>
+      (p.sourcePlugin != null && p.sourcePlugin!.isNotEmpty)
+      ? pluginKey(p.sourcePlugin!)
+      : p.sourceId;
+
+  bool _owned(CloudStreamProvider p) =>
+      profiles == null || profiles!.isVisible(ProfileSources.nsCs, _ownKey(p));
+
+  bool _repoVisible(String url) =>
+      profiles == null || profiles!.isVisible(ProfileSources.nsCsRepo, url);
+
+  /// A profile on the main profile's list can look but not change it.
+  void _requireOwnList() {
+    if (profiles?.isLocked ?? false) throw const SourcesLockedException();
+  }
+
   /// Hive box name for the persisted repo list.
   static const String boxName = 'cs_repos';
   static const String _reposKey = 'repos';
@@ -918,8 +972,9 @@ class CloudStreamManager extends ChangeNotifier {
   Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
 
   /// Total installed plugins (across all repos) with an available update.
-  int get updateCount =>
-      _updates.values.fold(0, (sum, list) => sum + list.length);
+  int get updateCount => _updates.entries
+      .where((e) => _repoVisible(e.key))
+      .fold(0, (sum, e) => sum + e.value.length);
 
   /// Whether any installed plugin has an available update.
   bool get hasUpdates => updateCount > 0;
@@ -952,16 +1007,18 @@ class CloudStreamManager extends ChangeNotifier {
   List<CloudStreamProvider> get all => _providers.values.toList();
 
   /// Only the enabled providers — for the home / active-source pickers.
-  List<CloudStreamProvider> get enabled =>
-      _providers.values.where((p) => isEnabled(p.sourceId)).toList();
+  List<CloudStreamProvider> get enabled => _providers.values
+      .where((p) => _owned(p) && isEnabled(p.sourceId))
+      .toList();
 
   /// Provider for a `cs:<name>` source id, or null when not installed.
   BaseProvider? get(String sourceId) => _providers[sourceId];
 
   /// Whether a repo with this exact [url] has already been added (used to show
   /// an "Added" state for recommended repos instead of a duplicate "Add").
-  bool hasRepo(String url) =>
-      _repos.any((r) => (r['url'] ?? '').toString() == url);
+  bool hasRepo(String url) => _repos.any(
+    (r) => (r['url'] ?? '').toString() == url && _repoVisible(url),
+  );
 
   /// Resolve a provider for [sourceId], falling back to the provider's
   /// repo/version-agnostic IDENTITY (its internalName / name, ignoring the
@@ -1002,19 +1059,34 @@ class CloudStreamManager extends ChangeNotifier {
   /// isn't attributable to a persisted repo (e.g. the synthetic "Other" group).
   /// Used to show "which repo" a source came from (detail screen, etc.).
   String? repoNameForSourceId(String sourceId) {
-    for (final g in repoGroups) {
+    for (final g in _repoGroups(all: true)) {
       if (g.name.isEmpty) continue;
       if (g.sources.any((s) => s.sourceId == sourceId)) return g.name;
     }
     return null;
   }
 
-  /// Whether a source is enabled (not toggled off by the user).
-  bool isEnabled(String sourceId) => !_disabled.contains(sourceId);
+  /// Whether a source is enabled (not toggled off by the user). The main
+  /// profile's switches are the legacy [_disabled] set; another profile with
+  /// its own list keeps its own.
+  bool isEnabled(String sourceId) {
+    final p = profiles;
+    if (p == null || p.effective() == kDefaultProfileId) {
+      return !_disabled.contains(sourceId);
+    }
+    return !p.isOff(ProfileSources.nsCs, sourceId);
+  }
 
   /// Toggle a source on/off (persisted). Disabled sources stay listed in the
   /// Providers screen but are hidden from the source pickers.
   Future<void> setEnabled(String sourceId, bool value) async {
+    final p = profiles;
+    if (p != null && p.isLocked) return; // the main profile's to change
+    if (p != null && p.effective() != kDefaultProfileId) {
+      await p.setOff(ProfileSources.nsCs, sourceId, !value);
+      notifyListeners();
+      return;
+    }
     if (value) {
       _disabled.remove(sourceId);
     } else {
@@ -1027,13 +1099,29 @@ class CloudStreamManager extends ChangeNotifier {
   /// Remove a repo entirely: unregister + delete its cached `.cs3`s natively,
   /// drop the persisted record, and rebuild. No-op channel on non-Android.
   Future<void> deleteRepo(String url) async {
+    _requireOwnList();
     final repo = _repos.firstWhere(
       (r) => (r['url'] ?? '').toString() == url,
       orElse: () => const {},
     );
-    final files = <String>[
+    var files = <String>[
       for (final f in (repo['files'] as List? ?? const [])) '$f',
     ];
+    var dropRecord = true;
+    final p = profiles;
+    if (p != null) {
+      // Only this profile's copy goes; a file is deleted from the device only
+      // when no profile has that plugin, and the repo record only when no
+      // profile has the repo.
+      final deletable = <String>[];
+      for (final f in files) {
+        if (await p.removeOwner(ProfileSources.nsCs, pluginKey(f))) {
+          deletable.add(f);
+        }
+      }
+      files = deletable;
+      dropRecord = await p.removeOwner(ProfileSources.nsCsRepo, url);
+    }
     if (Platform.isAndroid && files.isNotEmpty) {
       try {
         final raw = await _csChannel.invokeMethod<List<dynamic>>('deleteRepo', {
@@ -1044,8 +1132,10 @@ class CloudStreamManager extends ChangeNotifier {
         debugPrint('[cloudstream] deleteRepo failed: $e');
       }
     }
-    _repos.removeWhere((r) => (r['url'] ?? '').toString() == url);
-    _persistRepos();
+    if (dropRecord) {
+      _repos.removeWhere((r) => (r['url'] ?? '').toString() == url);
+      _persistRepos();
+    }
     notifyListeners();
   }
 
@@ -1159,12 +1249,20 @@ class CloudStreamManager extends ChangeNotifier {
   /// (case-insensitive). Any loaded providers not matched to a persisted repo
   /// are collected into a trailing synthetic "Other" group (only when present)
   /// — this covers sources loaded from the host cache before persistence.
-  List<CsRepoGroup> get repoGroups {
+  List<CsRepoGroup> get repoGroups => _repoGroups(all: false);
+
+  /// Every repo and plugin on the device, whoever has it (for a backup).
+  List<CsRepoGroup> get repoGroupsAll => _repoGroups(all: true);
+
+  /// [all] true = every repo and plugin on the device, whoever has it (for
+  /// attributing a source to its repo); false = the active profile's view.
+  List<CsRepoGroup> _repoGroups({required bool all}) {
     final groups = <CsRepoGroup>[];
     final claimed = <String>{}; // sourceIds already placed in a repo group
 
     for (final repo in _repos) {
       final repoUrl = (repo['url'] ?? '').toString();
+      if (!all && !_repoVisible(repoUrl)) continue;
       final repoTag = _csRepoTag(repoUrl);
       final files = <String>{};
       final rawFiles = repo['files'];
@@ -1184,6 +1282,7 @@ class CloudStreamManager extends ChangeNotifier {
       for (final p in _providers.values) {
         final sp = p.sourcePlugin;
         if (sp == null || claimed.contains(p.sourceId)) continue;
+        if (!all && !_owned(p)) continue;
         // Tagged file id → belongs to EXACTLY the repo whose url hashes to its
         // tag, so a same-named plugin from two repos no longer lands in both
         // groups (which made one toggle look like it moved the other). Legacy
@@ -1209,7 +1308,7 @@ class CloudStreamManager extends ChangeNotifier {
     }
 
     final orphans = _providers.values
-        .where((p) => !claimed.contains(p.sourceId))
+        .where((p) => !claimed.contains(p.sourceId) && (all || _owned(p)))
         .toList();
     if (orphans.isNotEmpty) {
       groups.add(
@@ -1240,11 +1339,22 @@ class CloudStreamManager extends ChangeNotifier {
   /// legacy un-tagged one — so a same-named plugin in ANOTHER repo stays its own
   /// separately (un)installable entry (that's what lets you install the second
   /// copy). Without [repoUrl] it's the legacy name-only check.
-  bool isPluginInstalled(String internalName, {String? repoUrl}) {
+  bool isPluginInstalled(
+    String internalName, {
+    String? repoUrl,
+    bool anyProfile = false,
+  }) => _matching(internalName, repoUrl).any((p) => anyProfile || _owned(p));
+
+  /// Loaded providers that came from [internalName]'s plugin file for this repo
+  /// (see [isPluginInstalled] for the legacy un-tagged rule).
+  Iterable<CloudStreamProvider> _matching(
+    String internalName,
+    String? repoUrl,
+  ) {
     final tag = (repoUrl != null && repoUrl.isNotEmpty)
         ? _csRepoTag(repoUrl)
         : null;
-    return _providers.values.any((p) {
+    return _providers.values.where((p) {
       final sp = p.sourcePlugin;
       if (sp == null || sp.split('@').first != internalName) return false;
       if (tag == null) return true; // legacy: any same-name install counts
@@ -1259,6 +1369,24 @@ class CloudStreamManager extends ChangeNotifier {
   /// off Android.
   Future<void> installPlugin(CsPluginMeta plugin, {String repoUrl = ''}) async {
     if (!Platform.isAndroid) return;
+    _requireOwnList();
+    final p = profiles;
+    if (p != null) {
+      final onDevice = _matching(plugin.internalName, repoUrl).toList();
+      if (onDevice.isNotEmpty && !onDevice.any(_owned)) {
+        // Already on the device for another profile: turning it on here needs
+        // no download.
+        for (final provider in onDevice) {
+          await p.addOwner(
+            ProfileSources.nsCs,
+            _ownKey(provider),
+            alreadyOnDevice: true,
+          );
+        }
+        notifyListeners();
+        return;
+      }
+    }
     try {
       final raw = await _csChannel
           .invokeMethod<List<dynamic>>('installPlugin', {
@@ -1268,6 +1396,15 @@ class CloudStreamManager extends ChangeNotifier {
             'repoUrl': repoUrl,
           });
       _rebuildFrom(raw);
+      if (p != null) {
+        final keys = {
+          for (final provider in _matching(plugin.internalName, repoUrl))
+            _ownKey(provider),
+        };
+        for (final key in keys) {
+          await p.addOwner(ProfileSources.nsCs, key, alreadyOnDevice: false);
+        }
+      }
       notifyListeners();
     } catch (e) {
       debugPrint('[cloudstream] installPlugin failed: $e');
@@ -1282,6 +1419,23 @@ class CloudStreamManager extends ChangeNotifier {
     String repoUrl = '',
   }) async {
     if (!Platform.isAndroid) return;
+    _requireOwnList();
+    final p = profiles;
+    if (p != null) {
+      // Take it off this profile; delete the file only when nobody has it left.
+      final keys = {
+        for (final provider in _matching(plugin.internalName, repoUrl))
+          if (_owned(provider)) _ownKey(provider),
+      };
+      var lastOwner = keys.isEmpty;
+      for (final key in keys) {
+        if (await p.removeOwner(ProfileSources.nsCs, key)) lastOwner = true;
+      }
+      if (!lastOwner) {
+        notifyListeners();
+        return;
+      }
+    }
     try {
       final raw = await _csChannel.invokeMethod<List<dynamic>>(
         'uninstallPlugin',
@@ -1343,20 +1497,32 @@ class CloudStreamManager extends ChangeNotifier {
   /// NOT install anything — the user installs plugins one by one via
   /// [installPlugin]. Returns the number of installable plugins the repo
   /// advertises. No-op on non-Android.
-  Future<int> addRepo(String rawUrl) async {
+  Future<int> addRepo(String rawUrl, {bool claim = true}) async {
     if (!Platform.isAndroid) return 0;
+    // [claim] false is the mega-repo bridge: a plugin registering more repos
+    // while it loads must not hand them to whoever is signed in.
+    if (claim) _requireOwnList();
     // Tidy the paste first: a link copied out of chat or a browser arrives
     // wrapped in <>/quotes, with a trailing full stop, or with no scheme at
     // all — and the native fetch rejects anything java.net.URL won't parse.
-    // Normalising here means the tidied URL is what gets stored and looked up
-    // below, so the repo isn't recorded under a string we can't fetch again.
-    final url = normalizeCsRepoUrl(rawUrl);
+    // A bare short code is resolved here too, so the URL that gets stored and
+    // looked up below is the real repo URL (and an already-installed repo is
+    // caught as a duplicate).
+    final url = await resolveCsRepoUrl(rawUrl);
     try {
       final repo = await _csChannel.invokeMethod<Map<dynamic, dynamic>>(
         'addRepo',
         {'url': url},
       );
+      final existed = csRepoUrlIsInstalled(_repos, url);
       _upsertRepo(repo, fallbackUrl: url);
+      if (claim) {
+        await profiles?.addOwner(
+          ProfileSources.nsCsRepo,
+          url,
+          alreadyOnDevice: existed,
+        );
+      }
       notifyListeners();
       final added = _repos.firstWhere(
         (r) => (r['url'] ?? '').toString() == url,
@@ -1498,7 +1664,7 @@ class CloudStreamManager extends ChangeNotifier {
           final url = call.arguments as String?;
           if (url != null && url.isNotEmpty) {
             try {
-              await addRepo(url);
+              await addRepo(url, claim: false);
             } catch (e) {
               debugPrint('[cloudstream] mega-repo addRepo failed: $e');
             }

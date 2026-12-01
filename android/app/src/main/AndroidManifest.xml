@@ -4,16 +4,38 @@
          declared here or release builds have no network at all (streaming,
          providers, downloads). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+    <!-- Phone remote: search for nearby TVs to pair with (never used for location). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s"/>
+    <!-- Android 11 and older need location to see nearby Bluetooth devices. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <!-- Requested only when the user starts custom phone voice search. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- Requested only when the phone remote scans the TV pairing QR. TVs have no
+         camera, so no camera feature is required. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
     <!-- Download progress notification (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- In-app update: install the downloaded APK via the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Foreground service so HLS downloads continue in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- Saving player screenshots to the gallery (gal); Android 10+ needs none. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
@@ -41,8 +63,29 @@
         android:icon="@mipmap/ic_launcher_crescent"
         android:banner="@drawable/tv_banner"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:fullBackupContent="@xml/companion_backup_rules"
+        android:dataExtractionRules="@xml/companion_extraction_rules"
         android:enableOnBackInvokedCallback="false"
         android:supportsRtl="true">
+        <service
+            android:name="com.ryanheise.audioservice.AudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService"/>
+            </intent-filter>
+        </service>
+        <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON"/>
+            </intent-filter>
+        </receiver>
+        <service android:name=".RemoteConnectionService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <!-- Phone remote QR pairing scanner (ZXing Android Embedded): portrait on phones. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="portrait"
+            tools:replace="android:screenOrientation"/>
         <!-- flutter_background_service declares this service but without a
              foregroundServiceType, which Android 14+ requires for dataSync.
              Same attrs as the plugin + the type (merged, no conflict). -->
@@ -103,6 +146,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
+<<<<<<< HEAD
                 <data android:scheme="AniAura" android:host="anilist-auth"/>
                 <data android:scheme="AniAura" android:host="mal-auth"/>
                 <data android:scheme="AniAura" android:host="simkl-auth"/>
@@ -112,6 +156,18 @@
                 <data android:scheme="AniAura" android:host="room"/>
                 <!-- TV pairing QR: AniAura://pair?code=… (see OpenLinkService). -->
                 <data android:scheme="AniAura" android:host="pair"/>
+=======
+                <data android:scheme="zangetsu" android:host="anilist-auth"/>
+                <data android:scheme="zangetsu" android:host="mal-auth"/>
+                <data android:scheme="zangetsu" android:host="simkl-auth"/>
+                <data android:scheme="zangetsu" android:host="mangabaka-auth"/>
+                <!-- Shared-title deep link: zangetsu://open?d=…&t=… (see OpenLinkService). -->
+                <data android:scheme="zangetsu" android:host="open"/>
+                <data android:scheme="zangetsu" android:host="room"/>
+                <!-- TV pairing QR: zangetsu://pair?code=… (see OpenLinkService). -->
+                <data android:scheme="zangetsu" android:host="pair"/>
+                <data android:scheme="zangetsu-remote" android:host="remote"/>
+>>>>>>> upstream/main
             </intent-filter>
             <!-- Keep the hostless Discord callback separate from tracker hosts. -->
             <intent-filter>
@@ -143,6 +199,25 @@
                 <data android:mimeType="application/vnd.apple.mpegurl"/>
             </intent-filter>
         </activity>
+
+        <!-- Continue Watching home-screen widget (2x2 and 4x2). Refreshed only
+             when the app pushes an update; no periodic wake-ups. -->
+        <receiver android:name=".ContinueWidgetWide" android:exported="false"
+            android:label="Continue Watching (wide)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_wide_info" />
+        </receiver>
+        <receiver android:name=".ContinueWidgetSmall" android:exported="false"
+            android:label="Continue Watching">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_small_info" />
+        </receiver>
 
         <!-- Home-screen icon choices. Each alias is the same MainActivity behind a
              different icon; exactly ONE is ever enabled, and AppIconService flips
@@ -292,6 +367,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

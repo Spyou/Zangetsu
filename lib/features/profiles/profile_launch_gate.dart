@@ -104,7 +104,12 @@ class _ProfileLaunchGateState extends State<ProfileLaunchGate> {
       _deferContent = true;
     });
     final store = sl<ViewerProfileStore>();
-    if (checkLaunchPreference && store.askOnLaunch) {
+    // One profile has nothing to choose between, so go straight in. A locked
+    // profile still reaches the picker below, so its lock is enforced. Only
+    // trust the count once this account's profiles have loaded: right after
+    // a first sign-in the list can still be the phone's single local one.
+    final onlyOne = store.isLoadedForCurrentUser && store.profiles.length == 1;
+    if (checkLaunchPreference && store.askOnLaunch && !onlyOne) {
       _pickerShown = true;
       if (mounted) _showPicker();
       return;
@@ -169,7 +174,17 @@ class _ProfileLaunchGateState extends State<ProfileLaunchGate> {
   Future<void> _popPicker(BuildContext pickerContext) async {
     // Wait until the dock and the enabled source Hero both have a layout.
     await WidgetsBinding.instance.endOfFrame;
-    if (pickerContext.mounted) Navigator.of(pickerContext).pop();
+    if (!pickerContext.mounted) return;
+    final navigator = Navigator.of(pickerContext);
+    final route = ModalRoute.of(pickerContext);
+    // Close the picker itself. A blind pop() closes whatever is on top, and a
+    // prompt (update dialog, sheet) pushed during the avatar animation would
+    // be closed instead, leaving the picker up underneath it.
+    if (route == null || route.isCurrent) {
+      navigator.pop(); // normal path, keeps the fade + Hero
+    } else if (route.isActive) {
+      navigator.removeRoute(route);
+    }
   }
 
   @override

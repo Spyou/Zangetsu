@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/media_item.dart';
+import '../poster_source/custom_poster_prefs.dart';
 import '../stremio/stremio_poster_shape.dart';
 import '../theme/app_colors.dart';
 import '../playback/playback_prefs.dart';
@@ -26,6 +27,7 @@ class TvPosterTile extends StatelessWidget {
     this.progressBadge,
     this.topRightBadge,
     this.logoItem,
+    this.surface,
     required this.onTap,
     this.onLongPress,
     this.autofocus = false,
@@ -47,6 +49,7 @@ class TvPosterTile extends StatelessWidget {
   final String? progressBadge;
   final Widget? topRightBadge;
   final MediaItem? logoItem;
+  final CustomPosterSurface? surface;
 
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -90,6 +93,7 @@ class TvPosterTile extends StatelessWidget {
                   builder: (context, constraints) => PosterCard(
                     title: title,
                     logoItem: logoItem,
+                    surface: surface,
                     imageUrl: imageUrl,
                     wideImageUrl: wideImageUrl,
                     headers: headers,

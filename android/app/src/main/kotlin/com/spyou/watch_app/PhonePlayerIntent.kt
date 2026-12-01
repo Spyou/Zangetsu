@@ -15,6 +15,8 @@ object PhonePlayerIntent {
     const val EXTRA_URL = "url"
     const val EXTRA_HEADERS = "headers"          // flat String[]: k,v,k,v
     const val EXTRA_MIME = "mimeType"
+    const val EXTRA_DRM_KID = "drmKid"           // clearkey id/key (base64url)
+    const val EXTRA_DRM_KEY = "drmKey"
     const val EXTRA_POSITION = "positionMs"      // start (resume) position
     const val EXTRA_TITLE = "title"
     const val EXTRA_EP_LABEL = "episodeLabel"
@@ -40,13 +42,15 @@ object PhonePlayerIntent {
     const val EXTRA_SUB_SCALE = "subtitleScale"
     const val EXTRA_SUB_FG = "subtitleFgColor"
     const val EXTRA_SUB_BG_COLOR = "subtitleBgColor"
-    const val EXTRA_SUB_EDGE_TYPE = "subtitleEdgeType"
+    const val EXTRA_SUB_OUTLINE_TYPE = "subtitleOutlineType"
+    const val EXTRA_SUB_OUTLINE_WIDTH = "subtitleOutlineWidth"
     const val EXTRA_SUB_EDGE_COLOR = "subtitleEdgeColor"
     const val EXTRA_SUB_PREFERENCE = "subtitlePreference"
     const val EXTRA_SUB_POSITION = "subtitlePosition"
     const val EXTRA_SUB_FONT = "subtitleFontPath"
     const val EXTRA_AUTO_RESUME = "autoResume"
     const val EXTRA_AUTO_PIP = "autoPip"
+    const val EXTRA_IN_APP_MINI_PLAYER = "inAppMiniPlayer"
     const val EXTRA_KEEP_SCREEN_ON = "keepScreenOn"
     const val EXTRA_AUTOPLAY_NEXT = "autoplayNext"
     const val EXTRA_MEGA_SKIP = "megaSkip"
@@ -56,6 +60,8 @@ object PhonePlayerIntent {
     const val EXTRA_BUF_MAX_MS = "maxBufferMs"
     const val EXTRA_BUF_BYTES = "targetBufferBytes"
     const val EXTRA_BUF_BACK_MS = "backBufferMs"
+    const val EXTRA_BUF_START_MS = "startBufferMs"
+    const val EXTRA_BUF_REBUFFER_MS = "rebufferMs"
     const val EXTRA_COVER = "cover"
     const val EXTRA_COVER_HEADERS = "coverHeaders" // flat String[]: k,v,k,v
 

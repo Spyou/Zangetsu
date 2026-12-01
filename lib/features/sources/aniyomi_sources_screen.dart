@@ -1,3 +1,6 @@
+import 'locked_sources_banner.dart';
+import '../../core/profiles/profile_sources.dart';
+import '../../core/ui/global_messenger.dart';
 import 'dart:io';
 import 'package:watch_app/core/hive/safe_box.dart';
 
@@ -26,9 +29,11 @@ import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/states.dart';
-import 'aniyomi_repo_tab.dart' show kAniyomiReposBoxName, AniyomiAddRepoDialog, AniyomiRepoTab;
+import 'aniyomi_repo_tab.dart'
+    show kAniyomiReposBoxName, AniyomiAddRepoDialog, AniyomiRepoTab;
 import 'source_language_sheet.dart';
 import 'sources_search_field.dart';
+import 'sources_ui.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../l10n/l10n.dart';
 
@@ -70,28 +75,63 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
       await openBoxSafely<String>(kAniyomiReposBoxName);
     }
     final box = Hive.box<String>(kAniyomiReposBoxName);
-    if (mounted) setState(() => _aniyomiRepoUrls = box.values.toList());
+    if (mounted) setState(() => _aniyomiRepoUrls = _visibleRepos(box));
   }
+
+  /// The repos the ACTIVE profile has added (the list in the box is shared).
+  List<String> _visibleRepos(Box<String> box) =>
+      sl.isRegistered<ProfileSources>()
+      ? sl<ProfileSources>().ownedOf(ProfileSources.nsAniRepo, box.values)
+      : box.values.toList();
 
   Future<void> _addAniyomiRepo(String url) async {
     if (!Hive.isBoxOpen(kAniyomiReposBoxName)) {
       await openBoxSafely<String>(kAniyomiReposBoxName);
     }
     final box = Hive.box<String>(kAniyomiReposBoxName);
-    if (box.values.contains(url)) return;
-    await box.add(url);
-    if (mounted) setState(() => _aniyomiRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    final existed = box.values.contains(url);
+    if (existed &&
+        (owners == null || owners.isVisible(ProfileSources.nsAniRepo, url))) {
+      return;
+    }
+    if (!existed) await box.add(url);
+    await owners?.addOwner(
+      ProfileSources.nsAniRepo,
+      url,
+      alreadyOnDevice: existed,
+    );
+    if (mounted) setState(() => _aniyomiRepoUrls = _visibleRepos(box));
   }
 
   Future<void> _removeAniyomiRepo(String url) async {
     if (!Hive.isBoxOpen(kAniyomiReposBoxName)) return;
     final box = Hive.box<String>(kAniyomiReposBoxName);
-    final key = box.toMap().entries
+    final key = box
+        .toMap()
+        .entries
         .where((e) => e.value == url)
         .map((e) => e.key)
         .firstOrNull;
-    if (key != null) await box.delete(key);
-    if (mounted) setState(() => _aniyomiRepoUrls = box.values.toList());
+    final owners = sl.isRegistered<ProfileSources>()
+        ? sl<ProfileSources>()
+        : null;
+    if (owners != null && owners.isLocked) {
+      showGlobalSnack("This profile uses the main profile's sources.");
+      return;
+    }
+    // Only this profile's copy goes; the repo is dropped when nobody has it.
+    final last =
+        owners == null ||
+        await owners.removeOwner(ProfileSources.nsAniRepo, url);
+    if (key != null && last) await box.delete(key);
+    if (mounted) setState(() => _aniyomiRepoUrls = _visibleRepos(box));
   }
 
   /// Shows the add-repo dialog and, on a chosen URL, persists it directly.
@@ -100,7 +140,9 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
   Future<void> _showAddAniyomiRepoDialog(BuildContext context) async {
     final Set<String> alreadyAdded = {};
     if (Hive.isBoxOpen(kAniyomiReposBoxName)) {
-      alreadyAdded.addAll(Hive.box<String>(kAniyomiReposBoxName).values);
+      alreadyAdded.addAll(
+        _visibleRepos(Hive.box<String>(kAniyomiReposBoxName)),
+      );
     }
     final url = await showDialog<String>(
       context: context,

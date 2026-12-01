@@ -1,3 +1,5 @@
+import '../profiles/profile_scope.dart';
+import '../profiles/profile_sources.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert' show jsonEncode, utf8;
@@ -256,6 +258,7 @@ class StremioManager extends ChangeNotifier {
     this.streamsTtl = const Duration(seconds: 30),
     this.allowHttp = false,
     this.maxCacheEntries = 200,
+    this.profiles,
   }) : _client = client ?? StremioClient(allowHttp: allowHttp),
        _secrets = secrets ?? const StremioSecureStore(),
        _clock = clock ?? DateTime.now;
@@ -273,6 +276,26 @@ class StremioManager extends ChangeNotifier {
   final Duration streamsTtl;
   final bool allowHttp;
   final int maxCacheEntries;
+
+  /// Which profile has which addon. Null = one shared list (tests, older wiring).
+  /// The addon itself is stored once; this only decides who sees and has it on.
+  final ProfileSources? profiles;
+
+  /// A profile on the main profile's list can look but not change it.
+  void _requireOwnList() {
+    if (profiles?.isLocked ?? false) {
+      throw const StremioInstallException(
+        "This profile uses the main profile's sources.",
+      );
+    }
+  }
+
+  bool _visible(StremioInstallation i) =>
+      profiles == null ||
+      // The built-in metadata addon is the app's own catalogue: every profile
+      // keeps it, whatever list it has.
+      i.id == defaultMetadataId ||
+      profiles!.isVisible(ProfileSources.nsStremio, i.id);
 
   final Map<String, StremioInstallation> _installations = {};
   final LinkedHashMap<String, _Cached> _cache = LinkedHashMap();
@@ -298,6 +321,13 @@ class StremioManager extends ChangeNotifier {
   var _initialized = false;
   var _sequence = 0;
   var _revision = 0;
+  var _listeningToProfiles = false;
+
+  void _profilesChanged() {
+    _cache.clear();
+    _revision++;
+    notifyListeners();
+  }
 
   bool get isInitialized => _initialized;
 
@@ -305,14 +335,31 @@ class StremioManager extends ChangeNotifier {
   /// pickers and Home can refresh without polling the box.
   int get revision => _revision;
 
-  List<StremioInstallation> get installations {
-    final list = _installations.values.toList()
-      ..sort((a, b) {
-        final byCreated = (a.position ?? a.createdAt).compareTo(
-          b.position ?? b.createdAt,
-        );
-        return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
-      });
+  List<StremioInstallation> get installations => _installationsFor(null);
+
+  /// The addons [profileId] (default: the active one) has, with that profile's
+  /// own on/off switch applied.
+  List<StremioInstallation> _installationsFor(String? profileId) {
+    final p = profiles;
+    if (p != null && !_listeningToProfiles) {
+      _listeningToProfiles = true;
+      p.revision.addListener(_profilesChanged);
+    }
+    final list =
+        [
+          for (final i in _installations.values)
+            if (p == null ||
+                i.id == defaultMetadataId ||
+                p.isVisible(ProfileSources.nsStremio, i.id, profileId))
+              p != null && p.isOff(ProfileSources.nsStremio, i.id, profileId)
+                  ? i.copyWith(enabled: false)
+                  : i,
+        ]..sort((a, b) {
+          final byCreated = (a.position ?? a.createdAt).compareTo(
+            b.position ?? b.createdAt,
+          );
+          return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+        });
     return List.unmodifiable(list);
   }
 
@@ -437,10 +484,24 @@ class StremioManager extends ChangeNotifier {
       _write(() => _install(rawUrl));
 
   Future<StremioInstallation> _install(String rawUrl) async {
+    _requireOwnList();
     await init();
     final base = _normalize(rawUrl);
     final digest = _digest(base);
-    if (_installations.values.any((i) => i.urlDigest == digest)) {
+    final existing = _installations.values
+        .where((i) => i.urlDigest == digest)
+        .firstOrNull;
+    if (existing != null) {
+      // Already on the device. If the active profile doesn't have it yet this
+      // is just turning it on for them; otherwise it's a real duplicate.
+      if (profiles != null && !_visible(existing)) {
+        await profiles!.addOwner(
+          ProfileSources.nsStremio,
+          existing.id,
+          alreadyOnDevice: true,
+        );
+        return existing;
+      }
       throw const StremioInstallException('addon is already installed');
     }
     final manifest = await _client.manifest(base);
@@ -463,6 +524,11 @@ class StremioManager extends ChangeNotifier {
       rethrow;
     }
     _installations[id] = installation;
+    await profiles?.addOwner(
+      ProfileSources.nsStremio,
+      id,
+      alreadyOnDevice: false,
+    );
     _cache.clear();
     _store('m|$id|0', manifest, manifestTtl);
     _revision++;
@@ -591,10 +657,21 @@ class StremioManager extends ChangeNotifier {
       _write(() => _setEnabled(id, enabled));
 
   Future<void> _setEnabled(String id, bool enabled) async {
+    _requireOwnList();
     await init();
     final current = _require(id);
     id = current.id;
-    if (current.enabled == enabled) return;
+    final p = profiles;
+    if (p != null && id != defaultMetadataId) {
+      // The profile's own switch; the addon stays on while anyone has it on.
+      await p.setOff(ProfileSources.nsStremio, id, !enabled);
+      enabled = p.anyOn(ProfileSources.nsStremio, id);
+    }
+    if (current.enabled == enabled) {
+      _revision++;
+      notifyListeners();
+      return;
+    }
     final updated = current.copyWith(
       enabled: enabled,
       revision: current.revision + 1,
@@ -631,9 +708,19 @@ class StremioManager extends ChangeNotifier {
   Future<void> remove(String id) => _write(() => _remove(id));
 
   Future<void> _remove(String id) async {
+    _requireOwnList();
     await init();
     final installation = _require(id);
     id = installation.id;
+    final p = profiles;
+    if (p != null &&
+        id != defaultMetadataId &&
+        !await p.removeOwner(ProfileSources.nsStremio, id)) {
+      // Another profile still has it: only this profile's copy goes.
+      _revision++;
+      notifyListeners();
+      return;
+    }
     final box = await _box;
     if (id == defaultMetadataId ||
         installation.manifestId == 'com.linvo.cinemeta') {

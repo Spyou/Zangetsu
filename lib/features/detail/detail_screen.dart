@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -6,6 +8,7 @@ import 'package:cue/cue.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -17,7 +20,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/zmode/season_chain.dart';
 import '../../core/zmode/metadata_provider_prefs.dart';
+import '../../core/ui/adaptive_layout.dart';
 import '../../core/ui/poster_card.dart';
+import '../../core/metadata/title_badges.dart';
+import 'letterbox_detector.dart';
+import '../../core/ui/backdrop_focus.dart';
+import '../../core/ui/image_fade.dart';
 import '../../core/ui/detail_prefs.dart';
 import '../../core/ui/poster_palette.dart';
 import '../../core/ui/mobile_hero_art.dart';
@@ -131,6 +139,7 @@ import '../../core/ui/badge.dart';
 import '../../core/ui/route_observer.dart';
 import '../../core/ui/states.dart';
 import '../player/player_screen.dart';
+import '../companion/remote_session.dart';
 import '../player/episode_player_route.dart';
 import '../player/tv_playback_launch.dart';
 import '../reader/manga_reader_screen.dart';
@@ -149,6 +158,16 @@ part 'detail_tabs.dart';
 part 'detail_skeleton.dart';
 
 part 'detail_screen_tv.dart';
+
+Future<void> _changeEpisodeVersion(
+  BuildContext context,
+  String category,
+) async {
+  final switched = await context.read<DetailCubit>().setCategory(category);
+  if (!switched && context.mounted) {
+    showAppToast(context, context.l10n.somethingWentWrong);
+  }
+}
 
 /// Last-resort friendly name for a [sourceId] that's neither a loaded JS nor CS
 /// provider (e.g. its source was uninstalled): drop the `cs:` prefix and the
@@ -382,8 +401,16 @@ SearchScreen detailTitleSearchScreen({
 );
 
 class DetailScreen extends StatelessWidget {
-  const DetailScreen({super.key, required this.item, this.prefer});
+  const DetailScreen({
+    super.key,
+    required this.item,
+    this.prefer,
+    this.initialTab = 0,
+  });
   final MediaItem item;
+
+  /// Which page opens first: 0 Overview, 1 Episodes (or Chapters), 2 Comments.
+  final int initialTab;
 
   /// Read this title from a specific metadata catalogue. Set when it was
   /// opened from a tracker that has one, so an AniList library entry shows
@@ -411,7 +438,7 @@ class DetailScreen extends StatelessWidget {
         // label agree instead of one naming AniList over MAL's data.
         prefer: prefer ?? _preferFromName(item.savedFrom),
       )..load(),
-      child: _DetailView(item: item, prefer: prefer),
+      child: _DetailView(item: item, prefer: prefer, initialTab: initialTab),
     );
   }
 }
@@ -420,22 +447,24 @@ class _CueDetailRoute extends PageRouteBuilder<void>
     with CueModalRouteMixin<void> {
   _CueDetailRoute({required super.pageBuilder})
     : super(
-        transitionDuration: const Duration(milliseconds: 340),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
-        transitionsBuilder: (_, animation, _, child) => SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
+        transitionDuration: const Duration(milliseconds: 350),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        // A fade, not a slide: the page eases in over 350ms on a long soft
+        // curve and leaves in 220ms. The curve is applied by the motion below,
+        // so the animation value is already shaped when it reaches here.
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
       );
 
   @override
-  CueMotion get motion => const Spring.smooth();
+  CueMotion get motion => const CueMotion.curved(
+    Duration(milliseconds: 350),
+    curve: Cubic(0.5, 0, 0.14, 1),
+  );
 
   @override
-  CueMotion? get reverseMotion => const Spring.snappy();
+  CueMotion? get reverseMotion =>
+      const CueMotion.easeIn(Duration(milliseconds: 220));
 
   @override
   AnimationStatusListener? get onAnimationStatusChanged => null;
@@ -453,8 +482,9 @@ class _CueDetailRoute extends PageRouteBuilder<void>
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DetailView extends StatefulWidget {
-  const _DetailView({required this.item, this.prefer});
+  const _DetailView({required this.item, this.prefer, this.initialTab = 0});
   final MediaItem item;
+  final int initialTab;
 
   /// The catalogue this title was opened from, so the name matches the data.
   final PreferredProvider? prefer;
@@ -464,8 +494,80 @@ class _DetailView extends StatefulWidget {
 }
 
 class _DetailViewState extends State<_DetailView>
-    with SingleTickerProviderStateMixin {
-  static const double _expandedHeight = 320;
+    with TickerProviderStateMixin {
+  /// Banner height: tall, scaling with the screen width (about 490px on a
+  /// typical phone). Set from the screen size each time the page builds.
+  double _heroHeight = 320;
+  static double _heroFor(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final h = (size.width * 1.25).clamp(380.0, 560.0);
+    if (!isTabletLayout(context)) return h;
+    // Tablet: the same banner, but never taller than ~60% of the screen so
+    // Play and the source row are still on screen without scrolling.
+    if (isWideTabletLayout(context)) {
+      // Wide: a shorter banner, so the buttons and the tabs start on screen.
+      return (size.height * 0.45).clamp(300.0, 560.0);
+    }
+    return h.clamp(380.0, math.max(380.0, size.height * 0.6));
+  }
+
+  /// Tablet only. Below ~840dp wide: the same single column as the phone,
+  /// centred at a readable width. Wider: everything shares one left edge (title
+  /// on the banner, a left column of buttons, then the tabs and content across
+  /// the width). A phone gets [slivers] back as is.
+  List<Widget> _tabletSlivers(BuildContext context, List<Widget> slivers) {
+    if (!isTabletLayout(context)) return slivers;
+    if (isWideTabletLayout(context) && slivers.length >= 3) {
+      // Wide: one left-aligned column of buttons under the banner, on the same
+      // edge as the title above and the tabs below.
+      final inset =
+          wideSideInset(context) - 16; // the blocks carry their own 16
+      return [
+        for (var i = 0; i < slivers.length; i++)
+          if (i > 0 &&
+              i < slivers.length - 1 &&
+              slivers[i] is SliverToBoxAdapter &&
+              (slivers[i] as SliverToBoxAdapter).child != null)
+            SliverToBoxAdapter(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 520 + inset),
+                  child: Padding(
+                    padding: EdgeInsets.only(left: inset),
+                    child: (slivers[i] as SliverToBoxAdapter).child,
+                  ),
+                ),
+              ),
+            )
+          else
+            slivers[i],
+      ];
+    }
+    return [
+      for (final s in slivers)
+        if (s is SliverToBoxAdapter && s.child != null)
+          SliverToBoxAdapter(child: tabletColumn(context, s.child!))
+        else
+          s,
+    ];
+  }
+
+  /// The tab pages as the NestedScrollView body.
+  Widget _tabletBody(BuildContext context, Widget pages) {
+    if (!isTabletLayout(context)) return pages;
+    if (isWideTabletLayout(context)) {
+      // The tabs' own 16 + this gives the same left edge as everything above.
+      final w = MediaQuery.sizeOf(context).width;
+      final side = math.max(0.0, (w - kWideContentWidth) / 2) + 16;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: pages,
+      );
+    }
+    return tabletColumn(context, pages);
+  }
+
   bool _showAppBarTitle = false;
   bool _hasEntered = false;
   Animation<double>? _routeAnimation;
@@ -503,15 +605,21 @@ class _DetailViewState extends State<_DetailView>
 
   Timer? _prefetchTimer;
 
-  // Filler episode numbers (from Jikan by MAL id), for the "Filler" badge in the
+  // Filler episode numbers (from Tenrai by MAL id), for the "Filler" badge in the
   // episode list. Fetched once per malId; empty for non-anime / unlisted shows.
   Set<int> _fillerEps = const {};
   int? _fillerForMal;
   void _ensureFiller(int? malId) {
-    if (malId == null || malId == _fillerForMal) return;
+    if (malId == _fillerForMal) return;
     _fillerForMal = malId;
+    _fillerEps = malId == null
+        ? const {}
+        : FillerService.instance.peekCache(malId) ?? const {};
+    if (malId == null) return;
     FillerService.instance.fillerEpisodes(malId).then((s) {
-      if (mounted && s.isNotEmpty) setState(() => _fillerEps = s);
+      if (mounted && _fillerForMal == malId && s.isNotEmpty) {
+        setState(() => _fillerEps = s);
+      }
     });
   }
 
@@ -521,11 +629,44 @@ class _DetailViewState extends State<_DetailView>
   // you scrolled deeper into the episode list. NestedScrollView.controller drives
   // the OUTER viewport only, so its offset stays past the threshold once the hero
   // has collapsed — the title stays visible no matter how far the body scrolls.
+  /// How far the page has been pulled down past its top, in px (0 at rest).
+  /// The banner zooms with it, then eases back when the finger lifts.
+  final ValueNotifier<double> _pull = ValueNotifier<double>(0);
+  double _pullFrom = 0;
+  late final AnimationController _pullBack =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 280),
+      )..addListener(() {
+        _pull.value =
+            _pullFrom * (1 - Curves.easeOutCubic.transform(_pullBack.value));
+      });
+
+  static const double _maxPull = 160;
+
+  bool _onScrollNotification(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is OverscrollNotification &&
+        n.overscroll < 0 &&
+        n.dragDetails != null) {
+      // Pulling down while already at the top: the page does not move, the
+      // banner grows instead. Halved, so it feels like pulling on rubber.
+      _pullBack.stop();
+      _pull.value = (_pull.value - n.overscroll * 0.55).clamp(0, _maxPull);
+    } else if (n is ScrollEndNotification && _pull.value > 0) {
+      _pullFrom = _pull.value;
+      _pullBack.forward(from: 0);
+    }
+    return false;
+  }
+
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
 
   late final TabController _tabController = TabController(
-    length: 4,
+    animationDuration: Duration.zero,
+    initialIndex: widget.initialTab.clamp(0, 2),
+    length: 3,
     vsync: this,
   );
 
@@ -576,6 +717,16 @@ class _DetailViewState extends State<_DetailView>
     _loadTmdbBanner();
     _schedulePlayerWarmup();
     // Discord Rich Presence: "Looking at <title>" while this detail is open.
+    // Phone remote: tell the paired TV which title the phone is looking at,
+    // so it can show an "On your phone" banner. Best effort; errors ignored.
+    final remote = RemoteSession.instance;
+    if (remote.remoteMode && remote.connected) {
+      unawaited(
+        remote
+            .command('browseStatus', {'title': widget.item.title})
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
     if (sl.isRegistered<DiscordRpc>()) {
       sl<DiscordRpc>().setBrowsing(
         title: widget.item.title,
@@ -650,6 +801,7 @@ class _DetailViewState extends State<_DetailView>
   /// one has actually resolved — and back to text if it fails to load).
   Widget _headerTitleText(String title) => Text(
     title,
+    textAlign: TextAlign.center,
     style: AppText.largeTitle.copyWith(fontSize: 28),
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
@@ -714,6 +866,8 @@ class _DetailViewState extends State<_DetailView>
     _prefetchTimer?.cancel();
     // Back to generic "Browsing" when leaving the detail.
     if (sl.isRegistered<DiscordRpc>()) sl<DiscordRpc>().setBrowsing();
+    _pullBack.dispose();
+    _pull.dispose();
     _scrollController.dispose();
     _tint.removeListener(_onTintChanged);
     ThemeController.revision.removeListener(_onThemeRevision);
@@ -769,27 +923,9 @@ class _DetailViewState extends State<_DetailView>
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final shouldShow =
-        _scrollController.offset > (_expandedHeight - kToolbarHeight - 24);
+        _scrollController.offset > (_heroHeight - kToolbarHeight - 24);
     if (shouldShow != _showAppBarTitle) {
       setState(() => _showAppBarTitle = shouldShow);
-    }
-  }
-
-  /// Switch to [index] AND collapse the header so the tab's content is actually
-  /// in view — otherwise tapping "… more"/"Read more" silently changes a tab
-  /// that's still below the fold (feels like nothing happened). Animates both
-  /// for a smooth transition into the Cast / Details tab.
-  void _revealTab(int index) {
-    _tabController.animateTo(index);
-    if (_scrollController.hasClients) {
-      final target = _scrollController.position.maxScrollExtent;
-      if (_scrollController.offset < target - 1) {
-        _scrollController.animateTo(
-          target,
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.easeOutCubic,
-        );
-      }
     }
   }
 
@@ -1026,6 +1162,12 @@ class _DetailViewState extends State<_DetailView>
 
   /// Toggle new-episode (or new-chapter) alerts for this show. On subscribe we
   /// seed the baseline to the current count so only FUTURE ones alert.
+  /// The source's real name, or null when all we have is its id.
+  String? _knownSourceName(String sourceId) {
+    final name = sl<CatalogueRepository>().displayName(sourceId);
+    return name.isEmpty || name == sourceId ? null : name;
+  }
+
   Future<void> _toggleSubscribe(MediaDetail detail) async {
     final store = sl<SubscriptionStore>();
     final item = widget.item;
@@ -1046,6 +1188,8 @@ class _DetailViewState extends State<_DetailView>
           cover: item.cover,
           coverHeaders: item.coverHeaders,
           lastCount: detail.episodes.length,
+          // Kept so a restored show can name the source it needs.
+          sourceName: _knownSourceName(item.sourceId),
           mode: detail.type == ProviderType.novel
               ? ContentMode.novel
               : detail.type == ProviderType.manga
@@ -1077,37 +1221,32 @@ class _DetailViewState extends State<_DetailView>
 
   // ── Cross-source player launch — PRESERVED EXACTLY ────────────────────────
 
-  /// Resolve every mirror for an episode, behind a blocking spinner.
-  ///
-  /// Deliberately not the fast path. Fast returns on the first usable link and
-  /// leaves the rest resolving in the background, so a chooser built from it
-  /// often shows one server out of several — you'd be picking from a list that
-  /// isn't finished. Waiting costs a few seconds and shows the real choice.
-  Future<List<VideoSource>> _resolveWithProgress(Episode ep) async {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
+  /// Feeds late mirrors into an open Play-mirror sheet. CloudStream keeps
+  /// resolving after the first link; everything else reports done at once, so
+  /// this ends on the first poll for them. Capped so it can never spin.
+  Future<void> _pollMoreMirrors(
+    Episode ep,
+    ValueNotifier<List<VideoSource>> live,
+    ValueNotifier<bool> loadingMore,
+    bool Function() closed,
+  ) async {
+    final repo = sl<CatalogueRepository>();
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
     try {
-      // Through the router, like every other playback path on this screen.
-      // Asking SourceRepository directly worked on a source page and could
-      // never work on a metadata one: `zm` is a pseudo source with nothing to
-      // resolve, so Play mirror always reported "no sources" for a title that
-      // played perfectly from the same row. The router hands a zm:// url to
-      // MetadataRepository, which resolves it to the real source's episode
-      // first — exactly what Play already does.
-      return await sl<CatalogueRepository>().sources(
-        ep.url,
-        sourceId: widget.item.sourceId,
-        fast: false,
-      );
-    } catch (_) {
-      // A dead source shouldn't leave a spinner on screen; the caller reports
-      // the empty result as "no sources found".
-      return const [];
+      while (!closed() && DateTime.now().isBefore(deadline)) {
+        final r = await repo.polledSources(
+          ep.url,
+          sourceId: widget.item.sourceId,
+        );
+        if (closed()) return;
+        final seen = {for (final s in live.value) s.url};
+        final fresh = r.sources.where((s) => !seen.contains(s.url)).toList();
+        if (fresh.isNotEmpty) live.value = [...live.value, ...fresh];
+        if (r.done) return;
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      }
     } finally {
-      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (!closed()) loadingMore.value = false;
     }
   }
 
@@ -1280,23 +1419,22 @@ class _DetailViewState extends State<_DetailView>
 
       case EpisodeAction.playMirror:
         if (usesStremioLinks(widget.item.sourceId)) {
-          await _openPlayer(episodes, index, detail, category);
+          // Always the sheet here, even when a link is remembered: this is
+          // how you choose again.
+          final stremioPick = await _pickStremioSource(episodes, index, detail);
+          if (!mounted || stremioPick == null) return;
+          await _openPlayer(
+            episodes,
+            index,
+            detail,
+            category,
+            initialSource: stremioPick,
+          );
           return;
         }
-        // Scraping takes seconds, unlike every other row here, so the wait is
-        // shown rather than left as a dead long-press.
-        final sources = await _resolveWithProgress(ep);
-        if (!mounted) return;
-        if (sources.isEmpty) {
-          showAppToast(context, context.l10n.noSourcesFoundForThisEpisode);
-          return;
-        }
-        final picked = await showMirrorSheet(
-          context,
-          episodeLabel: label,
-          sources: sources,
-        );
+        final picked = await _pickMirror(ep, label);
         if (picked == null || !mounted) return;
+        _rememberPick(picked);
         // The pick applies to this episode and nothing else — no label saved.
         // Remembering it meant re-finding the mirror by label on the next
         // open, and when that list came back without it the language fallback
@@ -1458,6 +1596,90 @@ class _DetailViewState extends State<_DetailView>
     }
   }
 
+  /// With "choose link before playing" on, a pick is also this title's
+  /// remembered server, so the next play (and auto-next) re-picks it without
+  /// asking. Same store the player's Sources sheet writes. Stremio does this
+  /// itself in the player.
+  void _rememberPick(VideoSource picked) {
+    final label = picked.label?.trim();
+    if (!sl<PlaybackPrefs>().chooseLinkFirst ||
+        label == null ||
+        label.isEmpty ||
+        IncognitoMode.on) {
+      return;
+    }
+    unawaited(
+      sl<TitlePrefsStore>()
+          .setSourceLabel(widget.item.sourceId, widget.item.url, label)
+          .catchError((_) {}),
+    );
+  }
+
+  /// Resolves [ep]'s links and lets the viewer pick one. Null when there are
+  /// none, or the sheet was dismissed. Shared by Play mirror and the
+  /// "choose link before playing" setting.
+  Future<VideoSource?> _pickMirror(Episode ep, String label) async {
+    // The sheet opens at once and fills in: a fast resolve first (cached or
+    // prefetched links are instant), then the rest as they land (see
+    // _pollMoreMirrors). Retry restarts the same load without closing it.
+    final live = ValueNotifier<List<VideoSource>>(const []);
+    final loadingMore = ValueNotifier<bool>(true);
+    var closed = false;
+    var run = 0;
+    Future<void> load() async {
+      final mine = ++run;
+      bool stale() => closed || mine != run;
+      live.value = const [];
+      loadingMore.value = true;
+      try {
+        // Through the router, like every other playback path on this screen
+        // (a zm:// url only resolves there).
+        final first = await sl<CatalogueRepository>().sources(
+          ep.url,
+          sourceId: widget.item.sourceId,
+          fast: true,
+        );
+        if (stale()) return;
+        live.value = first;
+      } catch (_) {
+        // A dead source just leaves the list empty; the sheet says so.
+      }
+      if (stale()) return;
+      await _pollMoreMirrors(ep, live, loadingMore, stale);
+    }
+
+    unawaited(load());
+    final picked = await showMirrorSheet(
+      context,
+      episodeLabel: label,
+      live: live,
+      loadingMore: loadingMore,
+      lastUsedLabel: sl<TitlePrefsStore>().sourceLabel(
+        widget.item.sourceId,
+        widget.item.url,
+      ),
+      onRetry: () => unawaited(load()),
+    );
+    closed = true;
+    live.dispose();
+    loadingMore.dispose();
+    return mounted ? picked : null;
+  }
+
+  /// Whether this play will be sent to the connected TV by [PlayerScreen]'s
+  /// 'Play on TV' form, so the phone's link sheets (Stremio links, "choose
+  /// link before playing", the external player's pick) must not open: the TV
+  /// picks its own link. Evaluates [PlayerScreen.sendsToTv] with the same
+  /// inputs the pushed [PlayerScreen] gets, so the two always agree (no TV
+  /// connected, or a long-press player or mirror choice, keeps the phone);
+  /// downloads return earlier. Otherwise the sheets behave exactly as before.
+  bool _sendsToTv({PlayerChoice? playerOverride, VideoSource? initialSource}) =>
+      PlayerScreen.sendsToTv(
+        sourceId: widget.item.sourceId,
+        initialSource: initialSource,
+        playerOverride: playerOverride?.package,
+      );
+
   Future<void> _openPlayer(
     List<Episode> episodes,
     int index,
@@ -1472,6 +1694,15 @@ class _DetailViewState extends State<_DetailView>
     /// adaptive default. One-shot — the cubit clears it after this episode.
     VideoSource? initialSource,
   }) async {
+    // Live channels always use the Android player: it decrypts DRM channels and
+    // has live controls, mpv has neither. iOS has no other player, so it stays
+    // on mpv. An explicit long-press choice still wins.
+    if (detail.isLive &&
+        playerOverride == null &&
+        Platform.isAndroid &&
+        !sl<AppMode>().isTv) {
+      playerOverride = (package: PlaybackPrefs.androidPlayerId, label: '');
+    }
     // A finished download of this exact episode plays from disk — no sweep,
     // no links, no waiting. Exact keys first, then the source episode URL,
     // then MAL id + number — so a file saved from a source page is still
@@ -1508,7 +1739,24 @@ class _DetailViewState extends State<_DetailView>
       }
     }
     if (!mounted) return;
-    if (usesStremioLinks(widget.item.sourceId, initialSource: initialSource)) {
+    // Play on TV: the TV resolves and picks its own link, so skip the sheets.
+    final toTv = _sendsToTv(
+      playerOverride: playerOverride,
+      initialSource: initialSource,
+    );
+    // A Stremio link played before (this episode, or the show's release group)
+    // is re-picked by the player itself, so the sheet only opens when there's
+    // nothing remembered. Play mirror (long-press) is how you choose again.
+    final stremioRemembered =
+        index >= 0 &&
+        index < episodes.length &&
+        sl<TitlePrefsStore>().hasStremioPreference(
+          episodes[index].url,
+          widget.item.url,
+        );
+    if (!toTv &&
+        !stremioRemembered &&
+        usesStremioLinks(widget.item.sourceId, initialSource: initialSource)) {
       final picked = await _pickStremioSource(episodes, index, detail);
       if (!mounted || picked == null) return;
       await _openPlayer(
@@ -1525,26 +1773,35 @@ class _DetailViewState extends State<_DetailView>
     // keep their automatic launch.
     final playerPackage =
         playerOverride?.package ?? sl<PlaybackPrefs>().externalPlayerPackage;
-    if (initialSource == null &&
+    // "Choose link before playing": same sheet, for the built-in players too.
+    // Live channels have no mirrors to choose between.
+    // Once a server is remembered for this title the sheet steps aside and the
+    // player re-picks it; Play mirror (long-press) is how you choose again.
+    final askFirst =
+        sl<PlaybackPrefs>().chooseLinkFirst &&
+        !detail.isLive &&
+        sl<TitlePrefsStore>().sourceLabel(
+              widget.item.sourceId,
+              widget.item.url,
+            ) ==
+            null;
+    // Stremio has its own links sheet (above); a remembered Stremio link falls
+    // through here, and must go straight to the player, not this sheet.
+    if (!toTv &&
+        widget.item.sourceId != stremioSourceId &&
+        initialSource == null &&
         index >= 0 &&
         index < episodes.length &&
-        playerPackage.isNotEmpty &&
-        playerPackage != PlaybackPrefs.androidPlayerId) {
+        (askFirst ||
+            (playerPackage.isNotEmpty &&
+                playerPackage != PlaybackPrefs.androidPlayerId))) {
       final ep = episodes[index];
-      final sources = await _resolveWithProgress(ep);
-      if (!mounted) return;
-      if (sources.isEmpty) {
-        showAppToast(context, context.l10n.noSourcesFoundForThisEpisode);
-        return;
-      }
-      final picked = await showMirrorSheet(
-        context,
-        episodeLabel: ep.title.isEmpty
-            ? detail.title
-            : '${detail.title} · ${ep.title}',
-        sources: sources,
+      final picked = await _pickMirror(
+        ep,
+        ep.title.isEmpty ? detail.title : '${detail.title} · ${ep.title}',
       );
       if (picked == null || !mounted) return;
+      _rememberPick(picked);
       await _openPlayer(
         episodes,
         index,
@@ -1646,22 +1903,19 @@ class _DetailViewState extends State<_DetailView>
       _listStatus.setStatus(widget.item, WatchStatus.watching);
     }
 
-    // Available sub/dub categories from the detail — lets the PLAYER offer the
-    // Sub/Dub switch (the Detail no longer does). Empty/single → treated as a
-    // single-category source by the player (no Version section).
+    // The player uses these counts to offer its own version switch.
     final available = <String>[
       if ((detail.subCount ?? 0) > 0) 'sub',
       if ((detail.dubCount ?? 0) > 0) 'dub',
     ];
     final availableCategories = available.isEmpty ? [category] : available;
 
-    // Fresh play: prefer a saved per-title sub/dub choice, else the global
-    // default category, else fall back to the incoming category. Constrain to
-    // what's actually offered so single-category titles are a harmless no-op.
+    // Titles with a picker launch the version shown in the episode list.
     final preferred =
         sl<TitlePrefsStore>().category(widget.item.sourceId, widget.item.url) ??
         sl<PlaybackPrefs>().defaultCategory;
-    final launchCategory = availableCategories.contains(preferred)
+    final launchCategory =
+        !showSubDubFor(detail) && availableCategories.contains(preferred)
         ? preferred
         : category;
 
@@ -1721,6 +1975,8 @@ class _DetailViewState extends State<_DetailView>
               showTitle: detail.title,
               showDescription: detail.description,
               cover: detail.cover ?? widget.item.cover,
+              loadingLogo: _logoUrl ?? widget.item.titleLogo,
+              loadingBackdrop: detail.banner ?? widget.item.banner,
               coverHeaders: detail.coverHeaders ?? widget.item.coverHeaders,
               showUrl: widget.item.url,
               downloadShowId: widget.item.id,
@@ -2237,12 +2493,20 @@ class _DetailViewState extends State<_DetailView>
 
   @override
   Widget build(BuildContext context) {
-    if (sl<AppMode>().isTv) return DetailScreenTv(item: widget.item);
-    if (!_hasEntered) {
-      return _DetailOpeningPreview(
+    if (sl<AppMode>().isTv) {
+      return DetailScreenTv(
         item: widget.item,
-        heroHeight: _expandedHeight,
+        onPrefetchEpisode: Platform.isAndroid
+            ? (episodeUrl) => _maybePrefetch(episodeUrl, widget.item.sourceId)
+            : null,
       );
+    }
+    _heroHeight = _heroFor(context);
+    if (!_hasEntered) {
+      if (context.read<DetailCubit>().state.status == DetailStatus.loading) {
+        return const _DetailLoading();
+      }
+      return _DetailOpeningPreview(item: widget.item, heroHeight: _heroHeight);
     }
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -2261,100 +2525,93 @@ class _DetailViewState extends State<_DetailView>
             type: MaterialType.transparency,
             child: BlocBuilder<DetailCubit, DetailState>(
               builder: (context, state) {
-                if (state.status == DetailStatus.loading) {
-                  // The row that was tapped already carried a title, a cover and a
-                  // year, and a full-screen skeleton throws all of that away to
-                  // animate a blank page. Frames prove the app is NOT stuck here -
-                  // 18ms median, 90th 23ms, while tapping through screens - it is
-                  // responsive and simply showing nothing new, because the episodes
-                  // are a source resolve that has not come back yet. The perceived
-                  // hang is the empty screen, not the wait.
-                  //
-                  // So paint what we already know, immediately, and let the episode
-                  // tab carry its own loading skeleton for the part genuinely still
-                  // in flight. A viewer who backs out before the resolve returns sees
-                  // the title they tapped either way, and nobody stares at a
-                  // placeholder for a source sweep.
-                  final partial = _detailFromItem(widget.item);
-                  if (partial != null) {
-                    return _buildBody(
-                      context,
-                      state.copyWith(
-                        status: DetailStatus.success,
-                        detail: partial,
-                        // Nothing is known yet, so the episode tab shows its skeleton
-                        // rather than an empty list reading as "this source has no
-                        // episodes".
-                        episodesLoading: true,
-                      ),
-                      partial,
-                      sourceMetadataReady: false,
+                // Loading and loaded are two different screens; crossfade
+                // between them so the page never blinks from one to the other.
+                // Everything after loading shares one key, so ordinary updates
+                // (cast arriving, a source switch) do not replay the fade.
+                Widget phase() {
+                  if (state.status == DetailStatus.loading) {
+                    // Nothing is shown until there is something real to show:
+                    // the whole screen is the page colour and one centred loader.
+                    return const _DetailLoading();
+                  }
+                  if (state.cloudflareUrl != null) {
+                    return _DetailCloudflareBlocked(
+                      url: state.cloudflareUrl!,
+                      isMangayomi:
+                          widget.item.sourceId.startsWith('mg:') ||
+                          (state.detail?.sourceId.startsWith('mg:') ?? false),
                     );
                   }
-                  return const _DetailSkeleton(heroHeight: _expandedHeight);
-                }
-                if (state.cloudflareUrl != null) {
-                  return _DetailCloudflareBlocked(
-                    url: state.cloudflareUrl!,
-                    isMangayomi:
-                        widget.item.sourceId.startsWith('mg:') ||
-                        (state.detail?.sourceId.startsWith('mg:') ?? false),
-                  );
-                }
-                if (state.status == DetailStatus.error ||
-                    state.detail == null) {
-                  // The row you tapped already carried a title and a cover, so a
-                  // failed fetch does not have to blank the page — keep what we
-                  // have and say what is missing over it. A rate limit especially:
-                  // it passes on its own, and the wait is the useful part.
-                  final fallback = _detailFromItem(widget.item);
-                  if (fallback != null) {
-                    return Stack(
-                      children: [
-                        _buildBody(
-                          context,
-                          state,
-                          fallback,
-                          sourceMetadataReady: false,
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: _LoadFailureBanner(
-                            service: _sourceLabel(
-                              widget.item.sourceId,
-                              url: widget.item.url,
-                              savedFrom: widget.item.savedFrom,
-                            ),
-                            // Same distinction Home draws: a metadata catalogue and
-                            // an installed source fail alike but read differently.
-                            isMetadataProvider:
-                                widget.item.sourceId == ZmodeIds.sourceId,
-                            error: state.error,
+                  if (state.status == DetailStatus.error ||
+                      state.detail == null) {
+                    // The row you tapped already carried a title and a cover, so a
+                    // failed fetch does not have to blank the page — keep what we
+                    // have and say what is missing over it. A rate limit especially:
+                    // it passes on its own, and the wait is the useful part.
+                    final fallback = _detailFromItem(widget.item);
+                    if (fallback != null) {
+                      return Stack(
+                        children: [
+                          _buildBody(
+                            context,
+                            state,
+                            fallback,
+                            sourceMetadataReady: false,
                           ),
-                        ),
-                      ],
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: _LoadFailureBanner(
+                              service: _sourceLabel(
+                                widget.item.sourceId,
+                                url: widget.item.url,
+                                savedFrom: widget.item.savedFrom,
+                              ),
+                              // Same distinction Home draws: a metadata catalogue and
+                              // an installed source fail alike but read differently.
+                              isMetadataProvider:
+                                  widget.item.sourceId == ZmodeIds.sourceId,
+                              error: state.error,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    // Offline is not the title failing: saying "failed to load this
+                    // title" over a dropped connection sends people hunting a
+                    // problem that isn't there.
+                    final offline = state.error == 'offline';
+                    return EmptyState(
+                      icon: offline
+                          ? Icons.wifi_off_rounded
+                          : Icons.error_outline,
+                      message: offline
+                          ? '${context.l10n.offlineTitle}\n${context.l10n.offlineBody}'
+                          : _limitSeconds(state.error) != null
+                          ? context.l10n.providerNeedsBreatherBody(
+                              _limitSeconds(state.error)!,
+                            )
+                          : context.l10n.failedToLoadThisTitle,
                     );
                   }
-                  // Offline is not the title failing: saying "failed to load this
-                  // title" over a dropped connection sends people hunting a
-                  // problem that isn't there.
-                  final offline = state.error == 'offline';
-                  return EmptyState(
-                    icon: offline
-                        ? Icons.wifi_off_rounded
-                        : Icons.error_outline,
-                    message: offline
-                        ? '${context.l10n.offlineTitle}\n${context.l10n.offlineBody}'
-                        : _limitSeconds(state.error) != null
-                        ? context.l10n.providerNeedsBreatherBody(
-                            _limitSeconds(state.error)!,
-                          )
-                        : context.l10n.failedToLoadThisTitle,
-                  );
+                  return _buildBody(context, state, state.detail!);
                 }
-                return _buildBody(context, state, state.detail!);
+
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(state.status == DetailStatus.loading),
+                    child: phase(),
+                  ),
+                );
               },
             ),
           ),
@@ -2451,14 +2708,13 @@ class _DetailViewState extends State<_DetailView>
         ? (_tmdbBanners[widget.item.id] ?? detail.banner ?? item.banner)
         : (detail.banner ?? item.banner);
 
-    // Tall phone hero: prefer TMDB's portrait art; other sources stay as-is.
+    // The plain backdrop first, as on Home: the title is drawn over it, so a
+    // picture with the title printed in would show it twice. A poster only when
+    // there is no backdrop.
+    final heroBackdrop = banner ?? item.landscapePoster;
+    final heroIsBackdrop = heroBackdrop?.trim().isNotEmpty == true;
     final coverUrl =
-        mobileHeroArt(
-          detail.cover ?? item.cover,
-          banner ?? item.landscapePoster,
-          sourceId: detail.sourceId,
-        ) ??
-        '';
+        homeHeroArt(detail.cover ?? item.cover, heroBackdrop) ?? '';
     final coverHeaders = detail.coverHeaders ?? item.coverHeaders;
     final hasCover = coverUrl.isNotEmpty;
 
@@ -2511,38 +2767,8 @@ class _DetailViewState extends State<_DetailView>
       episodesBySeason[1] = eps;
     }
 
-    // ── Status label (used by the meta line and Details tab) ────────────────
+    // ── Status label (used by the Details tab) ────────────────
     final statusStr = statusLabel(detail.status);
-
-    // ── Netflix-style meta line: "2010 · 10 Seasons · Completed" ────────────
-    // Join only what we actually HAVE with " · " (no faked rating/HD/CC).
-    // Seasons when multi-season, else episode count.
-    //
-    // Three items, and that is the whole line. It is ONE line with an
-    // ellipsis, so a fourth does not add anything — it pushes the end off the
-    // edge and shows less than three did. Score, format and per-episode
-    // duration each got a turn here and each cost more than it paid; they
-    // live in the Details tab now, where there is room to read them.
-    final metaParts = <String>[];
-    if ((detail.year ?? '').isNotEmpty) metaParts.add(detail.year!);
-    // A film has no episode count to fill the middle slot, so its run time
-    // takes it — there it IS the thing worth knowing before pressing play.
-    if (!isReading &&
-        (detail.isFilm || eps.length <= 1) &&
-        (detail.durationMins ?? 0) > 0) {
-      metaParts.add('${detail.durationMins}m');
-    }
-    if (!detail.isFilm && hasMultipleSeasons) {
-      metaParts.add(context.l10n.seasonCount(seasonSet.length));
-    } else if (!detail.isFilm && eps.isNotEmpty) {
-      metaParts.add(
-        isReading
-            ? context.l10n.chapterCount(eps.length)
-            : context.l10n.episodeCount(eps.length),
-      );
-    }
-    if (statusStr.isNotEmpty) metaParts.add(statusStr);
-    final metaLine = metaParts.join('  ·  ');
 
     // ── Download button label: "Download S{season}:E{n}" when we can derive
     // the first episode of the current season, else a plain "Download". ──────
@@ -2555,22 +2781,6 @@ class _DetailViewState extends State<_DetailView>
             currentSeason,
           );
 
-    // ── Starring / Creators (Genres fallback) muted lines ───────────────────
-    // Prefer enriched cast (AniList/TMDB) when available, else the provider's.
-    final castNames = state.cast.isNotEmpty
-        ? state.cast.map((c) => c.name).toList()
-        : detail.cast;
-    final starring = castNames.isNotEmpty ? castNames.take(3).join(', ') : null;
-    final starringMore = castNames.length > 3;
-    final creators = detail.studios.isNotEmpty
-        ? detail.studios.join(', ')
-        : null;
-    // For anime (or anything without cast) surface Genres instead of an empty
-    // Starring line — never show an empty label.
-    final genresLine = (starring == null && detail.genres.isNotEmpty)
-        ? detail.genres.take(4).join(', ')
-        : null;
-
     // Friendly provider name + its origin repo, so the user can tell which repo
     // a source came from. JS providers live in the registry; CloudStream sources
     // live in the CS manager — without the CS lookup this fell back to the raw
@@ -2582,512 +2792,115 @@ class _DetailViewState extends State<_DetailView>
       savedFrom: item.savedFrom,
     );
 
-    return NestedScrollView(
-      controller: _scrollController,
-      headerSliverBuilder: (context, _) => [
-        // ── 1. Hero: backdrop + overlapping poster + status/total ──────────
-        SliverAppBar(
-          expandedHeight: _expandedHeight,
-          pinned: true,
-          // iOS-style chip with its own background (no top fade needed).
-          // Padded to sit 14px off the edge, mirroring the top-right
-          // trailer controls.
-          leadingWidth: 62,
-          leading: const Padding(
-            padding: EdgeInsets.only(left: 14),
-            child: _DetailBackButton(),
-          ),
-          // Opaque while adaptive colour is on, painted in the same wash as the
-          // body, so the pinned bar hides scrolled content instead of letting
-          // it show through (a transparent bar read as an unfinished page).
-          // Flat theme bg otherwise, exactly as before.
-          backgroundColor: ThemeController.adaptiveColour
-              ? (_tint.value ?? AppColors.bg)
-              : AppColors.bg,
-          surfaceTintColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          centerTitle: false,
-          titleSpacing: 0,
-          // PRESERVED EFFECT: title fades in once the hero scrolls past.
-          title: AnimatedOpacity(
-            opacity: _showAppBarTitle ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 180),
+    // The title (or logo) and up to three genres. Drawn ON the banner, over
+    // its fade, so the picture runs under the title.
+    final wide = isWideTabletLayout(context);
+    final Widget titleBlock = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        // Tapping the title opens the search popup (Cue pop-in):
+        // pre-filled query, "Search" or "Search all sources".
+        GestureDetector(
+          onTap: () => _onTitleTap(detail.title),
+          // Official title logo when the toggle resolved one —
+          // grows in smoothly instead of shoving Play down.
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut,
-            // Mini title logo in the collapsed bar; plain text until (and
-            // unless) one resolves.
+            alignment: wide ? Alignment.topLeft : Alignment.topCenter,
             child: _logoUrl != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
+                // Compact natural-size box (never full-width), centred.
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: 72,
+                      maxWidth: 260,
+                    ),
                     child: CachedNetworkImage(
                       imageUrl: logoUrl!,
-                      height: 24,
                       fit: BoxFit.contain,
-                      alignment: Alignment.centerLeft,
+                      alignment: wide ? Alignment.centerLeft : Alignment.center,
                       fadeInDuration: const Duration(milliseconds: 250),
-                      errorWidget: (_, _, _) => _barTitleText(detail.title),
+                      errorWidget: (_, _, _) => _headerTitleText(detail.title),
                       errorListener: widget.item.sourceId == stremioSourceId
                           ? (_) => _loadLogo(failedUrl: logoUrl)
                           : null,
                     ),
                   )
-                : _barTitleText(detail.title),
-          ),
-          flexibleSpace: FlexibleSpaceBar(
-            collapseMode: CollapseMode.parallax,
-            background: RepaintBoundary(
-              child: _Hero(
-                coverUrl: coverUrl,
-                imageDecodeWidth: mobileHeroDecodeWidth(item.sourceId, 800),
-                coverHeaders: coverHeaders,
-                hasCover: hasCover,
-                tint: ThemeController.adaptiveColour ? _tint : null,
-                trailer: _trailerFuture,
-                // Pause the trailer once the hero has scrolled past (reuses
-                // the same signal that fades in the app-bar title).
-                collapsed: _showAppBarTitle,
-                onTapFullscreen: _openTrailer,
-              ),
-            ),
+                : _headerTitleText(detail.title),
           ),
         ),
-
-        // ── 2. Title + meta line (Netflix header) ──────────────────────────
-        SliverToBoxAdapter(
-          child: RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Tapping the title opens the search popup (Cue pop-in):
-                  // pre-filled query, "Search" or "Search all sources".
-                  GestureDetector(
-                    onTap: () => _onTitleTap(detail.title),
-                    // Official title logo when the toggle resolved one —
-                    // grows in smoothly instead of shoving Play down.
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                      alignment: Alignment.topCenter,
-                      child: _logoUrl != null
-                          // Compact natural-size box (never full-width): the
-                          // logo fades in exactly where it lands — no
-                          // centre-then-left snap while loading.
-                          ? ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxHeight: 56,
-                                maxWidth: 220,
-                              ),
-                              child: CachedNetworkImage(
-                                imageUrl: logoUrl!,
-                                fit: BoxFit.contain,
-                                alignment: Alignment.centerLeft,
-                                fadeInDuration: const Duration(
-                                  milliseconds: 250,
-                                ),
-                                errorWidget: (_, _, _) =>
-                                    _headerTitleText(detail.title),
-                                errorListener:
-                                    widget.item.sourceId == stremioSourceId
-                                    ? (_) => _loadLogo(failedUrl: logoUrl)
-                                    : null,
-                              ),
-                            )
-                          : _headerTitleText(detail.title),
+        // Up to three genres under the title, as one quiet line.
+        AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: wide ? Alignment.topLeft : Alignment.topCenter,
+          child: detail.genres.isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    detail.genres.take(3).join(' \u2022 '),
+                    textAlign: wide ? TextAlign.left : TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(
+                      color: AppColors.textSecondary,
                     ),
-                  ),
-                  // Late metadata grows this block instead of shoving Play
-                  // down a frame — that shove read as open-transition jitter.
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOut,
-                    alignment: Alignment.topCenter,
-                    child: metaLine.isNotEmpty
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      metaLine,
-                                      style: AppText.body.copyWith(
-                                        color: AppColors.textSecondary,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  // What the source claims it serves — "4K", "HD",
-                                  // "CAM". Only CloudStream reports one, so it is
-                                  // usually absent.
-                                  if ((item.quality ?? '')
-                                      .trim()
-                                      .isNotEmpty) ...[
-                                    const SizedBox(width: 8),
-                                    _MetaBadge(
-                                      item.quality!.trim().toUpperCase(),
-                                    ),
-                                  ],
-                                  if (detail.isAdult) ...[
-                                    const SizedBox(width: 8),
-                                    const _MetaBadge('18+'),
-                                  ],
-                                ],
-                              ),
-                            ],
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        // ── 3. White Play + gray Download buttons (full-width, stacked) ─────
-        // (The hero banner autoplays the trailer; tap it for fullscreen.)
-        //
-        // Each button carries its own 16px side padding (rather than one
-        // Padding wrapping the whole Column) so the Z Mode selector below
-        // can sit as a plain last child: it already supplies its own 16px
-        // side padding (it's normally a top-level sliver child), and a
-        // shared wrapper would double that indent.
-        SliverToBoxAdapter(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                child: _PlayButton(
-                  loading: state.episodesLoading,
-                  label: buttonLabel,
-                  icon: isReading
-                      ? Icons.menu_book_rounded
-                      : Icons.play_arrow_rounded,
-                  onPressed: eps.isNotEmpty
-                      ? () => _openPlayer(eps, resumeIdx, detail, category)
-                      : null,
-                ),
-              ),
-              // Reading downloads are out of scope for this plan.
-              if (!isReading)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: _DownloadButton(
-                    // Gated exactly like Play above: with no episodes there is
-                    // nothing to download, and leaving it live on a title no
-                    // source matched just moves the dead end one tap later.
-                    loading: state.episodesLoading,
-                    label: downloadLabel,
-                    onPressed: eps.isEmpty
-                        ? null
-                        : () => _openDownloadSheet(
-                            detail: detail,
-                            category: category,
-                            episodesBySeason: episodesBySeason,
-                            initialSeason: currentSeason,
-                          ),
                   ),
                 ),
-              // Z Mode: matched source + "Wrong title?", kept with the
-              // actions it controls instead of under the synopsis.
-              // The first frame may be built from the tapped catalogue card,
-              // which has no synonyms/native title. Don't start a canonical
-              // source search until full metadata arrives: resolve() shares
-              // in-flight work by title id, so an early search would make the
-              // later alias-aware lookup reuse the incomplete one.
-              // Same late-arrival growth as the meta line above.
-              AnimatedSize(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                alignment: Alignment.topCenter,
-                child: sourceMetadataReady && ZmodeIds.isZ(widget.item.url)
-                    ? MatchLine(
-                        canonical: ZmodeIds.parseShow(widget.item.url)!,
-                        title: detail.title,
-                        altTitle: detail.englishTitle,
-                        malId: detail.malId,
-                        metadataAliases: [
-                          if (detail.englishTitle != null) detail.englishTitle!,
-                          if (detail.nativeTitle != null) detail.nativeTitle!,
-                          ...detail.synonyms,
-                        ],
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
         ),
-
-        // ── 4. Synopsis (clamped) + "Read more" → Details tab ───────────────
-        SliverToBoxAdapter(
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: (cleanSynopsis(detail.description) ?? '').isNotEmpty
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                    child: _Description(
-                      text: cleanSynopsis(detail.description) ?? '',
-                      // "Read more" reveals the Details tab (full synopsis) rather
-                      // than expanding inline; the header stays clamped to 3 lines.
-                      onReadMore: () => _revealTab(3),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ),
-
-        // ── 5. Starring / Creators / Genres muted lines ─────────────────────
-        SliverToBoxAdapter(
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: starring != null || creators != null || genresLine != null
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (starring != null)
-                          _CreditLine(
-                            label: context.l10n.starring,
-                            value: starring,
-                            more: starringMore,
-                            // Tapping the line (or its "… more") reveals the Cast tab.
-                            onMore: starringMore ? () => _revealTab(1) : null,
-                          ),
-                        if (genresLine != null)
-                          _CreditLine(
-                            label: context.l10n.genres,
-                            value: genresLine,
-                          ),
-                        if (creators != null)
-                          _CreditLine(
-                            label: context.l10n.creators,
-                            value: creators,
-                          ),
-                      ],
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ),
-
-        // ── 6. Icon-over-label action row (My List / Trailer / Share / Web) ─
-        // "Trailer" is a CloudStream-style result action (recloudstream's
-        // result fragment exposes a Trailer button); it opens the fullscreen
-        // TrailerScreen and only appears once a trailer id has resolved.
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
+        // Quality / 18+ tags, when there are any. No year line.
+        if ((item.quality ?? '').trim().isNotEmpty || detail.isAdult)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _IconAction(
-                  icon: _inMyList ? Icons.check_rounded : Icons.add_rounded,
-                  active: _inMyList,
-                  // Reading-aware: a manga on your list is "Reading", not
-                  // "Watching". Display only — the stored status is still
-                  // WatchStatus.watching, so My List and the trackers are
-                  // untouched, and reading:false returns the plain label
-                  // unchanged for anime.
-                  label: _status == null
-                      ? context.l10n.myList
-                      : shortLabelFor(_status!, reading: isReading),
-                  tooltip: _inMyList
-                      ? context.l10n.changeStatus
-                      : context.l10n.addToMyList,
-                  onTap: () => _openListSheet(detail),
-                ),
-                if (Platform.isAndroid &&
-                    (_subscribed || (!state.episodesLoading && eps.isNotEmpty)))
-                  _IconAction(
-                    icon: _subscribed
-                        ? Icons.notifications_active_rounded
-                        : Icons.notifications_none_rounded,
-                    active: _subscribed,
-                    label: context.l10n.notify,
-                    tooltip: _subscribed
-                        ? context.l10n.stopAlerts
-                        : (isReading
-                              ? context.l10n.notifyOnNewChapters
-                              : context.l10n.notifyOnNewEpisodes),
-                    onTap: () => _toggleSubscribe(detail),
-                  ),
-                if (_trackingAvailable(detail))
-                  _IconAction(
-                    icon: _tracked
-                        ? Icons.published_with_changes_rounded
-                        : Icons.sync_rounded,
-                    active: _tracked,
-                    label: context.l10n.tracking,
-                    tooltip: _tracked
-                        ? context.l10n.trackedEditStatusScoreProgress
-                        : context.l10n.syncStatusScoreProgress,
-                    onTap: () => _openTrackingSheet(detail),
-                  ),
-                _IconAction(
-                  icon: Icons.ios_share_rounded,
-                  label: context.l10n.share,
-                  tooltip: context.l10n.share,
-                  onTap: () => _share(detail, sourceName),
-                ),
-                _IconAction(
-                  icon: Icons.public_rounded,
-                  label: context.l10n.web,
-                  tooltip: context.l10n.openSourceSite,
-                  onTap: _openSourceSite,
-                ),
-                // Novel only — a manga chapter is images, not text, and
-                // there's nothing to put in an EPUB.
-                if (detail.type == ProviderType.novel)
-                  _IconAction(
-                    icon: Icons.output,
-                    label: context.l10n.epub,
-                    tooltip: context.l10n.exportAsEpub,
-                    onTap: () => showEpubExportSheet(
-                      context,
-                      sourceId: detail.sourceId.isNotEmpty
-                          ? detail.sourceId
-                          : item.sourceId,
-                      showTitle: detail.title,
-                      chapters: eps,
-                    ),
-                  ),
+                if ((item.quality ?? '').trim().isNotEmpty)
+                  _MetaBadge(item.quality!.trim().toUpperCase()),
+                if ((item.quality ?? '').trim().isNotEmpty && detail.isAdult)
+                  const SizedBox(width: 8),
+                if (detail.isAdult) const _MetaBadge('18+'),
               ],
             ),
           ),
-        ),
-
-        // ── 7. Pinned tab bar ───────────────────────────────────────────────
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _TabBarDelegate(
-            TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              // Hug the left edge: the first tab starts flush with the 16px
-              // content gutter (title/synopsis), and labelPadding(right: 24)
-              // spaces the tabs apart while keeping them left-anchored —
-              // never centered/spread (matches Sozo Read).
-              padding: const EdgeInsetsDirectional.only(start: 16),
-              labelPadding: const EdgeInsetsDirectional.only(end: 24),
-              labelColor: AppColors.accent,
-              unselectedLabelColor: AppColors.textSecondary,
-              indicatorSize: TabBarIndicatorSize.label,
-              indicator: UnderlineTabIndicator(
-                borderSide: BorderSide(color: AppColors.accent, width: 2.5),
-                // Bottom inset lifts the line toward the label. A Tab is 46
-                // high for 15px text, so the indicator otherwise draws at the
-                // bottom of that box with a visible gap under the word.
-                // Raising the line rather than shortening the tab keeps the
-                // tap target at its full height.
-                insets: EdgeInsetsDirectional.only(start: 2, end: 2, bottom: 8),
-              ),
-              // Remove the full-width underline divider under the bar.
-              dividerColor: Colors.transparent,
-              dividerHeight: 0,
-              splashFactory: NoSplash.splashFactory,
-              overlayColor: WidgetStateProperty.all(Colors.transparent),
-              labelStyle: AppText.headline.copyWith(fontSize: 15),
-              unselectedLabelStyle: AppText.headline.copyWith(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-              ),
-              tabs: [
-                Tab(
-                  text: isReading
-                      ? context.l10n.chapters
-                      : (detail.isFilm
-                            ? context.l10n.movie
-                            : context.l10n.episodes),
-                ),
-                Tab(
-                  text: isReading ? context.l10n.characters : context.l10n.cast,
-                ),
-                Tab(text: context.l10n.relations),
-                Tab(text: context.l10n.details),
-              ],
-            ),
-            tint: ThemeController.adaptiveColour ? _tint : null,
-          ),
-        ),
       ],
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          // ── Episodes ──────────────────────────────────────────────────────
-          _EpisodesTab(
-            loading: state.episodesLoading,
-            eps: eps,
-            seasonEps: seasonEps,
-            fillerEps: _fillerEps,
-            hasMultipleSeasons: hasMultipleSeasons,
-            seasonSet: seasonSet,
-            currentSeason: currentSeason,
-            onSelectSeason: cubit.selectSeason,
-            coverUrl: coverUrl,
-            coverHeaders: coverHeaders,
-            sourceId: item.sourceId,
-            // Downloads name the source that has the files; progress above
-            // stays on the canonical id.
-            downloadSourceId: detail.sourceId.isNotEmpty
-                ? detail.sourceId
-                : item.sourceId,
-            showId: item.id,
-            showUrl: item.url,
-            resumeIndex: _resumeIndex,
-            hasAnyMark: hasAnyMark,
-            trackerProgress: _trackerProgress,
-            nextAiringEpisode: _nextAiringEpisode,
-            nextAiringAt: _nextAiringAt,
-            onOpen: (fullIndex) =>
-                _openPlayer(eps, fullIndex, detail, category),
-            // Reading has no player to pick, but it does have the marking
-            // rows — gating the whole menu on the player is what hid them.
-            onEpisodeMenu: (fullIndex) =>
-                _pickPlayerFor(eps, fullIndex, detail, category),
-            onRefresh: cubit.refresh,
-            onDownload: (ep) => isReading
-                ? _downloadChapter(ep, detail)
-                : _downloadSingle(ep, detail, category),
-            onDownloadMany: isReading
-                ? (eps) => _downloadChapters(eps, detail)
-                : null,
-            resumeChapter: readResume == null || eps.isEmpty
-                ? null
-                : eps[readResume.index],
-            // Only a catalogue title has another source to fall back on.
-            onSwitchSource: ZmodeIds.isZ(item.url) ? _switchSource : null,
-            isReading: isReading,
-            filmMeta: _filmMeta(detail),
-            filmTitle: detail.title,
-            hasScheduledVideos: detail.hasScheduledVideos,
-          ),
-          // ── Cast ────────────────────────────────────────────────────────────
-          _CastTab(
-            loading: state.extrasLoading,
-            cast: state.cast.isNotEmpty
-                ? state.cast
-                : [for (final n in detail.cast) CastMember(name: n)],
-            onOpenPerson: (ref) => Navigator.of(
-              context,
-            ).push(PersonPage.route(ref, sourceId: widget.item.sourceId)),
-          ),
-          // ── Relations ─────────────────────────────────────────────────────────
-          _RelationsTab(
-            loading: state.extrasLoading,
-            relations: state.relations,
-            seasons: state.seasons,
-            onOpen: _openRelation,
-          ),
-          // ── Details ──────────────────────────────────────────────────────────
-          _DetailsTab(
+    );
+
+    // Built once here; _tabletBody decides how it is wrapped (phone: as is).
+    final detailPages = _FadePages(
+      controller: _tabController,
+      children: [
+        // ── Overview: cast, seasons/relations and details as rows ───────────
+        _OverviewTab(
+          // Cast and relations arrive on their own request, after the page is
+          // already up — and before the source resolve has even started.
+          loading: state.extrasLoading || state.episodesLoading,
+          cast: state.cast.isNotEmpty
+              ? state.cast
+              : [for (final n in detail.cast) CastMember(name: n)],
+          onOpenPerson: (ref) => Navigator.of(
+            context,
+          ).push(PersonPage.route(ref, sourceId: widget.item.sourceId)),
+          relations: state.relations,
+          seasons: state.seasons,
+          onOpenRelation: _openRelation,
+          synopsis: cleanSynopsis(detail.description) ?? '',
+          genres: detail.genres,
+          year: detail.year,
+          runtimeMins: detail.durationMins,
+          badges: state.badges,
+          onRetryExtras: cubit.retryExtras,
+          score: detail.score,
+          // Tappable only on a metadata title, same rule the old Details tab used.
+          onGenre: detail.sourceId == ZmodeIds.sourceId
+              ? (g) => _browseBy(context, MetaFilters(genres: [g]))
+              : null,
+          castLabel: isReading ? context.l10n.characters : context.l10n.cast,
+          details: _DetailsTab(
             sourceName: sourceName,
             statusStr: statusStr,
             reading: isReading,
@@ -3098,11 +2911,443 @@ class _DetailViewState extends State<_DetailView>
             year: detail.year,
             description: cleanSynopsis(detail.description),
             detail: detail,
+            embedded: true,
           ),
-        ],
+        ),
+        // ── Episodes ──────────────────────────────────────────────────────
+        _EpisodesTab(
+          loading: state.episodesLoading,
+          versionPicker: showSubDubFor(detail)
+              ? SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    backgroundColor: AppColors.surface2,
+                    foregroundColor: AppColors.textSecondary,
+                    selectedBackgroundColor: AppColors.accentSoft,
+                    selectedForegroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.hairline),
+                    textStyle: AppText.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    minimumSize: const Size(36, 28),
+                  ),
+                  segments: [
+                    ButtonSegment(value: 'sub', label: Text(context.l10n.sub)),
+                    ButtonSegment(value: 'dub', label: Text(context.l10n.dub)),
+                  ],
+                  selected: {category},
+                  onSelectionChanged: (selection) =>
+                      _changeEpisodeVersion(context, selection.single),
+                )
+              : null,
+          eps: eps,
+          seasonEps: seasonEps,
+          fillerEps: _fillerEps,
+          hasMultipleSeasons: hasMultipleSeasons,
+          seasonSet: seasonSet,
+          currentSeason: currentSeason,
+          onSelectSeason: cubit.selectSeason,
+          coverUrl: coverUrl,
+          coverHeaders: coverHeaders,
+          sourceId: item.sourceId,
+          // Downloads name the source that has the files; progress above
+          // stays on the canonical id.
+          downloadSourceId: detail.sourceId.isNotEmpty
+              ? detail.sourceId
+              : item.sourceId,
+          showId: item.id,
+          showUrl: item.url,
+          resumeIndex: _resumeIndex,
+          hasAnyMark: hasAnyMark,
+          trackerProgress: _trackerProgress,
+          nextAiringEpisode: _nextAiringEpisode,
+          nextAiringAt: _nextAiringAt,
+          onOpen: (fullIndex) => _openPlayer(eps, fullIndex, detail, category),
+          // Reading has no player to pick, but it does have the marking
+          // rows — gating the whole menu on the player is what hid them.
+          onEpisodeMenu: (fullIndex) =>
+              _pickPlayerFor(eps, fullIndex, detail, category),
+          onRefresh: cubit.refresh,
+          onDownload: (ep) => isReading
+              ? _downloadChapter(ep, detail)
+              : _downloadSingle(ep, detail, category),
+          onDownloadMany: isReading
+              ? (eps) => _downloadChapters(eps, detail)
+              : null,
+          resumeChapter: readResume == null || eps.isEmpty
+              ? null
+              : eps[readResume.index],
+          // Only a catalogue title has another source to fall back on.
+          onSwitchSource: ZmodeIds.isZ(item.url) ? _switchSource : null,
+          isReading: isReading,
+          filmMeta: _filmMeta(detail),
+          filmTitle: detail.title,
+          hasScheduledVideos: detail.hasScheduledVideos,
+        ),
+        // ── Comments: not built yet ─────────────────────────────────────────
+        _emptyTab(Icons.forum_outlined, context.l10n.watchComingSoon),
+      ],
+    );
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      // The banner does the stretching, so the stock overscroll glow stays off.
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+        child: ValueListenableBuilder<double>(
+          valueListenable: _pull,
+          builder: (context, pull, _) => NestedScrollView(
+            controller: _scrollController,
+            headerSliverBuilder: (context, _) => _tabletSlivers(context, [
+              // ── 1. Hero: backdrop + overlapping poster + status/total ──────────
+              SliverAppBar(
+                // Pulled down: the banner gets taller and everything under it is
+                // pushed down with it, so the whole page stretches.
+                expandedHeight: _heroHeight + pull,
+                pinned: true,
+                // iOS-style chip with its own background (no top fade needed).
+                // Padded to sit 14px off the edge, mirroring the top-right
+                // trailer controls.
+                leadingWidth: 62,
+                leading: const Padding(
+                  padding: EdgeInsets.only(left: 14),
+                  child: _DetailBackButton(),
+                ),
+                // Opaque while adaptive colour is on, painted in the same wash as the
+                // body, so the pinned bar hides scrolled content instead of letting
+                // it show through (a transparent bar read as an unfinished page).
+                // Flat theme bg otherwise, exactly as before.
+                backgroundColor: ThemeController.adaptiveColour
+                    ? (_tint.value ?? AppColors.bg)
+                    : AppColors.bg,
+                surfaceTintColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                centerTitle: true,
+                titleSpacing: 0,
+                // As wide as the back button, so the title sits in the middle of
+                // the whole screen and not just of the space after the button.
+                actions: const [SizedBox(width: 62)],
+                // PRESERVED EFFECT: title fades in once the hero scrolls past.
+                title: AnimatedOpacity(
+                  opacity: _showAppBarTitle ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  // Mini title logo in the collapsed bar; plain text until (and
+                  // unless) one resolves.
+                  child: _logoUrl != null
+                      ? Align(
+                          alignment: Alignment.center,
+                          child: CachedNetworkImage(
+                            imageUrl: logoUrl!,
+                            height: 24,
+                            fit: BoxFit.contain,
+                            alignment: Alignment.center,
+                            fadeInDuration: const Duration(milliseconds: 250),
+                            errorWidget: (_, _, _) =>
+                                _barTitleText(detail.title),
+                            errorListener:
+                                widget.item.sourceId == stremioSourceId
+                                ? (_) => _loadLogo(failedUrl: logoUrl)
+                                : null,
+                          ),
+                        )
+                      : _barTitleText(detail.title),
+                ),
+                flexibleSpace: LayoutBuilder(
+                  builder: (context, box) {
+                    // 1 while the banner is fully open, 0 once it is the thin bar.
+                    final topPad = MediaQuery.paddingOf(context).top;
+                    final min = kToolbarHeight + topPad;
+                    final max = _heroHeight + topPad;
+                    final open = ((box.maxHeight - min) / (max - min)).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    return Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.none,
+                      children: [
+                        FlexibleSpaceBar(
+                          collapseMode: CollapseMode.parallax,
+                          background: RepaintBoundary(
+                            child: _Hero(
+                              coverUrl: coverUrl,
+                              // A backdrop is wide and needs more pixels than a tall
+                              // poster to fill the hero. Capped at 2000 so a poster
+                              // fallback stays small.
+                              imageDecodeWidth: heroIsBackdrop
+                                  ? math.min(heroDecodeMaxWidth, 2000)
+                                  : mobileHeroDecodeWidth(item.sourceId, 800),
+                              coverHeaders: coverHeaders,
+                              hasCover: hasCover,
+                              tint: ThemeController.adaptiveColour
+                                  ? _tint
+                                  : null,
+                              trailer: _trailerFuture,
+                              // Pause the trailer once the hero has scrolled past (reuses
+                              // the same signal that fades in the app-bar title).
+                              collapsed: _showAppBarTitle,
+                              onTapFullscreen: _openTrailer,
+                              pull: _pull,
+                            ),
+                          ),
+                        ),
+                        // Over the CURRENT visible banner, so its bottom edge is
+                        // always faded into the page, even while it collapses.
+                        Positioned.fill(
+                          child: _HeroFade(
+                            tint: ThemeController.adaptiveColour ? _tint : null,
+                          ),
+                        ),
+                        // Title and genres on the banner. They fade away as the
+                        // banner closes up into the top bar.
+                        Positioned.fill(
+                          child: Opacity(
+                            opacity: ((open - 0.35) / 0.45).clamp(0.0, 1.0),
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                wide ? wideSideInset(context) : 16,
+                                0,
+                                16,
+                                wide ? 20 : 10,
+                              ),
+                              child: OverflowBox(
+                                alignment: wide
+                                    ? Alignment.bottomLeft
+                                    : Alignment.bottomCenter,
+                                minHeight: 0,
+                                maxHeight: 400,
+                                child: titleBlock,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+
+              // ── 3. White Play + gray Download buttons (full-width, stacked) ─────
+              // (The hero banner autoplays the trailer; tap it for fullscreen.)
+              //
+              // Each button carries its own 16px side padding (rather than one
+              // Padding wrapping the whole Column) so the Z Mode selector below
+              // can sit as a plain last child: it already supplies its own 16px
+              // side padding (it's normally a top-level sliver child), and a
+              // shared wrapper would double that indent.
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _PlayButton(
+                              pill: true,
+                              loading: state.episodesLoading,
+                              label: buttonLabel,
+                              icon: isReading
+                                  ? Icons.menu_book_rounded
+                                  : Icons.play_arrow_rounded,
+                              onPressed: eps.isNotEmpty
+                                  ? () => _openPlayer(
+                                      eps,
+                                      resumeIdx,
+                                      detail,
+                                      category,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          // Reading downloads are out of scope for this plan.
+                          if (!isReading) ...[
+                            const SizedBox(width: 10),
+                            _DownloadButton(
+                              iconOnly: true,
+                              // Gated exactly like Play: with no episodes there is
+                              // nothing to download, and leaving it live on a title
+                              // no source matched just moves the dead end one tap
+                              // later.
+                              loading: state.episodesLoading,
+                              label: downloadLabel,
+                              onPressed: eps.isEmpty
+                                  ? null
+                                  : () => _openDownloadSheet(
+                                      detail: detail,
+                                      category: category,
+                                      episodesBySeason: episodesBySeason,
+                                      initialSeason: currentSeason,
+                                    ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    // Z Mode: matched source + "Wrong title?", kept with the
+                    // actions it controls instead of under the synopsis.
+                    // The first frame may be built from the tapped catalogue card,
+                    // which has no synonyms/native title. Don't start a canonical
+                    // source search until full metadata arrives: resolve() shares
+                    // in-flight work by title id, so an early search would make the
+                    // later alias-aware lookup reuse the incomplete one.
+                    // Same late-arrival growth as the meta line above.
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                      alignment: Alignment.topCenter,
+                      child:
+                          sourceMetadataReady && ZmodeIds.isZ(widget.item.url)
+                          ? MatchLine(
+                              canonical: ZmodeIds.parseShow(widget.item.url)!,
+                              title: detail.title,
+                              altTitle: detail.englishTitle,
+                              malId: detail.malId,
+                              metadataAliases: [
+                                if (detail.englishTitle != null)
+                                  detail.englishTitle!,
+                                if (detail.nativeTitle != null)
+                                  detail.nativeTitle!,
+                                ...detail.synonyms,
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── 6. Icon-over-label action row (My List / Trailer / Share / Web) ─
+              // "Trailer" is a CloudStream-style result action (recloudstream's
+              // result fragment exposes a Trailer button); it opens the fullscreen
+              // TrailerScreen and only appears once a trailer id has resolved.
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _IconAction(
+                        icon: _inMyList
+                            ? Icons.check_rounded
+                            : Icons.add_rounded,
+                        active: _inMyList,
+                        // Reading-aware: a manga on your list is "Reading", not
+                        // "Watching". Display only — the stored status is still
+                        // WatchStatus.watching, so My List and the trackers are
+                        // untouched, and reading:false returns the plain label
+                        // unchanged for anime.
+                        label: _status == null
+                            ? context.l10n.myList
+                            : shortLabelFor(_status!, reading: isReading),
+                        tooltip: _inMyList
+                            ? context.l10n.changeStatus
+                            : context.l10n.addToMyList,
+                        onTap: () => _openListSheet(detail),
+                      ),
+                      if (Platform.isAndroid &&
+                          (_subscribed ||
+                              (!state.episodesLoading && eps.isNotEmpty)))
+                        _IconAction(
+                          icon: _subscribed
+                              ? Icons.notifications_active_rounded
+                              : Icons.notifications_none_rounded,
+                          active: _subscribed,
+                          label: context.l10n.notify,
+                          tooltip: _subscribed
+                              ? context.l10n.stopAlerts
+                              : (isReading
+                                    ? context.l10n.notifyOnNewChapters
+                                    : context.l10n.notifyOnNewEpisodes),
+                          onTap: () => _toggleSubscribe(detail),
+                        ),
+                      if (_trackingAvailable(detail))
+                        _IconAction(
+                          icon: _tracked
+                              ? Icons.published_with_changes_rounded
+                              : Icons.sync_rounded,
+                          active: _tracked,
+                          label: context.l10n.tracking,
+                          tooltip: _tracked
+                              ? context.l10n.trackedEditStatusScoreProgress
+                              : context.l10n.syncStatusScoreProgress,
+                          onTap: () => _openTrackingSheet(detail),
+                        ),
+                      _IconAction(
+                        icon: Icons.ios_share_rounded,
+                        label: context.l10n.share,
+                        tooltip: context.l10n.share,
+                        onTap: () => _share(detail, sourceName),
+                      ),
+                      _IconAction(
+                        icon: Icons.public_rounded,
+                        label: context.l10n.web,
+                        tooltip: context.l10n.openSourceSite,
+                        onTap: _openSourceSite,
+                      ),
+                      // Novel only — a manga chapter is images, not text, and
+                      // there's nothing to put in an EPUB.
+                      if (detail.type == ProviderType.novel)
+                        _IconAction(
+                          icon: Icons.output,
+                          label: context.l10n.epub,
+                          tooltip: context.l10n.exportAsEpub,
+                          onTap: () => showEpubExportSheet(
+                            context,
+                            sourceId: detail.sourceId.isNotEmpty
+                                ? detail.sourceId
+                                : item.sourceId,
+                            showTitle: detail.title,
+                            chapters: eps,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── 7. Pinned tab bar ───────────────────────────────────────────────
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _TabBarDelegate(
+                  _ChipTabs(
+                    controller: _tabController,
+                    labels: [
+                      context.l10n.overview,
+                      isReading
+                          ? context.l10n.chapters
+                          : (detail.isFilm
+                                ? context.l10n.movie
+                                : context.l10n.episodes),
+                    ],
+                    trailingLabel: context.l10n.watchComments,
+                    trailingIcon: Icons.forum_outlined,
+                  ),
+                  tint: ThemeController.adaptiveColour ? _tint : null,
+                ),
+              ),
+            ]),
+            body: _tabletBody(context, detailPages),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// What a detail page shows until it has loaded: the page colour and one
+/// circular loader in the middle of the whole screen.
+class _DetailLoading extends StatelessWidget {
+  const _DetailLoading();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppColors.bg,
+    child: const Center(child: _AppSpinner()),
+  );
 }
 
 /// The bar shown when a detail page only half-loaded.

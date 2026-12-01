@@ -32,7 +32,10 @@ internal object PhonePlaybackCache {
         if (Build.VERSION.SDK_INT < 27) return 0
         val memory = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        return (minOf(memory.totalMem / 8, memory.availMem / 4, 512 * MB) / MB)
+        // A fifth of the phone's RAM (so a 12 GB phone offers ~2 GB), held back
+        // by what is free right now, and never above 2000 MB so the byte count
+        // still fits the Int the data source takes.
+        return (minOf(memory.totalMem / 5, memory.availMem / 3, 2000 * MB) / MB)
             .toInt().let { it / 32 * 32 }.coerceAtLeast(0)
     }
 

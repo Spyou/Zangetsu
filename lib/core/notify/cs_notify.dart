@@ -34,6 +34,18 @@ class CsNotify {
     } catch (_) {}
   }
 
+  /// The alerts the native worker raised since the app last looked, as JSON
+  /// (`[{apiName, url, title, episode, at}]`), and clears that queue. Null off
+  /// Android or when there is nothing.
+  static Future<String?> takePendingAlerts() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('takePendingEpisodeAlerts');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Run the CS background check once, now (warm host if the app is alive).
   static Future<void> checkNow() async {
     if (!Platform.isAndroid) return;

@@ -90,6 +90,10 @@ void _driftGuard() {
     /// Boxes deliberately left out, each with the reason it must stay out.
     /// Adding one here is a decision; leaving a box in neither list is a bug.
     const excluded = <String, String>{
+      // The pattern usually carries a private API key, so a backup file must
+      // not copy it around.
+      'custom_poster_source':
+          'Holds a poster-service URL that usually contains a private key',
       // Secrets / tokens — must never leave the device in a backup file.
       'anilist': 'oauth token',
       'mal': 'oauth token',
@@ -103,12 +107,16 @@ void _driftGuard() {
       'download_prefs': 'device-specific download location',
       // Reference source ids the restoring device may not have installed.
       'pinned_sources': 'source ids',
-      'subscriptions': 'source ids',
+      // Carried by the Notifications bundle instead (NotificationsBackup).
+      'subscriptions': 'notifications bundle',
       'zmode_matches': 'source ids',
       // Installed sources — carried by the separate Sources bundle.
       'provider_settings': 'sources bundle',
       'provider_registry': 'sources bundle',
       'provider_repos': 'sources bundle',
+      // Which profile has which source. Carried in the Sources bundle instead
+      // (as a merge), so the lists restore together with the sources they name.
+      'profile_sources': 'sources bundle',
       'cs_repos': 'sources bundle',
       'aniyomi_installed': 'sources bundle',
       'lnreader_plugins': 'sources bundle',
@@ -136,7 +144,7 @@ void _driftGuard() {
       'source_health': 'transient',
       'zmode_source_score': 'derived play counts, rebuilt from use',
       'updates': 'transient',
-      'announcements': 'transient',
+      'announcements': 'notifications bundle',
       'search_history': 'transient',
       'content_mode': 'restored per device',
       'home_cache': 'cache',
