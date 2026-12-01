@@ -45,8 +45,9 @@ class _TvContinueRail extends StatelessWidget {
 
   // Landscape (16:9) art reads better than the phone's portrait ContinueCard on
   // a TV row — it's what Netflix/Disney+ TV apps do too.
-  static const double _cardWidth = 300;
-  static const double _cardHeight = 176; // 16:9 of 300
+  // Sized with the home's other rows (see [kTvHomeCardScale]).
+  static const double _cardWidth = 300 * kTvHomeCardScale;
+  static const double _cardHeight = _cardWidth * 9 / 16;
 
   @override
   Widget build(BuildContext context) {

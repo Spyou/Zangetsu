@@ -5,6 +5,10 @@ part of 'home_screen_tv.dart';
 
 /// One labelled horizontal row of D-pad-focusable poster cards for a [HomeSection].
 /// Public (not `_TvRail`) + [visibleForTesting] so tests can pump it directly.
+/// Size of the TV home's cards relative to the regular TV rows: about
+/// Nuvio's proportions (a poster is roughly an eighth of the screen wide).
+const double kTvHomeCardScale = 0.72;
+
 @visibleForTesting
 class TvRail extends StatelessWidget {
   const TvRail({
@@ -69,7 +73,11 @@ class TvRail extends StatelessWidget {
       wide: wide,
       item: items.isEmpty ? null : items.first,
     );
-    final cardScale = posterCardScale(context);
+    // The TV home's plain posters are drawn smaller (Nuvio's proportions)
+    // so more of each row, and more of the next one, fits under the
+    // backdrop.
+    final cardScale =
+        posterCardScale(context) * (plainPosters ? kTvHomeCardScale : 1);
     final cardWidth =
         (firstAspect == 1
             ? 180.0

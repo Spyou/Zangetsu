@@ -81,7 +81,7 @@ const Duration _kRowGlideTime = Duration(milliseconds: 260);
 
 /// Home rows slide only when focus comes within about one poster of either
 /// edge, so left and right walk the focus across what is on screen.
-const double _kRowEdge = 170;
+const double _kRowEdge = 124;
 
 class HomeScreenTv extends StatefulWidget {
   const HomeScreenTv({super.key});

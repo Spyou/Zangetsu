@@ -74,8 +74,8 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
 
   /// The TV home's poster-column width, so the logos line up with the rows
   /// around them.
-  static const double _homeTileW = 150;
-  static const double _homeTileH = 84;
+  static const double _homeTileW = 108;
+  static const double _homeTileH = 60;
 
   late Future<List<StreamingService>> _future;
 
@@ -97,7 +97,7 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
     final tileH = home ? _homeTileH : (isTv ? _tvTileH : _tileH);
     final pin = home ? 0.0 : 0.5;
     // Home: focus walks across the logos; the row slides near its edges.
-    final edge = home ? 170.0 : null;
+    final edge = home ? 124.0 : null;
     return FutureBuilder<List<StreamingService>>(
       future: _future,
       builder: (context, snap) {
