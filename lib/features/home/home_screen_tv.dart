@@ -1183,6 +1183,8 @@ class _TvDualCatalogHostState extends State<_TvDualCatalogHost> {
     final stack = Stack(
       key: const ValueKey('tv-home-dual-catalog'),
       fit: StackFit.expand,
+      // Let each pane's backdrop bleed into the shell's overscan padding.
+      clipBehavior: Clip.none,
       children: [
         _pane(
           kind: StreamKind.anime,

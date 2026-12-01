@@ -759,6 +759,10 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                               activeIndex: _index,
                               child: IndexedStack(
                                 index: _index,
+                                // Home's backdrop reaches into this padding to
+                                // meet the screen edges; pages that stay inside
+                                // their box are unaffected.
+                                clipBehavior: Clip.none,
                                 children: [
                                   for (var i = 0; i < pages.length; i++)
                                     ExcludeFocus(

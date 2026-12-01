@@ -58,6 +58,10 @@ class _TvBackdropStage extends StatefulWidget {
   /// How long focus must rest on a poster before the backdrop follows it.
   static const _settle = Duration(milliseconds: 300);
 
+  /// How far the art reaches past the page into the TV shell's top and
+  /// right overscan padding.
+  static const bleed = 24.0;
+
   /// Height of a row title band, kept visible above the pinned poster.
   static const rowTitleBand = 46.0;
 
@@ -155,14 +159,17 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
         final memW = (w * 0.75 * mq.devicePixelRatio).round();
         return Stack(
           fit: StackFit.expand,
+          // The art and its fades reach past this page's box into the shell's
+          // overscan padding, so the backdrop meets the top and right edges.
+          clipBehavior: Clip.none,
           children: [
             ColoredBox(color: AppColors.bg),
             // Backdrop art, top-right, crossfading between titles.
             Positioned(
-              top: 0,
-              right: 0,
-              width: w * 0.75,
-              height: h * 0.72,
+              top: -_TvBackdropStage.bleed,
+              right: -_TvBackdropStage.bleed,
+              width: w * 0.75 + _TvBackdropStage.bleed,
+              height: h * 0.72 + _TvBackdropStage.bleed,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
                 child: art == null || art.isEmpty
@@ -175,14 +182,18 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                         ),
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
-                        width: w * 0.75,
-                        height: h * 0.72,
+                        width: w * 0.75 + _TvBackdropStage.bleed,
+                        height: h * 0.72 + _TvBackdropStage.bleed,
                         errorBuilder: (_, _, _) => const SizedBox.expand(),
                       ),
               ),
             ),
             // Fade the art into the page from the left and from below.
-            Positioned.fill(
+            Positioned(
+              top: -_TvBackdropStage.bleed,
+              right: -_TvBackdropStage.bleed,
+              left: 0,
+              bottom: 0,
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -200,7 +211,11 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                 ),
               ),
             ),
-            Positioned.fill(
+            Positioned(
+              top: -_TvBackdropStage.bleed,
+              right: -_TvBackdropStage.bleed,
+              left: 0,
+              bottom: 0,
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
