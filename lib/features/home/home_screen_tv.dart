@@ -71,6 +71,13 @@ part 'home_screen_tv_backdrop.dart';
 /// TV Home: the focused title's backdrop fills the screen with its logo, meta
 /// line and synopsis top-left, and horizontal poster rails (one per section)
 /// scroll below it. OK on a poster opens its details.
+/// How the home rows scroll to follow focus: a fast start and a gentle stop,
+/// so quick repeated presses glide instead of easing in again on every step.
+const Curve _kRowGlide = Curves.easeOutCubic;
+
+/// Duration of that scroll.
+const Duration _kRowGlideTime = Duration(milliseconds: 260);
+
 class HomeScreenTv extends StatefulWidget {
   const HomeScreenTv({super.key});
 
@@ -943,6 +950,8 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 onLongPress: _showContinueInfo,
                 firstAutofocus: autofocus && !loading,
                 focusScrollAlignment: 0,
+                focusScrollCurve: _kRowGlide,
+                focusScrollDuration: _kRowGlideTime,
                 onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
             ),
@@ -966,6 +975,8 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 onLongPress: _showInfo,
                 onSeeAll: () => _openSeeAll(sections[i]),
                 focusScrollAlignment: 0,
+                focusScrollCurve: _kRowGlide,
+                focusScrollDuration: _kRowGlideTime,
                 plainPosters: true,
                 onFocusItem: (item) => focused.value = item,
                 firstAutofocus:
@@ -1032,6 +1043,8 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
             onLongPress: _showInfo,
             onSeeAll: () => _openSeeAll(section, sourceCatalogue: true),
             focusScrollAlignment: 0,
+            focusScrollCurve: _kRowGlide,
+            focusScrollDuration: _kRowGlideTime,
             plainPosters: true,
             onFocusItem: (item) => focused.value = item,
           ),
@@ -1064,6 +1077,8 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 onLongPress: _showContinueInfo,
                 firstAutofocus: true,
                 focusScrollAlignment: 0,
+                focusScrollCurve: _kRowGlide,
+                focusScrollDuration: _kRowGlideTime,
                 onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
             ),

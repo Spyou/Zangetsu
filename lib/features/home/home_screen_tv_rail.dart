@@ -17,7 +17,16 @@ class TvRail extends StatelessWidget {
     this.onFocusItem,
     this.focusScrollAlignment = 0.5,
     this.plainPosters = false,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   });
+
+  /// Curve and duration of the scroll that follows focus; see
+  /// [TvFocusable.focusScrollCurve].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollCurve].
+  final Duration focusScrollDuration;
 
   /// Posters only: no title under the art and no score / quality / dub
   /// badges, and a lighter row title. The TV home uses this because the
@@ -222,6 +231,8 @@ class TvRail extends StatelessWidget {
                             variant: TvFocusVariant.float,
                             scale: 1.06,
                             focusScrollAlignment: focusScrollAlignment,
+                            focusScrollCurve: focusScrollCurve,
+                            focusScrollDuration: focusScrollDuration,
                             onTap: () => onTap(item),
                             // Touch gestures stay on PosterCard null — TvFocusable
                             // owns OK (and held-OK when [onLongPress] is set).

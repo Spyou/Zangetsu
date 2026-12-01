@@ -15,7 +15,16 @@ class _TvContinueRail extends StatelessWidget {
     this.firstAutofocus = false,
     this.onFocusEntry,
     this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   });
+
+  /// Curve and duration of the scroll that follows focus; see
+  /// [TvFocusable.focusScrollCurve].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollCurve].
+  final Duration focusScrollDuration;
 
   final List<HistoryEntry> history;
   final void Function(HistoryEntry) onResume;
@@ -77,6 +86,8 @@ class _TvContinueRail extends StatelessWidget {
                   width: _cardWidth,
                   autofocus: firstAutofocus && index == 0,
                   focusScrollAlignment: focusScrollAlignment,
+                  focusScrollCurve: focusScrollCurve,
+                  focusScrollDuration: focusScrollDuration,
                   onTap: () => onResume(e),
                   onLongPress: onLongPress == null
                       ? null
@@ -125,12 +136,20 @@ class _TvLandscapeCard extends StatelessWidget {
     this.onLongPress,
     this.autofocus = false,
     this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   });
 
   final String title;
 
   /// Where the focused card lands in its scroll views.
   final double focusScrollAlignment;
+
+  /// Curve of that scroll.
+  final Curve focusScrollCurve;
+
+  /// Duration of that scroll.
+  final Duration focusScrollDuration;
   final String sub;
 
   /// Resume progress in [0, 1], drawn as the bar pinned to the art's base.
@@ -156,6 +175,8 @@ class _TvLandscapeCard extends StatelessWidget {
             variant: TvFocusVariant.float,
             scale: 1.05,
             focusScrollAlignment: focusScrollAlignment,
+            focusScrollCurve: focusScrollCurve,
+            focusScrollDuration: focusScrollDuration,
             onTap: onTap,
             onLongPress: onLongPress,
             semanticLabel: '$title, $sub',

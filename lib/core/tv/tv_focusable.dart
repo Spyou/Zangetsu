@@ -59,6 +59,8 @@ class TvFocusable extends StatefulWidget {
     this.isButton = true,
     this.borderRadius = 10,
     this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   }) : assert(
          child != null || builder != null,
          'TvFocusable needs either child or builder',
@@ -118,6 +120,14 @@ class TvFocusable extends StatefulWidget {
 
   /// Where this control lands in its scroll viewport when focused.
   final double focusScrollAlignment;
+
+  /// Curve of the scroll that brings this control into view. A fast-start
+  /// curve (e.g. [Curves.easeOutCubic]) keeps quick repeated presses gliding
+  /// instead of easing in again on every step.
+  final Curve focusScrollCurve;
+
+  /// Duration of the scroll that brings this control into view.
+  final Duration focusScrollDuration;
 
   @override
   State<TvFocusable> createState() => _TvFocusableState();
@@ -434,7 +444,8 @@ class _TvFocusableState extends State<TvFocusable> {
                 Scrollable.ensureVisible(
                   context,
                   alignment: widget.focusScrollAlignment,
-                  duration: const Duration(milliseconds: 200),
+                  duration: widget.focusScrollDuration,
+                  curve: widget.focusScrollCurve,
                 );
               } else {
                 _okHeld = false;
