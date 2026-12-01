@@ -350,7 +350,12 @@ class _TvBackdropInfo extends StatelessWidget {
                 ...genres.take(2),
                 if ((m?.year ?? '').isNotEmpty) m!.year!,
               ];
-              final desc = m?.description?.trim();
+              // Catalogue synopses can carry HTML (`<i>`, `<br>`); show text.
+              final desc = m?.description
+                  ?.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ')
+                  .replaceAll(RegExp(r'<[^>]*>'), '')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
