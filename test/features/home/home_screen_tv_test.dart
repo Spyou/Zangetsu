@@ -299,7 +299,7 @@ void main() {
   });
 
   testWidgets(
-    'TV Home shows centered catalogue tabs and conditional source chip',
+    'TV Home shows catalogue pills top-right and conditional source chip',
     (tester) async {
       late Directory prefsDir;
       await tester.runAsync(() async {

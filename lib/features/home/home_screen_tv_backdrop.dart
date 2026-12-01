@@ -66,8 +66,9 @@ class _TvBackdropStage extends StatefulWidget {
 }
 
 class _TvBackdropStageState extends State<_TvBackdropStage> {
-  /// Where the info block starts: just under the catalogue header strip.
-  static const double _infoTop = 84;
+  /// Where the info block starts. The catalogue pills sit top-right, so
+  /// the title art can start near the top like Nuvio's.
+  static const double _infoTop = 30;
 
   MediaItem? _item;
   String? _bannerUrl;

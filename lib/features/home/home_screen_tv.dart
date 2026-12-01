@@ -231,117 +231,112 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
           waitForKeyUp: true,
           variant: TvFocusVariant.float,
           scale: 1.04,
-          borderRadius: 24,
+          borderRadius: 18,
           semanticLabel: label,
           builder: (focused) => Container(
             key: selected ? const ValueKey('tv-home-selected-chip') : null,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
               color: selected || focused ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Text(
               label,
               style: TextStyle(
                 color: selected || focused
                     ? Colors.black
-                    : AppColors.textSecondary,
-                fontSize: 17,
+                    : Colors.white.withValues(alpha: 0.78),
+                fontSize: 13,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
         );
+    // Small pills in the top-right corner, on a dark glass strip so they
+    // stay readable over any backdrop without covering the title art.
     return ValueListenableBuilder<int>(
       valueListenable: ZModePrefs.revision,
       builder: (context, _, _) => Padding(
-        padding: const EdgeInsets.only(left: 12, right: 36),
+        padding: const EdgeInsets.only(left: 12, right: 28),
         child: SizedBox(
           key: const ValueKey('tv-home-header'),
-          height: 56,
+          height: 40,
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Image.asset('assets/icon/logo_mark.png', width: 42, height: 42),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        tab(
-                          'Anime',
-                          'tv-home-tab-anime',
-                          !_sourceCatalogueSelected &&
-                              ZModePrefs.streamKind == StreamKind.anime,
-                          () => unawaited(
-                            _selectCatalogueTab(kind: StreamKind.anime),
+              if (showSource) ...[
+                const Text(
+                  'Source · ',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                SourceSwitcher(
+                  currentId: sourceId,
+                  onChanged: _selectHomeCatalogueSource,
+                  trailingBuilder: (id) => SourcePickerRowActions(
+                    sourceId: id,
+                    onCloudflareSolved: (solvedId) async {
+                      if (!mounted || solvedId != _sourceCatalogueSourceId) {
+                        return;
+                      }
+                      await _sourceCatalogueController.refresh();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      tab(
+                        'Anime',
+                        'tv-home-tab-anime',
+                        !_sourceCatalogueSelected &&
+                            ZModePrefs.streamKind == StreamKind.anime,
+                        () => unawaited(
+                          _selectCatalogueTab(kind: StreamKind.anime),
+                        ),
+                      ),
+                      tab(
+                        'Movies & TV',
+                        'tv-home-tab-movie',
+                        !_sourceCatalogueSelected &&
+                            ZModePrefs.streamKind == StreamKind.movie,
+                        () => unawaited(
+                          _selectCatalogueTab(kind: StreamKind.movie),
+                        ),
+                      ),
+                      tab(
+                        'Source Catalogue',
+                        'tv-home-tab-source',
+                        _sourceCatalogueSelected &&
+                            !HomeCataloguePrefs.stremioSelected,
+                        () => unawaited(
+                          _selectCatalogueTab(
+                            catalogue: HomeCatalogueKind.source,
                           ),
                         ),
-                        tab(
-                          'Movies & TV',
-                          'tv-home-tab-movie',
-                          !_sourceCatalogueSelected &&
-                              ZModePrefs.streamKind == StreamKind.movie,
-                          () => unawaited(
-                            _selectCatalogueTab(kind: StreamKind.movie),
+                      ),
+                      tab(
+                        'Stremio',
+                        'tv-home-tab-stremio',
+                        HomeCataloguePrefs.stremioSelected,
+                        () => unawaited(
+                          _selectCatalogueTab(
+                            catalogue: HomeCatalogueKind.stremio,
                           ),
                         ),
-                        tab(
-                          'Source Catalogue',
-                          'tv-home-tab-source',
-                          _sourceCatalogueSelected &&
-                              !HomeCataloguePrefs.stremioSelected,
-                          () => unawaited(
-                            _selectCatalogueTab(
-                              catalogue: HomeCatalogueKind.source,
-                            ),
-                          ),
-                        ),
-                        tab(
-                          'Stremio',
-                          'tv-home-tab-stremio',
-                          HomeCataloguePrefs.stremioSelected,
-                          () => unawaited(
-                            _selectCatalogueTab(
-                              catalogue: HomeCatalogueKind.stremio,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              if (showSource)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Source · ',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                    SourceSwitcher(
-                      currentId: sourceId,
-                      onChanged: _selectHomeCatalogueSource,
-                      trailingBuilder: (id) => SourcePickerRowActions(
-                        sourceId: id,
-                        onCloudflareSolved: (solvedId) async {
-                          if (!mounted ||
-                              solvedId != _sourceCatalogueSourceId) {
-                            return;
-                          }
-                          await _sourceCatalogueController.refresh();
-                        },
-                      ),
-                    ),
-                  ],
-                )
-              else
-                const SizedBox(width: 42),
             ],
           ),
         ),
@@ -352,7 +347,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   Widget _homeHeader() => SafeArea(
     bottom: false,
     child: Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      padding: const EdgeInsets.only(top: 14),
       child: _homeCatalogueToolbar(),
     ),
   );
