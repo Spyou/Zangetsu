@@ -55,6 +55,8 @@ class _TvScreensaverController {
 
   bool get _open => _route != null;
 
+  /// Resets the idle timer on every press. While the screensaver is open,
+  /// closes it and swallows that press, key-up included.
   bool _onKey(KeyEvent event) {
     if (_swallowing != null) {
       if (event is KeyUpEvent && event.logicalKey == _swallowing) {
@@ -73,11 +75,14 @@ class _TvScreensaverController {
     return false;
   }
 
+  /// Starts the idle countdown again from zero.
   void _restartIdle() {
     _idle?.cancel();
     _idle = Timer(kTvScreensaverAfter, _maybeOpen);
   }
 
+  /// Opens the screensaver when Home is showing and has titles; otherwise
+  /// waits another idle period.
   void _maybeOpen() {
     final context = _context;
     if (context == null || !context.mounted || _open) return;
@@ -102,6 +107,7 @@ class _TvScreensaverController {
     });
   }
 
+  /// Takes the screensaver page away and restarts the idle countdown.
   void _close() {
     final route = _route;
     _route = null;
@@ -119,13 +125,17 @@ class _TvScreensaverController {
 class _TvScreensaver extends StatefulWidget {
   const _TvScreensaver({required this.items, required this.metaOf});
 
+  /// Titles to show, in order.
   final List<MediaItem> items;
+
+  /// Genres for a title whose row item carries none.
   final Future<TvBackdropMeta?> Function(MediaItem) metaOf;
 
   @override
   State<_TvScreensaver> createState() => _TvScreensaverState();
 }
 
+/// Steps through the titles, one slide at a time.
 class _TvScreensaverState extends State<_TvScreensaver> {
   int _next = 0;
   _Slide? _slide;

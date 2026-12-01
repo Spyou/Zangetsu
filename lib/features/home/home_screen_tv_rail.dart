@@ -380,6 +380,8 @@ class _TvWideningPoster extends StatefulWidget {
   State<_TvWideningPoster> createState() => _TvWideningPosterState();
 }
 
+/// Times the rest before widening and holds the card's left edge in
+/// place while it grows.
 class _TvWideningPosterState extends State<_TvWideningPoster> {
   Timer? _restTimer;
   bool _wide = false;
@@ -453,6 +455,8 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
     });
   }
 
+  /// Starts the rest timer; the card widens if focus is still here when
+  /// it fires.
   void _armRest() {
     _restTimer?.cancel();
     _restTimer = Timer(_TvWideningPoster._rest, _widenWhenReady);

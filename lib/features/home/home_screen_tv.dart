@@ -101,6 +101,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   /// The focused title per catalogue pane, feeding each pane's backdrop.
   final Map<String, ValueNotifier<MediaItem?>> _focused = {};
 
+  /// The focused-title notifier for [pane], made on first use.
   ValueNotifier<MediaItem?> _focusedFor(String pane) =>
       _focused.putIfAbsent(pane, () => ValueNotifier<MediaItem?>(null));
 
@@ -402,6 +403,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     );
   }
 
+  /// The home's top strip: the catalogue pills, right-aligned.
   Widget _homeHeader() => SafeArea(
     bottom: false,
     child: Padding(
@@ -1075,6 +1077,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     malId: e.malId,
   );
 
+  /// The Source Catalogue's rows under the focus-following backdrop.
   Widget _sourceCatalogueScroll(List<HistoryEntry> history, ContentMode mode) {
     final focused = _focusedFor('source');
     final firstItems = _sourceCatalogueHeroItems;

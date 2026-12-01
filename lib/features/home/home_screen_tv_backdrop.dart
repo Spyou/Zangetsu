@@ -46,6 +46,8 @@ class _TvBackdropStage extends StatefulWidget {
   /// False while this catalogue sits offstage in the dual-host stack, so it
   /// doesn't load artwork nobody can see.
   final bool active;
+
+  /// Genres, year and synopsis for a title whose row item lacks them.
   final Future<TvBackdropMeta?> Function(MediaItem) metaOf;
 
   /// The catalogue tabs strip, drawn above everything at the top.
@@ -69,6 +71,7 @@ class _TvBackdropStage extends StatefulWidget {
   State<_TvBackdropStage> createState() => _TvBackdropStageState();
 }
 
+/// Tracks the title the backdrop shows and loads its art and logo.
 class _TvBackdropStageState extends State<_TvBackdropStage> {
   /// Where the info block starts. The catalogue pills sit top-right, so
   /// the title art can start near the top like Nuvio's.
@@ -104,6 +107,8 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
     super.dispose();
   }
 
+  /// Waits for focus to settle before switching titles, so fast moves
+  /// across a row don't flash every backdrop on the way.
   void _onFocusMoved() {
     _settleTimer?.cancel();
     final next = widget.focused.value;
@@ -113,6 +118,7 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
     });
   }
 
+  /// Switches the backdrop to [item] and starts loading its art and logo.
   void _show(MediaItem? item) {
     if (item == null || item.url == _item?.url) return;
     setState(() {
@@ -312,6 +318,7 @@ class _TvBackdropInfo extends StatelessWidget {
   final String? logoUrl;
   final Future<TvBackdropMeta?> meta;
 
+  /// The kind of title for the meta line: Anime, Movie or Series.
   String get _typeLabel {
     if (item.type == ProviderType.anime) return 'Anime';
     if (item.type == ProviderType.movie) {
@@ -429,6 +436,7 @@ class _TvBackdropInfo extends StatelessWidget {
     );
   }
 
+  /// The title as big text, used when there is no logo or it is loading.
   Widget _title() => Align(
     alignment: AlignmentDirectional.bottomStart,
     child: Text(
