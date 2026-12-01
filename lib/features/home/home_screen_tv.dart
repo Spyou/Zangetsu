@@ -9,6 +9,7 @@ import '../../core/stremio/stremio_poster_shape.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -45,6 +46,7 @@ import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
 import '../../core/tv/tv_focusable.dart';
+import '../../core/tv/tv_shell_tab_scope.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/poster_card.dart';
@@ -68,6 +70,7 @@ import 'source_catalogue_home_content.dart';
 part 'home_screen_tv_rail.dart';
 part 'home_screen_tv_continue.dart';
 part 'home_screen_tv_backdrop.dart';
+part 'home_screen_tv_screensaver.dart';
 
 /// TV Home: the focused title's backdrop fills the screen with its logo, meta
 /// line and synopsis top-left, and horizontal poster rails (one per section)
@@ -100,6 +103,45 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
 
   ValueNotifier<MediaItem?> _focusedFor(String pane) =>
       _focused.putIfAbsent(pane, () => ValueNotifier<MediaItem?>(null));
+
+  /// Opens the full-screen backdrop screensaver after a long idle on Home.
+  late final _screensaver = _TvScreensaverController(
+    canStart: _screensaverMayStart,
+    pool: _screensaverPool,
+    metaOf: _backdropMeta,
+  );
+
+  /// Home is the visible tab, nothing is pushed on top of it and the side
+  /// menu is closed (the shell pauses Home's tickers while it is open).
+  bool _screensaverMayStart() {
+    if (!mounted) return false;
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    final tab = TvShellTabScope.maybeOf(context)?.activeIndex;
+    if (tab != null && tab != TvShellTab.home) return false;
+    return TickerMode.valuesOf(context).enabled;
+  }
+
+  /// The titles on the catalogue picked at the top (Anime, Movies & TV, the
+  /// Source Catalogue or Stremio), each once.
+  List<MediaItem> _screensaverPool() {
+    final List<HomeSection> rows;
+    if (_sourceCatalogueSelected) {
+      rows = _sourceCatalogueSections;
+    } else {
+      final cubit = context.read<HomeCubit>();
+      rows =
+          cubit.sectionsFor(ZModePrefs.streamKind) ??
+          cubit.state.sections ??
+          const <HomeSection>[];
+    }
+    final seen = <String>{};
+    return [
+      for (final section in rows)
+        for (final item in section.items)
+          if (seen.add(item.url)) item,
+    ];
+  }
+
   bool _resuming = false;
   late final ValueNotifier<bool> _sourceCatalogueSelection;
   bool _sourceCatalogueSelected = false;
@@ -118,6 +160,9 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _screensaver.attach(context);
+    });
     _sourceCatalogueSelected = HomeCataloguePrefs.catalogueShown;
     _sourceCatalogueSourceId = HomeCataloguePrefs.sourceIdFor(
       sl<ContentModeCubit>().state,
@@ -145,6 +190,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       _onSourceCatalogueSelectionChanged,
     );
     HomeCataloguePrefs.revision.removeListener(_onCatalogueRevision);
+    _screensaver.detach();
     for (final n in _focused.values) {
       n.dispose();
     }
