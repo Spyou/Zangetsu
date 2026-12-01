@@ -344,6 +344,8 @@ class _TvBackdropInfo extends StatelessWidget {
                   // The text title holds the spot while the logo downloads,
                   // so a slow logo never leaves the title area empty.
                   placeholder: (_, _) => _title(),
+                  // Clear the text quickly so it never sits under the logo.
+                  fadeOutDuration: const Duration(milliseconds: 150),
                   errorWidget: (_, _, _) => _title(),
                 )
               : _title(),
