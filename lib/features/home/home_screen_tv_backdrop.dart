@@ -327,7 +327,9 @@ class _TvBackdropInfo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 84),
+          // Compact like Nuvio's: the logo labels the title, it does not
+          // dominate the info block.
+          constraints: const BoxConstraints(maxHeight: 62, maxWidth: 300),
           child: logoUrl != null && logoUrl!.isNotEmpty
               ? CachedNetworkImage(
                   imageUrl: logoUrl!,
@@ -432,7 +434,7 @@ class _TvBackdropInfo extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: AppText.largeTitle.copyWith(
-        fontSize: 36,
+        fontSize: 32,
         height: 1.05,
         letterSpacing: -0.6,
         fontWeight: FontWeight.w800,
