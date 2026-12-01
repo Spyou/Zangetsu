@@ -339,6 +339,9 @@ class _TvBackdropInfo extends StatelessWidget {
                   memCacheWidth: (mq.size.width * 0.4 * mq.devicePixelRatio)
                       .round(),
                   fadeInDuration: const Duration(milliseconds: 200),
+                  // The text title holds the spot while the logo downloads,
+                  // so a slow logo never leaves the title area empty.
+                  placeholder: (_, _) => _title(),
                   errorWidget: (_, _, _) => _title(),
                 )
               : _title(),
