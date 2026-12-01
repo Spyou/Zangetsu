@@ -14,10 +14,21 @@ class TvRail extends StatelessWidget {
     this.onLongPress,
     this.onSeeAll,
     this.firstAutofocus = false,
+    this.onFocusItem,
+    this.focusScrollAlignment = 0.5,
   });
 
   final HomeSection section;
   final ValueChanged<MediaItem> onTap;
+
+  /// Called when one of this row's posters takes focus (drives the home
+  /// backdrop). Null on screens without one.
+  final ValueChanged<MediaItem>? onFocusItem;
+
+  /// Where a focused poster lands in its scroll views: 0 pins it to the
+  /// start (the home pins the focused row to the top and the poster to the
+  /// left), 0.5 centres it.
+  final double focusScrollAlignment;
 
   /// Held OK on a poster — mirrors phone row long-press (info / My List sheet).
   /// Null keeps the snappy KeyDown tap (see [TvFocusable.onLongPress]).
@@ -191,37 +202,43 @@ class TvRail extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        TvFocusable(
-                          autofocus: firstAutofocus && index == 0,
-                          variant: TvFocusVariant.float,
-                          scale: 1.06,
-                          onTap: () => onTap(item),
-                          // Touch gestures stay on PosterCard null — TvFocusable
-                          // owns OK (and held-OK when [onLongPress] is set).
-                          onLongPress: onLongPress == null
-                              ? null
-                              : () => onLongPress!(item),
-                          semanticLabel: item.title,
-                          child: SizedBox(
-                            width: itemWidth,
-                            height: itemHeight,
-                            child: PosterCard(
-                              title: item.title,
-                              logoItem: item,
-                              surface: CustomPosterSurface.home,
-                              imageUrl: item.cover,
-                              wideImageUrl: item.banner,
-                              headers: item.coverHeaders,
-                              cellWidth: itemWidth,
-                              wideOverride: aspect == null ? null : aspect > 1,
-                              genres: item.genres,
-                              isAdult: item.isAdult,
-                              qualityBadge: item.quality,
-                              dubBadge: item.dubBadge,
-                              scoreBadge: item.score,
-                              showTitle: false,
-                              onTap: null,
-                              onLongPress: null,
+                        _reportFocus(
+                          item,
+                          TvFocusable(
+                            autofocus: firstAutofocus && index == 0,
+                            variant: TvFocusVariant.float,
+                            scale: 1.06,
+                            focusScrollAlignment: focusScrollAlignment,
+                            onTap: () => onTap(item),
+                            // Touch gestures stay on PosterCard null — TvFocusable
+                            // owns OK (and held-OK when [onLongPress] is set).
+                            onLongPress: onLongPress == null
+                                ? null
+                                : () => onLongPress!(item),
+                            semanticLabel: item.title,
+                            child: SizedBox(
+                              width: itemWidth,
+                              height: itemHeight,
+                              child: PosterCard(
+                                title: item.title,
+                                logoItem: item,
+                                surface: CustomPosterSurface.home,
+                                imageUrl: item.cover,
+                                wideImageUrl: item.banner,
+                                headers: item.coverHeaders,
+                                cellWidth: itemWidth,
+                                wideOverride: aspect == null
+                                    ? null
+                                    : aspect > 1,
+                                genres: item.genres,
+                                isAdult: item.isAdult,
+                                qualityBadge: item.quality,
+                                dubBadge: item.dubBadge,
+                                scoreBadge: item.score,
+                                showTitle: false,
+                                onTap: null,
+                                onLongPress: null,
+                              ),
                             ),
                           ),
                         ),
@@ -253,6 +270,21 @@ class TvRail extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  /// Wraps a poster so its focus is reported through [onFocusItem]. The
+  /// wrapper never takes focus itself, so D-pad traversal is unchanged.
+  Widget _reportFocus(MediaItem item, Widget child) {
+    final report = onFocusItem;
+    if (report == null) return child;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused) report(item);
+      },
+      child: child,
     );
   }
 }

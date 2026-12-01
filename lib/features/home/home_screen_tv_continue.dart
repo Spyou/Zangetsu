@@ -13,12 +13,21 @@ class _TvContinueRail extends StatelessWidget {
     required this.onResume,
     this.onLongPress,
     this.firstAutofocus = false,
+    this.onFocusEntry,
+    this.focusScrollAlignment = 0.5,
   });
 
   final List<HistoryEntry> history;
   final void Function(HistoryEntry) onResume;
   final void Function(HistoryEntry)? onLongPress;
   final bool firstAutofocus;
+
+  /// Called when one of the cards takes focus (drives the home backdrop).
+  final void Function(HistoryEntry)? onFocusEntry;
+
+  /// Where a focused card lands in its scroll views; see
+  /// [TvRail.focusScrollAlignment].
+  final double focusScrollAlignment;
 
   // Landscape (16:9) art reads better than the phone's portrait ContinueCard on
   // a TV row — it's what Netflix/Disney+ TV apps do too.
@@ -58,23 +67,35 @@ class _TvContinueRail extends StatelessWidget {
                 final sub = e.episodeNumber != null
                     ? context.l10n.continueDotEpisode(e.episodeNumber!.toInt())
                     : context.l10n.continueLabel;
+                final card = _TvLandscapeCard(
+                  title: e.showTitle,
+                  sub: sub,
+                  cover: e.cover,
+                  headers: e.coverHeaders,
+                  progress: e.progress,
+                  width: _cardWidth,
+                  autofocus: firstAutofocus && index == 0,
+                  focusScrollAlignment: focusScrollAlignment,
+                  onTap: () => onResume(e),
+                  onLongPress: onLongPress == null
+                      ? null
+                      : () => onLongPress!(e),
+                );
+                final report = onFocusEntry;
                 return Padding(
                   padding: const EdgeInsetsDirectional.only(end: 16),
                   child: SizedBox(
                     width: _cardWidth,
-                    child: _TvLandscapeCard(
-                      title: e.showTitle,
-                      sub: sub,
-                      cover: e.cover,
-                      headers: e.coverHeaders,
-                      progress: e.progress,
-                      width: _cardWidth,
-                      autofocus: firstAutofocus && index == 0,
-                      onTap: () => onResume(e),
-                      onLongPress: onLongPress == null
-                          ? null
-                          : () => onLongPress!(e),
-                    ),
+                    child: report == null
+                        ? card
+                        : Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: (focused) {
+                              if (focused) report(e);
+                            },
+                            child: card,
+                          ),
                   ),
                 );
               },
@@ -102,9 +123,13 @@ class _TvLandscapeCard extends StatelessWidget {
     this.headers,
     this.onLongPress,
     this.autofocus = false,
+    this.focusScrollAlignment = 0.5,
   });
 
   final String title;
+
+  /// Where the focused card lands in its scroll views.
+  final double focusScrollAlignment;
   final String sub;
 
   /// Resume progress in [0, 1], drawn as the bar pinned to the art's base.
@@ -129,6 +154,7 @@ class _TvLandscapeCard extends StatelessWidget {
             autofocus: autofocus,
             variant: TvFocusVariant.float,
             scale: 1.05,
+            focusScrollAlignment: focusScrollAlignment,
             onTap: onTap,
             onLongPress: onLongPress,
             semanticLabel: '$title, $sub',

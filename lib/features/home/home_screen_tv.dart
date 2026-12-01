@@ -7,6 +7,7 @@ import 'dart:async';
 import '../../core/stremio/stremio_poster_shape.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -17,7 +18,6 @@ import '../../core/di/injector.dart';
 import '../../core/platform/apple_tv.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../core/ui/native_cover_provider.dart';
-import '../../core/ui/banner_image_preloader.dart';
 import '../../core/metadata/title_logo_service.dart';
 import '../../core/mihon/mihon_extension_service.dart';
 import '../../core/mangayomi/mangayomi_cloudflare.dart';
@@ -44,7 +44,6 @@ import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
 import '../../core/tv/tv_focusable.dart';
-import '../../core/ui/featured_hero.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/poster_card.dart';
@@ -67,13 +66,11 @@ import 'source_catalogue_home_content.dart';
 
 part 'home_screen_tv_rail.dart';
 part 'home_screen_tv_continue.dart';
-part 'home_screen_tv_hero.dart';
+part 'home_screen_tv_backdrop.dart';
 
-/// TV Home: a full-screen vertically-scrolling layout with the phone's real
-/// [FeaturedHero] banner followed by horizontal poster rails (one per section).
-/// The hero's action buttons are wrapped in [TvFocusable] for D-pad + OK
-/// navigation; the phone render of [FeaturedHero] is byte-identical (the
-/// [FeaturedHero.wrapButton] param defaults to null on phone).
+/// TV Home: the focused title's backdrop fills the screen with its logo, meta
+/// line and synopsis top-left, and horizontal poster rails (one per section)
+/// scroll below it. OK on a poster opens its details.
 class HomeScreenTv extends StatefulWidget {
   const HomeScreenTv({super.key});
 
@@ -82,9 +79,15 @@ class HomeScreenTv extends StatefulWidget {
 }
 
 class _HomeScreenTvState extends State<HomeScreenTv> {
-  /// Per-item hero metadata cache (genres + episode count). Mirrors the phone's
-  /// _metaCache; futures are stored so carousel rotation never re-fetches.
-  final Map<String, Future<HeroMeta?>> _metaCache = {};
+  /// Per-title backdrop copy (genres, year, synopsis), cached as futures so
+  /// moving focus back to a title never re-fetches it.
+  final Map<String, Future<TvBackdropMeta?>> _metaCache = {};
+
+  /// The focused title per catalogue pane, feeding each pane's backdrop.
+  final Map<String, ValueNotifier<MediaItem?>> _focused = {};
+
+  ValueNotifier<MediaItem?> _focusedFor(String pane) =>
+      _focused.putIfAbsent(pane, () => ValueNotifier<MediaItem?>(null));
   bool _resuming = false;
   late final ValueNotifier<bool> _sourceCatalogueSelection;
   bool _sourceCatalogueSelected = false;
@@ -130,6 +133,9 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       _onSourceCatalogueSelectionChanged,
     );
     HomeCataloguePrefs.revision.removeListener(_onCatalogueRevision);
+    for (final n in _focused.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -343,13 +349,11 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     );
   }
 
-  Widget _homeHeaderSliver() => SliverToBoxAdapter(
-    child: SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 8),
-        child: _homeCatalogueToolbar(),
-      ),
+  Widget _homeHeader() => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      child: _homeCatalogueToolbar(),
     ),
   );
 
@@ -539,35 +543,44 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     }
   }
 
-  /// Genres + episode count for the hero banner, lazily fetched and cached.
-  /// Metadata (`zm://`) rows already carry genres + counts on the [MediaItem]
-  /// — skip [CatalogueRepository.detail] there or every stream-kind swap would
-  /// re-match the title on AniKoto and pull the full episode list.
-  Future<HeroMeta?> _heroMeta(MediaItem m) =>
-      _metaCache.putIfAbsent('${m.sourceId}:${m.id}', () async {
-        if (ZmodeIds.isZ(m.url)) {
-          return HeroMeta(genres: m.genres, episodeCount: m.subCount ?? 0);
+  /// Genres, year and synopsis for the backdrop, fetched once per title.
+  ///
+  /// Only metadata (`zm://`) titles are looked up, and only up to the
+  /// catalogue's first answer: the source match that [MetadataRepository]
+  /// runs after it is abandoned, so focusing a poster never scrapes a source.
+  /// Source rows show what the row item already carries.
+  Future<TvBackdropMeta?> _backdropMeta(MediaItem m) =>
+      _metaCache.putIfAbsent('${m.sourceId}:${m.id}', () {
+        if (!ZmodeIds.isZ(m.url) || !sl.isRegistered<MetadataRepository>()) {
+          return Future.value(TvBackdropMeta(genres: m.genres));
         }
-        try {
-          final d = await sl<CatalogueRepository>().detail(
-            m.url,
-            sourceId: m.sourceId,
-          );
-          return HeroMeta(
-            genres: d.genres,
-            episodeCount: d.episodes.length,
-            year: d.year,
-          );
-        } catch (_) {
-          return null;
-        }
+        TvBackdropMeta of(MediaDetail d) => TvBackdropMeta(
+          genres: d.genres,
+          year: d.year,
+          description: d.description,
+        );
+        final done = Completer<TvBackdropMeta?>();
+        unawaited(
+          sl<MetadataRepository>()
+              .detail(
+                m.url,
+                onPartial: (d) {
+                  if (!done.isCompleted) done.complete(of(d));
+                },
+                abandoned: () => done.isCompleted,
+              )
+              .then((d) {
+                if (!done.isCompleted) done.complete(of(d));
+              })
+              .catchError((Object _) {
+                if (!done.isCompleted) done.complete(null);
+              }),
+        );
+        return done.future.timeout(
+          const Duration(seconds: 10),
+          onTimeout: () => null,
+        );
       });
-
-  void _openBrowseSources() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const BrowseSourcesScreen()),
-    );
-  }
 
   /// Open the full-grid "See All" view of a browse row.
   /// to the TV variant when [AppMode.isTv]; a paginable row (Aniyomi
@@ -683,28 +696,6 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
         }
         if (mounted) setState(() {});
       },
-    );
-  }
-
-  /// Button decorator injected into [FeaturedHero.wrapButton]: wraps each hero
-  /// action button with [TvFocusable] so it is D-pad focusable and OK-selectable.
-  /// [autofocus] is true only for the primary Play button.
-  Widget _tvWrapButton(
-    Widget child,
-    VoidCallback onTap, {
-    bool autofocus = false,
-    String? semanticLabel,
-  }) {
-    return TvFocusable(
-      autofocus: autofocus,
-      focusScrollAlignment: autofocus ? 1.0 : 0.5,
-      variant: TvFocusVariant.float,
-      scale: 1.06,
-      onTap: onTap,
-      semanticLabel: semanticLabel,
-      // The button's own label Text is baked into child — exclude it so
-      // TalkBack only hears it once (from semanticLabel above).
-      child: semanticLabel == null ? child : ExcludeSemantics(child: child),
     );
   }
 
@@ -939,77 +930,91 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     required bool active,
     required StreamKind kind,
   }) {
-    final heroItems = sections.isNotEmpty
-        ? sections.first.items
-        : const <MediaItem>[];
-    final heroItem = heroItems.isNotEmpty ? heroItems.first : null;
-    return CustomScrollView(
-      slivers: [
-        _homeHeaderSliver(),
-        if (heroItem != null)
-          SliverToBoxAdapter(
-            child: _TvHero(
-              items: heroItems.take(6).toList(),
-              active: active,
-              inListOf: _inList,
-              metaOf: _heroMeta,
-              onPlay: _play,
-              onInfo: _openDetail,
-              onToggleList: (item) => showListStatusSheet(
-                context,
-                item: item,
-                onChanged: () {
-                  if (mounted) setState(() {});
-                },
+    final focused = _focusedFor(kind.name);
+    return _TvBackdropStage(
+      focused: focused,
+      fallback: _firstTitle(sections, history),
+      active: active,
+      metaOf: _backdropMeta,
+      header: _homeHeader(),
+      rows: CustomScrollView(
+        clipBehavior: Clip.none,
+        slivers: [
+          if (history.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _TvContinueRail(
+                history: history,
+                onResume: _resume,
+                onLongPress: _showContinueInfo,
+                firstAutofocus: autofocus && !loading,
+                focusScrollAlignment: 0,
+                onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
-              wrapButton: _tvWrapButton,
-              onBrowseSources: _openBrowseSources,
             ),
-          ),
-        if (history.isNotEmpty)
+          // The streaming-service rail, under Continue Watching exactly as on
+          // phone. Movie/TV pane only, and only on a TMDB layout: the cards
+          // page through the active video catalogue, and Simkl cannot answer a
+          // `wp:` row — on Simkl every logo would open an empty grid.
+          if (kind == StreamKind.movie && _streamingRailApplies)
+            SliverToBoxAdapter(
+              child: StreamingServicesRow(
+                onOpen: _openStreamingService,
+                onSeeAll: _openStreamingServices,
+                firstAutofocus: autofocus && history.isEmpty && !loading,
+              ),
+            ),
+          for (var i = 0; i < sections.length; i++)
+            SliverToBoxAdapter(
+              child: TvRail(
+                section: sections[i],
+                onTap: _openDetail,
+                onLongPress: _showInfo,
+                onSeeAll: () => _openSeeAll(sections[i]),
+                focusScrollAlignment: 0,
+                onFocusItem: (item) => focused.value = item,
+                firstAutofocus:
+                    autofocus &&
+                    history.isEmpty &&
+                    !(kind == StreamKind.movie && _streamingRailApplies) &&
+                    i == 0 &&
+                    !loading,
+              ),
+            ),
+          // Room under the last row so it can pin to the top like the others.
           SliverToBoxAdapter(
-            child: _TvContinueRail(
-              history: history,
-              onResume: _resume,
-              onLongPress: _showContinueInfo,
-              firstAutofocus: autofocus && heroItem == null && !loading,
-            ),
+            child: SizedBox(height: MediaQuery.sizeOf(context).height * 0.36),
           ),
-        // The streaming-service rail, under Continue Watching exactly as on
-        // phone. Movie/TV pane only, and only on a TMDB layout: the cards
-        // page through the active video catalogue, and Simkl cannot answer a
-        // `wp:` row — on Simkl every logo would open an empty grid.
-        if (kind == StreamKind.movie && _streamingRailApplies)
-          SliverToBoxAdapter(
-            child: StreamingServicesRow(
-              onOpen: _openStreamingService,
-              onSeeAll: _openStreamingServices,
-              firstAutofocus:
-                  autofocus && heroItem == null && history.isEmpty && !loading,
-            ),
-          ),
-        for (var i = 0; i < sections.length; i++)
-          SliverToBoxAdapter(
-            child: TvRail(
-              section: sections[i],
-              onTap: _openDetail,
-              onLongPress: _showInfo,
-              onSeeAll: () => _openSeeAll(sections[i]),
-              firstAutofocus:
-                  autofocus &&
-                  heroItem == null &&
-                  history.isEmpty &&
-                  i == 0 &&
-                  !loading,
-            ),
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: 48)),
-      ],
+        ],
+      ),
     );
   }
 
+  /// The title the backdrop shows before anything is focused: the first
+  /// Continue Watching entry, else the first poster on the page.
+  MediaItem? _firstTitle(
+    List<HomeSection> sections,
+    List<HistoryEntry> history,
+  ) {
+    if (history.isNotEmpty) return _historyItem(history.first);
+    for (final s in sections) {
+      if (s.items.isNotEmpty) return s.items.first;
+    }
+    return null;
+  }
+
+  /// A Continue Watching entry as a [MediaItem], for the backdrop.
+  MediaItem? _historyItem(HistoryEntry e) => mediaItemForPlayback(
+    sourceId: e.sourceId,
+    showUrl: e.showUrl,
+    showTitle: e.showTitle,
+    cover: e.cover,
+    coverHeaders: e.coverHeaders,
+    malId: e.malId,
+  );
+
   Widget _sourceCatalogueScroll(List<HistoryEntry> history, ContentMode mode) {
-    final heroItems = _sourceCatalogueHeroItems.take(6).toList();
+    final focused = _focusedFor('source');
+    final firstItems = _sourceCatalogueHeroItems;
     Widget sourceCatalogueContent(ContentMode contentMode) =>
         SourceCatalogueHomeContent(
           controller: _sourceCatalogueController,
@@ -1030,6 +1035,8 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
             onTap: _openSourceCatalogueDetail,
             onLongPress: _showInfo,
             onSeeAll: () => _openSeeAll(section, sourceCatalogue: true),
+            focusScrollAlignment: 0,
+            onFocusItem: (item) => focused.value = item,
           ),
         );
 
@@ -1041,41 +1048,34 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
           )
         : sourceCatalogueContent(mode);
 
-    return CustomScrollView(
-      slivers: [
-        _homeHeaderSliver(),
-        if (heroItems.isNotEmpty)
-          SliverToBoxAdapter(
-            child: _TvHero(
-              items: heroItems,
-              active: true,
-              inListOf: _inList,
-              metaOf: _heroMeta,
-              onPlay: _play,
-              onInfo: _openSourceCatalogueDetail,
-              onToggleList: (item) => showListStatusSheet(
-                context,
-                item: item,
-                onChanged: () {
-                  if (mounted) setState(() {});
-                },
+    return _TvBackdropStage(
+      focused: focused,
+      fallback: history.isNotEmpty
+          ? _historyItem(history.first)
+          : (firstItems.isEmpty ? null : firstItems.first),
+      active: true,
+      metaOf: _backdropMeta,
+      header: _homeHeader(),
+      rows: CustomScrollView(
+        clipBehavior: Clip.none,
+        slivers: [
+          if (history.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _TvContinueRail(
+                history: history,
+                onResume: _resume,
+                onLongPress: _showContinueInfo,
+                firstAutofocus: true,
+                focusScrollAlignment: 0,
+                onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
-              wrapButton: _tvWrapButton,
-              onBrowseSources: _openBrowseSources,
             ),
-          ),
-        if (history.isNotEmpty)
+          SliverToBoxAdapter(child: content),
           SliverToBoxAdapter(
-            child: _TvContinueRail(
-              history: history,
-              onResume: _resume,
-              onLongPress: _showContinueInfo,
-              firstAutofocus: heroItems.isEmpty,
-            ),
+            child: SizedBox(height: MediaQuery.sizeOf(context).height * 0.36),
           ),
-        SliverToBoxAdapter(child: content),
-        const SliverToBoxAdapter(child: SizedBox(height: 48)),
-      ],
+        ],
+      ),
     );
   }
 }
