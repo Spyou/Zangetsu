@@ -231,10 +231,10 @@ void main() {
       await tester.pumpWidget(_homeApp(cubit));
       await tester.pumpAndSettle();
 
-      // The backdrop title and the poster card title both contain 'Anime One'.
+      // The backdrop shows the first title; posters carry no title text (the
+      // focusable's semantics label still names each one).
       expect(find.text('Anime One'), findsWidgets);
-      // 'Anime Two' appears only in the rail poster card.
-      expect(find.text('Anime Two'), findsOneWidget);
+      expect(find.text('Anime Two'), findsNothing);
 
       // The rail cards are wrapped in TvFocusable.
       final focusables = tester

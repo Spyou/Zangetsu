@@ -966,6 +966,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 onLongPress: _showInfo,
                 onSeeAll: () => _openSeeAll(sections[i]),
                 focusScrollAlignment: 0,
+                plainPosters: true,
                 onFocusItem: (item) => focused.value = item,
                 firstAutofocus:
                     autofocus &&
@@ -1031,6 +1032,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
             onLongPress: _showInfo,
             onSeeAll: () => _openSeeAll(section, sourceCatalogue: true),
             focusScrollAlignment: 0,
+            plainPosters: true,
             onFocusItem: (item) => focused.value = item,
           ),
         );

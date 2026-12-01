@@ -16,7 +16,13 @@ class TvRail extends StatelessWidget {
     this.firstAutofocus = false,
     this.onFocusItem,
     this.focusScrollAlignment = 0.5,
+    this.plainPosters = false,
   });
+
+  /// Posters only: no title under the art and no score / quality / dub
+  /// badges, and a lighter row title. The TV home uses this because the
+  /// focused title's details already show in its backdrop.
+  final bool plainPosters;
 
   final HomeSection section;
   final ValueChanged<MediaItem> onTap;
@@ -60,7 +66,10 @@ class TvRail extends StatelessWidget {
     final cardHeight = firstAspect == null
         ? (wide ? 135.0 : 225.0) * cardScale
         : cardWidth / firstAspect;
-    final rowHeight = items.fold<double>(cardHeight + (titleInside ? 20 : 44), (
+    // Space under the art: nothing for plain posters (just headroom for the
+    // focus scale-up), else the in-card or under-card title.
+    double below(bool inside) => plainPosters ? 14 : (inside ? 20 : 44);
+    final rowHeight = items.fold<double>(cardHeight + below(titleInside), (
       height,
       item,
     ) {
@@ -68,9 +77,7 @@ class TvRail extends StatelessWidget {
       if (aspect == null) {
         final next =
             (defaultWide ? 135.0 : 225.0) * cardScale +
-            (posterTitleInside(context, wide: defaultWide, item: item)
-                ? 20
-                : 44);
+            below(posterTitleInside(context, wide: defaultWide, item: item));
         return next > height ? next : height;
       }
       final width =
@@ -82,11 +89,11 @@ class TvRail extends StatelessWidget {
           cardScale;
       final next =
           width / aspect +
-          (posterTitleInside(context, wide: aspect > 1, item: item) ? 20 : 44);
+          below(posterTitleInside(context, wide: aspect > 1, item: item));
       return next > height ? next : height;
     });
     return Padding(
-      padding: const EdgeInsets.only(top: 26, bottom: 0),
+      padding: EdgeInsets.only(top: plainPosters ? 18 : 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -95,15 +102,21 @@ class TvRail extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 48),
             child: Text(
               section.title,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
+              style: plainPosters
+                  ? TextStyle(
+                      color: Colors.white.withValues(alpha: 0.86),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    )
+                  : const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: plainPosters ? 10 : 14),
           // Card row. Height = poster + portrait title + headroom for the
           // focused card's scale-up (the ListView is Clip.none so the growth and
           // its shadow spill past this box rather than being cropped). Kept snug
@@ -232,9 +245,11 @@ class TvRail extends StatelessWidget {
                                     : aspect > 1,
                                 genres: item.genres,
                                 isAdult: item.isAdult,
-                                qualityBadge: item.quality,
-                                dubBadge: item.dubBadge,
-                                scoreBadge: item.score,
+                                qualityBadge: plainPosters
+                                    ? null
+                                    : item.quality,
+                                dubBadge: plainPosters ? null : item.dubBadge,
+                                scoreBadge: plainPosters ? null : item.score,
                                 showTitle: false,
                                 onTap: null,
                                 onLongPress: null,
@@ -242,7 +257,7 @@ class TvRail extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (!itemTitleInside) ...[
+                        if (!plainPosters && !itemTitleInside) ...[
                           const SizedBox(height: 10),
                           // The focusable already announces the title.
                           ExcludeSemantics(
