@@ -132,9 +132,11 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
     if (!sl.isRegistered<TitleLogoService>()) return;
     final logos = sl<TitleLogoService>();
     try {
+      // Always ask for TMDB's full-HD backdrop: an AniList banner is a short
+      // strip that turns to mush when it fills the top of the screen.
       final results = await Future.wait([
         logos.logoFor(item),
-        item.banner == null ? logos.bannerFor(item) : Future.value(null),
+        logos.bannerFor(item),
       ]);
       if (!mounted || _item?.url != item.url) return;
       setState(() {
@@ -152,11 +154,19 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
         final h = box.maxHeight;
         final rowsTop = h * 0.52;
         final item = _item;
-        final art = item == null
+        final wide = item == null
             ? null
-            : _bannerUrl ?? item.banner ?? item.landscapePoster ?? item.cover;
+            : _bannerUrl ?? item.banner ?? item.landscapePoster;
+        // Only the portrait cover is left: show it as soft, dimmed mood
+        // rather than a small picture blown up to fill the screen.
+        final coverOnly = item != null && (wide == null || wide.isEmpty);
+        final art = coverOnly ? item.cover : wide;
         final mq = MediaQuery.of(context);
-        final memW = (w * 0.75 * mq.devicePixelRatio).round();
+        // Decode by HEIGHT, never upscaling: decoding a wide banner to the
+        // box's width left it a few dozen pixels tall before it was
+        // stretched back up, which is what made the art look smeared.
+        final memH = ((h * 0.72 + _TvBackdropStage.bleed) * mq.devicePixelRatio)
+            .round();
         return Stack(
           fit: StackFit.expand,
           // The art and its fades reach past this page's box into the shell's
@@ -174,17 +184,14 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                 duration: const Duration(milliseconds: 450),
                 child: art == null || art.isEmpty
                     ? const SizedBox.expand(key: ValueKey('tv-backdrop-none'))
-                    : Image(
+                    : _TvBackdropArt(
                         key: ValueKey('tv-backdrop-$art'),
-                        image: ResizeImage(
-                          nativeCoverProvider(art, item!.coverHeaders),
-                          width: memW,
-                        ),
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
+                        url: art,
+                        headers: item!.coverHeaders,
+                        decodeHeight: memH,
+                        soft: coverOnly,
                         width: w * 0.75 + _TvBackdropStage.bleed,
                         height: h * 0.72 + _TvBackdropStage.bleed,
-                        errorBuilder: (_, _, _) => const SizedBox.expand(),
                       ),
               ),
             ),
@@ -452,6 +459,53 @@ class _TvScoreChip extends StatelessWidget {
           fontSize: 13,
           fontWeight: FontWeight.w800,
         ),
+      ),
+    );
+  }
+}
+
+/// The backdrop picture. Decoded at the box's height (never upscaled) so
+/// wide art keeps its detail; a portrait cover standing in for missing
+/// backdrop art is blurred and dimmed so it reads as mood, not as a small
+/// image blown up.
+class _TvBackdropArt extends StatelessWidget {
+  const _TvBackdropArt({
+    super.key,
+    required this.url,
+    required this.headers,
+    required this.decodeHeight,
+    required this.soft,
+    required this.width,
+    required this.height,
+  });
+
+  final String url;
+  final Map<String, String>? headers;
+  final int decodeHeight;
+  final bool soft;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = Image(
+      image: ResizeImage(
+        nativeCoverProvider(url, headers),
+        height: soft ? (decodeHeight / 3).round() : decodeHeight,
+      ),
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      width: width,
+      height: height,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => const SizedBox.expand(),
+    );
+    if (!soft) return image;
+    return Opacity(
+      opacity: 0.55,
+      child: ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: image,
       ),
     );
   }

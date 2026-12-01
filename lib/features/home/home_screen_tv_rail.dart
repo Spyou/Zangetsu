@@ -453,16 +453,12 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
     });
   }
 
-  /// The row item's own wide art, else TMDB's backdrop (cached), else the
-  /// portrait cover cropped to fill.
+  /// TMDB's full-HD backdrop (cached) first, then the item's own wide art,
+  /// then the portrait cover cropped to fill. AniList banners come after
+  /// TMDB because they are short strips that blur when cropped to a card.
   Future<void> _resolveLandscape() async {
     if (_landscapeUrl != null) return;
     final item = widget.item;
-    final own = item.banner ?? item.landscapePoster;
-    if (own != null && own.isNotEmpty) {
-      setState(() => _landscapeUrl = own);
-      return;
-    }
     String? tmdb;
     if (sl.isRegistered<TitleLogoService>()) {
       try {
@@ -470,7 +466,11 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
       } catch (_) {}
     }
     if (!mounted) return;
-    setState(() => _landscapeUrl = tmdb ?? item.cover);
+    final own = item.banner ?? item.landscapePoster;
+    setState(
+      () => _landscapeUrl =
+          tmdb ?? (own != null && own.isNotEmpty ? own : item.cover),
+    );
   }
 
   @override
@@ -502,10 +502,14 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
               child: url == null
                   ? const SizedBox.shrink()
                   : Image(
+                      // Decode by height, never upscaling: decoding to the
+                      // card's width left a wide banner a few dozen pixels
+                      // tall before it was stretched to fill the card.
                       image: ResizeImage(
                         nativeCoverProvider(url, widget.item.coverHeaders),
-                        width: (wideW * dpr).round(),
+                        height: (widget.height * dpr).round(),
                       ),
+                      filterQuality: FilterQuality.medium,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
