@@ -445,19 +445,35 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
 
   void _armRest() {
     _restTimer?.cancel();
-    _restTimer = Timer(_TvWideningPoster._rest, () {
-      if (!mounted || !widget.focused) return;
-      setState(() => _wide = true);
-      _holdLeftEdge();
-      _resolveLandscape();
-    });
+    _restTimer = Timer(_TvWideningPoster._rest, _widenWhenReady);
   }
 
-  /// TMDB's full-HD backdrop (cached) first, then the item's own wide art,
-  /// then the portrait cover cropped to fill. AniList banners come after
-  /// TMDB because they are short strips that blur when cropped to a card.
-  Future<void> _resolveLandscape() async {
-    if (_landscapeUrl != null) return;
+  /// Widen only once the landscape art is fully downloaded and decoded, so
+  /// the card never opens onto an empty or half-loaded picture — until then
+  /// it simply stays portrait, as Nuvio does. A title with no real wide art
+  /// stays portrait.
+  Future<void> _widenWhenReady() async {
+    if (!mounted || !widget.focused) return;
+    final url = _landscapeUrl ?? await _resolveLandscape();
+    if (url == null || !mounted || !widget.focused) return;
+    var loaded = true;
+    await precacheImage(
+      _artProvider(url),
+      context,
+      onError: (_, _) => loaded = false,
+    );
+    if (!loaded || !mounted || !widget.focused) return;
+    setState(() {
+      _landscapeUrl = url;
+      _wide = true;
+    });
+    _holdLeftEdge();
+  }
+
+  /// TMDB's full-HD backdrop (cached) first, then the item's own wide art.
+  /// AniList banners come after TMDB because they are short strips that blur
+  /// when cropped to a card. Null when the title has no wide art.
+  Future<String?> _resolveLandscape() async {
     final item = widget.item;
     String? tmdb;
     if (sl.isRegistered<TitleLogoService>()) {
@@ -465,19 +481,24 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
         tmdb = await sl<TitleLogoService>().bannerFor(item);
       } catch (_) {}
     }
-    if (!mounted) return;
+    if (tmdb != null && tmdb.isNotEmpty) return tmdb;
     final own = item.banner ?? item.landscapePoster;
-    setState(
-      () => _landscapeUrl =
-          tmdb ?? (own != null && own.isNotEmpty ? own : item.cover),
-    );
+    return own != null && own.isNotEmpty ? own : null;
   }
+
+  /// The landscape art, decoded by height and never upscaled: decoding to
+  /// the card's width left a wide banner a few dozen pixels tall before it
+  /// was stretched to fill the card. The same provider is used to preload
+  /// and to paint, so the painted image comes straight from the cache.
+  ImageProvider _artProvider(String url) => ResizeImage(
+    nativeCoverProvider(url, widget.item.coverHeaders),
+    height: (widget.height * MediaQuery.devicePixelRatioOf(context)).round(),
+  );
 
   @override
   Widget build(BuildContext context) {
     final wideW = widget.width * _TvWideningPoster._widen;
     final url = _landscapeUrl;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     return AnimatedContainer(
       duration: _TvWideningPoster._grow,
       curve: Curves.easeOutCubic,
@@ -502,13 +523,8 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
               child: url == null
                   ? const SizedBox.shrink()
                   : Image(
-                      // Decode by height, never upscaling: decoding to the
-                      // card's width left a wide banner a few dozen pixels
-                      // tall before it was stretched to fill the card.
-                      image: ResizeImage(
-                        nativeCoverProvider(url, widget.item.coverHeaders),
-                        height: (widget.height * dpr).round(),
-                      ),
+                      image: _artProvider(url),
+                      gaplessPlayback: true,
                       filterQuality: FilterQuality.medium,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
