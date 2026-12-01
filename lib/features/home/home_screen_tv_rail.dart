@@ -214,12 +214,36 @@ class TvRail extends StatelessWidget {
                   wide: aspect == null ? defaultWide : aspect > 1,
                   item: item,
                 );
+                // Plain portrait posters widen to landscape when focus rests
+                // on them (the TV home); wide art is already landscape.
+                final widens =
+                    plainPosters &&
+                    !defaultWide &&
+                    (aspect == null || aspect < 1);
+                final poster = PosterCard(
+                  title: item.title,
+                  logoItem: item,
+                  surface: CustomPosterSurface.home,
+                  imageUrl: item.cover,
+                  wideImageUrl: item.banner,
+                  headers: item.coverHeaders,
+                  cellWidth: itemWidth,
+                  wideOverride: aspect == null ? null : aspect > 1,
+                  genres: item.genres,
+                  isAdult: item.isAdult,
+                  qualityBadge: plainPosters ? null : item.quality,
+                  dubBadge: plainPosters ? null : item.dubBadge,
+                  scoreBadge: plainPosters ? null : item.score,
+                  showTitle: false,
+                  onTap: null,
+                  onLongPress: null,
+                );
                 // Only the poster ART gets the float focus (white outline hugs
                 // the artwork); title placement follows the user's setting.
                 return Padding(
                   padding: const EdgeInsetsDirectional.only(end: 16),
                   child: SizedBox(
-                    width: itemWidth,
+                    width: widens ? null : itemWidth,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -240,32 +264,19 @@ class TvRail extends StatelessWidget {
                                 ? null
                                 : () => onLongPress!(item),
                             semanticLabel: item.title,
-                            child: SizedBox(
-                              width: itemWidth,
-                              height: itemHeight,
-                              child: PosterCard(
-                                title: item.title,
-                                logoItem: item,
-                                surface: CustomPosterSurface.home,
-                                imageUrl: item.cover,
-                                wideImageUrl: item.banner,
-                                headers: item.coverHeaders,
-                                cellWidth: itemWidth,
-                                wideOverride: aspect == null
-                                    ? null
-                                    : aspect > 1,
-                                genres: item.genres,
-                                isAdult: item.isAdult,
-                                qualityBadge: plainPosters
-                                    ? null
-                                    : item.quality,
-                                dubBadge: plainPosters ? null : item.dubBadge,
-                                scoreBadge: plainPosters ? null : item.score,
-                                showTitle: false,
-                                onTap: null,
-                                onLongPress: null,
-                              ),
-                            ),
+                            builder: (focused) => widens
+                                ? _TvWideningPoster(
+                                    item: item,
+                                    focused: focused,
+                                    width: itemWidth,
+                                    height: itemHeight,
+                                    poster: poster,
+                                  )
+                                : SizedBox(
+                                    width: itemWidth,
+                                    height: itemHeight,
+                                    child: poster,
+                                  ),
                           ),
                         ),
                         if (!plainPosters && !itemTitleInside) ...[
@@ -311,6 +322,172 @@ class TvRail extends StatelessWidget {
         if (focused) report(item);
       },
       child: child,
+    );
+  }
+}
+
+/// A home poster that widens from portrait to a 16:9 landscape card showing
+/// the title's backdrop art once focus has rested on it for a moment, and
+/// shrinks back as soon as focus leaves — Nuvio's focused-card treatment.
+///
+/// The rest of the row slides along as the card widens; the row pins the
+/// focused card to the left, so the extra width opens to the right.
+class _TvWideningPoster extends StatefulWidget {
+  const _TvWideningPoster({
+    required this.item,
+    required this.focused,
+    required this.width,
+    required this.height,
+    required this.poster,
+  });
+
+  final MediaItem item;
+  final bool focused;
+
+  /// Portrait width.
+  final double width;
+
+  /// Card height (the same narrow or wide).
+  final double height;
+
+  /// The portrait poster shown while narrow.
+  final Widget poster;
+
+  /// How long focus rests before the card widens.
+  static const _rest = Duration(milliseconds: 450);
+
+  /// Widen / shrink animation.
+  static const _grow = Duration(milliseconds: 280);
+
+  /// Widened width as a multiple of the portrait width — wide enough to read
+  /// as landscape art without swallowing the row.
+  static const _widen = 1.9;
+
+  @override
+  State<_TvWideningPoster> createState() => _TvWideningPosterState();
+}
+
+class _TvWideningPosterState extends State<_TvWideningPoster> {
+  Timer? _restTimer;
+  bool _wide = false;
+  String? _landscapeUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focused) _armRest();
+  }
+
+  @override
+  void didUpdateWidget(_TvWideningPoster old) {
+    super.didUpdateWidget(old);
+    if (widget.focused == old.focused) return;
+    if (widget.focused) {
+      _armRest();
+    } else {
+      _restTimer?.cancel();
+      if (_wide) setState(() => _wide = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _restTimer?.cancel();
+    _pinTimer?.cancel();
+    super.dispose();
+  }
+
+  Timer? _pinTimer;
+
+  /// Keep the card's left edge where focus put it while it widens, so it
+  /// grows to the right and pushes the row along. Without this the row's
+  /// scroll offset follows the growth and the card's left side slides off
+  /// screen.
+  void _holdLeftEdge() {
+    _pinTimer?.cancel();
+    final until = DateTime.now().add(
+      _TvWideningPoster._grow + const Duration(milliseconds: 80),
+    );
+    _pinTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
+      if (!mounted || !widget.focused || DateTime.now().isAfter(until)) {
+        t.cancel();
+        return;
+      }
+      Scrollable.ensureVisible(context);
+    });
+  }
+
+  void _armRest() {
+    _restTimer?.cancel();
+    _restTimer = Timer(_TvWideningPoster._rest, () {
+      if (!mounted || !widget.focused) return;
+      setState(() => _wide = true);
+      _holdLeftEdge();
+      _resolveLandscape();
+    });
+  }
+
+  /// The row item's own wide art, else TMDB's backdrop (cached), else the
+  /// portrait cover cropped to fill.
+  Future<void> _resolveLandscape() async {
+    if (_landscapeUrl != null) return;
+    final item = widget.item;
+    final own = item.banner ?? item.landscapePoster;
+    if (own != null && own.isNotEmpty) {
+      setState(() => _landscapeUrl = own);
+      return;
+    }
+    String? tmdb;
+    if (sl.isRegistered<TitleLogoService>()) {
+      try {
+        tmdb = await sl<TitleLogoService>().bannerFor(item);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() => _landscapeUrl = tmdb ?? item.cover);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wideW = widget.width * _TvWideningPoster._widen;
+    final url = _landscapeUrl;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return AnimatedContainer(
+      duration: _TvWideningPoster._grow,
+      curve: Curves.easeOutCubic,
+      width: _wide ? wideW : widget.width,
+      height: widget.height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The portrait poster keeps its own width, left-aligned under the
+            // landscape art while that fades in.
+            OverflowBox(
+              alignment: AlignmentDirectional.centerStart,
+              minWidth: widget.width,
+              maxWidth: widget.width,
+              child: widget.poster,
+            ),
+            AnimatedOpacity(
+              opacity: _wide && url != null ? 1 : 0,
+              duration: _TvWideningPoster._grow,
+              child: url == null
+                  ? const SizedBox.shrink()
+                  : Image(
+                      image: ResizeImage(
+                        nativeCoverProvider(url, widget.item.coverHeaders),
+                        width: (wideW * dpr).round(),
+                      ),
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
