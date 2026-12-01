@@ -19,7 +19,12 @@ class TvRail extends StatelessWidget {
     this.plainPosters = false,
     this.focusScrollCurve = Curves.ease,
     this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
+
+  /// Slide the row only near its edges; see
+  /// [TvFocusable.focusScrollEdgeMargin].
+  final double? focusScrollEdgeMargin;
 
   /// Curve and duration of the scroll that follows focus; see
   /// [TvFocusable.focusScrollCurve].
@@ -257,6 +262,7 @@ class TvRail extends StatelessWidget {
                             focusScrollAlignment: focusScrollAlignment,
                             focusScrollCurve: focusScrollCurve,
                             focusScrollDuration: focusScrollDuration,
+                            focusScrollEdgeMargin: focusScrollEdgeMargin,
                             onTap: () => onTap(item),
                             // Touch gestures stay on PosterCard null — TvFocusable
                             // owns OK (and held-OK when [onLongPress] is set).
@@ -399,21 +405,41 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
 
   Timer? _pinTimer;
 
-  /// Keep the card's left edge where focus put it while it widens, so it
-  /// grows to the right and pushes the row along. Without this the row's
-  /// scroll offset follows the growth and the card's left side slides off
-  /// screen.
+  /// Keep the card's left edge where it was while it widens, so it grows to
+  /// the right and pushes the row along — the row's offset is nudged back by
+  /// however far the card's left edge drifted. Once grown, the row slides
+  /// only if the wide card now runs past the right edge.
   void _holdLeftEdge() {
     _pinTimer?.cancel();
+    final box = context.findRenderObject();
+    final row = Scrollable.maybeOf(context, axis: Axis.horizontal);
+    if (box is! RenderBox || row == null) return;
+    final left = box.localToGlobal(Offset.zero).dx;
     final until = DateTime.now().add(
-      _TvWideningPoster._grow + const Duration(milliseconds: 80),
+      _TvWideningPoster._grow + const Duration(milliseconds: 60),
     );
     _pinTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
-      if (!mounted || !widget.focused || DateTime.now().isAfter(until)) {
+      if (!mounted || !widget.focused || !box.attached) {
         t.cancel();
         return;
       }
-      Scrollable.ensureVisible(context);
+      final drift = box.localToGlobal(Offset.zero).dx - left;
+      final pos = row.position;
+      if (drift.abs() > 0.5) {
+        pos.jumpTo(
+          (pos.pixels + drift).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+        );
+      }
+      if (DateTime.now().isAfter(until)) {
+        t.cancel();
+        tvRevealInRow(
+          context,
+          edgeMargin: 24,
+          verticalAlignment: 0,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
     });
   }
 

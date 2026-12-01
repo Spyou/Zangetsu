@@ -96,6 +96,8 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
     final tileW = home ? _homeTileW : (isTv ? _tvTileW : _tileW);
     final tileH = home ? _homeTileH : (isTv ? _tvTileH : _tileH);
     final pin = home ? 0.0 : 0.5;
+    // Home: focus walks across the logos; the row slides near its edges.
+    final edge = home ? 170.0 : null;
     return FutureBuilder<List<StreamingService>>(
       future: _future,
       builder: (context, snap) {
@@ -191,6 +193,7 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
                           focusScrollAlignment: pin,
                           focusScrollCurve: widget.focusScrollCurve,
                           focusScrollDuration: widget.focusScrollDuration,
+                          focusScrollEdgeMargin: edge,
                         )
                       : StreamingServiceCard(
                           service: services[i],
@@ -200,6 +203,7 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
                           focusScrollAlignment: pin,
                           focusScrollCurve: widget.focusScrollCurve,
                           focusScrollDuration: widget.focusScrollDuration,
+                          focusScrollEdgeMargin: edge,
                           onTap: () => widget.onOpen(services[i]),
                         ),
                 ),
@@ -228,9 +232,13 @@ class _SeeAllCard extends StatelessWidget {
     this.focusScrollAlignment = 0.5,
     this.focusScrollCurve = Curves.ease,
     this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
 
   final double width;
+
+  /// Slide the row only near its edges.
+  final double? focusScrollEdgeMargin;
   final double height;
   final VoidCallback onTap;
 
@@ -252,6 +260,7 @@ class _SeeAllCard extends StatelessWidget {
     focusScrollAlignment: focusScrollAlignment,
     focusScrollCurve: focusScrollCurve,
     focusScrollDuration: focusScrollDuration,
+    focusScrollEdgeMargin: focusScrollEdgeMargin,
     semanticLabel: context.l10n.seeAll,
     onTap: onTap,
     builder: (focused) => Container(

@@ -78,6 +78,10 @@ const Curve _kRowGlide = Curves.easeOutCubic;
 /// Duration of that scroll.
 const Duration _kRowGlideTime = Duration(milliseconds: 260);
 
+/// Home rows slide only when focus comes within about one poster of either
+/// edge, so left and right walk the focus across what is on screen.
+const double _kRowEdge = 170;
+
 class HomeScreenTv extends StatefulWidget {
   const HomeScreenTv({super.key});
 
@@ -952,6 +956,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 focusScrollAlignment: 0,
                 focusScrollCurve: _kRowGlide,
                 focusScrollDuration: _kRowGlideTime,
+                focusScrollEdgeMargin: _kRowEdge,
                 onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
             ),
@@ -980,6 +985,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 focusScrollAlignment: 0,
                 focusScrollCurve: _kRowGlide,
                 focusScrollDuration: _kRowGlideTime,
+                focusScrollEdgeMargin: _kRowEdge,
                 plainPosters: true,
                 onFocusItem: (item) => focused.value = item,
                 firstAutofocus:
@@ -1048,6 +1054,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
             focusScrollAlignment: 0,
             focusScrollCurve: _kRowGlide,
             focusScrollDuration: _kRowGlideTime,
+            focusScrollEdgeMargin: _kRowEdge,
             plainPosters: true,
             onFocusItem: (item) => focused.value = item,
           ),
@@ -1082,6 +1089,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 focusScrollAlignment: 0,
                 focusScrollCurve: _kRowGlide,
                 focusScrollDuration: _kRowGlideTime,
+                focusScrollEdgeMargin: _kRowEdge,
                 onFocusEntry: (e) => focused.value = _historyItem(e),
               ),
             ),

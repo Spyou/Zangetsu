@@ -17,7 +17,12 @@ class _TvContinueRail extends StatelessWidget {
     this.focusScrollAlignment = 0.5,
     this.focusScrollCurve = Curves.ease,
     this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
+
+  /// Slide the row only near its edges; see
+  /// [TvFocusable.focusScrollEdgeMargin].
+  final double? focusScrollEdgeMargin;
 
   /// Curve and duration of the scroll that follows focus; see
   /// [TvFocusable.focusScrollCurve].
@@ -88,6 +93,7 @@ class _TvContinueRail extends StatelessWidget {
                   focusScrollAlignment: focusScrollAlignment,
                   focusScrollCurve: focusScrollCurve,
                   focusScrollDuration: focusScrollDuration,
+                  focusScrollEdgeMargin: focusScrollEdgeMargin,
                   onTap: () => onResume(e),
                   onLongPress: onLongPress == null
                       ? null
@@ -138,9 +144,13 @@ class _TvLandscapeCard extends StatelessWidget {
     this.focusScrollAlignment = 0.5,
     this.focusScrollCurve = Curves.ease,
     this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
 
   final String title;
+
+  /// Slide the row only near its edges.
+  final double? focusScrollEdgeMargin;
 
   /// Where the focused card lands in its scroll views.
   final double focusScrollAlignment;
@@ -177,6 +187,7 @@ class _TvLandscapeCard extends StatelessWidget {
             focusScrollAlignment: focusScrollAlignment,
             focusScrollCurve: focusScrollCurve,
             focusScrollDuration: focusScrollDuration,
+            focusScrollEdgeMargin: focusScrollEdgeMargin,
             onTap: onTap,
             onLongPress: onLongPress,
             semanticLabel: '$title, $sub',
