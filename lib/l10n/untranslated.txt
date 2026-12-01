@@ -208,7 +208,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "de": [
@@ -534,7 +546,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "es": [
@@ -860,7 +884,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "fr": [
@@ -1186,7 +1222,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "id": [
@@ -1398,7 +1446,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "it": [
@@ -1724,7 +1784,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "ja": [
@@ -2050,7 +2122,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "pt": [
@@ -2262,7 +2346,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "tr": [
@@ -2474,7 +2570,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "zh": [
@@ -2800,7 +2908,19 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ],
 
   "zh_TW": [
@@ -3126,6 +3246,18 @@
     "bufferSectionDisk",
     "bufferMemoryInfo",
     "bufferCacheSize",
-    "bufferResetDefaults"
+    "bufferResetDefaults",
+    "ttsListen",
+    "ttsBackToReading",
+    "ttsPreviousSentence",
+    "ttsNextSentence",
+    "ttsPlaybackSpeed",
+    "ttsMinutes",
+    "ttsEndOfChapter",
+    "ttsNamePronunciations",
+    "ttsNameHint",
+    "ttsVoiceFailed",
+    "ttsVoiceFailedRetry",
+    "ttsNoText"
   ]
 }

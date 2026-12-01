@@ -41,6 +41,7 @@ class ReadStore {
     String chapterId, {
     required int pos,
     required int total,
+    int? sentenceIndex,
   }) async {
     if (IncognitoMode.on) return; // incognito: don't remember reading position
     final key = _key(sourceId, showId, chapterId);
@@ -48,11 +49,13 @@ class ReadStore {
     // this, marking a chapter read and then scrolling a single pixel wiped the
     // flag on the next autosave and the chapter quietly un-marked itself.
     final prev = _box.get(key);
-    final wasMarkedRead = prev is Map && prev['read'] == true;
+    final wasMarkedRead = prev?['read'] == true;
+    final sentence = sentenceIndex ?? prev?['sentenceIndex'];
     await _box.put(key, {
       'pos': pos,
       'total': total,
       if (wasMarkedRead) 'read': true,
+      'sentenceIndex': ?sentence,
     });
   }
 
@@ -69,6 +72,10 @@ class ReadStore {
       total: (m['total'] as num?)?.toInt() ?? 0,
     );
   }
+
+  int? sentenceIndex(String sourceId, String showId, String chapterId) =>
+      (_box.get(_key(sourceId, showId, chapterId))?['sentenceIndex'] as num?)
+          ?.toInt();
 
   /// True when the chapter is effectively done: last page (manga) or ≥95%
   /// scrolled (novel, where total is always 1000).
@@ -98,6 +105,7 @@ class ReadStore {
       m['read'] = true;
     } else {
       m.remove('read');
+      m.remove('sentenceIndex');
       m['pos'] = 0;
     }
     await _box.put(key, m);

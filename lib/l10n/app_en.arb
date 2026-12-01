@@ -3283,5 +3283,24 @@
 		}
 	},
 	"bufferCacheSize": "Cache Size",
-	"bufferResetDefaults": "Reset to defaults"
+	"bufferResetDefaults": "Reset to defaults",
+	"ttsListen": "Listen",
+	"ttsBackToReading": "Back to reading",
+	"ttsPreviousSentence": "Previous sentence",
+	"ttsNextSentence": "Next sentence",
+	"ttsPlaybackSpeed": "Playback speed",
+	"ttsMinutes": "{count} minutes",
+	"@ttsMinutes": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"ttsEndOfChapter": "End of chapter",
+	"ttsNamePronunciations": "Name pronunciations",
+	"ttsNameHint": "Name=pronunciation",
+	"ttsVoiceFailed": "Couldn’t start the system voice.",
+	"ttsVoiceFailedRetry": "Couldn’t start the system voice. Tap Play to retry.",
+	"ttsNoText": "This chapter has no text to read aloud."
 }

@@ -10383,6 +10383,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reset to defaults'**
   String get bufferResetDefaults;
+
+  /// No description provided for @ttsListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get ttsListen;
+
+  /// No description provided for @ttsBackToReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to reading'**
+  String get ttsBackToReading;
+
+  /// No description provided for @ttsPreviousSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous sentence'**
+  String get ttsPreviousSentence;
+
+  /// No description provided for @ttsNextSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Next sentence'**
+  String get ttsNextSentence;
+
+  /// No description provided for @ttsPlaybackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get ttsPlaybackSpeed;
+
+  /// No description provided for @ttsMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} minutes'**
+  String ttsMinutes(int count);
+
+  /// No description provided for @ttsEndOfChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'End of chapter'**
+  String get ttsEndOfChapter;
+
+  /// No description provided for @ttsNamePronunciations.
+  ///
+  /// In en, this message translates to:
+  /// **'Name pronunciations'**
+  String get ttsNamePronunciations;
+
+  /// No description provided for @ttsNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name=pronunciation'**
+  String get ttsNameHint;
+
+  /// No description provided for @ttsVoiceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start the system voice.'**
+  String get ttsVoiceFailed;
+
+  /// No description provided for @ttsVoiceFailedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t start the system voice. Tap Play to retry.'**
+  String get ttsVoiceFailedRetry;
+
+  /// No description provided for @ttsNoText.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no text to read aloud.'**
+  String get ttsNoText;
 }
 
 class _AppLocalizationsDelegate

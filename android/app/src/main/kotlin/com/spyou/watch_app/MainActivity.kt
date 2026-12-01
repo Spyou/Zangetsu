@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import androidx.appcompat.app.AppCompatActivity
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterFragment
-import io.flutter.embedding.engine.plugins.util.GeneratedPluginRegister
+import com.ryanheise.audioservice.AudioServicePlugin
 import java.util.concurrent.TimeUnit
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -229,7 +229,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // fragment would spin up a second FlutterEngine and run the app twice.
         val existing =
             supportFragmentManager.findFragmentByTag(TAG_FLUTTER) as? FlutterFragment
-        flutterFragment = existing ?: FlutterFragment.withNewEngine()
+        // The foreground media service and the fragment must use the same engine.
+        val engine = AudioServicePlugin.getFlutterEngine(this)
+        // A fragment only calls configureFlutterEngine for an engine it creates
+        // itself, never for a cached one — so run our channel setup by hand.
+        configureFlutterEngine(engine)
+        flutterFragment = existing ?: FlutterFragment.withCachedEngine(AudioServicePlugin.getFlutterEngineId())
             .shouldAttachEngineToActivity(true)
             // Flutter owns the back gesture, same as under FlutterActivity.
             .shouldAutomaticallyHandleOnBackPressed(true)
@@ -453,12 +458,13 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     private var playerOrientationObserver: PhoneOrientationObserver? = null
     private var discordPresence: DiscordPresenceBridge? = null
 
+    private var configuredEngine: FlutterEngine? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        // FlutterActivity.configureFlutterEngine did this for us; FlutterFragment
-        // only forwards to the host, and FlutterEngine registers nothing on its
-        // own, so without this line NO plugin (shared_preferences, path_provider,
-        // media_kit …) would be attached and the app would come up dead.
-        GeneratedPluginRegister.registerGeneratedPlugins(flutterEngine)
+        // Idempotent: called by hand in onCreate, and again if the fragment ever
+        // does it too.
+        if (configuredEngine === flutterEngine) return
+        configuredEngine = flutterEngine
         // "zangetsu/companion": Dart <-> native for the phone remote. On the TV,
         // CompanionReceiver uses it to ask Dart for catalogue actions, and Dart
         // reports catalogue `playbackError`s here; every other call goes to the

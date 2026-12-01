@@ -28,6 +28,12 @@ class ReaderPrefs {
   Box get _box => Hive.box(boxName);
 
   // ── Novel ───────────────────────────────────────────────────────────────
+  Map<String, String> get novelPronunciations =>
+      (_box.get('novelPronunciations') as Map?)?.cast<String, String>() ??
+      const {};
+  Future<void> setNovelPronunciations(Map<String, String> value) =>
+      _box.put('novelPronunciations', value);
+
   /// Reader text size in logical pixels.
   double get fontSize =>
       (_box.get('fontSize', defaultValue: 16.0) as num).toDouble();

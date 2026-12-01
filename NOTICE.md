@@ -12,6 +12,15 @@ third-party code it incorporates, and the licenses that apply to those parts.
 Third-party components
 ────────────────────────────────────────────────────────────────────────────
 
+Novel read-aloud
+  audio_service and audio_session (Ryan Heise and contributors), MIT
+  https://pub.dev/packages/audio_service
+  https://pub.dev/packages/audio_session
+  flutter_tts (Daniel Lutton), MIT
+  https://pub.dev/packages/flutter_tts
+  scrollable_positioned_list (Dart project authors), BSD-3-Clause
+  https://pub.dev/packages/scrollable_positioned_list
+
 AndroidX Jetpack Compose
   https://developer.android.com/jetpack/compose
   License: Apache-2.0

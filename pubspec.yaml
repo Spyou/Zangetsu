@@ -28,6 +28,10 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  audio_service: 0.18.18
+  audio_session: 0.1.25
+  flutter_tts: 4.2.5
+  scrollable_positioned_list: 0.3.8
   flutter:
     sdk: flutter
   cue: ^0.4.0

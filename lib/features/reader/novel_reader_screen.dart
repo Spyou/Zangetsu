@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
@@ -15,6 +17,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
+import '../tts/novel_html_tokens.dart';
+import '../tts/novel_speech_text.dart';
+import '../tts/system_tts.dart';
+import '../tts/tts_cubit.dart';
+import '../tts/tts_view.dart';
 import 'novel_paginator.dart';
 import 'reader_chrome.dart';
 import 'reader_auto_scroll.dart';
@@ -100,6 +107,15 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   // retained field for the same reason.
   int _lastScrollPermille = 0;
 
+  SystemTts? _voice;
+  TtsCubit? _tts;
+  StreamSubscription<TtsState>? _ttsSubscription;
+  bool _startingTts = false;
+  bool _listening = false;
+  String? _ttsChapterId;
+  TtsState? _previousSpeech;
+  int _loadRequest = 0;
+
   // Paged (book) mode state — only used when `prefs.novelPaginated` is true.
   // The scroll path above is left completely untouched so the default reader
   // stays byte-for-byte today's behavior. `_paginationKey` fingerprints the
@@ -134,6 +150,11 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   @override
   void dispose() {
+    final cubit = _tts;
+    unawaited(_ttsSubscription?.cancel());
+    if (cubit != null) {
+      unawaited(cubit.close().whenComplete(() => _voice?.detach(cubit)));
+    }
     _flushProgress(); // reader close: don't lose the last-read position
     _autoScroll.dispose();
     restoreReaderComfort();
@@ -178,6 +199,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   }
 
   Future<void> _load() async {
+    final request = ++_loadRequest;
     setState(() {
       _loading = true;
       _error = null;
@@ -187,19 +209,128 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         _chapter.url,
         sourceId: widget.sourceId,
       );
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
       setState(() {
         _text = text;
         _loading = false;
       });
-      _restoreScrollPosition();
+      if (_listening) {
+        final cubit = _tts!;
+        final shouldPlay = cubit.state.continueChapter;
+        final loaded = await _loadSpeech(text, index: 0);
+        if (loaded && mounted && request == _loadRequest && shouldPlay) {
+          await cubit.play();
+        }
+      } else {
+        _restoreScrollPosition();
+      }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || request != _loadRequest) return;
+      if (_listening) unawaited(_tts?.stop());
       setState(() {
         _error = "Couldn't load this chapter.";
         _loading = false;
       });
     }
+  }
+
+  Future<void> _startListening() async {
+    final text = _text;
+    if (text == null || _startingTts) return;
+    _startingTts = true;
+    try {
+      final voice = _voice ??= await SystemTts.instance();
+      if (!mounted || !identical(text, _text)) return;
+      final cubit = _tts ??= TtsCubit(voice);
+      _ttsSubscription ??= cubit.stream.listen(_onSpeechChanged);
+      await voice.attach(cubit);
+      if (!mounted || !identical(text, _text)) return;
+      final saved = sl<ReadStore>().sentenceIndex(
+        widget.sourceId,
+        widget.showId,
+        _chapter.id,
+      );
+      _autoScroll.stop();
+      // Capture the reading position before the listening view takes over.
+      _lastScrollPermille = _currentPermille();
+      if (await _loadSpeech(text, index: saved ?? 0) && mounted) {
+        await cubit.play();
+      }
+    } catch (_) {
+      if (mounted) _showListenMessage(context.l10n.ttsVoiceFailed);
+    } finally {
+      _startingTts = false;
+    }
+  }
+
+  Future<bool> _loadSpeech(ChapterText text, {required int index}) async {
+    final cubit = _tts!;
+    final chapter = _chapter;
+    final paragraphs = novelSpeechParagraphs(
+      text.html,
+      names: sl<ReaderPrefs>().novelPronunciations,
+    );
+    if (paragraphs.isEmpty) {
+      await cubit.stop();
+      if (mounted) {
+        _showListenMessage(context.l10n.ttsNoText);
+      }
+      return false;
+    }
+    _ttsChapterId = null;
+    _previousSpeech = null;
+    await cubit.load(paragraphs, index: index);
+    if (!mounted || !identical(_text, text) || cubit.state.stopped) {
+      return false;
+    }
+    _voice?.setChapter(chapter.id, widget.showTitle, _chapterLabel(_index)!);
+    setState(() {
+      _ttsChapterId = chapter.id;
+      _listening = true;
+    });
+    return true;
+  }
+
+  void _showListenMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _onSpeechChanged(TtsState state) {
+    if (!mounted || !_listening) return;
+    if (state.stopped) {
+      setState(() => _listening = false);
+      _restoreScrollPosition();
+      return;
+    }
+    if (_ttsChapterId != _chapter.id || _text == null) return;
+    final previous = _previousSpeech;
+    _previousSpeech = state;
+    if (state.continueChapter && previous?.continueChapter != true) {
+      final next = _nextIndex;
+      if (next != null) {
+        _goToChapter(next); // This flushes progress for the completed chapter.
+        return;
+      }
+      unawaited(_tts?.pause());
+    }
+    if (state.index != previous?.index ||
+        state.completed != previous?.completed ||
+        state.playing != previous?.playing) {
+      _saveProgress(flush: !state.playing);
+    }
+  }
+
+  Future<void> _changePronunciations(Map<String, String> names) async {
+    final cubit = _tts!;
+    final text = _text;
+    if (text == null) return;
+    final wasPlaying = cubit.state.playing;
+    await sl<ReaderPrefs>().setNovelPronunciations(names);
+    if (!mounted || !_listening || !identical(text, _text)) return;
+    final loaded = await _loadSpeech(text, index: cubit.state.index);
+    if (loaded && mounted && wasPlaying) await cubit.play();
   }
 
   /// Jumps to the chapter's saved scroll permille once the fresh content has
@@ -339,13 +470,19 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     if (widget.peek) return; // just looking — leave saved progress alone
     if (_text == null) return; // nothing loaded for this chapter yet
     final ep = _chapter;
-    final permille = _currentPermille();
+    final speech = _listening && _ttsChapterId == ep.id ? _tts : null;
+    final permille = speech == null
+        ? _currentPermille()
+        : speech.state.completed
+        ? 1000
+        : (speech.state.index / speech.sentenceCount * 1000).floor();
     sl<ReadStore>().save(
       widget.sourceId,
       widget.showId,
       ep.id,
       pos: permille,
       total: 1000,
+      sentenceIndex: speech?.state.index,
     );
     sl<ReadHistory>().save(
       ReadEntry(
@@ -435,6 +572,31 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   Widget build(BuildContext context) {
     final prefs = sl<ReaderPrefs>();
     final theme = _readerTheme(prefs.theme);
+    if (_listening) {
+      final chapterText = _text;
+      return Scaffold(
+        backgroundColor: _dimmedBg(theme, prefs.novelBgOpacity),
+        body: chapterText == null || _ttsChapterId != _chapter.id
+            ? const Center(child: CircularProgressIndicator())
+            : Directionality(
+                textDirection: resolveNovelDirection(prefs, chapterText.html),
+                child: TtsView(
+                  key: ValueKey(_ttsChapterId),
+                  cubit: _tts!,
+                  names: prefs.novelPronunciations,
+                  onNamesChanged: _changePronunciations,
+                  style: TextStyle(
+                    fontFamily: novelFontFamily(prefs.fontFamily),
+                    fontSize: prefs.fontSize,
+                    height: prefs.lineHeight,
+                    letterSpacing: prefs.letterSpacing,
+                    wordSpacing: prefs.wordSpacing,
+                    color: theme.text,
+                  ),
+                ),
+              ),
+      );
+    }
     return Scaffold(
       backgroundColor: _dimmedBg(theme, prefs.novelBgOpacity),
       body: Stack(
@@ -848,6 +1010,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                       onTap: _openChapterSheet,
                     ),
                   ),
+                  if (supportsNovelTts && _text != null) ...[
+                    const SizedBox(width: 9),
+                    ReaderPillIconButton(
+                      icon: Icons.headphones,
+                      tooltip: context.l10n.ttsListen,
+                      onTap: _startListening,
+                    ),
+                  ],
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
                     icon: Icons.more_vert_rounded,
@@ -1607,90 +1777,6 @@ String? novelFontFamily(String key) => switch (key) {
   _ => 'Inter',
 };
 
-/// One decoded run of inline HTML — a text run with its bold/italic state,
-/// or a break marker — the unit [novelSpans] walks raw chapter HTML into via
-/// [_tokenizeHtml]. Only used by the paged (book) reader mode now; the
-/// scroll reader hands its HTML straight to `HtmlWidget` instead (see
-/// `_buildBody`).
-class _HtmlToken {
-  const _HtmlToken.text(this.text, {required this.bold, required this.italic})
-    : isBreak = false,
-      paragraphBreak = false;
-  const _HtmlToken.brk({required this.paragraphBreak})
-    : text = '',
-      bold = false,
-      italic = false,
-      isBreak = true;
-
-  final String text;
-  final bool bold;
-  final bool italic;
-  final bool isBreak;
-  // Only meaningful when [isBreak] is true: a closed `</p>` (block boundary)
-  // vs. a bare `<br>` (soft line break within a paragraph, e.g. a poem line).
-  final bool paragraphBreak;
-}
-
-/// Walks HTML into a flat list of [_HtmlToken]s for [novelSpans] (the paged
-/// reader's only remaining consumer) — kept as its own function since it was
-/// pulled out that way rather than folded back inline.
-List<_HtmlToken> _tokenizeHtml(String html) {
-  // `(?:</\1>|$)` (not just `</\1>`) so an unclosed <script>/<style> tag
-  // still gets its raw content stripped through end-of-string instead of
-  // leaking into the rendered chapter.
-  final cleaned = html.replaceAll(
-    RegExp(
-      r'<(script|style)[^>]*>.*?(?:</\1>|$)',
-      caseSensitive: false,
-      dotAll: true,
-    ),
-    '',
-  );
-
-  final tokens = <_HtmlToken>[];
-  final buffer = StringBuffer();
-  var bold = false;
-  var italic = false;
-
-  void flush() {
-    if (buffer.isEmpty) return;
-    tokens.add(_HtmlToken.text(buffer.toString(), bold: bold, italic: italic));
-    buffer.clear();
-  }
-
-  final tagRe = RegExp(r'<[^>]*>');
-  var last = 0;
-  for (final m in tagRe.allMatches(cleaned)) {
-    if (m.start > last) {
-      buffer.write(_unescapeHtml(cleaned.substring(last, m.start)));
-    }
-    final tag = cleaned.substring(m.start, m.end).toLowerCase();
-    if (tag.startsWith('</p') || tag.startsWith('<br')) {
-      flush();
-      tokens.add(_HtmlToken.brk(paragraphBreak: tag.startsWith('</p')));
-    } else if (tag.startsWith('<b') || tag.startsWith('<strong')) {
-      flush();
-      bold = true;
-    } else if (tag.startsWith('</b') || tag.startsWith('</strong')) {
-      flush();
-      bold = false;
-    } else if (tag.startsWith('<i') || tag.startsWith('<em')) {
-      flush();
-      italic = true;
-    } else if (tag.startsWith('</i') || tag.startsWith('</em')) {
-      flush();
-      italic = false;
-    }
-    // everything else (<p>, <div>, <span>, ...): stripped, no-op
-    last = m.end;
-  }
-  if (last < cleaned.length) {
-    buffer.write(_unescapeHtml(cleaned.substring(last)));
-  }
-  flush();
-  return tokens;
-}
-
 /// HTML → styled spans for the novel body. Pure and top-level so it's
 /// unit-testable without pumping a widget.
 ///
@@ -1770,7 +1856,7 @@ List<InlineSpan> novelSpans(
   double paragraphSpacing = 0,
 }) {
   final spans = <InlineSpan>[];
-  for (final t in _tokenizeHtml(html)) {
+  for (final t in tokenizeNovelHtml(html)) {
     if (t.isBreak) {
       spans.add(const TextSpan(text: '\n'));
       if (t.paragraphBreak && paragraphSpacing > 0) {
@@ -1793,54 +1879,4 @@ List<InlineSpan> novelSpans(
     );
   }
   return spans;
-}
-
-const Map<String, String> _htmlEntities = {
-  'amp': '&',
-  'lt': '<',
-  'gt': '>',
-  'quot': '"',
-  'apos': "'",
-  'nbsp': ' ',
-  'mdash': '—',
-  'ndash': '–',
-  'hellip': '…',
-  'lsquo': '‘',
-  'rsquo': '’',
-  'ldquo': '“',
-  'rdquo': '”',
-};
-
-/// Decodes the handful of HTML entities real scraped chapter text actually
-/// contains (named + numeric). Anything unrecognised — including a numeric
-/// reference outside the valid Unicode code point range (`&#99999999;`,
-/// which a source with odd markup can genuinely contain) — is left as-is
-/// rather than crashing: [String.fromCharCode] throws a [RangeError] outside
-/// 0..0x10FFFF, and this runs synchronously from `build()`, well outside the
-/// try/catch that only guards the network fetch in `_load()`.
-///
-/// Lone UTF-16 surrogates (0xD800-0xDFFF) are deliberately NOT special-cased:
-/// `String.fromCharCode` doesn't throw for them (confirmed), it just renders
-/// as tofu — a display quirk, not a crash, so out of scope for this guard.
-String _unescapeHtml(String s) {
-  if (!s.contains('&')) return s;
-  return s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);'), (
-    m,
-  ) {
-    final ref = m.group(1)!;
-    if (ref.startsWith('#x')) {
-      final code = int.tryParse(ref.substring(2), radix: 16);
-      return _charOrRaw(code, m.group(0)!);
-    }
-    if (ref.startsWith('#')) {
-      final code = int.tryParse(ref.substring(1));
-      return _charOrRaw(code, m.group(0)!);
-    }
-    return _htmlEntities[ref] ?? m.group(0)!;
-  });
-}
-
-String _charOrRaw(int? code, String raw) {
-  if (code == null || code < 0 || code > 0x10FFFF) return raw;
-  return String.fromCharCode(code);
 }
