@@ -373,9 +373,8 @@ class _TvWideningPoster extends StatefulWidget {
   /// Widen / shrink animation.
   static const _grow = Duration(milliseconds: 280);
 
-  /// Widened width as a multiple of the portrait width — wide enough to read
-  /// as landscape art without swallowing the row.
-  static const _widen = 1.9;
+  /// Widened shape: 16:9 at the poster's height, like Nuvio's focused card.
+  static const _wideAspect = 16 / 9;
 
   @override
   State<_TvWideningPoster> createState() => _TvWideningPosterState();
@@ -385,6 +384,9 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
   Timer? _restTimer;
   bool _wide = false;
   String? _landscapeUrl;
+
+  /// The title's logo art, drawn bottom-left on the widened card.
+  String? _logoUrl;
 
   @override
   void initState() {
@@ -474,8 +476,19 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
     setState(() {
       _landscapeUrl = url;
       _wide = true;
+      _logoUrl ??= sl.isRegistered<TitleLogoService>()
+          ? sl<TitleLogoService>().cachedLogoFor(widget.item)
+          : null;
     });
     _holdLeftEdge();
+    if (_logoUrl == null && sl.isRegistered<TitleLogoService>()) {
+      try {
+        final logo = await sl<TitleLogoService>().logoFor(widget.item);
+        if (mounted && logo != null && logo.isNotEmpty) {
+          setState(() => _logoUrl = logo);
+        }
+      } catch (_) {}
+    }
   }
 
   /// TMDB's full-HD backdrop (cached) first, then the item's own wide art.
@@ -505,8 +518,10 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
 
   @override
   Widget build(BuildContext context) {
-    final wideW = widget.width * _TvWideningPoster._widen;
+    final wideW = widget.height * _TvWideningPoster._wideAspect;
     final url = _landscapeUrl;
+    final logo = _logoUrl;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return AnimatedContainer(
       duration: _TvWideningPoster._grow,
       curve: Curves.easeOutCubic,
@@ -539,6 +554,53 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
             ),
+            // The title's logo bottom-left over a soft shade, as on Nuvio's
+            // focused card.
+            if (logo != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedOpacity(
+                  opacity: _wide ? 1 : 0,
+                  duration: _TvWideningPoster._grow,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0),
+                          Colors.black.withValues(alpha: 0.6),
+                        ],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 22, 10, 9),
+                      child: Align(
+                        alignment: AlignmentDirectional.bottomStart,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: wideW * 0.55,
+                            maxHeight: widget.height * 0.22,
+                          ),
+                          child: CachedNetworkImage(
+                            imageUrl: logo,
+                            cacheManager: AppImageCache.manager,
+                            fit: BoxFit.contain,
+                            alignment: AlignmentDirectional.bottomStart.resolve(
+                              Directionality.of(context),
+                            ),
+                            memCacheWidth: (wideW * 0.55 * dpr).round(),
+                            fadeInDuration: const Duration(milliseconds: 150),
+                            errorWidget: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
