@@ -24,7 +24,20 @@ class StreamingServiceCard extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.autofocus = false,
+    this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   });
+
+  /// TV only: where the focused card lands in its scroll views, and how it
+  /// gets there; see [TvFocusable.focusScrollAlignment].
+  final double focusScrollAlignment;
+
+  /// See [focusScrollAlignment].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollAlignment].
+  final Duration focusScrollDuration;
 
   final StreamingService service;
   final double width;
@@ -98,6 +111,9 @@ class _StreamingServiceCardState extends State<StreamingServiceCard> {
         variant: TvFocusVariant.float,
         scale: 1.06,
         borderRadius: 18,
+        focusScrollAlignment: widget.focusScrollAlignment,
+        focusScrollCurve: widget.focusScrollCurve,
+        focusScrollDuration: widget.focusScrollDuration,
         semanticLabel: widget.service.name,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,

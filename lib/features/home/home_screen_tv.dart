@@ -962,6 +962,9 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
           if (kind == StreamKind.movie && _streamingRailApplies)
             SliverToBoxAdapter(
               child: StreamingServicesRow(
+                homeStyle: true,
+                focusScrollCurve: _kRowGlide,
+                focusScrollDuration: _kRowGlideTime,
                 onOpen: _openStreamingService,
                 onSeeAll: _openStreamingServices,
                 firstAutofocus: autofocus && history.isEmpty && !loading,
