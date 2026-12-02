@@ -1044,6 +1044,14 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   hero,
+                  // Cast and relations came back empty (the lookup services
+                  // refuse or time out now and then): ask once more, like the
+                  // phone's Overview does.
+                  if (!state.extrasLoading &&
+                      !state.episodesLoading &&
+                      cast.isEmpty &&
+                      related.isEmpty)
+                    _RetryOnce(onRetry: context.read<DetailCubit>().retryExtras),
                   FocusScope(
                     node: _rowsScope,
                     onKeyEvent: _onRowsKey,
