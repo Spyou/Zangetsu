@@ -109,6 +109,7 @@ class TvPlayerActivity : Activity() {
         const val EXTRA_SUB_FONT = "subtitleFontPath"
         const val EXTRA_SUB_HAS_KEY = "subtitleApiKeySet"
         const val EXTRA_EP_LABELS = "episodeLabels"
+        const val EXTRA_EP_THUMBS = "episodeThumbs"  // up-next card pictures ("" = none)
         const val EXTRA_EP_COUNT = "episodeCount"
         const val EXTRA_START_INDEX = "startIndex"
         const val EXTRA_CATEGORY = "category"
@@ -137,7 +138,6 @@ class TvPlayerActivity : Activity() {
         private const val SCRUB_HIDE_MS = 700L    // scrub preview lingers after the last press
         private const val UP_NEXT_SECS = 12L      // "Up next" card lead time
         private const val DEFAULT_ACCENT = 0xFFFF4D5E.toInt()
-        private const val UNFOCUSED_PILL = 0xB31E1E24.toInt() // flat translucent dark (no blur: low-end TVs)
         private const val GLASS_FILL = 0x33FFFFFF       // idle round button
         private const val GLASS_STROKE = 0x2EFFFFFF
         private const val POPOVER_FILL = 0xE61E1E24.toInt()
@@ -145,7 +145,6 @@ class TvPlayerActivity : Activity() {
         private const val ROW_SELECTED = 0x2EFFFFFF   // current choice (no checkmark)
         /** CloudStream-style chunk size — matches Dart [kEpisodeRangeChunk]. */
         private const val EPISODE_RANGE_CHUNK = 50
-        private const val RANGE_CHIP_SURFACE = 0xFF2A2A32.toInt()
 
         /** Foreground native player, so Dart can push late filler info. */
         @JvmStatic
@@ -197,7 +196,7 @@ class TvPlayerActivity : Activity() {
             .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
             .put("megaSkipEnabled", intent.getBooleanExtra(EXTRA_MEGASKIP, true)).put("megaSkipSeconds", megaSkipSecs)
             .put("canSkipIntro", skipIntroEnabled && skipIntervals.any { (p?.currentPosition ?: -1) >= it.start && (p?.currentPosition ?: -1) < it.end })
-            .put("skipLabel", if (::skipTitle.isInitialized) skipTitle.text.toString() else "Skip Intro")
+            .put("skipLabel", if (::skipTitle.isInitialized) skipTitle.text.toString() else getString(R.string.tv_skip_intro))
             .put("title", intent.getStringExtra(EXTRA_TITLE) ?: "Zangetsu")
             .put("episodeLabel", episodeLabels.getOrNull(currentIndex) ?: intent.getStringExtra(EXTRA_EP_LABEL) ?: "")
             .put("episodeIndex", currentIndex).put("episodes", org.json.JSONArray(episodeLabels.toList()))
@@ -367,6 +366,11 @@ class TvPlayerActivity : Activity() {
     private var currentIndex = 0
     private var episodeCount = 1
     private var episodeLabels: Array<String> = emptyArray()
+    private var episodeThumbs: Array<String> = emptyArray()
+    // Pause-sheet info: from the launch extras, topped up later by setPauseInfo.
+    private var pauseSynopsis = ""
+    private var pauseYear = ""
+    private var pauseCast: List<String> = emptyList()
     private var category = "sub"
     private var availableCategories: List<String> = emptyList()
     private var episodeSources: List<Map<String, Any?>> = emptyList() // mirrors for the Server picker
@@ -408,8 +412,6 @@ class TvPlayerActivity : Activity() {
     private lateinit var timeBar: RoundedTimeBar
     private lateinit var positionText: TextView
     private lateinit var durationText: TextView
-    private lateinit var centerIcon: ImageView
-    private lateinit var seekIndicator: TextView
     private lateinit var speedBadge: TextView
     private lateinit var skipButton: android.widget.LinearLayout
     private lateinit var skipIcon: ImageView
@@ -431,6 +433,7 @@ class TvPlayerActivity : Activity() {
     private lateinit var pauseSheet: View
     private lateinit var nextCard: android.widget.LinearLayout
     private lateinit var nextIcon: ImageView
+    private lateinit var nextThumb: ImageView
     private lateinit var nextTitle: TextView
     private lateinit var nextSub: TextView
     private var seekPreview: TvSeekPreview? = null
@@ -516,7 +519,6 @@ class TvPlayerActivity : Activity() {
     }
     private val hideRunnable = Runnable { hideControls() }
     private val engage2x = Runnable { engageSpeed() }
-    private val hideSeekIndicator = Runnable { seekIndicator.visibility = View.GONE }
     // The scrub preview + faded-out button row come back a moment after the last ◀▶.
     private val endScrubUi = Runnable {
         if (scrubbing) return@Runnable
@@ -573,6 +575,10 @@ class TvPlayerActivity : Activity() {
         episodeCount = intent.getIntExtra(EXTRA_EP_COUNT, 1)
         currentIndex = intent.getIntExtra(EXTRA_START_INDEX, 0)
         episodeLabels = intent.getStringArrayExtra(EXTRA_EP_LABELS) ?: emptyArray()
+        episodeThumbs = intent.getStringArrayExtra(EXTRA_EP_THUMBS) ?: emptyArray()
+        pauseSynopsis = intent.getStringExtra(EXTRA_SYNOPSIS).orEmpty()
+        pauseYear = intent.getStringExtra(EXTRA_YEAR).orEmpty()
+        pauseCast = intent.getStringArrayExtra(EXTRA_CAST)?.toList().orEmpty()
         category = intent.getStringExtra(EXTRA_CATEGORY) ?: "sub"
         availableCategories = intent.getStringArrayExtra(EXTRA_AVAIL_CATS)?.toList() ?: emptyList()
         skipIntroEnabled = intent.getBooleanExtra(EXTRA_SKIP_INTRO, true)
@@ -1072,6 +1078,7 @@ class TvPlayerActivity : Activity() {
         }
         episodeSources = emptyList()
         skipIntervals = emptyList()
+        timeBar.setSegments(emptyList())
         skipsFetchedFor = -1
         timingReportedFor = -1
         autoSkipped.clear() // new episode → its OP/ED may auto-skip again
@@ -1114,6 +1121,13 @@ class TvPlayerActivity : Activity() {
         btnNext.isEnabled = hasNext
         btnNext.isFocusable = hasNext
         btnNext.alpha = if (hasNext) 1f else 0.35f
+    }
+
+    /** Late synopsis / year / cast from Dart (Home launches don't have them at start). */
+    fun applyPauseInfo(synopsis: String?, year: String?, cast: List<String>?) {
+        if (!synopsis.isNullOrBlank()) pauseSynopsis = synopsis
+        if (!year.isNullOrBlank()) pauseYear = year
+        if (!cast.isNullOrEmpty()) pauseCast = cast
     }
 
     /** Late filler info from Dart (Jikan fetch finished after launch). */
@@ -1220,6 +1234,7 @@ class TvPlayerActivity : Activity() {
                         val e = (it["end"] as? Number)?.toLong() ?: return@mapNotNull null
                         Skip(s, e, (it["type"] as? String) ?: "op")
                     }
+                    timeBar.setSegments(skipIntervals.map { it.start to it.end })
                 }
                 override fun error(code: String, msg: String?, details: Any?) {}
                 override fun notImplemented() {}
@@ -1275,12 +1290,14 @@ class TvPlayerActivity : Activity() {
             return
         }
         activeSkipEnd = iv.end
-        skipTitle.text = when {
-            iv.type == "recap" -> "Skip Recap"
-            iv.type.endsWith("ed") -> "Skip Ending"
-            else -> "Skip Intro"
-        }
-        skipSub.text = "Ends at ${fmt(iv.end)}"
+        skipTitle.text = getString(
+            when {
+                iv.type == "recap" -> R.string.tv_skip_recap
+                iv.type.endsWith("ed") -> R.string.tv_skip_ending
+                else -> R.string.tv_skip_intro
+            },
+        )
+        skipSub.text = getString(R.string.tv_ends_at, fmt(iv.end))
         if (skipButton.visibility != View.VISIBLE) {
             skipButton.visibility = View.VISIBLE
             // Auto-focus once so OK skips immediately. The D-pad can then move off it
@@ -2052,7 +2069,7 @@ class TvPlayerActivity : Activity() {
 
     private fun buildAvRoot() {
         val p = player ?: return
-        menuTitle("Audio & Subtitles")
+        menuTitle(getString(R.string.tv_menu_audio_subs))
         val groups = p.currentTracks.groups
 
         val audioLabel = selectedTrackLabel(groups, C.TRACK_TYPE_AUDIO)
@@ -2706,8 +2723,6 @@ class TvPlayerActivity : Activity() {
         timeBar = findViewById(R.id.time_bar)
         positionText = findViewById(R.id.position)
         durationText = findViewById(R.id.duration)
-        centerIcon = findViewById(R.id.center_icon)
-        seekIndicator = findViewById(R.id.seek_indicator)
         speedBadge = findViewById(R.id.speed_badge)
         buttonRow = findViewById(R.id.button_row)
         btnEpisodes = findViewById(R.id.btn_episodes)
@@ -2725,6 +2740,12 @@ class TvPlayerActivity : Activity() {
         pauseSheet = findViewById(R.id.pause_sheet)
         nextCard = findViewById(R.id.next_card)
         nextIcon = findViewById(R.id.next_icon)
+        nextThumb = findViewById(R.id.next_thumb)
+        nextThumb.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0x14FFFFFF)
+            cornerRadius = dp(8).toFloat()
+        }
+        nextThumb.clipToOutline = true
         nextTitle = findViewById(R.id.next_title)
         nextSub = findViewById(R.id.next_sub)
         seekPreview = TvSeekPreview(controls as android.widget.FrameLayout)
@@ -2756,9 +2777,6 @@ class TvPlayerActivity : Activity() {
     private fun styleControls() {
         timeBar.setPlayedColor(android.graphics.Color.WHITE)
         timeBar.setScrubberColor(android.graphics.Color.WHITE)
-        // Accent-tinted, clean loading spinner (premium, not the grey default).
-        (loading as? android.widget.ProgressBar)?.indeterminateTintList =
-            android.content.res.ColorStateList.valueOf(accent)
         // Not D-pad focusable (◀▶ keys still seek) but touch-scrubbable below.
         timeBar.isFocusable = false
         timeBar.addListener(object : TimeBar.OnScrubListener {
@@ -3068,7 +3086,7 @@ class TvPlayerActivity : Activity() {
         val epLabel = episodeLabels.getOrNull(currentIndex).orEmpty()
         findViewById<TextView>(R.id.pause_title).text = title
         findViewById<TextView>(R.id.pause_meta).apply {
-            text = intent.getStringExtra(EXTRA_YEAR).orEmpty()
+            text = pauseYear
             visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
         findViewById<TextView>(R.id.pause_episode).apply {
@@ -3076,10 +3094,10 @@ class TvPlayerActivity : Activity() {
             visibility = if (epLabel.isBlank()) View.GONE else View.VISIBLE
         }
         findViewById<TextView>(R.id.pause_synopsis).apply {
-            text = intent.getStringExtra(EXTRA_SYNOPSIS).orEmpty().trim()
+            text = pauseSynopsis.trim()
             visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
-        val cast = (intent.getStringArrayExtra(EXTRA_CAST) ?: emptyArray()).filter { it.isNotBlank() }.take(5)
+        val cast = pauseCast.filter { it.isNotBlank() }.take(5)
         val chips = findViewById<android.widget.LinearLayout>(R.id.pause_cast)
         chips.removeAllViews()
         for (name in cast) {
@@ -3125,8 +3143,16 @@ class TvPlayerActivity : Activity() {
             }
             return
         }
-        nextTitle.text = episodeLabels.getOrNull(nextAutoplayIndex()).orEmpty().ifBlank { "Next episode" }
-        nextSub.text = "Up next · playing in ${(remaining / 1000) + 1}s"
+        val nextIdx = nextAutoplayIndex()
+        nextTitle.text = episodeLabels.getOrNull(nextIdx).orEmpty().ifBlank { getString(R.string.tv_next_episode) }
+        nextSub.text = getString(R.string.tv_up_next, ((remaining / 1000) + 1).toInt())
+        val thumb = episodeThumbs.getOrNull(nextIdx).orEmpty()
+        if (thumb.isBlank()) {
+            nextThumb.visibility = View.GONE
+        } else {
+            nextThumb.visibility = View.VISIBLE
+            if (nextThumb.tag != thumb) { nextThumb.setImageDrawable(null); nextThumb.loadPlaybackArtwork(thumb) }
+        }
         if (nextCard.visibility != View.VISIBLE) nextCard.visibility = View.VISIBLE
     }
 
@@ -3190,7 +3216,7 @@ class TvPlayerActivity : Activity() {
 
     private fun updateSpeedPillLabel() {
         val label = if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
-        btnSpeed.contentDescription = "Speed $label"
+        btnSpeed.contentDescription = getString(R.string.tv_btn_speed_fmt, label)
         if (btnSpeed.isFocused) updateHint(btnSpeed)
     }
 
@@ -3205,30 +3231,30 @@ class TvPlayerActivity : Activity() {
     }
 
     private fun buildMoreMenu() {
-        menuTitle("Settings")
+        menuTitle(getString(R.string.tv_menu_settings))
         // Only when the video doesn't already fill the screen (else the toggle is a no-op).
         if (btnAspectRatio.isVisible) {
-            navRow("Aspect ratio", aspectRatios[currentAspectRatio].first) {
+            navRow(getString(R.string.tv_aspect_ratio), aspectRatios[currentAspectRatio].first) {
                 changeAspectRatio()
                 rebuildMoreMenu()
             }
         }
         if (currentIndex < episodeCount - 1) {
-            navRow("Next episode", episodeLabels.getOrNull(nextAutoplayIndex())) {
+            navRow(getString(R.string.tv_next_episode), episodeLabels.getOrNull(nextAutoplayIndex())) {
                 closeMenu()
                 loadEpisode(nextAutoplayIndex())
             }
         }
         if (btnMegaskip.visibility == View.VISIBLE) {
-            navRow("Skip ahead", "+${megaSkipSecs}s") {
+            navRow(getString(R.string.tv_skip_ahead), "+${megaSkipSecs}s") {
                 closeMenu()
                 seekBy(megaSkipSecs * 1000L)
             }
         }
         if (seekButtonsEnabled) {
             val secs = (seekButtonDurationMs / 1000L).coerceAtLeast(1L)
-            navRow("Back ${secs}s", null) { closeMenu(); seekBy(-seekButtonDurationMs) }
-            navRow("Forward ${secs}s", null) { closeMenu(); seekBy(seekButtonDurationMs) }
+            navRow(getString(R.string.tv_back_secs, secs.toInt()), null) { closeMenu(); seekBy(-seekButtonDurationMs) }
+            navRow(getString(R.string.tv_forward_secs, secs.toInt()), null) { closeMenu(); seekBy(seekButtonDurationMs) }
         }
     }
 

@@ -35,12 +35,18 @@ class RoundedTimeBar @JvmOverloads constructor(
     private var dragging = false
     private var dragPos = 0L
 
+    private var segments: List<Pair<Long, Long>> = emptyList()
     private var playedColor = 0xFFFFFFFF.toInt()
     private var bufferedColor = 0x66FFFFFF
     private var unplayedColor = 0x33FFFFFF
     private var knobColor = 0xFFFFFFFF.toInt()
+    private val segmentColor = 0x99FFFFFF.toInt() // 60% white: between buffered and played
+    private val tickColor = 0x73000000          // 45% black
 
     fun setPlayedColor(c: Int) { playedColor = c; invalidate() }
+
+    /** Intro / ending stretches (ms): a lighter grey stretch with thin dark ticks, no colour. */
+    fun setSegments(list: List<Pair<Long, Long>>) { segments = list; invalidate() }
     fun setScrubberColor(c: Int) { knobColor = c; invalidate() }
 
     override fun addListener(l: TimeBar.OnScrubListener) { listeners.add(l) }
@@ -68,11 +74,23 @@ class RoundedTimeBar @JvmOverloads constructor(
         canvas.drawRect(rect, paint)
         paint.color = bufferedColor
         canvas.drawRect(0f, top, w * frac(buffered), top + barH, paint)
+        paint.color = segmentColor
+        for ((s, e) in segments) {
+            rect.set(w * frac(s), top, w * frac(e), top + barH)
+            canvas.drawRect(rect, paint)
+        }
         val x = w * frac(if (dragging) dragPos else position)
         paint.color = playedColor
         // Played part ends in a round cap so the bar reads as one seamless pill.
         rect.set(-r, top, x.coerceAtLeast(r), top + barH)
         canvas.drawRoundRect(rect, r, r, paint)
+        // Thin dark ticks keep the stretch visible on the played part too.
+        paint.color = tickColor
+        val tick = 2f * density
+        for ((s, e) in segments) {
+            canvas.drawRect(w * frac(s), top, w * frac(s) + tick, top + barH, paint)
+            canvas.drawRect(w * frac(e) - tick, top, w * frac(e), top + barH, paint)
+        }
         canvas.restore()
         if (dragging) {
             paint.color = knobColor

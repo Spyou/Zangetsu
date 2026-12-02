@@ -739,6 +739,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             TvPlayerActivity.active?.applyFillerInfo(flags, auto)
                             result.success(null)
                         }
+                        "setPauseInfo" -> {
+                            TvPlayerActivity.active?.applyPauseInfo(
+                                call.argument<String>("synopsis"),
+                                call.argument<String>("year"),
+                                call.argument<List<String>>("cast"),
+                            )
+                            result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
                 }
@@ -1866,6 +1874,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             call.argument<String>("category")?.let { intent.putExtra(TvPlayerActivity.EXTRA_CATEGORY, it) }
             call.argument<List<String>>("episodeLabels")?.let {
                 intent.putExtra(TvPlayerActivity.EXTRA_EP_LABELS, it.toTypedArray())
+            }
+            call.argument<List<String>>("episodeThumbs")?.let {
+                intent.putExtra(TvPlayerActivity.EXTRA_EP_THUMBS, it.toTypedArray())
             }
             call.argument<List<String>>("availableCategories")?.let {
                 intent.putExtra(TvPlayerActivity.EXTRA_AVAIL_CATS, it.toTypedArray())

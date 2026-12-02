@@ -104,6 +104,30 @@ class TvNativePlayer {
   static ResumeStore? _resume;
   static String? _torrentId; // active torrent stream (stopped on switch/close)
 
+  static Future<void> _pushPauseInfo(
+    int session,
+    String url,
+    String sourceId,
+    String category,
+  ) async {
+    // Late on purpose: never compete with source resolution for the provider.
+    await Future<void>.delayed(const Duration(seconds: 15));
+    if (session != _session) return;
+    try {
+      final d = await sl<CatalogueRepository>().detail(
+        url,
+        category: category,
+        sourceId: sourceId,
+      );
+      if (session != _session) return;
+      await _ch.invokeMethod<void>('setPauseInfo', {
+        'synopsis': d.description,
+        'year': d.year,
+        'cast': d.cast.take(6).toList(),
+      });
+    } catch (_) {}
+  }
+
   /// Returns `false` when the episode could not be resolved or started (no
   /// sources, torrent blocked, etc.). Callers should surface that to the user;
   /// this method itself has no UI.
@@ -221,6 +245,11 @@ class TvNativePlayer {
       loadingArtwork,
       cover,
     ].whereType<String>().where((url) => url.trim().isNotEmpty).firstOrNull;
+    // Home / Continue Watching launches have no synopsis or cast on hand: fetch
+    // them quietly, well after playback started, so the pause sheet fills in.
+    if (synopsis == null && cast.isEmpty && showUrl != null) {
+      unawaited(_pushPauseInfo(session, showUrl, sourceId, category));
+    }
     final launch = _ch.invokeMapMethod<String, dynamic>('launch', {
       'resolveOnOpen': true,
       'title': _showTitle,
@@ -237,6 +266,8 @@ class TvNativePlayer {
       ),
       'episodeLabel': _episodeLabel(ep),
       'episodeLabels': [for (final e in _episodes) _episodeLabel(e)],
+      // Up-next card picture; empty string = none.
+      'episodeThumbs': [for (final e in _episodes) e.thumbnail ?? ''],
       'episodeCount': episodes.length,
       'startIndex': startIndex,
       'category': category,

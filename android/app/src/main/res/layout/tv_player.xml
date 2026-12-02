@@ -14,8 +14,8 @@
 
     <androidx.media3.ui.PlayerView android:id="@+id/player_view" android:layout_width="match_parent" android:layout_height="match_parent" app:surface_type="surface_view" app:resize_mode="fit" app:use_controller="false" />
 
-    <!-- Buffering / episode-resolve spinner (accent-tinted in code). -->
-    <ProgressBar android:id="@+id/loading" style="?android:attr/progressBarStyleLarge" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="center" android:indeterminate="true" android:visibility="gone" />
+    <!-- Buffering / episode-resolve spinner (white, hand-drawn). -->
+    <com.spyou.watch_app.TvSpinner android:id="@+id/loading" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="center" android:visibility="gone" />
 
     <!-- Pause sheet: title / episode / synopsis / cast + clock, shown a few
          seconds after pausing. Video stays visible under a left-to-right scrim. -->
@@ -25,7 +25,7 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom|start" android:layout_marginStart="44dp" android:layout_marginEnd="44dp" android:layout_marginBottom="70dp" android:orientation="vertical">
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:letterSpacing="0.12" android:text="YOU'RE WATCHING" android:textColor="#80FFFFFF" android:textSize="13sp" android:textStyle="bold" tools:ignore="HardcodedText" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:letterSpacing="0.12" android:text="@string/tv_you_are_watching" android:textColor="#80FFFFFF" android:textSize="13sp" android:textStyle="bold" tools:ignore="HardcodedText" />
 
             <TextView android:id="@+id/pause_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:maxLines="2" android:maxWidth="640dp" android:textColor="#FFFFFF" android:textSize="36sp" android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
 
             <TextView android:id="@+id/pause_synopsis" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:maxLines="3" android:ellipsize="end" android:maxWidth="640dp" android:lineSpacingMultiplier="1.1" android:textColor="#B8FFFFFF" android:textSize="15sp" />
 
-            <TextView android:id="@+id/pause_cast_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:letterSpacing="0.12" android:text="CAST" android:textColor="#73FFFFFF" android:textSize="11sp" android:textStyle="bold" tools:ignore="HardcodedText" />
+            <TextView android:id="@+id/pause_cast_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:letterSpacing="0.12" android:text="@string/tv_cast" android:textColor="#73FFFFFF" android:textSize="11sp" android:textStyle="bold" tools:ignore="HardcodedText" />
 
             <LinearLayout android:id="@+id/pause_cast" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal" />
         </LinearLayout>
@@ -43,13 +43,6 @@
 
     <!-- Controls overlay — toggled GONE/VISIBLE by the Activity, auto-hides. -->
     <FrameLayout android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="match_parent" android:clipChildren="false" android:clipToPadding="false" android:visibility="gone">
-
-        <!-- Center play/pause glyph is retired (the pause sheet replaces it);
-             the view stays so the activity's bindings keep working. -->
-        <ImageView android:id="@+id/center_icon" android:layout_width="1dp" android:layout_height="1dp" android:layout_gravity="center" android:visibility="gone" tools:ignore="ContentDescription" />
-
-        <!-- Transient seek indicator (unused now: the scrub preview card shows the time). -->
-        <TextView android:id="@+id/seek_indicator" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" />
 
         <!-- Speed badge shown while holding OK (2×) -->
         <TextView android:id="@+id/speed_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|center_horizontal" android:layout_marginTop="40dp" android:background="#CC000000" android:paddingHorizontal="16dp" android:paddingVertical="8dp" android:text="2× speed" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:visibility="gone" tools:ignore="HardcodedText" />
@@ -73,12 +66,12 @@
 
                 <LinearLayout android:id="@+id/button_row" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clipChildren="false" android:clipToPadding="false" android:orientation="horizontal">
 
-                    <ImageView android:id="@+id/btn_episodes" style="@style/TvCircleButton" android:contentDescription="Episodes" android:src="@drawable/ic_tv_episodes" tools:ignore="HardcodedText" />
-                    <ImageView android:id="@+id/btn_sources" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="Sources" android:src="@drawable/ic_tv_sources" tools:ignore="HardcodedText" />
-                    <ImageView android:id="@+id/btn_quality" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="Quality" android:src="@drawable/ic_tv_quality" tools:ignore="HardcodedText" />
-                    <ImageView android:id="@+id/btn_audio_subs" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="Audio &amp; Subs" android:src="@drawable/ic_tv_captions" tools:ignore="HardcodedText" />
-                    <ImageView android:id="@+id/btn_speed" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="Speed 1×" android:src="@drawable/ic_tv_speed" tools:ignore="HardcodedText" />
-                    <ImageView android:id="@+id/btn_more" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="Settings" android:src="@drawable/ic_tv_more" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_episodes" style="@style/TvCircleButton" android:contentDescription="@string/tv_btn_episodes" android:src="@drawable/ic_tv_episodes" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_sources" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_sources" android:src="@drawable/ic_tv_sources" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_quality" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_quality" android:src="@drawable/ic_tv_quality" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_audio_subs" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_audio_subs" android:src="@drawable/ic_tv_captions" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_speed" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_speed" android:src="@drawable/ic_tv_speed" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_more" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_settings" android:src="@drawable/ic_tv_more" tools:ignore="HardcodedText" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -106,23 +99,25 @@
 
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
 
-            <TextView android:id="@+id/skip_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Skip Intro" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" tools:ignore="HardcodedText" />
+            <TextView android:id="@+id/skip_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tv_skip_intro" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" tools:ignore="HardcodedText" />
 
             <TextView android:id="@+id/skip_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9EFFFFFF" android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
 
     <!-- Up-next card for the last seconds of an episode. Focusable: OK plays it now. -->
-    <LinearLayout android:id="@+id/next_card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="30dp" android:layout_marginBottom="150dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="14dp" android:paddingVertical="6dp" android:visibility="gone">
+    <LinearLayout android:id="@+id/next_card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="30dp" android:layout_marginBottom="150dp" android:gravity="center_vertical" android:orientation="horizontal" android:padding="8dp" android:visibility="gone">
 
-        <ImageView android:id="@+id/next_icon" android:layout_width="30dp" android:layout_height="30dp" android:padding="7dp" android:src="@drawable/ic_tv_play" tools:ignore="ContentDescription" />
+        <ImageView android:id="@+id/next_thumb" android:layout_width="80dp" android:layout_height="45dp" android:scaleType="centerCrop" android:visibility="gone" tools:ignore="ContentDescription" />
 
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:orientation="vertical">
 
-            <TextView android:id="@+id/next_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="320dp" android:maxLines="1" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/next_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:maxWidth="240dp" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
 
             <TextView android:id="@+id/next_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9EFFFFFF" android:textSize="10sp" />
         </LinearLayout>
+
+        <ImageView android:id="@+id/next_icon" android:layout_width="30dp" android:layout_height="30dp" android:padding="7dp" android:src="@drawable/ic_tv_play" tools:ignore="ContentDescription" />
     </LinearLayout>
 
     <!-- Popover for every menu (Episodes / Sources / Quality / Audio & Subs /
