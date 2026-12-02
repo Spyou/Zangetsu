@@ -4,13 +4,13 @@ import '../../core/zmode/tmdb_catalogue.dart';
 import '../settings/streaming_services_screen_tv.dart';
 import 'cubit/home_rows_composer.dart';
 import 'dart:async';
-import 'dart:ui' as ui;
 import '../../core/stremio/stremio_poster_shape.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -1003,7 +1003,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
         clipBehavior: Clip.none,
         // About a screen of rows is kept built above and below the visible
         // ones, so Up / Down always finds the next row ready.
-        cacheExtent: MediaQuery.sizeOf(context).height,
+        scrollCacheExtent: const ScrollCacheExtent.viewport(1),
         slivers: [
           if (history.isNotEmpty)
             SliverToBoxAdapter(
