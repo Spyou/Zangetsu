@@ -96,6 +96,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   /// then cast and relations when the title has them).
   int _section = 0;
 
+  /// Keeps the backdrop the same widget from the loading screen into the
+  /// loaded page, so its art doesn't load or fade in twice.
+  final GlobalKey _backdropKey = GlobalKey(debugLabel: 'tv-detail-backdrop');
+
   /// Scrolls the whole page; the backdrop darkens as it moves down.
   final ScrollController _page = ScrollController();
 
@@ -689,10 +693,43 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     return BlocBuilder<DetailCubit, DetailState>(
       builder: (context, state) {
         if (state.status == DetailStatus.loading) {
+          // The title's art, logo and a small spinner while the page loads,
+          // instead of a black screen. The backdrop keeps its key, so it
+          // carries straight on into the loaded page without fading again.
+          final item = widget.item;
           return Scaffold(
             backgroundColor: AppColors.bg,
-            body: Center(
-              child: CircularProgressIndicator(color: AppColors.accent),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                _TvDetailBackdrop(
+                  key: _backdropKey,
+                  item: item,
+                  banner: item.banner,
+                  cover: item.cover ?? '',
+                  headers: item.coverHeaders,
+                  scroll: _page,
+                ),
+                Positioned(
+                  left: _kTvDetailEdge,
+                  bottom: 64,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _TvDetailTitle(item: item, title: item.title),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -1032,6 +1069,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
           fit: StackFit.expand,
           children: [
             _TvDetailBackdrop(
+              key: _backdropKey,
               item: item,
               banner: detail.banner ?? item.banner,
               cover: coverUrl,

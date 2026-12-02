@@ -20,6 +20,7 @@ const double _kTvDetailRowAlignment = 0.55;
 /// scrolls down to the episodes and other rows.
 class _TvDetailBackdrop extends StatefulWidget {
   const _TvDetailBackdrop({
+    super.key,
     required this.item,
     required this.banner,
     required this.cover,
