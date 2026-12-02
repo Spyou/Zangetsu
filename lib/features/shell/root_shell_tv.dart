@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/my_list.dart';
+import '../../core/tv/low_end_device.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/playback/series_groups.dart';
 import '../../core/playback/watch_history.dart';
@@ -112,6 +113,10 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// delay the splash overlay from clearing.
   final Set<int> _mountedPages = {0};
   bool _navOpen = false; // visible ⇔ focus is in the rail zone
+
+  /// Freezes the page into one picture while the menu is open on low-end
+  /// TVs, so the menu slide redraws a single image instead of the whole page.
+  final SnapshotController _pageSnapshot = SnapshotController();
   List<Widget>? _cachedPages;
   String? _cachedPageContext;
   DateTime? _lastBackPress;
@@ -375,6 +380,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       );
     }
     _searchFocusSignal.dispose();
+    _pageSnapshot.dispose();
     _railScope.dispose();
     _contentScope.dispose();
     for (final n in _navNodes) {
@@ -776,41 +782,48 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                 Positioned.fill(
                   child: RepaintBoundary(
                     child: ImageFiltered(
-                      enabled: _navOpen,
+                      // Weak TV chips redraw this full-page blur on every
+                      // frame of the menu slide; they get the tint alone.
+                      enabled: _navOpen && !LowEndDevice.isLowEnd,
                       imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: TickerMode(
-                        enabled: !_navOpen,
-                        child: Focus(
-                          focusNode: _contentScope,
-                          onKeyEvent: _onContentKey,
-                          child: Padding(
-                            // Overscan-safe inset. Left gap clears the persistent
-                            // collapsed rail so page content never sits under it.
-                            padding: const EdgeInsets.fromLTRB(
-                              _kNavCollapsed + 4,
-                              24,
-                              24,
-                              16,
-                            ),
-                            child: TvShellTabScope(
-                              activeIndex: _index,
-                              child: IndexedStack(
-                                index: _index,
-                                // Home's backdrop reaches into this padding to
-                                // meet the screen edges; pages that stay inside
-                                // their box are unaffected.
-                                clipBehavior: Clip.none,
-                                children: [
-                                  for (var i = 0; i < pages.length; i++)
-                                    ExcludeFocus(
-                                      excluding: i != _index,
-                                      // IndexedStack exposes only its painted child.
-                                      // Toggling ExcludeSemantics while tvOS dispatches a
-                                      // scroll semantics action triggers Flutter's
-                                      // _debugDoingSemantics assertion.
-                                      child: _pageAt(i, pages),
-                                    ),
-                                ],
+                      child: SnapshotWidget(
+                        controller: _pageSnapshot,
+                        // Pages with a platform view paint live instead.
+                        mode: SnapshotMode.permissive,
+                        child: TickerMode(
+                          enabled: !_navOpen,
+                          child: Focus(
+                            focusNode: _contentScope,
+                            onKeyEvent: _onContentKey,
+                            child: Padding(
+                              // Overscan-safe inset. Left gap clears the persistent
+                              // collapsed rail so page content never sits under it.
+                              padding: const EdgeInsets.fromLTRB(
+                                _kNavCollapsed + 4,
+                                24,
+                                24,
+                                16,
+                              ),
+                              child: TvShellTabScope(
+                                activeIndex: _index,
+                                child: IndexedStack(
+                                  index: _index,
+                                  // Home's backdrop reaches into this padding to
+                                  // meet the screen edges; pages that stay inside
+                                  // their box are unaffected.
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    for (var i = 0; i < pages.length; i++)
+                                      ExcludeFocus(
+                                        excluding: i != _index,
+                                        // IndexedStack exposes only its painted child.
+                                        // Toggling ExcludeSemantics while tvOS dispatches a
+                                        // scroll semantics action triggers Flutter's
+                                        // _debugDoingSemantics assertion.
+                                        child: _pageAt(i, pages),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -834,7 +847,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                         // backdrop blur recalculation on every animation frame.
                         return ColoredBox(
                           key: const ValueKey('tv-nav-acrylic'),
-                          color: AppColors.bg.withValues(alpha: 0.72 * amount),
+                          // A little darker where there is no blur under it.
+                          color: AppColors.bg.withValues(
+                            alpha:
+                                (LowEndDevice.isLowEnd ? 0.82 : 0.72) * amount,
+                          ),
                         );
                       },
                     ),
@@ -852,6 +869,8 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                     onFocusChange: (hasFocus) {
                       if (hasFocus != _navOpen) {
                         setState(() => _navOpen = hasFocus);
+                        _pageSnapshot.allowSnapshotting =
+                            hasFocus && LowEndDevice.isLowEnd;
                       }
                     },
                     child: AnimatedContainer(
