@@ -13,22 +13,46 @@ class _TvContinueRail extends StatelessWidget {
     required this.onResume,
     this.onLongPress,
     this.firstAutofocus = false,
+    this.onFocusEntry,
+    this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
+
+  /// Slide the row only near its edges; see
+  /// [TvFocusable.focusScrollEdgeMargin].
+  final double? focusScrollEdgeMargin;
+
+  /// Curve and duration of the scroll that follows focus; see
+  /// [TvFocusable.focusScrollCurve].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollCurve].
+  final Duration focusScrollDuration;
 
   final List<HistoryEntry> history;
   final void Function(HistoryEntry) onResume;
   final void Function(HistoryEntry)? onLongPress;
   final bool firstAutofocus;
 
+  /// Called when one of the cards takes focus (drives the home backdrop).
+  final void Function(HistoryEntry)? onFocusEntry;
+
+  /// Where a focused card lands in its scroll views; see
+  /// [TvRail.focusScrollAlignment].
+  final double focusScrollAlignment;
+
   // Landscape (16:9) art reads better than the phone's portrait ContinueCard on
   // a TV row — it's what Netflix/Disney+ TV apps do too.
-  static const double _cardWidth = 300;
-  static const double _cardHeight = 176; // 16:9 of 300
+  // Sized with the home's other rows (see [kTvHomeCardScale]).
+  static const double _cardWidth = 300 * kTvHomeCardScale;
+  static const double _cardHeight = _cardWidth * 9 / 16;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 0),
+      padding: const EdgeInsets.only(top: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -36,18 +60,19 @@ class _TvContinueRail extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12, right: 48),
             child: Text(
               context.l10n.continueWatching,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.86),
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          // Landscape art + two lines of text below; snug headroom for the
-          // focused card's scale-up (Clip.none lets it spill, so no crop).
+          const SizedBox(height: 10),
+          // Landscape art only (the title shows in the home backdrop); snug
+          // headroom for the focused card's scale-up (Clip.none lets it
+          // spill, so no crop).
           SizedBox(
-            height: _cardHeight + 60,
+            height: _cardHeight + 14,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -58,23 +83,38 @@ class _TvContinueRail extends StatelessWidget {
                 final sub = e.episodeNumber != null
                     ? context.l10n.continueDotEpisode(e.episodeNumber!.toInt())
                     : context.l10n.continueLabel;
+                final card = _TvLandscapeCard(
+                  title: e.showTitle,
+                  sub: sub,
+                  cover: e.cover,
+                  headers: e.coverHeaders,
+                  progress: e.progress,
+                  width: _cardWidth,
+                  autofocus: firstAutofocus && index == 0,
+                  focusScrollAlignment: focusScrollAlignment,
+                  focusScrollCurve: focusScrollCurve,
+                  focusScrollDuration: focusScrollDuration,
+                  focusScrollEdgeMargin: focusScrollEdgeMargin,
+                  onTap: () => onResume(e),
+                  onLongPress: onLongPress == null
+                      ? null
+                      : () => onLongPress!(e),
+                );
+                final report = onFocusEntry;
                 return Padding(
                   padding: const EdgeInsetsDirectional.only(end: 16),
                   child: SizedBox(
                     width: _cardWidth,
-                    child: _TvLandscapeCard(
-                      title: e.showTitle,
-                      sub: sub,
-                      cover: e.cover,
-                      headers: e.coverHeaders,
-                      progress: e.progress,
-                      width: _cardWidth,
-                      autofocus: firstAutofocus && index == 0,
-                      onTap: () => onResume(e),
-                      onLongPress: onLongPress == null
-                          ? null
-                          : () => onLongPress!(e),
-                    ),
+                    child: report == null
+                        ? card
+                        : Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: (focused) {
+                              if (focused) report(e);
+                            },
+                            child: card,
+                          ),
                   ),
                 );
               },
@@ -86,8 +126,8 @@ class _TvContinueRail extends StatelessWidget {
   }
 }
 
-/// TV-only LANDSCAPE progress card (16:9 art + progress overlay, with the
-/// title and a sub line below) — the data-agnostic card the local Continue
+/// TV-only LANDSCAPE progress card (16:9 art with the episode label and
+/// progress bar on it; the title shows in the home backdrop) — the data-agnostic card the local Continue
 /// Watching rail AND the tracker rows build from. Landscape reads better on
 /// TV than the shared portrait ContinueCard; that shared widget is left
 /// untouched for the phone.
@@ -102,9 +142,25 @@ class _TvLandscapeCard extends StatelessWidget {
     this.headers,
     this.onLongPress,
     this.autofocus = false,
+    this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
 
   final String title;
+
+  /// Slide the row only near its edges.
+  final double? focusScrollEdgeMargin;
+
+  /// Where the focused card lands in its scroll views.
+  final double focusScrollAlignment;
+
+  /// Curve of that scroll.
+  final Curve focusScrollCurve;
+
+  /// Duration of that scroll.
+  final Duration focusScrollDuration;
   final String sub;
 
   /// Resume progress in [0, 1], drawn as the bar pinned to the art's base.
@@ -129,6 +185,10 @@ class _TvLandscapeCard extends StatelessWidget {
             autofocus: autofocus,
             variant: TvFocusVariant.float,
             scale: 1.05,
+            focusScrollAlignment: focusScrollAlignment,
+            focusScrollCurve: focusScrollCurve,
+            focusScrollDuration: focusScrollDuration,
+            focusScrollEdgeMargin: focusScrollEdgeMargin,
             onTap: onTap,
             onLongPress: onLongPress,
             semanticLabel: '$title, $sub',
@@ -153,6 +213,39 @@ class _TvLandscapeCard extends StatelessWidget {
                       )
                     else
                       ColoredBox(color: AppColors.surface2),
+                    // Episode label on the art, over a soft scrim.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0),
+                              Colors.black.withValues(alpha: 0.7),
+                            ],
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 18, 10, 11),
+                          child: ExcludeSemantics(
+                            child: Text(
+                              sub,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -169,33 +262,6 @@ class _TvLandscapeCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          // Both excluded — the focusable above already announces title + sub
-          // together via semanticLabel.
-          ExcludeSemantics(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          ExcludeSemantics(
-            child: Text(
-              sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
               ),
             ),
           ),

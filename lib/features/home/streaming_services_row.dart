@@ -27,7 +27,22 @@ class StreamingServicesRow extends StatefulWidget {
     required this.onOpen,
     required this.onSeeAll,
     this.firstAutofocus = false,
+    this.homeStyle = false,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
   });
+
+  /// TV only: match the TV home's rows — a smaller, lighter title, the same
+  /// left edge as the poster rows, poster-width tiles, and a focused tile
+  /// that pins the row to the top and itself to the left.
+  final bool homeStyle;
+
+  /// TV only: how the row scrolls to follow focus; see
+  /// [TvFocusable.focusScrollCurve].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollCurve].
+  final Duration focusScrollDuration;
 
   final void Function(StreamingService) onOpen;
   final VoidCallback onSeeAll;
@@ -57,6 +72,11 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
   static const double _tvTileW = 168;
   static const double _tvTileH = 92;
 
+  /// The TV home's poster-column width, so the logos line up with the rows
+  /// around them.
+  static const double _homeTileW = 108;
+  static const double _homeTileH = 60;
+
   late Future<List<StreamingService>> _future;
 
   @override
@@ -72,8 +92,12 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
   @override
   Widget build(BuildContext context) {
     final isTv = _isTv;
-    final tileW = isTv ? _tvTileW : _tileW;
-    final tileH = isTv ? _tvTileH : _tileH;
+    final home = isTv && widget.homeStyle;
+    final tileW = home ? _homeTileW : (isTv ? _tvTileW : _tileW);
+    final tileH = home ? _homeTileH : (isTv ? _tvTileH : _tileH);
+    final pin = home ? 0.0 : 0.5;
+    // Home: focus walks across the logos; the row slides near its edges.
+    final edge = home ? 124.0 : null;
     return FutureBuilder<List<StreamingService>>(
       future: _future,
       builder: (context, snap) {
@@ -95,7 +119,9 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
             // numbers are the neighbouring rows' own, not an approximation —
             // this row sits between real ones and any drift shows.
             Padding(
-              padding: isTv
+              padding: home
+                  ? const EdgeInsets.fromLTRB(12, 18, 48, 10)
+                  : isTv
                   ? const EdgeInsets.fromLTRB(48, 26, 48, 14)
                   : const EdgeInsets.fromLTRB(16, 26, 16, 14),
               child: Row(
@@ -103,7 +129,13 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
                   Expanded(
                     child: Text(
                       context.l10n.streamingServices,
-                      style: isTv
+                      style: home
+                          ? TextStyle(
+                              color: Colors.white.withValues(alpha: 0.86),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            )
+                          : isTv
                           ? const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 20,
@@ -142,7 +174,9 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: isTv ? Clip.none : Clip.hardEdge,
-                padding: EdgeInsets.symmetric(horizontal: isTv ? 48 : 16),
+                padding: home
+                    ? const EdgeInsets.only(left: 4, right: 40)
+                    : EdgeInsets.symmetric(horizontal: isTv ? 48 : 16),
                 // One extra on TV: the trailing See All card. The rail shows
                 // at most [_max] of what can be 90+ services in a region, so
                 // without it TV had no way to reach the rest — the screen
@@ -156,12 +190,20 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
                           width: tileW,
                           height: tileH,
                           onTap: widget.onSeeAll,
+                          focusScrollAlignment: pin,
+                          focusScrollCurve: widget.focusScrollCurve,
+                          focusScrollDuration: widget.focusScrollDuration,
+                          focusScrollEdgeMargin: edge,
                         )
                       : StreamingServiceCard(
                           service: services[i],
                           width: tileW,
                           height: tileH,
                           autofocus: widget.firstAutofocus && i == 0,
+                          focusScrollAlignment: pin,
+                          focusScrollCurve: widget.focusScrollCurve,
+                          focusScrollDuration: widget.focusScrollDuration,
+                          focusScrollEdgeMargin: edge,
                           onTap: () => widget.onOpen(services[i]),
                         ),
                 ),
@@ -187,11 +229,27 @@ class _SeeAllCard extends StatelessWidget {
     required this.width,
     required this.height,
     required this.onTap,
+    this.focusScrollAlignment = 0.5,
+    this.focusScrollCurve = Curves.ease,
+    this.focusScrollDuration = const Duration(milliseconds: 200),
+    this.focusScrollEdgeMargin,
   });
 
   final double width;
+
+  /// Slide the row only near its edges.
+  final double? focusScrollEdgeMargin;
   final double height;
   final VoidCallback onTap;
+
+  /// How the card scrolls into view when focused; see [TvFocusable].
+  final double focusScrollAlignment;
+
+  /// See [focusScrollAlignment].
+  final Curve focusScrollCurve;
+
+  /// See [focusScrollAlignment].
+  final Duration focusScrollDuration;
 
   @override
   Widget build(BuildContext context) => TvFocusable(
@@ -199,6 +257,10 @@ class _SeeAllCard extends StatelessWidget {
     variant: TvFocusVariant.float,
     scale: 1.06,
     borderRadius: 18,
+    focusScrollAlignment: focusScrollAlignment,
+    focusScrollCurve: focusScrollCurve,
+    focusScrollDuration: focusScrollDuration,
+    focusScrollEdgeMargin: focusScrollEdgeMargin,
     semanticLabel: context.l10n.seeAll,
     onTap: onTap,
     builder: (focused) => Container(

@@ -491,19 +491,24 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       variant: TvFocusVariant.none,
       semanticLabel: item.label,
       onTap: () => _onItemSelected(i),
+      // A soft rounded pill behind the focused entry (and a
+      // fainter one behind the current page) while the drawer is open.
       builder: (focused) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        height: 58,
+        height: 50,
+        margin: const EdgeInsets.only(left: 8, right: 14, top: 4, bottom: 4),
         decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: focused ? Colors.white : Colors.transparent,
-              width: 3,
-            ),
-          ),
+          color: !_navOpen
+              ? Colors.transparent
+              : focused
+              ? Colors.white.withValues(alpha: 0.16)
+              : selected
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(25),
         ),
         child: AnimatedScale(
           scale: focused ? 1.06 : 1,
@@ -515,7 +520,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
           child: Row(
             children: [
               SizedBox(
-                width: _kNavCollapsed - 3,
+                width: _kNavCollapsed - 8,
                 child: Image.asset(
                   'assets/icons/lucide/${item.iconAsset}.png',
                   excludeFromSemantics: true,
@@ -676,25 +681,57 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
     },
   );
 
-  /// TV navigation stays laid out while hidden so LEFT can restore focus.
-  Widget _railColumn() => SafeArea(
-    child: Center(
-      child: SingleChildScrollView(
-        child: Column(
-          key: const ValueKey('tv-nav-group'),
+  /// The Zangetsu mark and name at the top of the open drawer. Hidden while
+  /// the rail is icons.
+  Widget _railLogo() => Padding(
+    padding: const EdgeInsets.only(left: _kRailHPad, top: 28),
+    child: _dockLabel(
+      ExcludeSemantics(
+        child: Row(
+          key: const ValueKey('tv-nav-logo'),
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
-              child: _avatarBlock(),
+            Image.asset('assets/icon/logo_mark.png', width: 34, height: 34),
+            const SizedBox(width: 10),
+            const Text(
+              'Zangetsu',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
             ),
-            const SizedBox(height: 18),
-            for (var i = 0; i < _kRailItemCount; i++)
-              _navItem(i, _railItems(context)[i]),
           ],
         ),
       ),
+    ),
+  );
+
+  /// TV navigation stays laid out while hidden so LEFT can restore focus.
+  Widget _railColumn() => SafeArea(
+    child: Stack(
+      children: [
+        Positioned(top: 0, left: 0, right: 0, child: _railLogo()),
+        Center(
+          child: SingleChildScrollView(
+            child: Column(
+              key: const ValueKey('tv-nav-group'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
+                  child: _avatarBlock(),
+                ),
+                const SizedBox(height: 18),
+                for (var i = 0; i < _kRailItemCount; i++)
+                  _navItem(i, _railItems(context)[i]),
+              ],
+            ),
+          ),
+        ),
+      ],
     ),
   );
   @override
@@ -759,6 +796,10 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                               activeIndex: _index,
                               child: IndexedStack(
                                 index: _index,
+                                // Home's backdrop reaches into this padding to
+                                // meet the screen edges; pages that stay inside
+                                // their box are unaffected.
+                                clipBehavior: Clip.none,
                                 children: [
                                   for (var i = 0; i < pages.length; i++)
                                     ExcludeFocus(
