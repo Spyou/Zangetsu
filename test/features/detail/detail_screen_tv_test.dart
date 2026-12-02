@@ -525,6 +525,19 @@ void main() {
     );
     await tester.pump();
 
+    // Related titles sit behind the Relations pill (the last section pill).
+    expect(find.byKey(const ValueKey('tv-rel-0')), findsNothing);
+    final pills = find.byWidgetPredicate(
+      (w) =>
+          w is TvFocusable &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('tv-detail-section-'),
+    );
+    expect(pills, findsWidgets);
+    expect(find.text('Relations'), findsOneWidget);
+    tester.widget<TvFocusable>(pills.last).onTap();
+    await tester.pump();
+
     // Both relation cards must now be keyed TvFocusables.
     expect(find.byKey(const ValueKey('tv-rel-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('tv-rel-1')), findsOneWidget);
@@ -699,11 +712,20 @@ void main() {
 
         expect(focusedIn('tv-detail-play'), isTrue);
 
+        // Down: the section pills, then the episode cards under them.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-detail-section-0'), isTrue);
+
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pumpAndSettle();
         expect(focusedIn('tv-ep-0'), isTrue);
 
-        // Up from the top row returns to the button focus came from.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-detail-section-0'), isTrue);
+
+        // Up from the pills returns to the button focus came from.
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
         await tester.pumpAndSettle();
         expect(focusedIn('tv-detail-play'), isTrue);

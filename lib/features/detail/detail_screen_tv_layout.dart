@@ -382,28 +382,91 @@ class _TvDetailPill extends StatelessWidget {
   }
 }
 
-/// A light section heading on the TV detail page ("Cast", "Related").
-class _TvDetailSectionTitle extends StatelessWidget {
-  const _TvDetailSectionTitle(this.text);
+/// The TV detail page's section pills (Episodes, Cast, Relations) on a dark
+/// glass strip, styled like the home's catalogue pills. Moving onto a pill
+/// shows its section below; OK does the same.
+class _TvDetailSections extends StatelessWidget {
+  const _TvDetailSections({
+    required this.labels,
+    required this.selected,
+    required this.onSelect,
+  });
 
-  /// The heading text.
-  final String text;
+  /// One label per section, in order.
+  final List<String> labels;
+
+  /// Index of the section shown below.
+  final int selected;
+
+  /// Shows section [index].
+  final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(_kTvDetailEdge, 22, 0, 10),
-    child: Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(_kTvDetailEdge, 20, 0, 6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, label) in labels.indexed)
+                Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onFocusChange: (has) {
+                    if (has && i != selected) onSelect(i);
+                  },
+                  child: Semantics(
+                    selected: i == selected,
+                    child: TvFocusable(
+                      key: ValueKey('tv-detail-section-$i'),
+                      onTap: () => onSelect(i),
+                      variant: TvFocusVariant.float,
+                      scale: 1.04,
+                      borderRadius: 18,
+                      focusScrollEdgeMargin: _kTvDetailRowEdge,
+                      focusScrollAlignment: 0.4,
+                      semanticLabel: label,
+                      builder: (focused) {
+                        final on = i == selected || focused;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: on ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: on
+                                  ? Colors.black
+                                  : Colors.white.withValues(alpha: 0.78),
+                              fontSize: 14,
+                              fontWeight: i == selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// One episode as a 16:9 card: its still with the number, title, synopsis
