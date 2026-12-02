@@ -258,6 +258,8 @@ class _MatchLineState extends State<MatchLine> {
       variant: TvFocusVariant.none,
       // Keeps the page at its top, like the action buttons above.
       focusScrollAlignment: 1,
+      focusScrollCurve: Curves.easeOutCubic,
+      focusScrollDuration: const Duration(milliseconds: 420),
       semanticLabel: semanticLabel,
       builder: (focused) => TweenAnimationBuilder<double>(
         tween: Tween(end: focused ? 1 : 0),
@@ -582,9 +584,7 @@ class _MatchLineState extends State<MatchLine> {
                     child: Row(
                       // TV keeps "Wrong title?" right after the matched
                       // title instead of pushing it to the far edge.
-                      mainAxisSize: _isTv
-                          ? MainAxisSize.min
-                          : MainAxisSize.max,
+                      mainAxisSize: _isTv ? MainAxisSize.min : MainAxisSize.max,
                       children: [
                         // What the source actually matched, beside the button
                         // that corrects it. Naming only the SOURCE hid the case
@@ -634,24 +634,24 @@ class _MatchLineState extends State<MatchLine> {
                             ],
                           ),
                         ] else
-                        _tappable(
-                          key: const ValueKey('tv-match-wrong-title'),
-                          onTap: () => _fix(selectedId),
-                          semanticLabel: l10n.wrongTitle,
-                          borderRadius: 14,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              l10n.wrongTitle,
-                              style: AppText.caption.copyWith(
-                                color: AppColors.accent,
+                          _tappable(
+                            key: const ValueKey('tv-match-wrong-title'),
+                            onTap: () => _fix(selectedId),
+                            semanticLabel: l10n.wrongTitle,
+                            borderRadius: 14,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                l10n.wrongTitle,
+                                style: AppText.caption.copyWith(
+                                  color: AppColors.accent,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
