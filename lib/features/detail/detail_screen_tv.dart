@@ -1055,7 +1055,52 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                           selected: section,
                           onSelect: (i) => setState(() => _section = i),
                         ),
-                        sections[section].$2(),
+                        // Switching sections cross-fades the rows with a
+                        // short rise while the page height eases to fit.
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 300),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.topLeft,
+                              children: [
+                                // The fading-out rows must not take focus.
+                                // Same wrapper and key on both sides, so a
+                                // row is kept, not rebuilt, as it leaves.
+                                for (final p in previous)
+                                  ExcludeFocus(
+                                    key: ValueKey(p.key),
+                                    child: p,
+                                  ),
+                                if (current != null)
+                                  ExcludeFocus(
+                                    key: ValueKey(current.key),
+                                    excluding: false,
+                                    child: current,
+                                  ),
+                              ],
+                            ),
+                            transitionBuilder: (child, anim) =>
+                                FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween(
+                                      begin: const Offset(0, 0.06),
+                                      end: Offset.zero,
+                                    ).animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey('tv-detail-body-$section'),
+                              child: sections[section].$2(),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
