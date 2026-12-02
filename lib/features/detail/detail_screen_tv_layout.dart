@@ -259,6 +259,8 @@ class _TvDetailAction extends StatelessWidget {
       // Bottom-align against the page so focusing an action always shows the
       // page from its top.
       focusScrollAlignment: 1,
+      focusScrollCurve: Curves.easeOutCubic,
+      focusScrollDuration: const Duration(milliseconds: 420),
       onTap: onTap,
       semanticLabel: label,
       builder: (focused) {
@@ -355,7 +357,7 @@ class _TvDetailPill extends StatelessWidget {
         focusScrollEdgeMargin: _kTvDetailRowEdge,
         focusScrollAlignment: 0.4,
         focusScrollCurve: Curves.easeOutCubic,
-        focusScrollDuration: const Duration(milliseconds: 260),
+        focusScrollDuration: const Duration(milliseconds: 380),
         onTap: onTap,
         semanticLabel: label,
         builder: (focused) => AnimatedContainer(
@@ -435,7 +437,7 @@ class _TvDetailSections extends StatelessWidget {
                       focusScrollEdgeMargin: _kTvDetailRowEdge,
                       focusScrollAlignment: 0.4,
                       focusScrollCurve: Curves.easeOutCubic,
-                      focusScrollDuration: const Duration(milliseconds: 320),
+                      focusScrollDuration: const Duration(milliseconds: 380),
                       semanticLabel: label,
                       // One eased value drives fill, text colour and lift so
                       // focus and selection glide instead of snapping.
@@ -450,9 +452,7 @@ class _TvDetailSections extends StatelessWidget {
                           child: Container(
                             height: 34,
                             alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: t),
                               borderRadius: BorderRadius.circular(17),
@@ -725,7 +725,7 @@ class _TvDetailCastRow extends StatelessWidget {
             focusScrollEdgeMargin: _kTvDetailRowEdge,
             focusScrollAlignment: _kTvDetailRowAlignment,
             focusScrollCurve: Curves.easeOutCubic,
-            focusScrollDuration: const Duration(milliseconds: 260),
+            focusScrollDuration: const Duration(milliseconds: 380),
             onTap: ref == null ? () {} : () => onOpen(ref),
             semanticLabel: role == null || role.isEmpty
                 ? m.name
@@ -832,7 +832,7 @@ class _TvDetailRelatedRow extends StatelessWidget {
             focusScrollEdgeMargin: _kTvDetailRowEdge,
             focusScrollAlignment: _kTvDetailRowAlignment,
             focusScrollCurve: Curves.easeOutCubic,
-            focusScrollDuration: const Duration(milliseconds: 260),
+            focusScrollDuration: const Duration(milliseconds: 380),
             onTap: () => onOpen(r),
             semanticLabel: tag == null || tag.isEmpty
                 ? r.title
@@ -901,6 +901,309 @@ class _TvDetailRelatedRow extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The short synopsis on the first screen: three lines, then a "Show more"
+/// pill when the text is longer, which takes you to the Details section.
+class _TvDetailSynopsis extends StatelessWidget {
+  const _TvDetailSynopsis({required this.text, required this.onShowMore});
+
+  /// The full synopsis; cut to three lines here.
+  final String text;
+
+  /// Opens the Details section with the whole text.
+  final VoidCallback onShowMore;
+
+  static const _style = TextStyle(
+    color: Color(0xEBFFFFFF),
+    fontSize: 14,
+    height: 1.45,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: _style),
+          maxLines: 3,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final cut = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: _style,
+            ),
+            if (cut) ...[
+              const SizedBox(height: 10),
+              TvFocusable(
+                key: const ValueKey('tv-detail-more'),
+                variant: TvFocusVariant.none,
+                // Keeps the page at its top, like the buttons above.
+                focusScrollAlignment: 1,
+                focusScrollCurve: Curves.easeOutCubic,
+                focusScrollDuration: const Duration(milliseconds: 420),
+                onTap: onShowMore,
+                semanticLabel: 'Show more',
+                builder: (focused) => TweenAnimationBuilder<double>(
+                  tween: Tween(end: focused ? 1 : 0),
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, _) => Transform.scale(
+                    scale: 1 + 0.05 * t,
+                    alignment: AlignmentDirectional.centerStart.resolve(
+                      Directionality.of(context),
+                    ),
+                    child: Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          Colors.white.withValues(alpha: 0.12),
+                          Colors.white,
+                          t,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Show more',
+                              style: TextStyle(
+                                color: Color.lerp(
+                                  Colors.white,
+                                  Colors.black,
+                                  t,
+                                ),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: Color.lerp(
+                                Colors.white70,
+                                Colors.black54,
+                                t,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The Details section at the bottom of the TV detail page: the whole
+/// synopsis beside every fact known about the title. One D-pad stop, so the
+/// page can scroll to it; "Show more" on the first screen focuses it. While
+/// it has focus, Up / Down glide the page a little at a time so long text
+/// can be read without jumping past any of it.
+class _TvDetailInfo extends StatefulWidget {
+  const _TvDetailInfo({
+    required this.focusNode,
+    required this.scroll,
+    required this.synopsis,
+    required this.facts,
+  });
+
+  /// The page's scroll, moved in small eased steps while this has focus.
+  final ScrollController scroll;
+
+  /// Focus of the section, asked for by "Show more".
+  final FocusNode focusNode;
+
+  /// The full synopsis.
+  final String synopsis;
+
+  /// Label and value pairs: source, status, year, studio and so on.
+  final List<(String, String)> facts;
+
+  @override
+  State<_TvDetailInfo> createState() => _TvDetailInfoState();
+}
+
+/// Steps the page while the Details section has focus.
+class _TvDetailInfoState extends State<_TvDetailInfo> {
+  /// How far one press moves the page.
+  static const double _step = 150;
+
+  /// Where the page is gliding to, so held keys build on one smooth glide.
+  double? _target;
+
+  /// Down / Up while focused: glide the page one step while there is more of
+  /// the section to show that way. Up at the section's top lets focus move
+  /// back to the rows above.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final down = event.logicalKey == LogicalKeyboardKey.arrowDown;
+    final up = event.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (!down && !up) return KeyEventResult.ignored;
+    final ctrl = widget.scroll;
+    final box = context.findRenderObject() as RenderBox?;
+    if (!ctrl.hasClients || box == null || !box.attached) {
+      return KeyEventResult.ignored;
+    }
+    final pos = ctrl.position;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final from = _target ?? pos.pixels;
+    final double to;
+    if (down) {
+      if (from >= pos.maxScrollExtent - 0.5) return KeyEventResult.handled;
+      to = (from + _step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    } else {
+      // The section's top is already on screen: hand Up to the rows.
+      if (top >= 40 && _target == null) return KeyEventResult.ignored;
+      to = (from - _step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    }
+    _target = to;
+    pos
+        .animateTo(
+          to,
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          if (_target == to) _target = null;
+        });
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final synopsis = widget.synopsis;
+    final facts = widget.facts;
+    if (synopsis.isEmpty && facts.isEmpty) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        _kTvDetailEdge - 12,
+        26,
+        _kTvDetailEdge,
+        0,
+      ),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: TvFocusable(
+          key: const ValueKey('tv-detail-details'),
+          focusNode: widget.focusNode,
+          variant: TvFocusVariant.none,
+          // Lands near the top of the screen so the whole section shows.
+          focusScrollAlignment: 0.08,
+          focusScrollCurve: Curves.easeOutCubic,
+          focusScrollDuration: const Duration(milliseconds: 420),
+          onTap: () {},
+          semanticLabel: l10n.details,
+          builder: (focused) => AnimatedContainer(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: focused ? 0.08 : 0),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.details,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (synopsis.isNotEmpty)
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          synopsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 14,
+                            height: 1.55,
+                          ),
+                        ),
+                      ),
+                    if (synopsis.isNotEmpty && facts.isNotEmpty)
+                      const SizedBox(width: 40),
+                    if (facts.isNotEmpty)
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final (label, value) in facts)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                      width: 96,
+                                      child: Text(
+                                        label,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        value,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
