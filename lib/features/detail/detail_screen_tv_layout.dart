@@ -266,9 +266,11 @@ class _TvDetailAction extends StatelessWidget {
         final showLabel = primary || focused;
         return AnimatedScale(
           scale: focused ? 1.05 : 1,
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
             height: 44,
             padding: EdgeInsets.symmetric(horizontal: showLabel ? 20 : 11),
             decoration: BoxDecoration(
@@ -288,7 +290,8 @@ class _TvDetailAction extends StatelessWidget {
             ),
             child: ExcludeSemantics(
               child: AnimatedSize(
-                duration: const Duration(milliseconds: 160),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
                 alignment: AlignmentDirectional.centerStart,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -356,7 +359,8 @@ class _TvDetailPill extends StatelessWidget {
         onTap: onTap,
         semanticLabel: label,
         builder: (focused) => AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
           height: 34,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.center,
@@ -427,37 +431,51 @@ class _TvDetailSections extends StatelessWidget {
                     child: TvFocusable(
                       key: ValueKey('tv-detail-section-$i'),
                       onTap: () => onSelect(i),
-                      variant: TvFocusVariant.float,
-                      scale: 1.04,
-                      borderRadius: 18,
+                      variant: TvFocusVariant.none,
                       focusScrollEdgeMargin: _kTvDetailRowEdge,
                       focusScrollAlignment: 0.4,
+                      focusScrollCurve: Curves.easeOutCubic,
+                      focusScrollDuration: const Duration(milliseconds: 320),
                       semanticLabel: label,
-                      builder: (focused) {
-                        final on = i == selected || focused;
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: on ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              color: on
-                                  ? Colors.black
-                                  : Colors.white.withValues(alpha: 0.78),
-                              fontSize: 14,
-                              fontWeight: i == selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                      // One eased value drives fill, text colour and lift so
+                      // focus and selection glide instead of snapping.
+                      builder: (focused) => TweenAnimationBuilder<double>(
+                        tween: Tween(
+                          end: focused ? 1 : (i == selected ? 0.85 : 0),
+                        ),
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, t, _) => Transform.scale(
+                          scale: 1 + 0.06 * (focused ? t : 0),
+                          child: Container(
+                            height: 34,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: t),
+                              borderRadius: BorderRadius.circular(17),
+                            ),
+                            child: ExcludeSemantics(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  color: Color.lerp(
+                                    Colors.white.withValues(alpha: 0.78),
+                                    Colors.black,
+                                    (t * 1.6).clamp(0.0, 1.0),
+                                  ),
+                                  fontSize: 14,
+                                  fontWeight: i == selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
                             ),
                           ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
                   ),
                 ),
