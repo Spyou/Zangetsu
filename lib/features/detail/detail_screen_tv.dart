@@ -1,23 +1,18 @@
 part of 'detail_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DetailScreenTv — two-pane landscape Detail for Android TV / large screens.
+// DetailScreenTv — the TV detail page, laid out like the TV home.
 //
-// Left pane  (fixed 300 px): poster + title + meta + focusable action buttons.
-// Right pane (Expanded):     D-pad-navigable tab bar + tab content.
+// The title's art fills the screen. The first screen holds its logo, the
+// Play / Download / My List / Tracking / search actions, the synopsis and
+// the facts; scrolling down brings the episode chips and a row of episode
+// cards, then the cast and the related titles as rows. D-pad moves focus
+// between them and the page and rows scroll to keep it in view.
 //
 // Rendered in place of [_DetailView] when [AppMode.isTv] is true (gated at the
 // top of [_DetailViewState.build]). Reads [DetailCubit] from context — the same
 // [BlocProvider] created by [DetailScreen.build] covers both paths; no second
 // cubit is created.
-//
-// Focus architecture (mirrors root_shell_tv.dart):
-//   [_leftScope]  — wraps the left action column.
-//   [_rightScope] — wraps the right tabs + content area.
-//   arrowRight from left  → hand focus to the last-focused right child (or first
-//                           traversable right descendant on first entry).
-//   arrowLeft  from right → try intra-right traversal first; only cross over to
-//                           the left pane when already at the left edge.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class DetailScreenTv extends StatefulWidget {
@@ -30,12 +25,6 @@ class DetailScreenTv extends StatefulWidget {
 }
 
 class _DetailScreenTvState extends State<DetailScreenTv> {
-  int _tab = 0;
-  List<String> _tabLabels(BuildContext context) {
-    final l = context.l10n;
-    return [l.episodes, l.cast, l.relations, l.details];
-  }
-
   // Episode search. The query is typed in a DIALOG (opened from the left-pane
   // button) rather than an inline TextField: a focused TextField eats the
   // D-pad arrows for cursor movement, so an inline field TRAPS focus — the
@@ -94,10 +83,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
     ctrl.dispose();
     if (result == null || !mounted) return; // dismissed — keep current query
-    setState(() {
-      _epQuery = result.trim();
-      _tab = 0; // searching implies the Episodes tab
-    });
+    setState(() => _epQuery = result.trim());
   }
 
   // ── My List / status ──────────────────────────────────────────────────────
@@ -106,13 +92,70 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   late WatchStatus? _status;
   late bool _inMyList;
 
-  // ── Left ↔ Right focus bridge ─────────────────────────────────────────────
-  final FocusScopeNode _leftScope = FocusScopeNode(
-    debugLabel: 'tv-detail-left',
+  /// Scrolls the whole page; the backdrop darkens as it moves down.
+  final ScrollController _page = ScrollController();
+
+  /// Focus area of the first screen (actions, source match line).
+  final FocusScopeNode _heroScope = FocusScopeNode(
+    debugLabel: 'tv-detail-hero',
   );
-  final FocusScopeNode _rightScope = FocusScopeNode(
-    debugLabel: 'tv-detail-right',
+
+  /// Focus area of the rows below (episodes, cast, related).
+  final FocusScopeNode _rowsScope = FocusScopeNode(
+    debugLabel: 'tv-detail-rows',
   );
+
+  /// In the first screen: Left / Right stay among its buttons (they used to
+  /// jump to a row below when nothing was beside them) and Down past the
+  /// last button enters the rows where focus last was.
+  KeyEventResult _onHeroKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final from = FocusManager.instance.primaryFocus;
+    if (from == null) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      from.focusInDirection(
+        key == LogicalKeyboardKey.arrowLeft
+            ? TraversalDirection.left
+            : TraversalDirection.right,
+      );
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      if (!from.focusInDirection(TraversalDirection.down)) {
+        (_rowsScope.focusedChild ??
+                _rowsScope.traversalDescendants
+                    .where((n) => n.canRequestFocus)
+                    .firstOrNull)
+            ?.requestFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// In the rows: Up from the top row goes back to the button in the first
+  /// screen that had focus (Play when the page opened).
+  KeyEventResult _onRowsKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final from = FocusManager.instance.primaryFocus;
+    if (from != null && !from.focusInDirection(TraversalDirection.up)) {
+      (_heroScope.focusedChild ??
+              _heroScope.traversalDescendants
+                  .where((n) => n.canRequestFocus)
+                  .firstOrNull)
+          ?.requestFocus();
+    }
+    return KeyEventResult.handled;
+  }
 
   /// Swallows remote Back KeyUp so it cannot land on Home and re-open this
   /// title (same leak class as [TvExoPlayerScreen]'s deferred back handling).
@@ -153,43 +196,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   @override
   void dispose() {
     if (sl.isRegistered<DiscordRpc>()) sl<DiscordRpc>().setBrowsing();
-    _leftScope.dispose();
-    _rightScope.dispose();
+    _page.dispose();
+    _heroScope.dispose();
+    _rowsScope.dispose();
     super.dispose();
-  }
-
-  // D-pad RIGHT from the left pane → move into the right pane.
-  KeyEventResult _onLeftKey(FocusNode _, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.arrowRight) {
-      final last = _rightScope.focusedChild;
-      if (last != null) {
-        last.requestFocus();
-      } else {
-        _rightScope.traversalDescendants
-            .where((n) => n.canRequestFocus)
-            .firstOrNull
-            ?.requestFocus();
-      }
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  // D-pad LEFT from the right pane: try intra-pane traversal first; only
-  // cross to the left pane when already at the left edge.
-  KeyEventResult _onRightKey(FocusNode _, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-      final moved =
-          FocusManager.instance.primaryFocus?.focusInDirection(
-            TraversalDirection.left,
-          ) ??
-          false;
-      if (!moved) _leftScope.requestFocus();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   // ── Resume index (identical to _DetailViewState._resumeIndex) ─────────────
@@ -627,23 +637,23 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
   }
 
-  Future<void> _openRelation(MediaRelation r) async {
-    _snack(context.l10n.findingTitle(r.title));
-    try {
-      final results = await sl<CatalogueRepository>().search(
-        r.title,
-        sourceId: widget.item.sourceId,
-      );
-      if (!mounted) return;
-      if (results.isEmpty) {
-        _snack(context.l10n.titleIsntOnThisSource(r.title));
-        return;
-      }
-      Navigator.of(context).push(DetailScreen.route(results.first));
-    } catch (_) {
-      if (mounted) _snack(context.l10n.couldntOpenTitle(r.title));
-    }
-  }
+  /// Opens a related title the same way the phone does: the metadata page
+  /// or the source, by what the relation is.
+  Future<void> _openRelation(MediaRelation r) => openRelatedTitle(
+    context,
+    title: r.title,
+    romaji: r.romaji,
+    cover: r.cover,
+    isReading: r.isReading,
+    malId: r.malId,
+    anilistId: r.anilistId,
+    tmdbId: r.tmdbId,
+    tmdbIsTv: r.tmdbIsTv,
+    sourceId: widget.item.sourceId,
+    fromReadingPage:
+        widget.item.type == ProviderType.manga ||
+        widget.item.type == ProviderType.novel,
+  );
 
   void _snack(String msg) {
     if (!mounted) return;
@@ -683,12 +693,15 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
             ),
           );
         }
-        return _buildTwoPane(context, state, state.detail!);
+        return _buildStage(context, state, state.detail!);
       },
     );
   }
 
-  Widget _buildTwoPane(
+  /// The page: the title's art behind everything, its logo, actions and
+  /// synopsis filling the first screen, then the episodes, the cast and the
+  /// related titles as rows below.
+  Widget _buildStage(
     BuildContext context,
     DetailState state,
     MediaDetail detail,
@@ -720,7 +733,6 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         ? context.l10n.continueEpisode(episodeNum)
         : context.l10n.play;
 
-    // Cover.
     final coverUrl = detail.cover ?? item.cover ?? '';
     final coverHeaders = detail.coverHeaders ?? item.coverHeaders;
 
@@ -748,484 +760,295 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     final sourceName = _sourceLabel(item.sourceId);
     final statusStr = statusLabel(detail.status);
 
-    // Meta line (mirrors _DetailViewState._buildBody).
-    final metaParts = <String>[];
-    if ((detail.year ?? '').isNotEmpty) metaParts.add(detail.year!);
-    if (hasMultipleSeasons) {
-      metaParts.add(context.l10n.seasonCount(seasonSet.length));
-    } else if (eps.isNotEmpty) {
-      metaParts.add(context.l10n.episodeCount(eps.length));
+    // Genres · year · length, then the score.
+    final metaParts = <String>[
+      ...detail.genres.take(3),
+      if ((detail.year ?? '').isNotEmpty) detail.year!,
+      if (hasMultipleSeasons)
+        context.l10n.seasonCount(seasonSet.length)
+      else if (eps.length > 1)
+        context.l10n.episodeCount(eps.length),
+    ];
+    final score = detail.score;
+    final facts = <String>[
+      if (statusStr.isNotEmpty) statusStr,
+      if (detail.studios.isNotEmpty) detail.studios.first,
+      if (sourceName.isNotEmpty) sourceName,
+    ];
+    final synopsis = cleanSynopsis(detail.description) ?? '';
+
+    final cast = state.cast.isNotEmpty
+        ? state.cast
+        : [for (final n in detail.cast) CastMember(name: n)];
+    final relations = _RelationsTab(
+      relations: state.relations,
+      seasons: state.seasons,
+      onOpen: _openRelation,
+    );
+    final related = [
+      for (final s in state.seasons) _RelationsTab._asRelation(context, s),
+      ...relations._rest,
+    ];
+
+    void play() {
+      if (eps.isEmpty) return;
+      _openPlayer(eps, resumeIdx, detail, category);
     }
-    if (statusStr.isNotEmpty) metaParts.add(statusStr);
-    final metaLine = metaParts.join('  ·  ');
+
+    void download() => _openDownloadSheet(
+      detail: detail,
+      category: category,
+      episodesBySeason: episodesBySeason,
+      initialSeason: currentSeason,
+    );
+
+    final size = MediaQuery.sizeOf(context);
+    final hero = SizedBox(
+      height: size.height,
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          _kTvDetailEdge,
+          24,
+          size.width * 0.38,
+          30,
+        ),
+        child: FocusScope(
+          node: _heroScope,
+          onKeyEvent: _onHeroKey,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TvDetailTitle(item: item, title: detail.title),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  _TvDetailAction(
+                    focusKey: const ValueKey('tv-detail-play'),
+                    icon: Icons.play_arrow_rounded,
+                    label: buttonLabel,
+                    primary: true,
+                    autofocus: true,
+                    onTap: play,
+                  ),
+                  _TvDetailAction(
+                    focusKey: const ValueKey('tv-detail-download'),
+                    icon: Icons.download_rounded,
+                    label: context.l10n.download,
+                    onTap: download,
+                  ),
+                  _TvDetailAction(
+                    focusKey: const ValueKey('tv-detail-mylist'),
+                    icon: _inMyList ? Icons.check_rounded : Icons.add_rounded,
+                    label: _status?.shortLabel ?? context.l10n.myList,
+                    active: _inMyList,
+                    onTap: () => _openListSheet(detail),
+                  ),
+                  if (_trackingAvailable(detail))
+                    _TvDetailAction(
+                      focusKey: const ValueKey('tv-detail-tracking'),
+                      icon: _tracked
+                          ? Icons.published_with_changes_rounded
+                          : Icons.sync_rounded,
+                      label: context.l10n.tracking,
+                      active: _tracked,
+                      onTap: () => _openTrackingSheet(detail),
+                    ),
+                  if (eps.length > 1)
+                    _TvDetailAction(
+                      focusKey: const ValueKey('tv-detail-ep-search'),
+                      icon: _epQuery.isEmpty
+                          ? Icons.search_rounded
+                          : Icons.filter_alt_rounded,
+                      label: _epQuery.isEmpty
+                          ? context.l10n.searchEpisodes
+                          : context.l10n.searchColon(_epQuery),
+                      active: _epQuery.isNotEmpty,
+                      onTap: _openEpisodeSearch,
+                    ),
+                ],
+              ),
+              // Z Mode: matched source + "Wrong title?", same as the phone.
+              if (ZmodeIds.isZ(item.url)) ...[
+                const SizedBox(height: 12),
+                MatchLine(
+                  canonical: ZmodeIds.parseShow(item.url)!,
+                  title: detail.title,
+                  altTitle: detail.englishTitle,
+                  malId: detail.malId,
+                  metadataAliases: [
+                    if (detail.englishTitle != null) detail.englishTitle!,
+                    if (detail.nativeTitle != null) detail.nativeTitle!,
+                    ...detail.synonyms,
+                  ],
+                ),
+              ],
+              if (synopsis.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Text(
+                  synopsis,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if (metaParts.isNotEmpty || score != null) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        metaParts.join('  •  '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.72),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (score != null && score > 0) ...[
+                      const SizedBox(width: 12),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF5C518),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          child: Text(
+                            (score / 10).toStringAsFixed(1),
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              if (facts.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  facts.join('   ·   '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final versions = <Widget>[
+      if (showSubDubFor(detail))
+        for (final (i, version, label) in [
+          (0, 'sub', context.l10n.sub),
+          (1, 'dub', context.l10n.dub),
+        ])
+          _TvDetailPill(
+            focusKey: ValueKey('tv-version-$i'),
+            label: label,
+            selected: category == version,
+            onTap: () => _changeEpisodeVersion(context, version),
+          ),
+    ];
 
     return Focus(
       onKeyEvent: _onRootBackKey,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        // Back sits in the left column (above the poster) so D-pad up from Play
-        // can reach it. Overlaying it on the poster made it unreachable.
-        body: SafeArea(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── LEFT pane: poster + title + meta + action buttons ─────────
-              Focus(
-                focusNode: _leftScope,
-                onKeyEvent: _onLeftKey,
-                child: SizedBox(
-                  width: 300,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Poster (2:3 aspect) with Back above it, inside this
-                      // flex so action buttons below keep their height.
-                      Expanded(
-                        flex: 5,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(8, 4, 12, 0),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TvBackButton(),
-                              ),
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  8,
-                                  12,
-                                  0,
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: coverUrl.isNotEmpty
-                                      ? CachedNetworkImage(
-                                          imageUrl: coverUrl,
-                                          cacheManager: AppImageCache
-                                              .cacheManagerOrDefault,
-                                          httpHeaders: coverHeaders,
-                                          fit: BoxFit.cover,
-                                          width: double.infinity,
-                                          memCacheWidth: 400,
-                                          placeholder: (_, _) => ColoredBox(
-                                            color: AppColors.surface2,
-                                          ),
-                                          errorWidget: (_, _, _) => ColoredBox(
-                                            color: AppColors.surface2,
-                                          ),
-                                        )
-                                      : ColoredBox(color: AppColors.surface2),
-                                ),
-                              ),
-                            ),
-                          ],
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _TvDetailBackdrop(
+              item: item,
+              banner: detail.banner ?? item.banner,
+              cover: coverUrl,
+              headers: coverHeaders,
+              scroll: _page,
+            ),
+            SingleChildScrollView(
+              controller: _page,
+              clipBehavior: Clip.none,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  hero,
+                  FocusScope(
+                    node: _rowsScope,
+                    onKeyEvent: _onRowsKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _TvEpisodeList(
+                          key: const ValueKey('tv-detail-episodes'),
+                          eps: eps,
+                          seasonEps: seasonEps,
+                          fillerEps: _fillerEps,
+                          query: _epQuery,
+                          hasMultipleSeasons: hasMultipleSeasons,
+                          seasonSet: seasonSet,
+                          currentSeason: currentSeason,
+                          onSelectSeason: context
+                              .read<DetailCubit>()
+                              .selectSeason,
+                          sourceId: item.sourceId,
+                          showId: item.id,
+                          showUrl: item.url,
+                          coverUrl: coverUrl,
+                          coverHeaders: coverHeaders,
+                          hasAnyMark: hasAnyMark,
+                          resumeIndex: _resumeIndex,
+                          trackerProgress: _trackerProgress,
+                          onOpen: (i) => _openPlayer(eps, i, detail, category),
+                          onDownload: (ep) =>
+                              _pickSourceAndDownload(ep, detail, category),
+                          hasScheduledVideos: detail.hasScheduledVideos,
+                          extraPills: versions,
                         ),
-                      ),
-                      // Title + meta + action buttons
-                      Expanded(
-                        flex: 4,
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 12, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                detail.title,
-                                style: AppText.headline.copyWith(fontSize: 18),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (metaLine.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  metaLine,
-                                  style: AppText.caption.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              // Play button — autofocus: always the first focused
-                              // element when the detail screen opens on TV.
-                              TvFocusable(
-                                key: const ValueKey('tv-detail-play'),
-                                autofocus: true,
-                                variant: TvFocusVariant.float,
-                                scale: 1.0,
-                                onTap: eps.isNotEmpty
-                                    ? () => _openPlayer(
-                                        eps,
-                                        resumeIdx,
-                                        detail,
-                                        category,
-                                      )
-                                    : () {},
-                                semanticLabel: buttonLabel,
-                                // _PlayButton is shared with the phone view —
-                                // exclude its own label Text here instead of
-                                // touching the widget, so semanticLabel above
-                                // is the only thing TalkBack hears.
-                                child: ExcludeSemantics(
-                                  child: _PlayButton(
-                                    label: buttonLabel,
-                                    onPressed: eps.isNotEmpty
-                                        ? () => _openPlayer(
-                                            eps,
-                                            resumeIdx,
-                                            detail,
-                                            category,
-                                          )
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              // Download button
-                              TvFocusable(
-                                key: const ValueKey('tv-detail-download'),
-                                variant: TvFocusVariant.float,
-                                scale: 1.0,
-                                onTap: () => _openDownloadSheet(
-                                  detail: detail,
-                                  category: category,
-                                  episodesBySeason: episodesBySeason,
-                                  initialSeason: currentSeason,
-                                ),
-                                semanticLabel: context.l10n.download,
-                                // _DownloadButton is shared with the phone
-                                // view — exclude its Text, same as Play above.
-                                builder: (focused) => ExcludeSemantics(
-                                  child: _DownloadButton(
-                                    label: context.l10n.download,
-                                    onPressed: () => _openDownloadSheet(
-                                      detail: detail,
-                                      category: category,
-                                      episodesBySeason: episodesBySeason,
-                                      initialSeason: currentSeason,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // Z Mode: matched source + "Wrong title?" — lets
-                              // the user override the resolved source, same as
-                              // the phone view.
-                              if (ZmodeIds.isZ(widget.item.url)) ...[
-                                const SizedBox(height: 10),
-                                MatchLine(
-                                  canonical: ZmodeIds.parseShow(
-                                    widget.item.url,
-                                  )!,
-                                  title: detail.title,
-                                  altTitle: detail.englishTitle,
-                                  malId: detail.malId,
-                                  metadataAliases: [
-                                    if (detail.englishTitle != null)
-                                      detail.englishTitle!,
-                                    if (detail.nativeTitle != null)
-                                      detail.nativeTitle!,
-                                    ...detail.synonyms,
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                              ],
-                              const SizedBox(height: 10),
-                              // Episode search — under Play/Download (tester
-                              // request). Opens the type-dialog; the active
-                              // query shows on the label so it's obvious a
-                              // filter is applied.
-                              TvFocusable(
-                                key: const ValueKey('tv-detail-ep-search'),
-                                variant: TvFocusVariant.pill,
-                                onTap: _openEpisodeSearch,
-                                semanticLabel: _epQuery.isEmpty
-                                    ? context.l10n.searchEpisodes
-                                    : context.l10n.searchColon(_epQuery),
-                                // _IconAction is shared with the phone view —
-                                // exclude its own label, same as Play above.
-                                child: ExcludeSemantics(
-                                  child: _IconAction(
-                                    icon: _epQuery.isEmpty
-                                        ? Icons.search_rounded
-                                        : Icons.filter_alt_rounded,
-                                    active: _epQuery.isNotEmpty,
-                                    label: _epQuery.isEmpty
-                                        ? context.l10n.searchEpisodes
-                                        : context.l10n.searchColon(_epQuery),
-                                    tooltip: context.l10n.searchEpisodes,
-                                    onTap: _openEpisodeSearch,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              // My List button (same icon-over-label as phone)
-                              TvFocusable(
-                                key: const ValueKey('tv-detail-mylist'),
-                                variant: TvFocusVariant.pill,
-                                onTap: () => _openListSheet(detail),
-                                semanticLabel:
-                                    _status?.shortLabel ?? context.l10n.myList,
-                                // _IconAction is shared with the phone view —
-                                // exclude its own label, same as Play above.
-                                child: ExcludeSemantics(
-                                  child: _IconAction(
-                                    icon: _inMyList
-                                        ? Icons.check_rounded
-                                        : Icons.add_rounded,
-                                    active: _inMyList,
-                                    label:
-                                        _status?.shortLabel ??
-                                        context.l10n.myList,
-                                    tooltip: _inMyList
-                                        ? context.l10n.changeStatus
-                                        : context.l10n.addToMyList,
-                                    onTap: () => _openListSheet(detail),
-                                  ),
-                                ),
-                              ),
-                              if (_trackingAvailable(detail)) ...[
-                                const SizedBox(height: 10),
-                                // Tracker sync — status / score / progress
-                                // pushed to every connected tracker.
-                                TvFocusable(
-                                  key: const ValueKey('tv-detail-tracking'),
-                                  variant: TvFocusVariant.pill,
-                                  onTap: () => _openTrackingSheet(detail),
-                                  semanticLabel: context.l10n.tracking,
-                                  child: ExcludeSemantics(
-                                    child: _IconAction(
-                                      icon: _tracked
-                                          ? Icons.published_with_changes_rounded
-                                          : Icons.sync_rounded,
-                                      active: _tracked,
-                                      label: context.l10n.tracking,
-                                      tooltip: _tracked
-                                          ? context
-                                                .l10n
-                                                .trackedEditStatusScoreProgress
-                                          : context
-                                                .l10n
-                                                .syncStatusScoreProgress,
-                                      onTap: () => _openTrackingSheet(detail),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                        if (cast.isNotEmpty) ...[
+                          _TvDetailSectionTitle(context.l10n.cast),
+                          _TvDetailCastRow(
+                            cast: cast,
+                            onOpen: (ref) => Navigator.of(context).push(
+                              PersonPage.route(ref, sourceId: item.sourceId),
+                            ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const VerticalDivider(width: 1, color: AppColors.hairline),
-              // ── RIGHT pane: focusable tab bar + content ────────────────────
-              Expanded(
-                child: Focus(
-                  focusNode: _rightScope,
-                  onKeyEvent: _onRightKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Tab bar — each label is a TvFocusable. Wrapped in a
-                      // horizontal scroll so it never overflows on narrow screens.
-                      SizedBox(
-                        height: 56,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    children: [
-                                      for (
-                                        int i = 0;
-                                        i < _tabLabels(context).length;
-                                        i++
-                                      )
-                                        Padding(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                                end: 4,
-                                              ),
-                                          child: TvFocusable(
-                                            key: ValueKey('tv-detail-tab-$i'),
-                                            variant: TvFocusVariant.pill,
-                                            onTap: () =>
-                                                setState(() => _tab = i),
-                                            semanticLabel: _tabLabels(
-                                              context,
-                                            )[i],
-                                            builder: (focused) => Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 8,
-                                                  ),
-                                              // Excluded — semanticLabel above
-                                              // already announces the tab name.
-                                              child: ExcludeSemantics(
-                                                child: Text(
-                                                  _tabLabels(context)[i],
-                                                  style: AppText.headline.copyWith(
-                                                    fontSize: 15,
-                                                    // Active tab reads from bright
-                                                    // white + bold, not a red tint.
-                                                    color: focused
-                                                        ? Colors.black
-                                                        : (_tab == i
-                                                              ? AppColors
-                                                                    .textPrimary
-                                                              : AppColors
-                                                                    .textSecondary),
-                                                    fontWeight: _tab == i
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (_tab == 0 && showSubDubFor(detail)) ...[
-                                const SizedBox(width: 8),
-                                for (final (i, version, label) in [
-                                  (0, 'sub', context.l10n.sub),
-                                  (1, 'dub', context.l10n.dub),
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      start: 4,
-                                    ),
-                                    child: Semantics(
-                                      selected: category == version,
-                                      child: TvFocusable(
-                                        key: ValueKey('tv-version-$i'),
-                                        variant: TvFocusVariant.pill,
-                                        onTap: () =>
-                                            _changeEpisodeVersion(context, version),
-                                        semanticLabel: label,
-                                        builder: (focused) => DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: focused
-                                                ? Colors.transparent
-                                                : category == version
-                                                ? AppColors.accentSoft
-                                                : AppColors.surface2,
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 5,
-                                            ),
-                                            child: ExcludeSemantics(
-                                              child: Text(
-                                                label,
-                                                style: AppText.caption.copyWith(
-                                                  fontSize: 12,
-                                                  color: focused
-                                                      ? Colors.black
-                                                      : AppColors.textPrimary,
-                                                  fontWeight:
-                                                      category == version
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w500,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ],
+                        ],
+                        if (related.isNotEmpty) ...[
+                          _TvDetailSectionTitle(context.l10n.relations),
+                          _TvDetailRelatedRow(
+                            related: related,
+                            onOpen: _openRelation,
                           ),
-                        ),
-                      ),
-                      const Divider(height: 1, color: AppColors.hairline),
-                      // Tab content
-                      Expanded(
-                        child: IndexedStack(
-                          index: _tab,
-                          children: [
-                            // ── Episodes ──────────────────────────────────────
-                            _TvEpisodeList(
-                              key: const ValueKey('tv-detail-episodes'),
-                              eps: eps,
-                              seasonEps: seasonEps,
-                              fillerEps: _fillerEps,
-                              query: _epQuery,
-                              hasMultipleSeasons: hasMultipleSeasons,
-                              seasonSet: seasonSet,
-                              currentSeason: currentSeason,
-                              onSelectSeason: context
-                                  .read<DetailCubit>()
-                                  .selectSeason,
-                              sourceId: item.sourceId,
-                              showId: item.id,
-                              showUrl: item.url,
-                              coverUrl: coverUrl,
-                              coverHeaders: coverHeaders,
-                              hasAnyMark: hasAnyMark,
-                              resumeIndex: _resumeIndex,
-                              trackerProgress: _trackerProgress,
-                              onOpen: (i) =>
-                                  _openPlayer(eps, i, detail, category),
-                              onDownload: (ep) =>
-                                  _pickSourceAndDownload(ep, detail, category),
-                              hasScheduledVideos: detail.hasScheduledVideos,
-                            ),
-                            // ── Cast ─────────────────────────────────────────
-                            _CastTab(
-                              cast: state.cast.isNotEmpty
-                                  ? state.cast
-                                  : [
-                                      for (final n in detail.cast)
-                                        CastMember(name: n),
-                                    ],
-                            ),
-                            // ── Relations ──────────────────────────────────
-                            _RelationsTab(
-                              relations: state.relations,
-                              seasons: state.seasons,
-                              onOpen: _openRelation,
-                              tvFocus: true,
-                            ),
-                            // ── Details ────────────────────────────────────
-                            _DetailsTab(
-                              sourceName: sourceName,
-                              statusStr: statusStr,
-                              genres: detail.genres,
-                              studios: detail.studios,
-                              episodeCount: eps.length,
-                              year: detail.year,
-                              description: detail.description,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                        ],
+                      ],
+                    ),
                   ),
-                ),
+                  SizedBox(height: size.height * 0.3),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1233,12 +1056,13 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TV episode list — each row is a [TvFocusable]-wrapped [_EpisodeRow] so
-// D-pad up/down + OK navigates and plays. Long seasons use the same 50-episode
-// range chips as mobile [_EpisodesTab]. Uses the SAME [_EpisodeRow] widget the
-// phone Detail uses, so the visual design is byte-for-byte identical.
+// TV episodes — season, range and Sub / Dub chips above a row of 16:9 episode
+// cards. OK plays, a long OK shows the full synopsis. Long seasons use the same
+// 50-episode ranges as the phone.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The TV detail page's episode section: chips for seasons, 50-episode
+/// ranges and [extraPills], then the visible episodes as a row of cards.
 class _TvEpisodeList extends StatefulWidget {
   const _TvEpisodeList({
     super.key,
@@ -1261,6 +1085,7 @@ class _TvEpisodeList extends StatefulWidget {
     this.trackerProgress,
     this.query = '',
     this.hasScheduledVideos = false,
+    this.extraPills = const [],
   });
 
   final List<Episode> eps;
@@ -1283,24 +1108,54 @@ class _TvEpisodeList extends StatefulWidget {
   final void Function(int fullIndex) onOpen;
   final void Function(Episode ep) onDownload;
 
-  /// Episode search query (typed in the left pane's dialog). Same matcher as
-  /// the phone: title substring or episode number.
+  /// Episode search query (typed in the search dialog). Same matcher as the
+  /// phone: title substring or episode number.
   final String query;
 
   /// Catalogue knows episodes exist but none released yet — show "not yet
-  /// aired" instead of "no episodes". Defaults off; existing callers unchanged.
+  /// aired" instead of "no episodes".
   final bool hasScheduledVideos;
+
+  /// More chips after the season and range chips (Sub / Dub).
+  final List<Widget> extraPills;
 
   @override
   State<_TvEpisodeList> createState() => _TvEpisodeListState();
 }
 
+/// Holds the chosen 50-episode range, opening on the one Play continues in.
 class _TvEpisodeListState extends State<_TvEpisodeList> {
   int _rangeIndex = 0;
+
+  /// Scroll of the episode cards, made fresh for each season / range /
+  /// search so the row opens on the episode Play continues from.
+  ScrollController? _cards;
+
+  /// The season / range / search [_cards] was made for.
+  String? _cardsFor;
+
+  /// The card row's controller for [id], starting at [offset] when new.
+  ScrollController _cardsController(String id, double offset) {
+    if (_cardsFor == id && _cards != null) return _cards!;
+    final old = _cards;
+    // The row it drove is replaced in this same build; free it afterwards.
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+    _cardsFor = id;
+    return _cards = ScrollController(initialScrollOffset: offset);
+  }
+
+  @override
+  void dispose() {
+    _cards?.dispose();
+    super.dispose();
+  }
 
   List<Episode> get _filteredEps =>
       filterEpisodes(widget.seasonEps, widget.query);
 
+  /// The range holding the episode Play continues from.
   int _initialRange() {
     if (!widget.hasAnyMark || widget.seasonEps.isEmpty) return 0;
     final resumeEp = widget.eps[widget.resumeIndex(widget.eps)];
@@ -1329,135 +1184,186 @@ class _TvEpisodeListState extends State<_TvEpisodeList> {
     }
   }
 
+  /// A plain line in place of the cards (no episodes, nothing matched).
+  Widget _message(String text) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(_kTvDetailEdge, 8, 0, 8),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.6),
+        fontSize: 13,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final eps = widget.eps;
     final filtered = _filteredEps;
-    if (widget.seasonEps.isEmpty) {
-      return EmptyState(
-        icon: Icons.video_library_outlined,
-        message: widget.hasScheduledVideos
-            ? context.l10n.episodesNotYetAired
-            : context.l10n.noEpisodesAvailableFromThisSource,
-      );
-    }
     final store = sl<ResumeStore>();
     final total = filtered.length;
     final rangeCount = episodeRangeCount(total);
-    final showRanges = rangeCount > 1;
     final maxRange = rangeCount == 0 ? 0 : rangeCount - 1;
     final rangeIndex = _rangeIndex.clamp(0, maxRange);
     final slice = episodeRangeSlice(rangeIndex, total);
     final visible = total == 0
         ? filtered
         : filtered.sublist(slice.start, slice.end);
+    final resumeAt = widget.hasAnyMark ? widget.resumeIndex(eps) : -1;
+    final resumeCard = visible.indexWhere((e) => eps.indexOf(e) == resumeAt);
+    final cards = _cardsController(
+      '${widget.currentSeason}|$rangeIndex|${widget.query}',
+      resumeCard <= 0 ? 0 : resumeCard * (_kTvEpisodeCardWidth + 14),
+    );
 
-    final Widget listView;
-    if (filtered.isEmpty) {
-      // Query matched nothing — keep the search field on screen (it's above),
-      // just swap the list for a hint.
-      listView = EmptyState(
-        icon: Icons.search_off_rounded,
-        message: context.l10n.noEpisodesMatchYourSearch,
+    final pills = <Widget>[
+      if (widget.hasMultipleSeasons)
+        for (final s in widget.seasonSet.toList()..sort())
+          _TvDetailPill(
+            focusKey: ValueKey('tv-season-$s'),
+            label: 'Season $s',
+            selected: s == widget.currentSeason,
+            onTap: () => widget.onSelectSeason(s),
+          ),
+      if (rangeCount > 1)
+        for (var i = 0; i < rangeCount; i++)
+          _TvDetailPill(
+            focusKey: ValueKey('tv-range-$i'),
+            label: episodeRangeLabel(filtered, i),
+            selected: i == rangeIndex,
+            onTap: () => setState(() => _rangeIndex = i),
+          ),
+      ...widget.extraPills,
+    ];
+
+    final Widget body;
+    if (widget.seasonEps.isEmpty) {
+      body = _message(
+        widget.hasScheduledVideos
+            ? context.l10n.episodesNotYetAired
+            : context.l10n.noEpisodesAvailableFromThisSource,
       );
+    } else if (filtered.isEmpty) {
+      body = _message(context.l10n.noEpisodesMatchYourSearch);
     } else {
-      listView = ListView.builder(
-        padding: const EdgeInsets.only(bottom: 32),
-        itemCount: visible.length,
-        itemBuilder: (context, i) {
-          final ep = visible[i];
-          final fullIndex = eps.indexOf(ep);
-          final mark = store.get(widget.sourceId, widget.showUrl, ep.id);
-          final inProgress =
-              mark != null && !mark.finished && mark.duration > Duration.zero;
-          final watched =
-              (mark != null && mark.finished) ||
-              (widget.trackerProgress != null &&
-                  !widget.hasMultipleSeasons &&
-                  ep.number != null &&
-                  ep.number!.toInt() <= widget.trackerProgress!);
-          final resume =
-              widget.hasAnyMark && fullIndex == widget.resumeIndex(eps);
-          final fraction = inProgress
-              ? (mark.position.inMilliseconds / mark.duration.inMilliseconds)
-                    .clamp(0.0, 1.0)
-              : 0.0;
-          final epNum = ep.number?.toInt() ?? (fullIndex + 1);
-          final displayTitle = widget.hasMultipleSeasons
-              ? cleanTitle(ep.title)
-              : ep.title;
-          final heading = displayTitle.isNotEmpty
-              ? '$epNum. $displayTitle'
-              : 'Episode $epNum';
-          return TvListFocusable(
-            key: ValueKey('tv-ep-$fullIndex'),
-            onTap: () => widget.onOpen(fullIndex),
-            onLongPress: () => showTvEpisodeDescriptionDialog(
-              context,
-              ep: ep,
-              epNum: epNum,
-              displayTitle: displayTitle,
-            ),
-            semanticLabel: heading,
-            child: ExcludeSemantics(
-              child: RepaintBoundary(
-                child: _EpisodeRow(
-                  ep: ep,
-                  epNum: epNum,
-                  displayTitle: displayTitle,
-                  filler: isFillerEpisode(ep, widget.fillerEps, fallbackNumber: epNum),
-                  coverUrl: widget.coverUrl,
-                  coverHeaders: widget.coverHeaders,
-                  isWatched: watched,
-                  isInProgress: inProgress,
-                  isResume: resume,
-                  fraction: fraction,
-                  onTap: () => widget.onOpen(fullIndex),
-                  onDownload: () => widget.onDownload(ep),
-                  sourceId: widget.sourceId,
-                  showId: widget.showId,
+      body = SizedBox(
+        height: _kTvEpisodeCardWidth * 9 / 16 + 16,
+        child: ListView.separated(
+          key: ValueKey(_cardsFor),
+          controller: cards,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsetsDirectional.only(
+            start: _kTvDetailEdge,
+            end: _kTvDetailEdge * 2,
+            top: 8,
+            bottom: 8,
+          ),
+          itemCount: visible.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (context, i) {
+            final ep = visible[i];
+            final fullIndex = eps.indexOf(ep);
+            final mark = store.get(widget.sourceId, widget.showUrl, ep.id);
+            final inProgress =
+                mark != null && !mark.finished && mark.duration > Duration.zero;
+            final watched =
+                (mark != null && mark.finished) ||
+                (widget.trackerProgress != null &&
+                    !widget.hasMultipleSeasons &&
+                    ep.number != null &&
+                    ep.number!.toInt() <= widget.trackerProgress!);
+            final resume = fullIndex == resumeAt;
+            final fraction = inProgress
+                ? (mark.position.inMilliseconds / mark.duration.inMilliseconds)
+                      .clamp(0.0, 1.0)
+                : 0.0;
+            final epNum = ep.number?.toInt() ?? (fullIndex + 1);
+            final displayTitle = widget.hasMultipleSeasons
+                ? cleanTitle(ep.title)
+                : ep.title;
+            final titleText =
+                episodeDisplayTitle(
+                  ep,
+                  sourceTitle: displayTitle.trim(),
+                  number: epNum,
+                ) ??
+                '';
+            // Announced as before the redesign: "N. source title".
+            final heading = displayTitle.isNotEmpty
+                ? '$epNum. $displayTitle'
+                : context.l10n.episodeLabel(epNum);
+            final thumb = (ep.thumbnail ?? '').isNotEmpty
+                ? ep.thumbnail!
+                : widget.coverUrl;
+            return TvFocusable(
+              key: ValueKey('tv-ep-$fullIndex'),
+              variant: TvFocusVariant.float,
+              scale: 1.04,
+              borderRadius: 12,
+              focusScrollEdgeMargin: _kTvDetailRowEdge,
+              focusScrollAlignment: _kTvDetailRowAlignment,
+              focusScrollCurve: Curves.easeOutCubic,
+              focusScrollDuration: const Duration(milliseconds: 260),
+              onTap: () => widget.onOpen(fullIndex),
+              onLongPress: () => showTvEpisodeDescriptionDialog(
+                context,
+                ep: ep,
+                epNum: epNum,
+                displayTitle: displayTitle,
+              ),
+              semanticLabel: heading,
+              child: ExcludeSemantics(
+                child: RepaintBoundary(
+                  child: _TvDetailEpisodeCard(
+                    ep: ep,
+                    epNum: epNum,
+                    title: titleText.isNotEmpty
+                        ? titleText
+                        : context.l10n.episodeLabel(epNum),
+                    thumbUrl: thumb,
+                    headers: widget.coverHeaders,
+                    filler: isFillerEpisode(
+                      ep,
+                      widget.fillerEps,
+                      fallbackNumber: epNum,
+                    ),
+                    watched: watched,
+                    inProgress: inProgress,
+                    resume: resume,
+                    fraction: fraction,
+                  ),
                 ),
               ),
-            ),
-          );
-        },
-      );
-    }
-
-    final chips = <Widget>[];
-    if (widget.hasMultipleSeasons) {
-      final seasons = widget.seasonSet.toList()..sort();
-      final seasonIndex = seasons.indexOf(widget.currentSeason);
-      chips.add(
-        TvEpisodeRangeChips(
-          count: seasons.length,
-          selected: seasonIndex >= 0 ? seasonIndex : 0,
-          labelFor: (i) => 'Season ${seasons[i]}',
-          onSelect: (i) => widget.onSelectSeason(seasons[i]),
-          chipKey: (i) => ValueKey('tv-season-${seasons[i]}'),
+            );
+          },
         ),
       );
     }
-    if (showRanges) {
-      chips.add(
-        TvEpisodeRangeChips(
-          count: rangeCount,
-          selected: rangeIndex,
-          labelFor: (i) => episodeRangeLabel(filtered, i),
-          onSelect: (i) => setState(() => _rangeIndex = i),
-        ),
-      );
-    }
-
-    if (chips.isEmpty) return listView;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 12),
-        ...chips,
-        const SizedBox(height: 12),
-        Expanded(child: listView),
+        if (pills.isEmpty)
+          _TvDetailSectionTitle(context.l10n.episodes)
+        else
+          SizedBox(
+            height: 50,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsetsDirectional.only(
+                start: _kTvDetailEdge,
+                end: _kTvDetailEdge * 2,
+                top: 8,
+                bottom: 8,
+              ),
+              itemCount: pills.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => pills[i],
+            ),
+          ),
+        body,
       ],
     );
   }
