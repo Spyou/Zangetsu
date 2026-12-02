@@ -67,8 +67,12 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final wide = _tmdbArt ?? widget.banner;
-    final url = (wide != null && wide.isNotEmpty) ? wide : widget.cover;
     final blurred = wide == null || wide.isEmpty;
+    // Asked from TMDB at the size the screen needs, not the 4K original.
+    final url = tvArtUrl(
+      blurred ? widget.cover : wide,
+      blurred ? 100 : size.width * dpr,
+    );
     final bg = AppColors.bg;
     Widget art = url.isEmpty
         ? const SizedBox.expand()
@@ -201,6 +205,9 @@ class _TvDetailTitleState extends State<_TvDetailTitle> {
                   alignment: AlignmentDirectional.bottomStart.resolve(
                     Directionality.of(context),
                   ),
+                  // Decoded at the size it is shown, not the logo's own size.
+                  memCacheWidth: (360 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   fadeOutDuration: const Duration(milliseconds: 150),
                   placeholder: (_, _) => _text(),
                   errorWidget: (_, _, _) => _text(),
@@ -1202,4 +1209,101 @@ class _TvDetailInfoState extends State<_TvDetailInfo> {
       ),
     );
   }
+}
+
+/// Builds [child] only once [delay] has passed on the animation clock. The
+/// parts below the first screen mount a moment apart this way, each in a
+/// frame of its own, instead of all in the one long frame the page loads in.
+/// They start off screen, so nothing is seen popping in.
+class _TvLater extends StatefulWidget {
+  const _TvLater({required this.delay, required this.child});
+
+  /// How long after this first appears the child is built.
+  final Duration delay;
+
+  /// What to build once the delay has passed.
+  final Widget child;
+
+  @override
+  State<_TvLater> createState() => _TvLaterState();
+}
+
+/// Holds the delay clock and whether the child is built yet.
+class _TvLaterState extends State<_TvLater>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: widget.delay,
+  );
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock.forward().whenCompleteOrCancel(() {
+      if (mounted) setState(() => _ready = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _ready ? widget.child : const SizedBox.shrink();
+}
+
+/// Rises and fades [child] in, [delay] after it first appears, so the first
+/// screen's buttons and lines arrive one after another. Once in, it is a
+/// plain child again with no extra layer to draw.
+class _TvRise extends StatefulWidget {
+  const _TvRise({required this.delay, required this.child});
+
+  /// How long after appearing this starts to rise.
+  final Duration delay;
+
+  /// What rises in.
+  final Widget child;
+
+  @override
+  State<_TvRise> createState() => _TvRiseState();
+}
+
+/// Runs the rise once, on first appearance.
+class _TvRiseState extends State<_TvRise> with SingleTickerProviderStateMixin {
+  static const _rise = Duration(milliseconds: 380);
+
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: widget.delay + _rise,
+  )..forward();
+
+  late final Animation<double> _t = CurvedAnimation(
+    parent: _c,
+    curve: Interval(
+      widget.delay.inMicroseconds / (widget.delay + _rise).inMicroseconds,
+      1,
+      curve: Curves.easeOutCubic,
+    ),
+  );
+
+  late final Animation<Offset> _offset = Tween(
+    begin: const Offset(0, 0.35),
+    end: Offset.zero,
+  ).animate(_t);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _t,
+    child: SlideTransition(position: _offset, child: widget.child),
+  );
 }
