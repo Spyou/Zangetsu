@@ -191,6 +191,86 @@ class _MatchLineState extends State<MatchLine> {
     return InkWell(key: key, onTap: onTap, child: child);
   }
 
+  /// The TV source button: a compact glass pill sized to its text, like the
+  /// detail page's Download and My List buttons, white while focused.
+  Widget _tvSourcePill({
+    required VoidCallback onTap,
+    required String semanticLabel,
+    required bool auto,
+    required String label,
+    String? hint,
+  }) {
+    return TvFocusable(
+      key: const ValueKey('tv-match-source'),
+      onTap: onTap,
+      // Opens a sheet that autofocuses a TvFocusable; see [_tappable].
+      waitForKeyUp: true,
+      variant: TvFocusVariant.none,
+      // Keeps the page at its top, like the action buttons above.
+      focusScrollAlignment: 1,
+      semanticLabel: semanticLabel,
+      builder: (focused) {
+        final fg = focused ? Colors.black : Colors.white;
+        final dim = focused
+            ? Colors.black.withValues(alpha: 0.55)
+            : Colors.white.withValues(alpha: 0.6);
+        return AnimatedScale(
+          scale: focused ? 1.05 : 1,
+          duration: const Duration(milliseconds: 140),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 38,
+            padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
+            decoration: BoxDecoration(
+              color: focused
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(19),
+            ),
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    auto ? Icons.auto_awesome_rounded : Icons.dns_rounded,
+                    size: 16,
+                    color: fg,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (hint != null) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: dim, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 2),
+                  Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: dim),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -227,14 +307,19 @@ class _MatchLineState extends State<MatchLine> {
                 widget.canonical.kind != ZKind.manga &&
                 widget.canonical.kind != ZKind.novel;
             final progress = state.progress;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            final searching = Padding(
+              padding: _isTv
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Container(
-                height: 52,
+                // TV: the same compact glass pill the found source shows in.
+                height: _isTv ? 38 : 52,
                 padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(26),
+                  color: _isTv
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : AppColors.surface2,
+                  borderRadius: BorderRadius.circular(_isTv ? 19 : 26),
                 ),
                 child: canStop
                     ? Row(
@@ -295,6 +380,14 @@ class _MatchLineState extends State<MatchLine> {
                       ),
               ),
             );
+            if (!_isTv) return searching;
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: searching,
+              ),
+            );
           }
           // Candidates exist and the resolve finished, but nothing genuinely
           // matched anywhere and nothing has been picked by hand yet — the
@@ -325,6 +418,11 @@ class _MatchLineState extends State<MatchLine> {
           // outside that tap target so they never double as a row tap.
           // On TV the full gray dropdown pill is one TvFocusable; "Wrong
           // title?" is a second — D-pad can land on each independently.
+          final labelText = state.auto
+              ? 'Auto Resolve'
+              : selectedId == null
+              ? l10n.checkedTopSources
+              : sl<SourceRepository>().taggedName(selectedId);
           final labelRow = Row(
             children: [
               // Glyph so the pill reads as "this picks your source" on
@@ -337,11 +435,7 @@ class _MatchLineState extends State<MatchLine> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  state.auto
-                      ? 'Auto Resolve'
-                      : selectedId == null
-                      ? l10n.checkedTopSources
-                      : sl<SourceRepository>().taggedName(selectedId),
+                  labelText,
                   style: AppText.button.copyWith(
                     // Dimmed only when there is no source to name at all; a
                     // source the user picked reads normally even when it
@@ -387,29 +481,21 @@ class _MatchLineState extends State<MatchLine> {
                 ? EdgeInsets.zero
                 : const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: _isTv
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.end,
               children: [
                 if (_isTv)
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: _tappable(
-                          key: const ValueKey('tv-match-source'),
+                      Flexible(
+                        child: _tvSourcePill(
                           onTap: () => _pickSource(state),
                           semanticLabel: semanticLabel,
-                          child: Material(
-                            color: AppColors.surface2,
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              height: 52,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
-                                child: labelRow,
-                              ),
-                            ),
-                          ),
+                          auto: state.auto,
+                          label: labelText,
+                          hint: autoHint,
                         ),
                       ),
                       if (selectedId != null) _rowActions(context, selectedId),
@@ -462,6 +548,11 @@ class _MatchLineState extends State<MatchLine> {
                             top: 4,
                           ),
                     child: Row(
+                      // TV keeps "Wrong title?" right after the matched
+                      // title instead of pushing it to the far edge.
+                      mainAxisSize: _isTv
+                          ? MainAxisSize.min
+                          : MainAxisSize.max,
                       children: [
                         // What the source actually matched, beside the button
                         // that corrects it. Naming only the SOURCE hid the case
@@ -474,7 +565,8 @@ class _MatchLineState extends State<MatchLine> {
                         // Silent while still resolving: the screen paints before
                         // the match lands, and an unguarded line would claim
                         // "nothing here" for every title during that window.
-                        Expanded(
+                        Flexible(
+                          fit: _isTv ? FlexFit.loose : FlexFit.tight,
                           child: state.loading
                               ? const SizedBox.shrink()
                               : Text(
