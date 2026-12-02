@@ -1001,6 +1001,9 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       header: _homeHeader(),
       rows: CustomScrollView(
         clipBehavior: Clip.none,
+        // About a screen of rows is kept built above and below the visible
+        // ones, so Up / Down always finds the next row ready.
+        cacheExtent: MediaQuery.sizeOf(context).height,
         slivers: [
           if (history.isNotEmpty)
             SliverToBoxAdapter(
@@ -1031,27 +1034,37 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 firstAutofocus: autofocus && history.isEmpty && !loading,
               ),
             ),
-          for (var i = 0; i < sections.length; i++)
-            SliverToBoxAdapter(
-              child: TvRail(
-                section: sections[i],
-                onTap: _openDetail,
-                onLongPress: _showInfo,
-                onSeeAll: () => _openSeeAll(sections[i]),
-                focusScrollAlignment: 0,
-                focusScrollCurve: _kRowGlide,
-                focusScrollDuration: _kRowGlideTime,
-                focusScrollEdgeMargin: _kRowEdge,
-                plainPosters: true,
-                onFocusItem: (item) => focused.value = item,
-                firstAutofocus:
-                    autofocus &&
-                    history.isEmpty &&
-                    !(kind == StreamKind.movie && _streamingRailApplies) &&
-                    i == 0 &&
-                    !loading,
+          // Built as they come near the screen: every row used to be built
+          // at once, poster cards and all, even a dozen rows down the page.
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => KeyedSubtree(
+                // A row rebuilt after scrolling away keeps its place.
+                key: PageStorageKey<String>(
+                  'tv-home-row-${kind.name}-$i-${sections[i].title}',
+                ),
+                child: TvRail(
+                  section: sections[i],
+                  onTap: _openDetail,
+                  onLongPress: _showInfo,
+                  onSeeAll: () => _openSeeAll(sections[i]),
+                  focusScrollAlignment: 0,
+                  focusScrollCurve: _kRowGlide,
+                  focusScrollDuration: _kRowGlideTime,
+                  focusScrollEdgeMargin: _kRowEdge,
+                  plainPosters: true,
+                  onFocusItem: (item) => focused.value = item,
+                  firstAutofocus:
+                      autofocus &&
+                      history.isEmpty &&
+                      !(kind == StreamKind.movie && _streamingRailApplies) &&
+                      i == 0 &&
+                      !loading,
+                ),
               ),
+              childCount: sections.length,
             ),
+          ),
           // Room under the last row so it can pin to the top like the others.
           SliverToBoxAdapter(
             child: SizedBox(height: MediaQuery.sizeOf(context).height * 0.36),
