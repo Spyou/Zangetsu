@@ -2141,6 +2141,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get offlineBody => 'Bağlantını denetle ve tekrar dene.';
 
   @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
   String get changeStatus => 'Durumu değiştir';
 
   @override

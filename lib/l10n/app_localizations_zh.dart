@@ -2074,6 +2074,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineBody => 'Check your connection and try again.';
 
   @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
   String get changeStatus => '更改状态';
 
   @override

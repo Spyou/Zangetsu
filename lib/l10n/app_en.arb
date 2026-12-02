@@ -766,6 +766,8 @@
 	"failedToLoadThisTitle": "Failed to load this title",
 	"offlineTitle": "You're offline",
 	"offlineBody": "Check your connection and try again.",
+	"backOnline": "Back online",
+	"noInternet": "No internet connection",
 	"changeStatus": "Change status",
 	"tracking": "Tracking",
 	"noEpisodesAvailableFromThisSource": "No episodes available from this source",

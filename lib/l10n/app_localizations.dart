@@ -4090,6 +4090,18 @@ abstract class AppLocalizations {
   /// **'Check your connection and try again.'**
   String get offlineBody;
 
+  /// No description provided for @backOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get backOnline;
+
+  /// No description provided for @noInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get noInternet;
+
   /// No description provided for @changeStatus.
   ///
   /// In en, this message translates to:

@@ -2141,6 +2141,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get offlineBody => 'تحقق من اتصالك وأعد المحاولة.';
 
   @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
   String get changeStatus => 'تغيير الحالة';
 
   @override

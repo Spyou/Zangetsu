@@ -65,6 +65,8 @@ import 'core/tv/tv_viewport.dart';
 import 'features/player/in_app_mini_player.dart';
 import 'features/player/native_player_freeze.dart';
 import 'l10n/app_localizations.dart';
+import 'core/network/network_banner.dart';
+import 'core/network/network_status.dart';
 import 'core/ui/global_messenger.dart';
 import 'core/theme/theme_repaint_observer.dart';
 import 'features/auth/auth_cubit.dart';
@@ -560,6 +562,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
   /// Maximum age of the local cloud snapshot before a launch/resume pull.
   /// This balances cross-device freshness against repeated database reads.
   static const Duration _syncFreshness = Duration(minutes: 10);
+  Timer? _resumeWork;
   static const Duration _subscriptionCheckCooldown = Duration(minutes: 15);
 
   Future<void> _collectNativeAlerts() async {
@@ -633,6 +636,20 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     sl<HomeCubit>().loadForStreamKindChange();
   }
 
+  bool? _wasOnline;
+
+  /// When the connection really returns, retry Home if it was stuck on the
+  /// offline screen. The banner for the flip itself is [NetworkBanner].
+  void _onNetworkChanged() {
+    final now = NetworkStatus.online.value;
+    final was = _wasOnline;
+    _wasOnline = now;
+    if (was == null || now == null || was == now) return;
+    if (now && sl.isRegistered<HomeCubit>() && sl<HomeCubit>().state.offline) {
+      unawaited(sl<HomeCubit>().load());
+    }
+  }
+
   /// Metadata provider changed: rows differ between AniList/MAL/TMDB/Simkl, so
   /// drop any cached streaming-kind rows and hard-reset Home.
   void _onMetadataProviderChanged() {
@@ -663,6 +680,8 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     ZModePrefs.revision.addListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.addListener(_onMetadataProviderChanged);
     HomeRowsPrefs.revision.addListener(_onHomeRowsChanged);
+    NetworkStatus.online.addListener(_onNetworkChanged);
+    unawaited(NetworkStatus.refresh());
     _watchBoot(_boot);
   }
 
@@ -674,6 +693,8 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     ZModePrefs.revision.removeListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.removeListener(_onMetadataProviderChanged);
     HomeRowsPrefs.revision.removeListener(_onHomeRowsChanged);
+    _resumeWork?.cancel();
+    NetworkStatus.online.removeListener(_onNetworkChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tvShellGate.dispose();
     super.dispose();
@@ -690,8 +711,16 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       if (sl.isRegistered<AuthCubit>()) {
         unawaited(sl<AuthCubit>().revalidateIfFlagged());
       }
-      _syncOnResume();
-      unawaited(_checkSubscriptions());
+      // Let the first frames after resume draw before the cloud pulls, Hive
+      // writes and subscription checks start — they share the UI isolate, and
+      // after idle they all fire at once. Re-armed on each resume so a quick
+      // app-switch never stacks them.
+      _resumeWork?.cancel();
+      _resumeWork = Timer(const Duration(milliseconds: 1500), () {
+        _syncOnResume();
+        unawaited(_checkSubscriptions());
+        unawaited(NetworkStatus.refresh());
+      });
       // The wallpaper may have changed while we were away. No-op unless
       // Material You is on, and only rebuilds if the colours actually moved.
       ThemeController.refresh();
@@ -1036,6 +1065,12 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
               ? Stack(
                   children: [
                     ?child,
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: NetworkBanner(),
+                    ),
                     // TV only: "On your phone · <title>" banner while a paired
                     // phone is browsing a title. Never takes taps or focus.
                     if (sl.isRegistered<AppMode>() && sl<AppMode>().isTv)

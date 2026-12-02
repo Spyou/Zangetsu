@@ -2139,6 +2139,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get offlineBody => 'Cek koneksimu lalu coba lagi.';
 
   @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
   String get changeStatus => 'Ubah status';
 
   @override

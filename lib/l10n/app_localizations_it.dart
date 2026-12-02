@@ -2141,6 +2141,12 @@ class AppLocalizationsIt extends AppLocalizations {
   String get offlineBody => 'Check your connection and try again.';
 
   @override
+  String get backOnline => 'Back online';
+
+  @override
+  String get noInternet => 'No internet connection';
+
+  @override
   String get changeStatus => 'Cambia stato';
 
   @override
