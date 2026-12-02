@@ -173,6 +173,10 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
         // stretched back up, which is what made the art look smeared.
         final memH = ((h * 0.72 + _TvBackdropStage.bleed) * mq.devicePixelRatio)
             .round();
+        // Where the art's left edge falls inside the left fade's box. The
+        // fade is fully solid up to just past it, so the art never shows a
+        // straight cut where it starts, whatever the screen's shape.
+        final artEdge = (w * 0.25) / (w + _TvBackdropStage.bleed) + 0.01;
         return Stack(
           fit: StackFit.expand,
           // The art and its fades reach past this page's box into the shell's
@@ -215,10 +219,11 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                       end: Alignment.centerRight,
                       colors: [
                         AppColors.bg,
-                        AppColors.bg.withValues(alpha: 0.9),
+                        AppColors.bg,
+                        AppColors.bg.withValues(alpha: 0.82),
                         AppColors.bg.withValues(alpha: 0),
                       ],
-                      stops: const [0.0, 0.3, 0.62],
+                      stops: [0.0, artEdge, artEdge + 0.1, 0.66],
                     ),
                   ),
                 ),
