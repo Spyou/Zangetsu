@@ -80,23 +80,17 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
                 headers: widget.headers,
                 cacheManager: AppImageCache.cacheManagerOrDefault,
               ),
-              height: blurred ? 360 : (size.height * dpr).round(),
+              // A cover with no wide art is decoded tiny and stretched,
+              // which blurs it without a GPU blur on every frame.
+              height: blurred ? 28 : (size.height * dpr).round(),
               policy: ResizeImagePolicy.fit,
             ),
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
             filterQuality: FilterQuality.medium,
+            opacity: blurred ? const AlwaysStoppedAnimation(0.55) : null,
             errorBuilder: (_, _, _) => const SizedBox.expand(),
           );
-    if (blurred && url.isNotEmpty) {
-      art = Opacity(
-        opacity: 0.55,
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: art,
-        ),
-      );
-    }
     return Stack(
       fit: StackFit.expand,
       children: [

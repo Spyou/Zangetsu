@@ -479,6 +479,10 @@ class _TvScoreChip extends StatelessWidget {
   }
 }
 
+/// Decode height of a soft (cover-only) backdrop: small enough that
+/// stretching it to the screen reads as a blur.
+const int _kSoftArtHeight = 28;
+
 /// The backdrop picture. Decoded at the box's height (never upscaled) so
 /// wide art keeps its detail; a portrait cover standing in for missing
 /// backdrop art is blurred and dimmed so it reads as mood, not as a small
@@ -503,25 +507,22 @@ class _TvBackdropArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = Image(
+    // The soft cover is decoded tiny and stretched, which blurs it for free.
+    // A blur filter here was redone by the GPU on every frame the screen
+    // changed, and weak TV chips could not keep up.
+    return Image(
       image: ResizeImage(
         nativeCoverProvider(url, headers),
-        height: soft ? (decodeHeight / 3).round() : decodeHeight,
+        height: soft ? _kSoftArtHeight : decodeHeight,
       ),
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,
       height: height,
       filterQuality: FilterQuality.medium,
+      // Dimmed in the draw itself rather than through an Opacity layer.
+      opacity: soft ? const AlwaysStoppedAnimation(0.55) : null,
       errorBuilder: (_, _, _) => const SizedBox.expand(),
-    );
-    if (!soft) return image;
-    return Opacity(
-      opacity: 0.55,
-      child: ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: image,
-      ),
     );
   }
 }
