@@ -510,9 +510,14 @@ class _TvBackdropArt extends StatelessWidget {
     // The soft cover is decoded tiny and stretched, which blurs it for free.
     // A blur filter here was redone by the GPU on every frame the screen
     // changed, and weak TV chips could not keep up.
+    // Asked from TMDB at the size the screen needs, not the 4K original.
+    final sized = tvArtUrl(
+      url,
+      soft ? 100 : width * MediaQuery.devicePixelRatioOf(context),
+    );
     return Image(
       image: ResizeImage(
-        nativeCoverProvider(url, headers),
+        nativeCoverProvider(sized, headers),
         height: soft ? _kSoftArtHeight : decodeHeight,
       ),
       fit: BoxFit.cover,
