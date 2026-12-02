@@ -92,6 +92,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   late WatchStatus? _status;
   late bool _inMyList;
 
+  /// Which section the pills below the first screen show (0 = episodes,
+  /// then cast and relations when the title has them).
+  int _section = 0;
+
   /// Scrolls the whole page; the backdrop darkens as it moves down.
   final ScrollController _page = ScrollController();
 
@@ -972,6 +976,53 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
           ),
     ];
 
+    // The sections behind the pills under the first screen. Cast and
+    // Relations only appear when the title has them.
+    final sections = <(String, Widget Function())>[
+      (
+        context.l10n.episodes,
+        () => _TvEpisodeList(
+          key: const ValueKey('tv-detail-episodes'),
+          eps: eps,
+          seasonEps: seasonEps,
+          fillerEps: _fillerEps,
+          query: _epQuery,
+          hasMultipleSeasons: hasMultipleSeasons,
+          seasonSet: seasonSet,
+          currentSeason: currentSeason,
+          onSelectSeason: context.read<DetailCubit>().selectSeason,
+          sourceId: item.sourceId,
+          showId: item.id,
+          showUrl: item.url,
+          coverUrl: coverUrl,
+          coverHeaders: coverHeaders,
+          hasAnyMark: hasAnyMark,
+          resumeIndex: _resumeIndex,
+          trackerProgress: _trackerProgress,
+          onOpen: (i) => _openPlayer(eps, i, detail, category),
+          onDownload: (ep) => _pickSourceAndDownload(ep, detail, category),
+          hasScheduledVideos: detail.hasScheduledVideos,
+          extraPills: versions,
+        ),
+      ),
+      if (cast.isNotEmpty)
+        (
+          context.l10n.cast,
+          () => _TvDetailCastRow(
+            cast: cast,
+            onOpen: (ref) => Navigator.of(
+              context,
+            ).push(PersonPage.route(ref, sourceId: item.sourceId)),
+          ),
+        ),
+      if (related.isNotEmpty)
+        (
+          context.l10n.relations,
+          () => _TvDetailRelatedRow(related: related, onOpen: _openRelation),
+        ),
+    ];
+    final section = _section.clamp(0, sections.length - 1);
+
     return Focus(
       onKeyEvent: _onRootBackKey,
       child: Scaffold(
@@ -999,48 +1050,12 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _TvEpisodeList(
-                          key: const ValueKey('tv-detail-episodes'),
-                          eps: eps,
-                          seasonEps: seasonEps,
-                          fillerEps: _fillerEps,
-                          query: _epQuery,
-                          hasMultipleSeasons: hasMultipleSeasons,
-                          seasonSet: seasonSet,
-                          currentSeason: currentSeason,
-                          onSelectSeason: context
-                              .read<DetailCubit>()
-                              .selectSeason,
-                          sourceId: item.sourceId,
-                          showId: item.id,
-                          showUrl: item.url,
-                          coverUrl: coverUrl,
-                          coverHeaders: coverHeaders,
-                          hasAnyMark: hasAnyMark,
-                          resumeIndex: _resumeIndex,
-                          trackerProgress: _trackerProgress,
-                          onOpen: (i) => _openPlayer(eps, i, detail, category),
-                          onDownload: (ep) =>
-                              _pickSourceAndDownload(ep, detail, category),
-                          hasScheduledVideos: detail.hasScheduledVideos,
-                          extraPills: versions,
+                        _TvDetailSections(
+                          labels: [for (final s in sections) s.$1],
+                          selected: section,
+                          onSelect: (i) => setState(() => _section = i),
                         ),
-                        if (cast.isNotEmpty) ...[
-                          _TvDetailSectionTitle(context.l10n.cast),
-                          _TvDetailCastRow(
-                            cast: cast,
-                            onOpen: (ref) => Navigator.of(context).push(
-                              PersonPage.route(ref, sourceId: item.sourceId),
-                            ),
-                          ),
-                        ],
-                        if (related.isNotEmpty) ...[
-                          _TvDetailSectionTitle(context.l10n.relations),
-                          _TvDetailRelatedRow(
-                            related: related,
-                            onOpen: _openRelation,
-                          ),
-                        ],
+                        sections[section].$2(),
                       ],
                     ),
                   ),
@@ -1053,6 +1068,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       ),
     );
   }
+
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1344,9 +1360,8 @@ class _TvEpisodeListState extends State<_TvEpisodeList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (pills.isEmpty)
-          _TvDetailSectionTitle(context.l10n.episodes)
-        else
+        // The section pills above already say "Episodes".
+        if (pills.isNotEmpty)
           SizedBox(
             height: 50,
             child: ListView.separated(
