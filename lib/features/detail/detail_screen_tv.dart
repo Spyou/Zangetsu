@@ -109,6 +109,13 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     debugLabel: 'tv-detail-rows',
   );
 
+  /// Focus of the Details section at the bottom of the page.
+  final FocusNode _detailsFocus = FocusNode(debugLabel: 'tv-detail-details');
+
+  /// "Show more" under the synopsis: moves focus to the Details section,
+  /// which scrolls the page down to the full text.
+  void _showDetails() => _detailsFocus.requestFocus();
+
   /// In the first screen: Left / Right stay among its buttons (they used to
   /// jump to a row below when nothing was beside them) and Down past the
   /// last button enters the rows where focus last was.
@@ -203,6 +210,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     _page.dispose();
     _heroScope.dispose();
     _rowsScope.dispose();
+    _detailsFocus.dispose();
     super.dispose();
   }
 
@@ -807,10 +815,8 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
 
     final size = MediaQuery.sizeOf(context);
-    // At least one screen tall; a long synopsis makes it taller so the whole
-    // text shows, and the page scrolls to the rest.
-    final hero = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: size.height),
+    final hero = SizedBox(
+      height: size.height,
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
           _kTvDetailEdge,
@@ -893,15 +899,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
               ],
               if (synopsis.isNotEmpty) ...[
                 const SizedBox(height: 18),
-                // The whole synopsis, never cut short with "…".
-                Text(
-                  synopsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    fontSize: 14,
-                    height: 1.45,
-                  ),
-                ),
+                // Three lines here; "Show more" takes you to the Details
+                // section below, which has the whole text.
+                _TvDetailSynopsis(text: synopsis, onShowMore: _showDetails),
               ],
               if (metaParts.isNotEmpty || score != null) ...[
                 const SizedBox(height: 14),
@@ -1052,7 +1052,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                       !state.episodesLoading &&
                       cast.isEmpty &&
                       related.isEmpty)
-                    _RetryOnce(onRetry: context.read<DetailCubit>().retryExtras),
+                    _RetryOnce(
+                      onRetry: context.read<DetailCubit>().retryExtras,
+                    ),
                   FocusScope(
                     node: _rowsScope,
                     onKeyEvent: _onRowsKey,
@@ -1081,10 +1083,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                                 // Same wrapper and key on both sides, so a
                                 // row is kept, not rebuilt, as it leaves.
                                 for (final p in previous)
-                                  ExcludeFocus(
-                                    key: ValueKey(p.key),
-                                    child: p,
-                                  ),
+                                  ExcludeFocus(key: ValueKey(p.key), child: p),
                                 if (current != null)
                                   ExcludeFocus(
                                     key: ValueKey(current.key),
@@ -1093,22 +1092,49 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                                   ),
                               ],
                             ),
-                            transitionBuilder: (child, anim) =>
-                                FadeTransition(
-                                  opacity: anim,
-                                  child: SlideTransition(
-                                    position: Tween(
-                                      begin: const Offset(0, 0.06),
-                                      end: Offset.zero,
-                                    ).animate(anim),
-                                    child: child,
-                                  ),
-                                ),
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween(
+                                  begin: const Offset(0, 0.06),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
                             child: KeyedSubtree(
                               key: ValueKey('tv-detail-body-$section'),
                               child: sections[section].$2(),
                             ),
                           ),
+                        ),
+                        // Below the section pills, not one of them: the full
+                        // synopsis and every fact about the title.
+                        _TvDetailInfo(
+                          focusNode: _detailsFocus,
+                          scroll: _page,
+                          synopsis: synopsis,
+                          facts: [
+                            if (sourceName.isNotEmpty)
+                              (context.l10n.playerInfoSource, sourceName),
+                            if (statusStr.isNotEmpty)
+                              (context.l10n.status, statusStr),
+                            if ((detail.year ?? '').isNotEmpty)
+                              (context.l10n.year, detail.year!),
+                            if (!detail.isFilm && eps.isNotEmpty)
+                              (context.l10n.episodes, '${eps.length}'),
+                            if (detail.studios.isNotEmpty)
+                              (context.l10n.studio, detail.studios.join(', ')),
+                            if (detail.genres.isNotEmpty)
+                              (context.l10n.genres, detail.genres.join(', ')),
+                            if (score != null && score > 0)
+                              ('Score', (score / 10).toStringAsFixed(1)),
+                            if ((detail.englishTitle ?? '').isNotEmpty &&
+                                detail.englishTitle != detail.title)
+                              ('English', detail.englishTitle!),
+                            if ((detail.nativeTitle ?? '').isNotEmpty)
+                              ('Native', detail.nativeTitle!),
+                          ],
                         ),
                       ],
                     ),
@@ -1122,7 +1148,6 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       ),
     );
   }
-
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1374,7 +1399,7 @@ class _TvEpisodeListState extends State<_TvEpisodeList> {
               focusScrollEdgeMargin: _kTvDetailRowEdge,
               focusScrollAlignment: _kTvDetailRowAlignment,
               focusScrollCurve: Curves.easeOutCubic,
-              focusScrollDuration: const Duration(milliseconds: 260),
+              focusScrollDuration: const Duration(milliseconds: 380),
               onTap: () => widget.onOpen(fullIndex),
               onLongPress: () => showTvEpisodeDescriptionDialog(
                 context,
