@@ -51,6 +51,13 @@ class _TvDetailBackdrop extends StatefulWidget {
 class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
   String? _tmdbArt;
 
+  /// The art being shown now, and whether it is the blurred cover.
+  ({String url, bool blurred})? _art;
+
+  /// The art shown before [_art], kept underneath until [_art] has faded in
+  /// so a swap never dips to an empty screen.
+  ({String url, bool blurred})? _under;
+
   @override
   void initState() {
     super.initState();
@@ -74,34 +81,46 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
       blurred ? 100 : size.width * dpr,
     );
     final bg = AppColors.bg;
-    Widget art = url.isEmpty
-        ? const SizedBox.expand()
-        : Image(
-            key: ValueKey(url),
-            image: ResizeImage(
-              CachedNetworkImageProvider(
-                url,
-                headers: widget.headers,
-                cacheManager: AppImageCache.cacheManagerOrDefault,
-              ),
-              // A cover with no wide art is decoded tiny and stretched,
-              // which blurs it without a GPU blur on every frame.
-              height: blurred ? 28 : (size.height * dpr).round(),
-              policy: ResizeImagePolicy.fit,
-            ),
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            filterQuality: FilterQuality.medium,
-            opacity: blurred ? const AlwaysStoppedAnimation(0.55) : null,
-            errorBuilder: (_, _, _) => const SizedBox.expand(),
-          );
+    if (url.isNotEmpty && url != _art?.url) {
+      _under = _art;
+      _art = (url: url, blurred: blurred);
+    }
+    final art = _art;
+    final under = _under;
+    ImageProvider provider(({String url, bool blurred}) a) => ResizeImage(
+      CachedNetworkImageProvider(
+        a.url,
+        headers: widget.headers,
+        cacheManager: AppImageCache.cacheManagerOrDefault,
+      ),
+      // A cover with no wide art is decoded tiny and stretched, which
+      // blurs it without a GPU blur on every frame.
+      height: a.blurred ? 28 : (size.height * dpr).round(),
+      policy: ResizeImagePolicy.fit,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 450),
-          child: SizedBox.expand(key: ValueKey(url), child: art),
-        ),
+        if (under != null)
+          Image(
+            key: ValueKey('under-${under.url}'),
+            image: provider(under),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            filterQuality: FilterQuality.medium,
+            opacity: AlwaysStoppedAnimation(under.blurred ? 0.55 : 1),
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.expand(),
+          ),
+        if (art != null)
+          _TvFadeInArt(
+            key: ValueKey(art.url),
+            image: provider(art),
+            maxOpacity: art.blurred ? 0.55 : 1,
+            onShown: () {
+              if (mounted && _under != null) setState(() => _under = null);
+            },
+          ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -140,6 +159,80 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
       ],
     );
   }
+}
+
+/// Full-screen art that stays invisible until its first frame is decoded,
+/// then fades in. Art already in memory shows at once. The fade drives the
+/// image's own opacity, so it adds no extra layer on low-end GPUs.
+class _TvFadeInArt extends StatefulWidget {
+  const _TvFadeInArt({
+    super.key,
+    required this.image,
+    required this.maxOpacity,
+    required this.onShown,
+  });
+
+  /// The art to show.
+  final ImageProvider image;
+
+  /// Opacity the art ends at (the blurred cover is dimmed).
+  final double maxOpacity;
+
+  /// Called once the art is fully shown.
+  final VoidCallback onShown;
+
+  @override
+  State<_TvFadeInArt> createState() => _TvFadeInArtState();
+}
+
+/// Starts the fade when the first frame arrives.
+class _TvFadeInArtState extends State<_TvFadeInArt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  );
+  late final Animation<double> _opacity = _fade
+      .drive(CurveTween(curve: Curves.easeOutCubic))
+      .drive(Tween(begin: 0, end: widget.maxOpacity));
+  bool _started = false;
+
+  /// Shows the art: at once when it was already decoded, else with a fade.
+  void _start(bool instant) {
+    if (_started) return;
+    _started = true;
+    if (instant) {
+      _fade.value = 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onShown());
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _fade.forward().whenComplete(() {
+        if (mounted) widget.onShown();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Image(
+    image: widget.image,
+    fit: BoxFit.cover,
+    alignment: Alignment.topCenter,
+    filterQuality: FilterQuality.medium,
+    opacity: _opacity,
+    frameBuilder: (_, child, frame, sync) {
+      if (frame != null) _start(sync);
+      return child;
+    },
+    errorBuilder: (_, _, _) => const SizedBox.expand(),
+  );
 }
 
 /// The title's logo art (TMDB), or its name in large type while the logo
