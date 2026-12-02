@@ -807,8 +807,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
 
     final size = MediaQuery.sizeOf(context);
-    final hero = SizedBox(
-      height: size.height,
+    // At least one screen tall; a long synopsis makes it taller so the whole
+    // text shows, and the page scrolls to the rest.
+    final hero = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: size.height),
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
           _kTvDetailEdge,
@@ -891,10 +893,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
               ],
               if (synopsis.isNotEmpty) ...[
                 const SizedBox(height: 18),
+                // The whole synopsis, never cut short with "…".
                 Text(
                   synopsis,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.92),
                     fontSize: 14,
