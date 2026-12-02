@@ -199,9 +199,59 @@ class _MatchLineState extends State<MatchLine> {
     required bool auto,
     required String label,
     String? hint,
+  }) => _tvGlassPill(
+    key: const ValueKey('tv-match-source'),
+    onTap: onTap,
+    semanticLabel: semanticLabel,
+    padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
+    content: (fg, dim, _) => [
+      Icon(
+        auto ? Icons.auto_awesome_rounded : Icons.dns_rounded,
+        size: 16,
+        color: fg,
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: fg,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      if (hint != null) ...[
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: dim, fontSize: 13),
+          ),
+        ),
+      ],
+      const SizedBox(width: 2),
+      Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: dim),
+    ],
+  );
+
+  /// A fully rounded glass pill for the TV detail page. Focus eases it to
+  /// white with dark text and lifts it slightly, all on one smooth curve.
+  /// [content] gets the text colour, the dimmer secondary colour and how far
+  /// the focus animation has run (0 to 1).
+  Widget _tvGlassPill({
+    required Key key,
+    required VoidCallback onTap,
+    required String semanticLabel,
+    required List<Widget> Function(Color fg, Color dim, double t) content,
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 14),
   }) {
     return TvFocusable(
-      key: const ValueKey('tv-match-source'),
+      key: key,
       onTap: onTap,
       // Opens a sheet that autofocuses a TvFocusable; see [_tappable].
       waitForKeyUp: true,
@@ -209,65 +259,47 @@ class _MatchLineState extends State<MatchLine> {
       // Keeps the page at its top, like the action buttons above.
       focusScrollAlignment: 1,
       semanticLabel: semanticLabel,
-      builder: (focused) {
-        final fg = focused ? Colors.black : Colors.white;
-        final dim = focused
-            ? Colors.black.withValues(alpha: 0.55)
-            : Colors.white.withValues(alpha: 0.6);
-        return AnimatedScale(
-          scale: focused ? 1.05 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 38,
-            padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
-            decoration: BoxDecoration(
-              color: focused
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(19),
-            ),
-            child: ExcludeSemantics(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    auto ? Icons.auto_awesome_rounded : Icons.dns_rounded,
-                    size: 16,
-                    color: fg,
+      builder: (focused) => TweenAnimationBuilder<double>(
+        tween: Tween(end: focused ? 1 : 0),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          final fg = Color.lerp(Colors.white, Colors.black, t)!;
+          final dim = Color.lerp(
+            Colors.white.withValues(alpha: 0.6),
+            Colors.black.withValues(alpha: 0.55),
+            t,
+          )!;
+          return Transform.scale(
+            scale: 1 + 0.05 * t,
+            child: Container(
+              height: 38,
+              padding: padding,
+              decoration: BoxDecoration(
+                color: Color.lerp(
+                  Colors.white.withValues(alpha: 0.12),
+                  Colors.white,
+                  t,
+                ),
+                borderRadius: BorderRadius.circular(19),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35 * t),
+                    blurRadius: 14 * t,
+                    offset: Offset(0, 5 * t),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (hint != null) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        hint,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: dim, fontSize: 13),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(width: 2),
-                  Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: dim),
                 ],
               ),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: content(fg, dim, t),
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -580,6 +612,28 @@ class _MatchLineState extends State<MatchLine> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                         ),
+                        if (_isTv) ...[
+                          const SizedBox(width: 10),
+                          _tvGlassPill(
+                            key: const ValueKey('tv-match-wrong-title'),
+                            onTap: () => _fix(selectedId),
+                            semanticLabel: l10n.wrongTitle,
+                            content: (_, _, t) => [
+                              Text(
+                                l10n.wrongTitle,
+                                style: TextStyle(
+                                  color: Color.lerp(
+                                    AppColors.accent,
+                                    Colors.black,
+                                    t,
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else
                         _tappable(
                           key: const ValueKey('tv-match-wrong-title'),
                           onTap: () => _fix(selectedId),
