@@ -1140,8 +1140,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
 
   // Configured addon URLs stay in secure storage on this device.
+  // Plain-http addons (home server, LAN) are allowed, same as http streams.
   final stremioManager = StremioManager(
     profiles: sl.isRegistered<ProfileSources>() ? sl<ProfileSources>() : null,
+    allowHttp: true,
   );
   await stremioManager.init();
   await stremioManager.ensureDefaultMetadata();
