@@ -113,13 +113,14 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   );
 
   /// Home is the visible tab, nothing is pushed on top of it and the side
-  /// menu is closed (the shell pauses Home's tickers while it is open).
+  /// menu is closed.
   bool _screensaverMayStart() {
     if (!mounted) return false;
     if (ModalRoute.of(context)?.isCurrent == false) return false;
-    final tab = TvShellTabScope.maybeOf(context)?.activeIndex;
+    final scope = TvShellTabScope.maybeOf(context);
+    final tab = scope?.activeIndex;
     if (tab != null && tab != TvShellTab.home) return false;
-    return TickerMode.valuesOf(context).enabled;
+    return !(scope?.menuOpen?.value ?? false);
   }
 
   /// The titles on the catalogue picked at the top (Anime, Movies & TV, the

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// Which page the TV shell's [IndexedStack] is showing.
@@ -14,10 +15,15 @@ class TvShellTabScope extends InheritedWidget {
   const TvShellTabScope({
     required this.activeIndex,
     required super.child,
+    this.menuOpen,
     super.key,
   });
 
   final int activeIndex;
+
+  /// Whether the side menu is open. A listenable rather than a field so
+  /// opening the menu does not rebuild every page under this scope.
+  final ValueListenable<bool>? menuOpen;
 
   static TvShellTabScope? maybeOf(BuildContext context) {
     return context.getInheritedWidgetOfExactType<TvShellTabScope>();

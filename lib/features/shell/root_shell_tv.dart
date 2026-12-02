@@ -117,6 +117,9 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// Freezes the page into one picture while the menu is open on low-end
   /// TVs, so the menu slide redraws a single image instead of the whole page.
   final SnapshotController _pageSnapshot = SnapshotController();
+
+  /// Tells the pages whether the side menu is open without rebuilding them.
+  final ValueNotifier<bool> _menuOpen = ValueNotifier<bool>(false);
   List<Widget>? _cachedPages;
   String? _cachedPageContext;
   DateTime? _lastBackPress;
@@ -381,6 +384,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
     }
     _searchFocusSignal.dispose();
     _pageSnapshot.dispose();
+    _menuOpen.dispose();
     _railScope.dispose();
     _contentScope.dispose();
     for (final n in _navNodes) {
@@ -790,40 +794,38 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                         controller: _pageSnapshot,
                         // Pages with a platform view paint live instead.
                         mode: SnapshotMode.permissive,
-                        child: TickerMode(
-                          enabled: !_navOpen,
-                          child: Focus(
-                            focusNode: _contentScope,
-                            onKeyEvent: _onContentKey,
-                            child: Padding(
-                              // Overscan-safe inset. Left gap clears the persistent
-                              // collapsed rail so page content never sits under it.
-                              padding: const EdgeInsets.fromLTRB(
-                                _kNavCollapsed + 4,
-                                24,
-                                24,
-                                16,
-                              ),
-                              child: TvShellTabScope(
-                                activeIndex: _index,
-                                child: IndexedStack(
-                                  index: _index,
-                                  // Home's backdrop reaches into this padding to
-                                  // meet the screen edges; pages that stay inside
-                                  // their box are unaffected.
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    for (var i = 0; i < pages.length; i++)
-                                      ExcludeFocus(
-                                        excluding: i != _index,
-                                        // IndexedStack exposes only its painted child.
-                                        // Toggling ExcludeSemantics while tvOS dispatches a
-                                        // scroll semantics action triggers Flutter's
-                                        // _debugDoingSemantics assertion.
-                                        child: _pageAt(i, pages),
-                                      ),
-                                  ],
-                                ),
+                        child: Focus(
+                          focusNode: _contentScope,
+                          onKeyEvent: _onContentKey,
+                          child: Padding(
+                            // Overscan-safe inset. Left gap clears the persistent
+                            // collapsed rail so page content never sits under it.
+                            padding: const EdgeInsets.fromLTRB(
+                              _kNavCollapsed + 4,
+                              24,
+                              24,
+                              16,
+                            ),
+                            child: TvShellTabScope(
+                              activeIndex: _index,
+                              menuOpen: _menuOpen,
+                              child: IndexedStack(
+                                index: _index,
+                                // Home's backdrop reaches into this padding to
+                                // meet the screen edges; pages that stay inside
+                                // their box are unaffected.
+                                clipBehavior: Clip.none,
+                                children: [
+                                  for (var i = 0; i < pages.length; i++)
+                                    ExcludeFocus(
+                                      excluding: i != _index,
+                                      // IndexedStack exposes only its painted child.
+                                      // Toggling ExcludeSemantics while tvOS dispatches a
+                                      // scroll semantics action triggers Flutter's
+                                      // _debugDoingSemantics assertion.
+                                      child: _pageAt(i, pages),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -869,6 +871,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                     onFocusChange: (hasFocus) {
                       if (hasFocus != _navOpen) {
                         setState(() => _navOpen = hasFocus);
+                        _menuOpen.value = hasFocus;
                         _pageSnapshot.allowSnapshotting =
                             hasFocus && LowEndDevice.isLowEnd;
                       }
