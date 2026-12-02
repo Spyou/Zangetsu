@@ -190,7 +190,11 @@ class _TvScreensaverState extends State<_TvScreensaver> {
     if (art == null || art.isEmpty || !mounted) return null;
     final mq = MediaQuery.of(context);
     final provider = ResizeImage(
-      nativeCoverProvider(art, item.coverHeaders),
+      // Screen-sized from TMDB, not the 4K original.
+      nativeCoverProvider(
+        tvArtUrl(art, mq.size.width * mq.devicePixelRatio),
+        item.coverHeaders,
+      ),
       height: (mq.size.height * mq.devicePixelRatio).round(),
     );
     var ok = true;
