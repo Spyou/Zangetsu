@@ -574,8 +574,10 @@ class _MatchLineState extends State<MatchLine> {
                 if (selectedId != null)
                   Padding(
                     // Lined up with the pill's text, clear of its rounded ends.
+                    // TV: a gap under the source pill, or the 38-tall
+                    // "Wrong title?" pill sat flush against it.
                     padding: _isTv
-                        ? EdgeInsets.zero
+                        ? const EdgeInsets.only(top: 10)
                         : const EdgeInsetsDirectional.only(
                             start: 18,
                             end: 8,
