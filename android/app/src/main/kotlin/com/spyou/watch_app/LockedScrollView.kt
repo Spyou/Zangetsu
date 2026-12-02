@@ -20,6 +20,20 @@ class LockedScrollView @JvmOverloads constructor(
 
     private var ignoreScrollLock = false
 
+    /** Caps the height when wrap_content (0 = no cap) so a popover never outgrows the screen. */
+    var maxHeightPx: Int = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        var h = heightMeasureSpec
+        if (maxHeightPx > 0 && MeasureSpec.getMode(h) != MeasureSpec.EXACTLY) {
+            val cap = if (MeasureSpec.getMode(h) == MeasureSpec.AT_MOST) {
+                minOf(maxHeightPx, MeasureSpec.getSize(h))
+            } else maxHeightPx
+            h = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+        }
+        super.onMeasure(widthMeasureSpec, h)
+    }
+
     /** Position the rail without letting focus-driven scroll fight it. */
     fun scrollToIgnoringLock(x: Int, y: Int) {
         ignoreScrollLock = true

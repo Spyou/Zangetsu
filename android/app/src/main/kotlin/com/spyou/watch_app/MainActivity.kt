@@ -1848,6 +1848,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 artworkHeaders.orEmpty().flatMap { (key, value) -> listOf(key, value) }.toTypedArray(),
             )
             call.argument<String>("title")?.let { intent.putExtra(TvPlayerActivity.EXTRA_TITLE, it) }
+            call.argument<String>("synopsis")?.let { intent.putExtra(TvPlayerActivity.EXTRA_SYNOPSIS, it) }
+            call.argument<String>("year")?.let { intent.putExtra(TvPlayerActivity.EXTRA_YEAR, it) }
+            call.argument<List<String>>("cast")?.let { intent.putExtra(TvPlayerActivity.EXTRA_CAST, it.toTypedArray()) }
             call.argument<String>("episodeLabel")?.let { intent.putExtra(TvPlayerActivity.EXTRA_EP_LABEL, it) }
             call.argument<String>("mimeType")?.let { intent.putExtra(TvPlayerActivity.EXTRA_MIME, it) }
             call.argument<String>("drmKid")?.let { intent.putExtra(TvPlayerActivity.EXTRA_DRM_KID, it) }

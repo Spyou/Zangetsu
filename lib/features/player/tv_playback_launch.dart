@@ -97,6 +97,9 @@ Future<void> launchTvPlayback({
   bool tmdbIsTv = false,
   String? imdbId,
   MediaItem? listItem,
+  String? synopsis,
+  String? year,
+  List<String> cast = const [],
   bool skipOverlay = false,
 
   /// How many dead sources this attempt has already walked past. 0 is a fresh
@@ -264,6 +267,9 @@ Future<void> launchTvPlayback({
         tmdbId: tmdbId,
         tmdbIsTv: tmdbIsTv,
         imdbId: imdbId,
+        synopsis: synopsis,
+        year: year,
+        cast: cast,
       );
       if (!started && context.mounted) {
         dismissLoading?.call();
@@ -320,6 +326,9 @@ Future<void> launchTvPlayback({
             coverHeaders: coverHeaders,
             loadingArtwork: loadingArtwork,
             loadingLogo: loadingLogo,
+            synopsis: synopsis,
+            year: year,
+            cast: cast,
             category: category,
             availableCategories: availableCategories,
             malId: malId,
@@ -360,6 +369,9 @@ Future<void> launchTvPlayback({
               coverHeaders: coverHeaders,
               loadingArtwork: loadingArtwork,
               loadingLogo: loadingLogo,
+              synopsis: synopsis,
+              year: year,
+              cast: cast,
               category: category,
               availableCategories: availableCategories,
               malId: malId,

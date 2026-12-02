@@ -128,6 +128,9 @@ class TvNativePlayer {
     int? tmdbId,
     bool tmdbIsTv = false,
     String? imdbId,
+    String? synopsis,
+    String? year,
+    List<String> cast = const [],
   }) async {
     if (startIndex < 0 || startIndex >= episodes.length) return false;
     lastFailure = null;
@@ -221,6 +224,10 @@ class TvNativePlayer {
     final launch = _ch.invokeMapMethod<String, dynamic>('launch', {
       'resolveOnOpen': true,
       'title': _showTitle,
+      // Pause-sheet metadata (shown after a few seconds paused).
+      'synopsis': ?synopsis,
+      'year': ?year,
+      'cast': cast.take(6).toList(),
       'loadingArtwork': startupArtwork,
       'loadingLogo': ?loadingLogo,
       'loadingArtworkHeaders': ?playbackArtworkHeaders(

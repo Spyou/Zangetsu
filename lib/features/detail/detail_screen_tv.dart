@@ -380,6 +380,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       tmdbIsTv: detail.tmdbIsTv,
       imdbId: detail.imdbId ?? widget.item.imdbId,
       listItem: widget.item,
+      synopsis: detail.description,
+      year: detail.year,
+      cast: detail.cast,
     );
   }
 

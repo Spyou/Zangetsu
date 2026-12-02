@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -39,7 +40,6 @@ import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -72,6 +72,9 @@ class TvPlayerActivity : Activity() {
         const val EXTRA_HEADERS = "headers"        // flat String[]: k,v,k,v
         const val EXTRA_TITLE = "title"
         const val EXTRA_EP_LABEL = "episodeLabel"
+        const val EXTRA_SYNOPSIS = "synopsis"      // pause sheet
+        const val EXTRA_YEAR = "year"
+        const val EXTRA_CAST = "cast"              // String[]
         const val EXTRA_POSITION = "positionMs"    // start (resume) position
         const val EXTRA_MIME = "mimeType"
         const val EXTRA_DRM_KID = "drmKid"          // clearkey key id (base64url)
@@ -130,8 +133,16 @@ class TvPlayerActivity : Activity() {
         private const val SEEK_MS = 10_000L
         private const val AUTO_HIDE_MS = 4_000L
         private const val HOLD_MS = 500L
+        private const val PAUSE_SHEET_MS = 3_000L // paused this long → show the pause sheet
+        private const val SCRUB_HIDE_MS = 700L    // scrub preview lingers after the last press
+        private const val UP_NEXT_SECS = 12L      // "Up next" card lead time
         private const val DEFAULT_ACCENT = 0xFFFF4D5E.toInt()
-        private const val UNFOCUSED_PILL = 0x59101014 // subtle dark glass (premium)
+        private const val UNFOCUSED_PILL = 0xB31E1E24.toInt() // flat translucent dark (no blur: low-end TVs)
+        private const val GLASS_FILL = 0x33FFFFFF       // idle round button
+        private const val GLASS_STROKE = 0x2EFFFFFF
+        private const val POPOVER_FILL = 0xE61E1E24.toInt()
+        private const val ROW_FILL = 0x12FFFFFF
+        private const val ROW_SELECTED = 0x2EFFFFFF   // current choice (no checkmark)
         /** CloudStream-style chunk size — matches Dart [kEpisodeRangeChunk]. */
         private const val EPISODE_RANGE_CHUNK = 50
         private const val RANGE_CHIP_SURFACE = 0xFF2A2A32.toInt()
@@ -186,7 +197,7 @@ class TvPlayerActivity : Activity() {
             .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
             .put("megaSkipEnabled", intent.getBooleanExtra(EXTRA_MEGASKIP, true)).put("megaSkipSeconds", megaSkipSecs)
             .put("canSkipIntro", skipIntroEnabled && skipIntervals.any { (p?.currentPosition ?: -1) >= it.start && (p?.currentPosition ?: -1) < it.end })
-            .put("skipLabel", if (::skipButton.isInitialized) skipButton.text.toString() else "Skip Intro")
+            .put("skipLabel", if (::skipTitle.isInitialized) skipTitle.text.toString() else "Skip Intro")
             .put("title", intent.getStringExtra(EXTRA_TITLE) ?: "Zangetsu")
             .put("episodeLabel", episodeLabels.getOrNull(currentIndex) ?: intent.getStringExtra(EXTRA_EP_LABEL) ?: "")
             .put("episodeIndex", currentIndex).put("episodes", org.json.JSONArray(episodeLabels.toList()))
@@ -394,22 +405,36 @@ class TvPlayerActivity : Activity() {
     private lateinit var loading: View
     private lateinit var startupArtwork: View
     private lateinit var controls: View
-    private lateinit var timeBar: DefaultTimeBar
+    private lateinit var timeBar: RoundedTimeBar
     private lateinit var positionText: TextView
     private lateinit var durationText: TextView
     private lateinit var centerIcon: ImageView
     private lateinit var seekIndicator: TextView
     private lateinit var speedBadge: TextView
-    private lateinit var skipButton: TextView
+    private lateinit var skipButton: android.widget.LinearLayout
+    private lateinit var skipIcon: ImageView
+    private lateinit var skipTitle: TextView
+    private lateinit var skipSub: TextView
     private lateinit var buttonRow: View
-    private lateinit var btnEpisodes: TextView
-    private lateinit var btnQuality: TextView
-    private lateinit var btnSources: TextView
-    private lateinit var btnAudioSubs: TextView
+    private lateinit var btnEpisodes: ImageView
+    private lateinit var btnQuality: ImageView
+    private lateinit var btnSources: ImageView
+    private lateinit var btnAudioSubs: ImageView
     private lateinit var btnNext: TextView
     private lateinit var btnAspectRatio: TextView
     private lateinit var btnMegaskip: TextView
-    private lateinit var btnSpeed: TextView
+    private lateinit var btnSpeed: ImageView
+    private lateinit var btnMore: ImageView
+    private lateinit var btnHint: TextView
+    private lateinit var actionRow: View
+    private lateinit var bottomBlock: View
+    private lateinit var pauseSheet: View
+    private lateinit var nextCard: android.widget.LinearLayout
+    private lateinit var nextIcon: ImageView
+    private lateinit var nextTitle: TextView
+    private lateinit var nextSub: TextView
+    private var seekPreview: TvSeekPreview? = null
+    private val circleButtons by lazy { listOf(btnEpisodes, btnSources, btnQuality, btnAudioSubs, btnSpeed, btnMore) }
     // ±N s seek pills on the bottom row (Settings toggle + duration).
     private lateinit var btnSeekBackward: TextView
     private lateinit var btnSeekForward: TextView
@@ -492,6 +517,14 @@ class TvPlayerActivity : Activity() {
     private val hideRunnable = Runnable { hideControls() }
     private val engage2x = Runnable { engageSpeed() }
     private val hideSeekIndicator = Runnable { seekIndicator.visibility = View.GONE }
+    // The scrub preview + faded-out button row come back a moment after the last ◀▶.
+    private val endScrubUi = Runnable {
+        if (scrubbing) return@Runnable
+        seekPreview?.hide()
+        actionRow.animate().alpha(1f).setDuration(140).start()
+        updateHint(currentFocus?.takeIf { it in circleButtons })
+    }
+    private val showPauseSheetRunnable = Runnable { showPauseSheet() }
     // Commit the accumulated seek once the user stops pressing (debounced), so a
     // fast burst becomes one seek instead of a storm.
     private val commitSeek = Runnable {
@@ -858,6 +891,11 @@ class TvPlayerActivity : Activity() {
         currentMime = mime
         currentDrmKid = drmKid
         currentDrmKey = drmKey
+        // Scrub thumbnails: plain http(s)/local files only (not DRM, not torrents).
+        seekPreview?.setSource(
+            if (drmKid.isNullOrEmpty() && !isTorrentUrl(url)) url else null,
+            headers,
+        )
         currentSubs.clear()
         if (subs != null) currentSubs.addAll(subs)
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -1237,11 +1275,12 @@ class TvPlayerActivity : Activity() {
             return
         }
         activeSkipEnd = iv.end
-        skipButton.text = when {
+        skipTitle.text = when {
             iv.type == "recap" -> "Skip Recap"
             iv.type.endsWith("ed") -> "Skip Ending"
             else -> "Skip Intro"
         }
+        skipSub.text = "Ends at ${fmt(iv.end)}"
         if (skipButton.visibility != View.VISIBLE) {
             skipButton.visibility = View.VISIBLE
             // Auto-focus once so OK skips immediately. The D-pad can then move off it
@@ -1461,16 +1500,69 @@ class TvPlayerActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
+    /** Opens the menu as a small popover right above the button that opened it. */
     private fun showPanel() {
-        // Hide the transport controls so the panel reads cleanly over the video.
-        controls.visibility = View.GONE
-        controlsVisible = false
+        // Controls stay up under the popover (the opener lights up); no blur, just
+        // flat translucent fills.
+        showControls()
         cancelAutoHide()
+        val scroll = menuPanel as LockedScrollView
+        val dm = resources.displayMetrics
+        val episodes = menuOpener === btnEpisodes
+        val width = dp(
+            when {
+                episodes && episodeRangeCount() > 1 -> 520
+                episodes -> 340
+                else -> 300
+            },
+        )
+        val lp = scroll.layoutParams as android.widget.FrameLayout.LayoutParams
+        lp.width = width
+        lp.height = if (episodes) dp(260) else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.gravity = Gravity.BOTTOM or Gravity.END
+        scroll.maxHeightPx = dp(280)
+        // Right edge lines up with the opener's right edge; bottom sits above the row.
+        val opener = menuOpener
+        var endMargin = dp(44)
+        var bottomMargin = dp(130)
+        var openerCenterX = dm.widthPixels - dp(44) - width / 2f
+        if (opener != null && opener.isShown && opener.width > 0) {
+            val loc = IntArray(2)
+            opener.getLocationInWindow(loc)
+            openerCenterX = loc[0] + opener.width / 2f
+            endMargin = (dm.widthPixels - (loc[0] + opener.width))
+                .coerceIn(dp(24), (dm.widthPixels - width - dp(24)).coerceAtLeast(dp(24)))
+            val rowLoc = IntArray(2)
+            buttonRow.getLocationInWindow(rowLoc)
+            bottomMargin = (dm.heightPixels - rowLoc[1] + dp(10)).coerceAtLeast(dp(60))
+        }
+        lp.marginEnd = endMargin
+        lp.bottomMargin = bottomMargin
+        scroll.layoutParams = lp
+        scroll.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(POPOVER_FILL)
+            setStroke(dp(1), GLASS_STROKE)
+        }
+        // Row buttons must not steal focus from the open menu.
+        (buttonRow as android.view.ViewGroup).descendantFocusability =
+            android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        menuOpen = true
         menuPanel.visibility = View.VISIBLE
         menuPanel.scrollTo(0, 0)
+        // Springs open out of the button that opened it, so it is obvious where it came from.
+        menuPanel.animate().cancel()
         menuPanel.alpha = 0f
-        menuPanel.animate().alpha(1f).setDuration(150).start()
-        menuOpen = true
+        menuPanel.scaleX = 0.3f
+        menuPanel.scaleY = 0.3f
+        menuPanel.doOnLayout { v ->
+            v.pivotX = (openerCenterX - v.left).coerceIn(0f, v.width.toFloat())
+            v.pivotY = v.height.toFloat()
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+                .setInterpolator(android.view.animation.OvershootInterpolator(0.7f)).start()
+        }
+        circleButtons.forEach { applyCircleFocus(it, false) }
+        btnHint.visibility = View.INVISIBLE
     }
 
     /** Builds the menu content and shows the panel, landing focus on the last
@@ -1702,7 +1794,8 @@ class TvPlayerActivity : Activity() {
                 if (has) setRangeRailLocked(false)
                 v.background = rangeChipBg(selected, has)
                 (v as TextView).setTextColor(
-                    if (has || selected) android.graphics.Color.WHITE else 0xFFE8E8EC.toInt(),
+                    if (has) android.graphics.Color.BLACK
+                    else if (selected) android.graphics.Color.WHITE else 0xFFE8E8EC.toInt(),
                 )
             }
             bindSingleTapActivate { onSelect() }
@@ -1736,8 +1829,7 @@ class TvPlayerActivity : Activity() {
     private fun rangeChipBg(selected: Boolean, focused: Boolean): android.graphics.drawable.GradientDrawable {
         return android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
-            setColor(if (selected) accent else RANGE_CHIP_SURFACE)
-            if (focused) setStroke(dp(2), android.graphics.Color.WHITE)
+            setColor(if (focused) android.graphics.Color.WHITE else if (selected) 0x57FFFFFF else ROW_FILL)
         }
     }
 
@@ -1750,20 +1842,20 @@ class TvPlayerActivity : Activity() {
     ) {
         val row = TextView(this).apply {
             tag = "ep-$index"
-            text = (if (selected) "✓   " else "     ") + label
+            text = label
             setTextColor(if (selected) android.graphics.Color.WHITE else 0xFFB6B6C0.toInt())
-            textSize = 16.5f
+            textSize = 14f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
             isFocusable = true
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            background = pillBg(0x00000000)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = pillBg(if (selected) ROW_SELECTED else ROW_FILL)
             onFocusChangeListener = View.OnFocusChangeListener { v, has ->
                 if (has) setRangeRailLocked(true)
-                v.background = pillBg(if (has) accent else 0x00000000)
+                v.background = pillBg(if (has) android.graphics.Color.WHITE else if (selected) ROW_SELECTED else ROW_FILL)
                 (v as TextView).setTextColor(
-                    if (has) android.graphics.Color.WHITE
+                    if (has) android.graphics.Color.BLACK
                     else if (selected) android.graphics.Color.WHITE else 0xFFB6B6C0.toInt(),
                 )
             }
@@ -1789,7 +1881,7 @@ class TvPlayerActivity : Activity() {
             android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+            ).apply { bottomMargin = dp(3) },
         )
     }
 
@@ -1824,6 +1916,9 @@ class TvPlayerActivity : Activity() {
         menuPanel.visibility = View.GONE
         menuContent.removeAllViews()
         resetMenuPanelLayout()
+        (buttonRow as android.view.ViewGroup).descendantFocusability =
+            android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+        circleButtons.forEach { applyCircleFocus(it, false) }
         bumpControls()
         (menuOpener ?: root).requestFocus()
     }
@@ -1946,17 +2041,18 @@ class TvPlayerActivity : Activity() {
 
     private fun menuTitle(title: String) {
         menuContent.addView(TextView(this).apply {
-            text = title
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 22f
+            text = title.uppercase()
+            setTextColor(0x80FFFFFF.toInt())
+            textSize = 12.5f
+            letterSpacing = 0.12f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(4), dp(2), 0, dp(18))
+            setPadding(dp(10), dp(2), 0, dp(6))
         })
     }
 
     private fun buildAvRoot() {
         val p = player ?: return
-        menuTitle("Settings")
+        menuTitle("Audio & Subtitles")
         val groups = p.currentTracks.groups
 
         val audioLabel = selectedTrackLabel(groups, C.TRACK_TYPE_AUDIO)
@@ -2494,7 +2590,7 @@ class TvPlayerActivity : Activity() {
     private fun sectionHeader(title: String) {
         menuContent.addView(TextView(this).apply {
             text = title.uppercase()
-            setTextColor(accent)
+            setTextColor(0x80FFFFFF.toInt())
             textSize = 12.5f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             letterSpacing = 0.09f
@@ -2509,12 +2605,13 @@ class TvPlayerActivity : Activity() {
             orientation = android.widget.LinearLayout.HORIZONTAL
             isFocusable = true
             isFocusableInTouchMode = true
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = pillBg(0x00000000)
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            background = pillBg(ROW_FILL)
             addView(TextView(this@TvPlayerActivity).apply {
                 text = label
+                tag = "label"
                 setTextColor(android.graphics.Color.WHITE)
-                textSize = 16.5f
+                textSize = 14f
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
                 )
@@ -2523,14 +2620,16 @@ class TvPlayerActivity : Activity() {
                 addView(TextView(this@TvPlayerActivity).apply {
                     text = trailing
                     setTextColor(0x8CFFFFFF.toInt())
-                    textSize = 15f
+                    textSize = 13f
                     tag = "trailing"
                 })
             }
             onFocusChangeListener = View.OnFocusChangeListener { v, has ->
-                v.background = pillBg(if (has) accent else 0x00000000)
-                val trail = (v as android.widget.LinearLayout).findViewWithTag<TextView>("trailing")
-                trail?.setTextColor(if (has) android.graphics.Color.WHITE else 0x8CFFFFFF.toInt())
+                v.background = pillBg(if (has) android.graphics.Color.WHITE else ROW_FILL)
+                val lbl = (v as android.widget.LinearLayout).findViewWithTag<TextView>("label")
+                lbl?.setTextColor(if (has) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                val trail = v.findViewWithTag<TextView>("trailing")
+                trail?.setTextColor(if (has) 0x99000000.toInt() else 0x8CFFFFFF.toInt())
             }
             bindSingleTapActivate {
                 lastFocusLabel = label
@@ -2543,7 +2642,7 @@ class TvPlayerActivity : Activity() {
             android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+            ).apply { bottomMargin = dp(3) },
         )
     }
 
@@ -2554,17 +2653,17 @@ class TvPlayerActivity : Activity() {
         onSelect: () -> Unit,
     ) {
         val row = TextView(this).apply {
-            text = (if (selected) "✓   " else "     ") + label
+            text = label
             setTextColor(if (selected) android.graphics.Color.WHITE else 0xFFB6B6C0.toInt())
-            textSize = 16.5f
+            textSize = 14f
             if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
             isFocusable = true
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            background = pillBg(0x00000000)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = pillBg(if (selected) ROW_SELECTED else ROW_FILL)
             onFocusChangeListener = View.OnFocusChangeListener { v, has ->
-                v.background = pillBg(if (has) accent else 0x00000000)
+                v.background = pillBg(if (has) android.graphics.Color.WHITE else if (selected) ROW_SELECTED else ROW_FILL)
                 (v as TextView).setTextColor(
-                    if (has) android.graphics.Color.WHITE
+                    if (has) android.graphics.Color.BLACK
                     else if (selected) android.graphics.Color.WHITE else 0xFFB6B6C0.toInt()
                 )
             }
@@ -2581,12 +2680,12 @@ class TvPlayerActivity : Activity() {
             android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+            ).apply { bottomMargin = dp(3) },
         )
     }
 
     private fun pillBg(color: Int) = android.graphics.drawable.GradientDrawable().apply {
-        cornerRadius = dp(12).toFloat()
+        cornerRadius = dp(18).toFloat() // rows are full pills inside the rounded popover
         setColor(color)
     }
 
@@ -2598,6 +2697,9 @@ class TvPlayerActivity : Activity() {
         playerView.keepSubtitlesInViewport()
         loading = findViewById(R.id.loading)
         skipButton = findViewById(R.id.skip_button)
+        skipIcon = findViewById(R.id.skip_icon)
+        skipTitle = findViewById(R.id.skip_title)
+        skipSub = findViewById(R.id.skip_sub)
         menuPanel = findViewById(R.id.menu_panel)
         menuContent = findViewById(R.id.menu_content)
         controls = findViewById(R.id.controls)
@@ -2616,6 +2718,16 @@ class TvPlayerActivity : Activity() {
         btnAspectRatio = findViewById(R.id.btn_ratio)
         btnMegaskip = findViewById(R.id.btn_megaskip)
         btnSpeed = findViewById(R.id.btn_speed)
+        btnMore = findViewById(R.id.btn_more)
+        btnHint = findViewById(R.id.btn_hint)
+        actionRow = findViewById(R.id.action_row)
+        bottomBlock = findViewById(R.id.bottom_block)
+        pauseSheet = findViewById(R.id.pause_sheet)
+        nextCard = findViewById(R.id.next_card)
+        nextIcon = findViewById(R.id.next_icon)
+        nextTitle = findViewById(R.id.next_title)
+        nextSub = findViewById(R.id.next_sub)
+        seekPreview = TvSeekPreview(controls as android.widget.FrameLayout)
         btnSeekBackward = findViewById(R.id.btn_seek_backward)
         btnSeekForward = findViewById(R.id.btn_seek_forward)
         fillerBadge = findViewById(R.id.filler_badge)
@@ -2642,8 +2754,8 @@ class TvPlayerActivity : Activity() {
     }
 
     private fun styleControls() {
-        timeBar.setPlayedColor(accent)
-        timeBar.setScrubberColor(accent)
+        timeBar.setPlayedColor(android.graphics.Color.WHITE)
+        timeBar.setScrubberColor(android.graphics.Color.WHITE)
         // Accent-tinted, clean loading spinner (premium, not the grey default).
         (loading as? android.widget.ProgressBar)?.indeterminateTintList =
             android.content.res.ColorStateList.valueOf(accent)
@@ -2656,15 +2768,22 @@ class TvPlayerActivity : Activity() {
                 handler.removeCallbacks(commitSeek)
                 cancelAutoHide()
                 showControls()
+                handler.removeCallbacks(endScrubUi)
+                actionRow.alpha = 0f
                 positionText.text = fmt(position)
+                placeElapsed(position, player?.duration ?: 0L)
+                showScrubPreview(position)
             }
 
             override fun onScrubMove(bar: TimeBar, position: Long) {
                 positionText.text = fmt(position)
+                placeElapsed(position, player?.duration ?: 0L)
+                showScrubPreview(position)
             }
 
             override fun onScrubStop(bar: TimeBar, position: Long, canceled: Boolean) {
                 scrubbing = false
+                handler.postDelayed(endScrubUi, 250)
                 if (!canceled) {
                     seekTarget = -1L
                     player?.seekTo(position)
@@ -2674,30 +2793,18 @@ class TvPlayerActivity : Activity() {
             }
         })
 
-        for (b in listOf(
-            btnEpisodes,
-            btnQuality,
-            btnSources,
-            btnAudioSubs,
-            btnNext,
-            btnAspectRatio,
-            btnMegaskip,
-            btnSpeed,
-            btnSeekBackward,
-            btnSeekForward,
-        )) {
+        for (b in circleButtons) {
             // Focusable even in touch mode so requestFocus() works on emulators
             // (real TVs are always in D-pad/non-touch mode anyway).
-            applyPillFocus(b, false)
+            applyCircleFocus(b, false)
             b.onFocusChangeListener = View.OnFocusChangeListener { v, hasFocus ->
-                applyPillFocus(v as TextView, hasFocus)
+                applyCircleFocus(v as ImageView, hasFocus)
                 if (hasFocus) {
-                    // Keep zone in sync for touch focus (D-pad uses enterZone).
-                    focusZone = when (v.id) {
-                        R.id.btn_quality, R.id.btn_sources, R.id.btn_audio_subs -> 1
-                        else -> 2 // episodes / seek / next / megaskip / speed bottom row
-                    }
+                    focusZone = 2
                     cancelAutoHide()
+                    updateHint(v)
+                } else if (currentFocus == null || currentFocus !in circleButtons) {
+                    updateHint(null)
                 }
             }
         }
@@ -2714,11 +2821,16 @@ class TvPlayerActivity : Activity() {
         btnSeekForward.bindSingleTapActivate { seekBy(seekButtonDurationMs) }
         btnMegaskip.bindSingleTapActivate { seekBy(megaSkipSecs * 1000L) }
         btnSpeed.bindSingleTapActivate { openSpeedMenu() }
+        btnMore.bindSingleTapActivate { openMoreMenu() }
         updateSpeedPillLabel()
 
-        applyPillFocus(skipButton, false)
+        applyCardFocus(skipButton, skipIcon, false)
         skipButton.onFocusChangeListener =
-            View.OnFocusChangeListener { v, has -> applyPillFocus(v as TextView, has) }
+            View.OnFocusChangeListener { _, has -> applyCardFocus(skipButton, skipIcon, has) }
+        applyCardFocus(nextCard, nextIcon, false)
+        nextCard.onFocusChangeListener =
+            View.OnFocusChangeListener { _, has -> applyCardFocus(nextCard, nextIcon, has) }
+        nextCard.bindSingleTapActivate { loadEpisode(nextAutoplayIndex()) }
         skipButton.bindSingleTapActivate {
             if (activeSkipEnd > 0) {
                 val end = activeSkipEnd
@@ -2768,27 +2880,101 @@ class TvPlayerActivity : Activity() {
         }
     }
 
-    private fun applyPillFocus(b: TextView, focused: Boolean) {
-        // Minimal glass pill: subtle dark when idle, clean accent fill on focus,
-        // gentle scale — reads premium on a TV instead of chunky.
-        b.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = 100f * resources.displayMetrics.density // fully rounded ends
-            setColor(if (focused) accent else UNFOCUSED_PILL)
+    /** Skip / Up-next card: flat dark fill, thin border; focused = white outline and a solid white icon circle. */
+    private fun applyCardFocus(card: View, icon: ImageView, focused: Boolean) {
+        card.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(POPOVER_FILL)
+            setStroke(if (focused) dp(2) else dp(1), if (focused) android.graphics.Color.WHITE else GLASS_STROKE)
         }
-        b.alpha = if (focused) 1f else 0.92f
-        val scale = if (focused) 1.07f else 1f
-        b.animate().scaleX(scale).scaleY(scale).setDuration(140).start()
+        icon.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if (focused) android.graphics.Color.WHITE else 0x24FFFFFF)
+        }
+        androidx.core.widget.ImageViewCompat.setImageTintList(
+            icon,
+            android.content.res.ColorStateList.valueOf(
+                if (focused) android.graphics.Color.BLACK else android.graphics.Color.WHITE,
+            ),
+        )
+        val scale = if (focused) 1.03f else 1f
+        card.animate().scaleX(scale).scaleY(scale).setDuration(140).start()
+    }
+
+    /** Round control-row button: translucent idle, solid white + black icon when
+     *  focused, brighter idle fill while its popover is open. */
+    private fun applyCircleFocus(b: ImageView, focused: Boolean) {
+        val open = menuOpen && b === menuOpener
+        b.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if (focused || open) android.graphics.Color.WHITE else GLASS_FILL)
+            if (!focused && !open) setStroke(dp(1), GLASS_STROKE)
+        }
+        androidx.core.widget.ImageViewCompat.setImageTintList(
+            b,
+            android.content.res.ColorStateList.valueOf(
+                if (focused || open) android.graphics.Color.BLACK else android.graphics.Color.WHITE,
+            ),
+        )
+        val scale = if (focused || open) 1.06f else 1f
+        b.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+    }
+
+    /** Elapsed time rides under the playhead; clamps so it never runs into -remaining. */
+    private fun placeElapsed(pos: Long, dur: Long) {
+        val w = timeBar.width
+        if (w <= 0 || dur <= 0) { positionText.translationX = 0f; return }
+        positionText.measure(0, 0)
+        val half = positionText.measuredWidth / 2f
+        val maxX = (w - positionText.measuredWidth - durationText.measuredWidth - dp(8)).coerceAtLeast(0).toFloat()
+        positionText.translationX = (w * (pos.toFloat() / dur) - half).coerceIn(0f, maxX)
+    }
+
+    /** Label of the focused round button, centred under it (null = hidden). */
+    private fun updateHint(v: View?) {
+        if (v == null || actionRow.alpha < 0.5f) {
+            btnHint.visibility = View.INVISIBLE
+            return
+        }
+        btnHint.text = v.contentDescription
+        btnHint.visibility = View.VISIBLE
+        bottomBlock.post {
+            val center = actionRow.left + buttonRow.left + v.left + v.width / 2f
+            val max = (bottomBlock.width - btnHint.width).coerceAtLeast(0).toFloat()
+            btnHint.translationX = (center - btnHint.width / 2f).coerceIn(0f, max)
+        }
+    }
+
+    /** Frame + time bubble above the playhead while scrubbing (◀▶ or touch). */
+    private fun showScrubPreview(positionMs: Long) {
+        val p = player ?: return
+        val dur = p.duration
+        if (dur <= 0) return
+        val host = controls as android.widget.FrameLayout
+        val hostLoc = IntArray(2)
+        val barLoc = IntArray(2)
+        host.getLocationInWindow(hostLoc)
+        timeBar.getLocationInWindow(barLoc)
+        val frac = (positionMs.toFloat() / dur).coerceIn(0f, 1f)
+        val cx = (barLoc[0] - hostLoc[0]) + timeBar.width * frac
+        val top = (barLoc[1] - hostLoc[1]).toFloat()
+        seekPreview?.show(positionMs, fmt(positionMs), cx, top)
+        handler.removeCallbacks(endScrubUi)
+        if (!scrubbing) handler.postDelayed(endScrubUi, SCRUB_HIDE_MS)
     }
 
     // ── Controls visibility ──────────────────────────────────────────────────
     private fun showControls() {
-        if (menuOpen) return // never draw the transport controls over an open menu
+        if (pauseSheet.visibility == View.VISIBLE) hidePauseSheet()
+        val wasHidden = controls.visibility != View.VISIBLE
         controls.visibility = View.VISIBLE
         controlsVisible = true
+        // First show after being hidden: pre-decode the frames around the playhead.
+        if (wasHidden) player?.let { seekPreview?.warm(it.currentPosition, it.duration) }
     }
 
     private fun hideControls() {
-        if (rowFocused || scrubbing) return // never yank chrome mid-row / mid-scrub
+        if (rowFocused || scrubbing || menuOpen) return // never yank chrome mid-row / mid-scrub / mid-menu
         controls.visibility = View.GONE
         controlsVisible = false
     }
@@ -2843,7 +3029,9 @@ class TvPlayerActivity : Activity() {
             positionText.text = fmt(pos)
         }
         timeBar.setBufferedPosition(p.bufferedPosition.coerceAtLeast(0))
-        durationText.text = fmt(dur)
+        durationText.text = "-" + fmt((dur - pos).coerceAtLeast(0))
+        placeElapsed(pos, dur)
+        updateNextCard(pos, dur)
     }
 
     // Keep the screen on only while actively playing or buffering, released on
@@ -2857,21 +3045,89 @@ class TvPlayerActivity : Activity() {
                         p.playbackState == Player.STATE_BUFFERING)
     }
 
+    /** Paused (and ready) for a few seconds → show the pause sheet; playing → drop it. */
     private fun updatePlayPauseIcon() {
-        val playing = player?.isPlaying == true
-        if (playing) {
-            if (centerIcon.visibility == View.VISIBLE) {
-                centerIcon.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(160)
-                    .withEndAction { centerIcon.visibility = View.GONE }.start()
-            }
-        } else if (centerIcon.visibility != View.VISIBLE) {
-            centerIcon.visibility = View.VISIBLE
-            centerIcon.alpha = 0f
-            centerIcon.scaleX = 0.6f
-            centerIcon.scaleY = 0.6f
-            centerIcon.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
-                .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+        val p = player
+        handler.removeCallbacks(showPauseSheetRunnable)
+        if (p != null && !p.playWhenReady && p.playbackState == Player.STATE_READY) {
+            handler.postDelayed(showPauseSheetRunnable, PAUSE_SHEET_MS)
+        } else if (pauseSheet.visibility == View.VISIBLE) {
+            pauseSheet.visibility = View.GONE
         }
+    }
+
+    private fun showPauseSheet() {
+        val p = player ?: return
+        if (p.playWhenReady || switching || isFinishing) return
+        // Mid-navigation (row focused, menu open, scrubbing): try again later.
+        if (menuOpen || rowFocused || scrubbing || seekTarget >= 0) {
+            handler.postDelayed(showPauseSheetRunnable, PAUSE_SHEET_MS)
+            return
+        }
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val epLabel = episodeLabels.getOrNull(currentIndex).orEmpty()
+        findViewById<TextView>(R.id.pause_title).text = title
+        findViewById<TextView>(R.id.pause_meta).apply {
+            text = intent.getStringExtra(EXTRA_YEAR).orEmpty()
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        }
+        findViewById<TextView>(R.id.pause_episode).apply {
+            text = epLabel
+            visibility = if (epLabel.isBlank()) View.GONE else View.VISIBLE
+        }
+        findViewById<TextView>(R.id.pause_synopsis).apply {
+            text = intent.getStringExtra(EXTRA_SYNOPSIS).orEmpty().trim()
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        }
+        val cast = (intent.getStringArrayExtra(EXTRA_CAST) ?: emptyArray()).filter { it.isNotBlank() }.take(5)
+        val chips = findViewById<android.widget.LinearLayout>(R.id.pause_cast)
+        chips.removeAllViews()
+        for (name in cast) {
+            chips.addView(TextView(this).apply {
+                text = name
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 13f
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = pillBg(0x1FFFFFFF).apply { cornerRadius = dp(10).toFloat() }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        }
+        val hasCast = cast.isNotEmpty()
+        chips.visibility = if (hasCast) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.pause_cast_label).visibility = if (hasCast) View.VISIBLE else View.GONE
+
+        cancelAutoHide()
+        controls.visibility = View.GONE
+        controlsVisible = false
+        pauseSheet.alpha = 0f
+        pauseSheet.visibility = View.VISIBLE
+        pauseSheet.animate().alpha(1f).setDuration(220).start()
+    }
+
+    /** Drop the sheet; if still paused it returns after the next quiet spell. */
+    private fun hidePauseSheet() {
+        handler.removeCallbacks(showPauseSheetRunnable)
+        pauseSheet.animate().cancel()
+        pauseSheet.visibility = View.GONE
+        val p = player
+        if (p != null && !p.playWhenReady) handler.postDelayed(showPauseSheetRunnable, PAUSE_SHEET_MS * 2)
+    }
+
+    /** "Up next" info card for the last few seconds of an episode. */
+    private fun updateNextCard(pos: Long, dur: Long) {
+        val remaining = dur - pos
+        val show = dur > 0 && currentIndex < episodeCount - 1 && remaining in 1..(UP_NEXT_SECS * 1000) &&
+            !menuOpen && pauseSheet.visibility != View.VISIBLE && skipButton.visibility != View.VISIBLE
+        if (!show) {
+            if (nextCard.visibility == View.VISIBLE) {
+                val wasFocused = nextCard.isFocused
+                nextCard.visibility = View.GONE
+                if (wasFocused) root.requestFocus()
+            }
+            return
+        }
+        nextTitle.text = episodeLabels.getOrNull(nextAutoplayIndex()).orEmpty().ifBlank { "Next episode" }
+        nextSub.text = "Up next · playing in ${(remaining / 1000) + 1}s"
+        if (nextCard.visibility != View.VISIBLE) nextCard.visibility = View.VISIBLE
     }
 
     // ── Playback actions ─────────────────────────────────────────────────────
@@ -2906,10 +3162,11 @@ class TvPlayerActivity : Activity() {
         // Jump the bar + times to the target immediately (updateProgress keeps
         // showing seekTarget until the debounced seek commits), so it feels live.
         updateProgress()
-        seekIndicator.text = fmt(seekTarget)
-        seekIndicator.visibility = View.VISIBLE
-        handler.removeCallbacks(hideSeekIndicator)
-        handler.postDelayed(hideSeekIndicator, 900)
+        // Buttons + title fade out; the preview card rides the playhead.
+        actionRow.animate().cancel()
+        actionRow.alpha = 0f
+        btnHint.visibility = View.INVISIBLE
+        showScrubPreview(seekTarget)
         handler.removeCallbacks(commitSeek)
         handler.postDelayed(commitSeek, 260)
         bumpControls()
@@ -2932,10 +3189,50 @@ class TvPlayerActivity : Activity() {
     }
 
     private fun updateSpeedPillLabel() {
-        btnSpeed.text = if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
+        val label = if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
+        btnSpeed.contentDescription = "Speed $label"
+        if (btnSpeed.isFocused) updateHint(btnSpeed)
     }
 
-    /** Playback speed — same right-side panel as Quality / Audio & Subs. */
+    /** Settings (⋯): aspect ratio, next episode, MegaSkip and the ± seek jumps. */
+    private fun openMoreMenu() = showMenu(btnMore) { buildMoreMenu() }
+
+    private fun rebuildMoreMenu() {
+        focusTarget = null
+        menuContent.removeAllViews()
+        buildMoreMenu()
+        menuContent.post { (focusTarget ?: firstFocusable(menuContent))?.requestFocus() }
+    }
+
+    private fun buildMoreMenu() {
+        menuTitle("Settings")
+        // Only when the video doesn't already fill the screen (else the toggle is a no-op).
+        if (btnAspectRatio.isVisible) {
+            navRow("Aspect ratio", aspectRatios[currentAspectRatio].first) {
+                changeAspectRatio()
+                rebuildMoreMenu()
+            }
+        }
+        if (currentIndex < episodeCount - 1) {
+            navRow("Next episode", episodeLabels.getOrNull(nextAutoplayIndex())) {
+                closeMenu()
+                loadEpisode(nextAutoplayIndex())
+            }
+        }
+        if (btnMegaskip.visibility == View.VISIBLE) {
+            navRow("Skip ahead", "+${megaSkipSecs}s") {
+                closeMenu()
+                seekBy(megaSkipSecs * 1000L)
+            }
+        }
+        if (seekButtonsEnabled) {
+            val secs = (seekButtonDurationMs / 1000L).coerceAtLeast(1L)
+            navRow("Back ${secs}s", null) { closeMenu(); seekBy(-seekButtonDurationMs) }
+            navRow("Forward ${secs}s", null) { closeMenu(); seekBy(seekButtonDurationMs) }
+        }
+    }
+
+    /** Playback speed — same popover as Quality / Audio & Subs. */
     private fun openSpeedMenu() = showMenu(btnSpeed) { buildSpeedMenu() }
 
     private fun buildSpeedMenu() {
@@ -2961,7 +3258,7 @@ class TvPlayerActivity : Activity() {
         showControls()
         focusZone = zone
         cancelAutoHide()
-        (if (zone == 1) btnQuality else btnEpisodes).requestFocus()
+        btnEpisodes.requestFocus()
     }
 
     private fun exitRow() {
@@ -2972,6 +3269,17 @@ class TvPlayerActivity : Activity() {
 
     // ── Key handling ─────────────────────────────────────────────────────────
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Pause sheet up: Back dismisses it; any other key drops it and acts normally.
+        if (pauseSheet.visibility == View.VISIBLE) {
+            if (isBack(event.keyCode)) {
+                if (event.action == KeyEvent.ACTION_UP) handleBack()
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                hidePauseSheet()
+                showControls()
+            }
+        }
         // Options menu open → native focus drives the D-pad. Back closes the menu
         // RIGHT HERE (consuming it).
         if (menuOpen) {
@@ -2983,7 +3291,7 @@ class TvPlayerActivity : Activity() {
         }
         // Skip pill focused: OK jumps past the interval; anything else leaves it
         // and is handled normally (so seeking/controls still work).
-        if (skipButton.isFocused) {
+        if (skipButton.isFocused || nextCard.isFocused) {
             val a = event.action
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
@@ -3030,17 +3338,20 @@ class TvPlayerActivity : Activity() {
 
             // ▼ : video → Skip pill (if up) else bottom row · top row → video.
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (down) when (focusZone) {
-                    0 -> if (skipButton.visibility == View.VISIBLE) skipButton.requestFocus() else enterZone(2)
-                    1 -> exitRow()
+                if (down && focusZone == 0) {
+                    if (skipButton.visibility == View.VISIBLE) skipButton.requestFocus()
+                    else if (nextCard.visibility == View.VISIBLE) nextCard.requestFocus()
+                    else enterZone(2)
                 }
                 return true
             }
             // ▲ : video → top row · bottom row → Skip pill (if up) else video.
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (down) when (focusZone) {
-                    0 -> enterZone(1)
-                    2 -> if (skipButton.visibility == View.VISIBLE) { focusZone = 0; skipButton.requestFocus() } else exitRow()
+                if (down) {
+                    if (focusZone == 0) bumpControls()
+                    else if (skipButton.visibility == View.VISIBLE) { focusZone = 0; skipButton.requestFocus() }
+                    else if (nextCard.visibility == View.VISIBLE) { focusZone = 0; nextCard.requestFocus() }
+                    else exitRow()
                 }
                 return true
             }
@@ -3172,6 +3483,7 @@ class TvPlayerActivity : Activity() {
     // close an open menu, else hide the controls, else exit the player.
     private fun handleBack() {
         when {
+            pauseSheet.visibility == View.VISIBLE -> { hidePauseSheet(); bumpControls() }
             switching && currentUrl == null -> reportAndFinish()
             menuPanel.visibility == View.VISIBLE && avMenuActive && avStack.isNotEmpty() -> popAvOrClose()
             menuPanel.visibility == View.VISIBLE -> closeMenu()
@@ -3196,6 +3508,8 @@ class TvPlayerActivity : Activity() {
         if (active === this) active = null
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        seekPreview?.close()
+        seekPreview = null
         try { loudness?.release() } catch (_: Exception) {}
         loudness = null
         player?.release()
