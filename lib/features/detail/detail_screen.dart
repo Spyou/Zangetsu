@@ -712,8 +712,13 @@ class _DetailViewState extends State<_DetailView>
     super.initState();
     _tint.addListener(_onTintChanged);
     ThemeController.revision.addListener(_onThemeRevision);
-    _loadLogo();
-    _loadTmdbBanner();
+    // The TV page looks up its own logo and a screen-sized backdrop. Running
+    // these too made a TV decode the 4K TMDB original it never shows: about
+    // two seconds of stalled frames and 33 MB of memory per title.
+    if (!sl<AppMode>().isTv) {
+      _loadLogo();
+      _loadTmdbBanner();
+    }
     _schedulePlayerWarmup();
     // Discord Rich Presence: "Looking at <title>" while this detail is open.
     // Phone remote: tell the paired TV which title the phone is looking at,
