@@ -1,0 +1,826 @@
+// Building blocks of the TV detail page: the full-screen backdrop, the title
+// logo, the action buttons, the episode cards and the cast / related rows.
+part of 'detail_screen.dart';
+
+/// Left and right inset of the TV detail content.
+const double _kTvDetailEdge = 48;
+
+/// Width of an episode card on the TV detail page (16:9).
+const double _kTvEpisodeCardWidth = 248;
+
+/// How far from a row's edge a focused card may sit before the row slides.
+const double _kTvDetailRowEdge = 96;
+
+/// Where a focused row sits on screen, as a fraction of the page height.
+const double _kTvDetailRowAlignment = 0.55;
+
+/// The title's wide art behind the whole TV detail page. Uses TMDB's backdrop
+/// when there is one, then the source banner, then a blurred cover; shaded on
+/// the left and bottom so the text reads, and darkened further as the page
+/// scrolls down to the episodes and other rows.
+class _TvDetailBackdrop extends StatefulWidget {
+  const _TvDetailBackdrop({
+    required this.item,
+    required this.banner,
+    required this.cover,
+    required this.headers,
+    required this.scroll,
+  });
+
+  /// The title, used to look up its TMDB backdrop.
+  final MediaItem item;
+
+  /// The source's own wide art, or null.
+  final String? banner;
+
+  /// The poster, used blurred when there is no wide art at all.
+  final String cover;
+
+  /// HTTP headers the source's images need.
+  final Map<String, String>? headers;
+
+  /// The page scroll; the art darkens as it moves down.
+  final ScrollController scroll;
+
+  @override
+  State<_TvDetailBackdrop> createState() => _TvDetailBackdropState();
+}
+
+/// Loads the TMDB backdrop once and swaps it in when it arrives.
+class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
+  String? _tmdbArt;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!sl.isRegistered<TitleLogoService>()) return;
+    sl<TitleLogoService>().bannerFor(widget.item).then((url) {
+      if (mounted && url != null && url.isNotEmpty) {
+        setState(() => _tmdbArt = url);
+      }
+    }, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final wide = _tmdbArt ?? widget.banner;
+    final url = (wide != null && wide.isNotEmpty) ? wide : widget.cover;
+    final blurred = wide == null || wide.isEmpty;
+    final bg = AppColors.bg;
+    Widget art = url.isEmpty
+        ? const SizedBox.expand()
+        : Image(
+            key: ValueKey(url),
+            image: ResizeImage(
+              CachedNetworkImageProvider(
+                url,
+                headers: widget.headers,
+                cacheManager: AppImageCache.cacheManagerOrDefault,
+              ),
+              height: blurred ? 360 : (size.height * dpr).round(),
+              policy: ResizeImagePolicy.fit,
+            ),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox.expand(),
+          );
+    if (blurred && url.isNotEmpty) {
+      art = Opacity(
+        opacity: 0.55,
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: art,
+        ),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          child: SizedBox.expand(key: ValueKey(url), child: art),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                bg.withValues(alpha: 0.96),
+                bg.withValues(alpha: 0.72),
+                bg.withValues(alpha: 0),
+              ],
+              stops: const [0, 0.38, 0.72],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [bg, bg.withValues(alpha: 0)],
+              stops: const [0, 0.5],
+            ),
+          ),
+        ),
+        // Darkens with scrolling so the rows below the info read clearly.
+        AnimatedBuilder(
+          animation: widget.scroll,
+          builder: (_, _) {
+            final offset = widget.scroll.hasClients
+                ? widget.scroll.offset
+                : 0.0;
+            final t = (offset / (size.height * 0.5)).clamp(0.0, 1.0);
+            return ColoredBox(color: bg.withValues(alpha: 0.72 * t));
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// The title's logo art (TMDB), or its name in large type while the logo
+/// loads or when there is none.
+class _TvDetailTitle extends StatefulWidget {
+  const _TvDetailTitle({required this.item, required this.title});
+
+  /// The title, used to look up its logo.
+  final MediaItem item;
+
+  /// The name shown when there is no logo.
+  final String title;
+
+  @override
+  State<_TvDetailTitle> createState() => _TvDetailTitleState();
+}
+
+/// Looks the logo up once, from the cache first.
+class _TvDetailTitleState extends State<_TvDetailTitle> {
+  String? _logo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!sl.isRegistered<TitleLogoService>()) return;
+    final logos = sl<TitleLogoService>();
+    _logo = logos.cachedLogoFor(widget.item);
+    if (_logo != null) return;
+    logos.logoFor(widget.item).then((url) {
+      if (mounted && url != null && url.isNotEmpty) {
+        setState(() => _logo = url);
+      }
+    }, onError: (_) {});
+  }
+
+  /// The name in large type.
+  Widget _text() => Text(
+    widget.title,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: AppText.largeTitle.copyWith(
+      fontSize: 34,
+      height: 1.05,
+      fontWeight: FontWeight.w800,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = _logo;
+    return Semantics(
+      header: true,
+      label: widget.title,
+      child: ExcludeSemantics(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 92, maxWidth: 360),
+          child: logo == null
+              ? _text()
+              : CachedNetworkImage(
+                  imageUrl: logo,
+                  cacheManager: AppImageCache.cacheManagerOrDefault,
+                  fit: BoxFit.contain,
+                  alignment: AlignmentDirectional.bottomStart.resolve(
+                    Directionality.of(context),
+                  ),
+                  fadeOutDuration: const Duration(milliseconds: 150),
+                  placeholder: (_, _) => _text(),
+                  errorWidget: (_, _, _) => _text(),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A TV detail action: the Play pill, or a round icon button that opens out
+/// to show its label while focused. White when focused, glass otherwise.
+class _TvDetailAction extends StatelessWidget {
+  const _TvDetailAction({
+    this.focusKey,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+    this.active = false,
+    this.autofocus = false,
+  });
+
+  /// Key for the focusable button itself.
+  final Key? focusKey;
+
+  /// The button's icon.
+  final IconData icon;
+
+  /// The button's name; always shown on [primary], on focus otherwise.
+  final String label;
+
+  /// What OK does.
+  final VoidCallback onTap;
+
+  /// The wide Play pill.
+  final bool primary;
+
+  /// Tints the icon to show the action is on (in My List, tracked, filtered).
+  final bool active;
+
+  /// Takes focus when the page opens.
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusable(
+      key: focusKey,
+      autofocus: autofocus,
+      variant: TvFocusVariant.none,
+      // Bottom-align against the page so focusing an action always shows the
+      // page from its top.
+      focusScrollAlignment: 1,
+      onTap: onTap,
+      semanticLabel: label,
+      builder: (focused) {
+        final fg = focused ? Colors.black : Colors.white;
+        final showLabel = primary || focused;
+        return AnimatedScale(
+          scale: focused ? 1.05 : 1,
+          duration: const Duration(milliseconds: 140),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 44,
+            padding: EdgeInsets.symmetric(horizontal: showLabel ? 20 : 11),
+            decoration: BoxDecoration(
+              color: focused
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: primary ? 0.22 : 0.12),
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: focused
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: ExcludeSemantics(
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 160),
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 22,
+                      color: active && !focused ? AppColors.accent : fg,
+                    ),
+                    if (showLabel) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A small rounded chip on the TV detail page: a season, an episode range or
+/// Sub / Dub. White while focused, lighter glass when [selected].
+class _TvDetailPill extends StatelessWidget {
+  const _TvDetailPill({
+    this.focusKey,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  /// Key for the focusable chip itself.
+  final Key? focusKey;
+
+  /// The chip's text.
+  final String label;
+
+  /// Whether this is the season / range / version being shown.
+  final bool selected;
+
+  /// What OK does.
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      child: TvFocusable(
+        key: focusKey,
+        variant: TvFocusVariant.none,
+        focusScrollEdgeMargin: _kTvDetailRowEdge,
+        focusScrollAlignment: 0.4,
+        focusScrollCurve: Curves.easeOutCubic,
+        focusScrollDuration: const Duration(milliseconds: 260),
+        onTap: onTap,
+        semanticLabel: label,
+        builder: (focused) => AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: focused
+                ? Colors.white
+                : Colors.white.withValues(alpha: selected ? 0.22 : 0.08),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: ExcludeSemantics(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: focused ? Colors.black : Colors.white,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A light section heading on the TV detail page ("Cast", "Related").
+class _TvDetailSectionTitle extends StatelessWidget {
+  const _TvDetailSectionTitle(this.text);
+
+  /// The heading text.
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(_kTvDetailEdge, 22, 0, 10),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    ),
+  );
+}
+
+/// One episode as a 16:9 card: its still with the number, title, synopsis
+/// and runtime / rating / air date over a shade, a watched mark or progress
+/// bar, and a FILLER tag.
+class _TvDetailEpisodeCard extends StatelessWidget {
+  const _TvDetailEpisodeCard({
+    required this.ep,
+    required this.epNum,
+    required this.title,
+    required this.thumbUrl,
+    required this.headers,
+    required this.filler,
+    required this.watched,
+    required this.inProgress,
+    required this.resume,
+    required this.fraction,
+  });
+
+  final Episode ep;
+
+  /// The number shown on the card.
+  final int epNum;
+
+  /// The episode's own title, without the number.
+  final String title;
+
+  /// The episode still, or the show's cover when there is none.
+  final String thumbUrl;
+  final Map<String, String>? headers;
+  final bool filler;
+  final bool watched;
+  final bool inProgress;
+
+  /// The episode Play continues from.
+  final bool resume;
+
+  /// Watched part of an in-progress episode, 0 to 1.
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    const height = _kTvEpisodeCardWidth * 9 / 16;
+    final unavailable = !ep.available;
+    final desc = (ep.description ?? '').trim();
+    final meta = unavailable
+        ? ep.unavailable!
+        : [
+            if (ep.runtimeMinutes != null) '${ep.runtimeMinutes} min',
+            if (ep.rating != null) '★ ${ep.rating!.toStringAsFixed(1)}',
+            if (ep.date != null && ep.date!.trim().isNotEmpty) ep.date!.trim(),
+          ].join('   ');
+    return SizedBox(
+      width: _kTvEpisodeCardWidth,
+      height: height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: AppColors.surface2),
+            if (thumbUrl.isNotEmpty)
+              Opacity(
+                opacity: watched || unavailable ? 0.5 : 1,
+                child: CachedNetworkImage(
+                  imageUrl: thumbUrl,
+                  cacheManager: AppImageCache.cacheManagerOrDefault,
+                  httpHeaders: headers,
+                  fit: BoxFit.cover,
+                  memCacheWidth:
+                      (_kTvEpisodeCardWidth *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                  errorWidget: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.05),
+                    Colors.black.withValues(alpha: 0.88),
+                  ],
+                  stops: const [0.1, 0.85],
+                ),
+              ),
+            ),
+            if (filler)
+              Positioned(
+                top: 8,
+                left: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      'FILLER',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: watched
+                  ? const Icon(
+                      Icons.check_circle_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    )
+                  : Icon(
+                      Icons.circle_outlined,
+                      color: Colors.white.withValues(alpha: 0.6),
+                      size: 18,
+                    ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: inProgress ? 12 : 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    resume
+                        ? '${context.l10n.episodeLabel(epNum).toUpperCase()}  ·  ${context.l10n.continueWatching.toUpperCase()}'
+                        : context.l10n.episodeLabel(epNum).toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: resume
+                          ? AppColors.accent
+                          : Colors.white.withValues(alpha: 0.7),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (desc.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      desc,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 10.5,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                  if (meta.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (inProgress)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _ThumbnailProgressBar(fraction: fraction),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The cast as a row of round portraits with name and role; OK opens the
+/// person's page when the cast entry links to one.
+class _TvDetailCastRow extends StatelessWidget {
+  const _TvDetailCastRow({required this.cast, required this.onOpen});
+
+  final List<CastMember> cast;
+
+  /// Opens a person's page.
+  final void Function(PersonRef) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SizedBox(
+      height: 128,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: const EdgeInsetsDirectional.only(
+          start: _kTvDetailEdge,
+          end: _kTvDetailEdge * 2,
+          top: 4,
+        ),
+        itemCount: cast.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 18),
+        itemBuilder: (context, i) {
+          final m = cast[i];
+          final ref = m.person;
+          final photo = m.photo;
+          final role = m.role;
+          return TvFocusable(
+            key: ValueKey('tv-cast-$i'),
+            variant: TvFocusVariant.none,
+            focusScrollEdgeMargin: _kTvDetailRowEdge,
+            focusScrollAlignment: _kTvDetailRowAlignment,
+            focusScrollCurve: Curves.easeOutCubic,
+            focusScrollDuration: const Duration(milliseconds: 260),
+            onTap: ref == null ? () {} : () => onOpen(ref),
+            semanticLabel: role == null || role.isEmpty
+                ? m.name
+                : '${m.name}, $role',
+            builder: (focused) => ExcludeSemantics(
+              child: SizedBox(
+                width: 84,
+                child: Column(
+                  children: [
+                    AnimatedScale(
+                      scale: focused ? 1.08 : 1,
+                      duration: const Duration(milliseconds: 160),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: focused ? Colors.white : Colors.transparent,
+                        ),
+                        child: ClipOval(
+                          child: photo != null && photo.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: photo,
+                                  fit: BoxFit.cover,
+                                  memCacheWidth: (72 * dpr).round(),
+                                  placeholder: (_, _) =>
+                                      ColoredBox(color: AppColors.surface2),
+                                  errorWidget: (_, _, _) =>
+                                      const _AvatarFallback(),
+                                )
+                              : const _AvatarFallback(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      m.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (role != null && role.isNotEmpty)
+                      Text(
+                        role,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontSize: 10,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Seasons and related titles as a row of posters with their relation
+/// ("Sequel", "Season 2") above the name; OK opens the title.
+class _TvDetailRelatedRow extends StatelessWidget {
+  const _TvDetailRelatedRow({required this.related, required this.onOpen});
+
+  final List<MediaRelation> related;
+
+  /// Opens a related title.
+  final void Function(MediaRelation) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 96.0;
+    const height = width * 3 / 2;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SizedBox(
+      height: height + 52,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: const EdgeInsetsDirectional.only(
+          start: _kTvDetailEdge,
+          end: _kTvDetailEdge * 2,
+          top: 4,
+        ),
+        itemCount: related.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        itemBuilder: (context, i) {
+          final r = related[i];
+          final cover = r.cover;
+          final tag = r.relation;
+          return TvFocusable(
+            key: ValueKey('tv-rel-$i'),
+            variant: TvFocusVariant.none,
+            focusScrollEdgeMargin: _kTvDetailRowEdge,
+            focusScrollAlignment: _kTvDetailRowAlignment,
+            focusScrollCurve: Curves.easeOutCubic,
+            focusScrollDuration: const Duration(milliseconds: 260),
+            onTap: () => onOpen(r),
+            semanticLabel: tag == null || tag.isEmpty
+                ? r.title
+                : '$tag, ${r.title}',
+            builder: (focused) => ExcludeSemantics(
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnimatedScale(
+                      scale: focused ? 1.06 : 1,
+                      duration: const Duration(milliseconds: 160),
+                      child: Container(
+                        width: width,
+                        height: height,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: focused ? Colors.white : Colors.transparent,
+                            width: 2.5,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: cover != null && cover.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: cover,
+                                  fit: BoxFit.cover,
+                                  memCacheWidth: (width * dpr).round(),
+                                  placeholder: (_, _) =>
+                                      ColoredBox(color: AppColors.surface2),
+                                  errorWidget: (_, _, _) =>
+                                      ColoredBox(color: AppColors.surface2),
+                                )
+                              : ColoredBox(color: AppColors.surface2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    if (tag != null && tag.isNotEmpty)
+                      Text(
+                        tag.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.accent,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    Text(
+                      r.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
