@@ -92,7 +92,7 @@ void main() {
           body: ValueListenableBuilder<Map<String, dynamic>>(
             valueListenable: session.playback,
             builder: (context, state, _) => RemoteKeyboardHost(
-              autoOpen: true,
+              visible: true,
               child: RemotePanel(
                 connected: true,
                 name: 'Living room',
@@ -122,6 +122,12 @@ void main() {
 
   final sheet = find.byType(RemoteKeyboardSheet);
   final keyboardButton = find.text('Keyboard');
+
+  /// Opens the sheet the only way it opens: the Keyboard button.
+  Future<void> openKeyboard(WidgetTester tester) async {
+    await tester.tap(keyboardButton);
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('an older TV shows no keyboard and gets no keyboard actions', (
     tester,
@@ -190,13 +196,39 @@ void main() {
     },
   );
 
-  testWidgets('TV editing auto-opens and typing is coalesced', (tester) async {
+  testWidgets('TV editing never opens the sheet by itself', (tester) async {
     tv
       ..['keyboardVersion'] = 1
       ..['keyboard'] = field();
     await pumpRemote(tester);
     await poll(tester);
     await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    // A new box on the TV (focus passing over it) still does not open it.
+    tv['keyboard'] = field(id: 8);
+    await poll(tester);
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    final badge = tester.widget<Badge>(
+      find.ancestor(
+        of: find.byIcon(Icons.keyboard_alt_outlined),
+        matching: find.byType(Badge),
+      ),
+    );
+    expect(badge.isLabelVisible, isTrue);
+    expect(actions('keyboardOpen'), isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('the button opens the sheet and typing is coalesced', (
+    tester,
+  ) async {
+    tv
+      ..['keyboardVersion'] = 1
+      ..['keyboard'] = field();
+    await pumpRemote(tester);
+    await poll(tester);
+    await openKeyboard(tester);
     expect(sheet, findsOneWidget);
     expect(find.text('Typing on ${session.name}'), findsOneWidget);
     final input = find.byKey(const ValueKey('remoteKeyboardField'));
@@ -224,7 +256,7 @@ void main() {
       ..['keyboard'] = field();
     await pumpRemote(tester);
     await poll(tester);
-    await tester.pumpAndSettle();
+    await openKeyboard(tester);
     await tester.enterText(
       find.byKey(const ValueKey('remoteKeyboardField')),
       'naruto',
@@ -251,7 +283,7 @@ void main() {
       ..['keyboard'] = field();
     await pumpRemote(tester);
     await poll(tester);
-    await tester.pumpAndSettle();
+    await openKeyboard(tester);
     expect(sheet, findsOneWidget);
     tv['keyboard'] = null;
     await poll(tester);
@@ -270,7 +302,7 @@ void main() {
       ..['keyboard'] = field();
     await pumpRemote(tester);
     await poll(tester);
-    await tester.pumpAndSettle();
+    await openKeyboard(tester);
     await tester.tap(find.byTooltip('Close keyboard'));
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
@@ -278,10 +310,12 @@ void main() {
     await poll(tester);
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
-    // A new edit session (new field id) opens it again.
+    // A new edit session (new field id) stays closed until the button.
     tv['keyboard'] = field(id: 8);
     await poll(tester);
     await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    await openKeyboard(tester);
     expect(sheet, findsOneWidget);
     await finish(tester);
   });
@@ -294,7 +328,7 @@ void main() {
       ..['keyboard'] = field();
     await pumpRemote(tester);
     await poll(tester);
-    await tester.pumpAndSettle();
+    await openKeyboard(tester);
     final input = find.byKey(const ValueKey('remoteKeyboardField'));
     await tester.enterText(input, 'hi');
     // Closed inside the input debounce: nothing has been sent yet.
@@ -327,7 +361,7 @@ void main() {
       ..['keyboard'] = field(secure: true, hint: 'Password');
     await pumpRemote(tester);
     await poll(tester);
-    await tester.pumpAndSettle();
+    await openKeyboard(tester);
     final input = find.byKey(const ValueKey('remoteKeyboardField'));
     expect(tester.widget<TextField>(input).obscureText, isTrue);
     await tester.enterText(input, 'hunter2');
