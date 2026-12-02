@@ -162,7 +162,7 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
 }
 
 /// Full-screen art that stays invisible until its first frame is decoded,
-/// then fades in. Art already in memory shows at once. The fade drives the
+/// then fades in, even when it was already in memory. The fade drives the
 /// image's own opacity, so it adds no extra layer on low-end GPUs.
 class _TvFadeInArt extends StatefulWidget {
   const _TvFadeInArt({
@@ -190,22 +190,19 @@ class _TvFadeInArtState extends State<_TvFadeInArt>
     with SingleTickerProviderStateMixin {
   late final AnimationController _fade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 520),
+    duration: const Duration(milliseconds: 600),
   );
   late final Animation<double> _opacity = _fade
-      .drive(CurveTween(curve: Curves.easeOutCubic))
+      .drive(CurveTween(curve: Curves.easeInOut))
       .drive(Tween(begin: 0, end: widget.maxOpacity));
   bool _started = false;
 
-  /// Shows the art: at once when it was already decoded, else with a fade.
-  void _start(bool instant) {
+  /// Fades the art in. Art that was already decoded (a title opened before,
+  /// or a source that hands its picture over at once) fades too, so the page
+  /// never pops its picture in.
+  void _start() {
     if (_started) return;
     _started = true;
-    if (instant) {
-      _fade.value = 1;
-      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onShown());
-      return;
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _fade.forward().whenComplete(() {
@@ -227,8 +224,8 @@ class _TvFadeInArtState extends State<_TvFadeInArt>
     alignment: Alignment.topCenter,
     filterQuality: FilterQuality.medium,
     opacity: _opacity,
-    frameBuilder: (_, child, frame, sync) {
-      if (frame != null) _start(sync);
+    frameBuilder: (_, child, frame, _) {
+      if (frame != null) _start();
       return child;
     },
     errorBuilder: (_, _, _) => const SizedBox.expand(),
