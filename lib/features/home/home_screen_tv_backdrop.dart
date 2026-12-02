@@ -74,7 +74,7 @@ class _TvBackdropStage extends StatefulWidget {
 /// Tracks the title the backdrop shows and loads its art and logo.
 class _TvBackdropStageState extends State<_TvBackdropStage> {
   /// Where the info block starts. The catalogue pills sit top-right, so
-  /// the title art can start near the top like Nuvio's.
+  /// the title art can start near the top.
   static const double _infoTop = 30;
 
   MediaItem? _item;
@@ -334,7 +334,7 @@ class _TvBackdropInfo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ConstrainedBox(
-          // Compact like Nuvio's: the logo labels the title, it does not
+          // Compact: the logo labels the title, it does not
           // dominate the info block.
           constraints: const BoxConstraints(maxHeight: 62, maxWidth: 300),
           child: logoUrl != null && logoUrl!.isNotEmpty

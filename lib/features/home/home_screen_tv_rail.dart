@@ -6,7 +6,7 @@ part of 'home_screen_tv.dart';
 /// One labelled horizontal row of D-pad-focusable poster cards for a [HomeSection].
 /// Public (not `_TvRail`) + [visibleForTesting] so tests can pump it directly.
 /// Size of the TV home's cards relative to the regular TV rows: about
-/// Nuvio's proportions (a poster is roughly an eighth of the screen wide).
+/// a small poster (roughly an eighth of the screen wide).
 const double kTvHomeCardScale = 0.72;
 
 @visibleForTesting
@@ -73,7 +73,7 @@ class TvRail extends StatelessWidget {
       wide: wide,
       item: items.isEmpty ? null : items.first,
     );
-    // The TV home's plain posters are drawn smaller (Nuvio's proportions)
+    // The TV home's plain posters are drawn smaller (roughly an eighth of the screen wide)
     // so more of each row, and more of the next one, fits under the
     // backdrop.
     final cardScale =
@@ -342,7 +342,7 @@ class TvRail extends StatelessWidget {
 
 /// A home poster that widens from portrait to a 16:9 landscape card showing
 /// the title's backdrop art once focus has rested on it for a moment, and
-/// shrinks back as soon as focus leaves — Nuvio's focused-card treatment.
+/// shrinks back as soon as focus leaves — the focused-card treatment.
 ///
 /// The rest of the row slides along as the card widens; the row pins the
 /// focused card to the left, so the extra width opens to the right.
@@ -373,7 +373,7 @@ class _TvWideningPoster extends StatefulWidget {
   /// Widen / shrink animation.
   static const _grow = Duration(milliseconds: 280);
 
-  /// Widened shape: 16:9 at the poster's height, like Nuvio's focused card.
+  /// Widened shape: 16:9 at the poster's height, for the focused card.
   static const _wideAspect = 16 / 9;
 
   @override
@@ -464,7 +464,7 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
 
   /// Widen only once the landscape art is fully downloaded and decoded, so
   /// the card never opens onto an empty or half-loaded picture — until then
-  /// it simply stays portrait, as Nuvio does. A title with no real wide art
+  /// it simply stays portrait. A title with no real wide art
   /// stays portrait.
   Future<void> _widenWhenReady() async {
     if (!mounted || !widget.focused) return;
@@ -558,7 +558,7 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
             ),
-            // The title's logo bottom-left over a soft shade, as on Nuvio's
+            // The title's logo bottom-left over a soft shade on the
             // focused card.
             if (logo != null)
               Positioned(

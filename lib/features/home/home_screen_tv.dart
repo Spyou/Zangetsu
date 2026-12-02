@@ -320,83 +320,88 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
         child: SizedBox(
           key: const ValueKey('tv-home-header'),
           height: 40,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (showSource) ...[
-                const Text(
-                  'Source · ',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                SourceSwitcher(
-                  currentId: sourceId,
-                  onChanged: _selectHomeCatalogueSource,
-                  trailingBuilder: (id) => SourcePickerRowActions(
-                    sourceId: id,
-                    onCloudflareSolved: (solvedId) async {
-                      if (!mounted || solvedId != _sourceCatalogueSourceId) {
-                        return;
-                      }
-                      await _sourceCatalogueController.refresh();
-                    },
+          // Shrinks a touch instead of overflowing on narrower TVs.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (showSource) ...[
+                  const Text(
+                    'Source · ',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                  SourceSwitcher(
+                    currentId: sourceId,
+                    onChanged: _selectHomeCatalogueSource,
+                    trailingBuilder: (id) => SourcePickerRowActions(
+                      sourceId: id,
+                      onCloudflareSolved: (solvedId) async {
+                        if (!mounted || solvedId != _sourceCatalogueSourceId) {
+                          return;
+                        }
+                        await _sourceCatalogueController.refresh();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        tab(
+                          'Anime',
+                          'tv-home-tab-anime',
+                          !_sourceCatalogueSelected &&
+                              ZModePrefs.streamKind == StreamKind.anime,
+                          () => unawaited(
+                            _selectCatalogueTab(kind: StreamKind.anime),
+                          ),
+                        ),
+                        tab(
+                          'Movies & TV',
+                          'tv-home-tab-movie',
+                          !_sourceCatalogueSelected &&
+                              ZModePrefs.streamKind == StreamKind.movie,
+                          () => unawaited(
+                            _selectCatalogueTab(kind: StreamKind.movie),
+                          ),
+                        ),
+                        tab(
+                          'Source Catalogue',
+                          'tv-home-tab-source',
+                          _sourceCatalogueSelected &&
+                              !HomeCataloguePrefs.stremioSelected,
+                          () => unawaited(
+                            _selectCatalogueTab(
+                              catalogue: HomeCatalogueKind.source,
+                            ),
+                          ),
+                        ),
+                        tab(
+                          'Stremio',
+                          'tv-home-tab-stremio',
+                          HomeCataloguePrefs.stremioSelected,
+                          () => unawaited(
+                            _selectCatalogueTab(
+                              catalogue: HomeCatalogueKind.stremio,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
               ],
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      tab(
-                        'Anime',
-                        'tv-home-tab-anime',
-                        !_sourceCatalogueSelected &&
-                            ZModePrefs.streamKind == StreamKind.anime,
-                        () => unawaited(
-                          _selectCatalogueTab(kind: StreamKind.anime),
-                        ),
-                      ),
-                      tab(
-                        'Movies & TV',
-                        'tv-home-tab-movie',
-                        !_sourceCatalogueSelected &&
-                            ZModePrefs.streamKind == StreamKind.movie,
-                        () => unawaited(
-                          _selectCatalogueTab(kind: StreamKind.movie),
-                        ),
-                      ),
-                      tab(
-                        'Source Catalogue',
-                        'tv-home-tab-source',
-                        _sourceCatalogueSelected &&
-                            !HomeCataloguePrefs.stremioSelected,
-                        () => unawaited(
-                          _selectCatalogueTab(
-                            catalogue: HomeCatalogueKind.source,
-                          ),
-                        ),
-                      ),
-                      tab(
-                        'Stremio',
-                        'tv-home-tab-stremio',
-                        HomeCataloguePrefs.stremioSelected,
-                        () => unawaited(
-                          _selectCatalogueTab(
-                            catalogue: HomeCatalogueKind.stremio,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

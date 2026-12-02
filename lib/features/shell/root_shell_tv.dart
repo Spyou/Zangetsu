@@ -491,7 +491,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       variant: TvFocusVariant.none,
       semanticLabel: item.label,
       onTap: () => _onItemSelected(i),
-      // Nuvio-style: a soft rounded pill behind the focused entry (and a
+      // A soft rounded pill behind the focused entry (and a
       // fainter one behind the current page) while the drawer is open.
       builder: (focused) => AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
@@ -681,8 +681,8 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
     },
   );
 
-  /// The Zangetsu mark and name at the top of the open drawer, like the
-  /// app logo at the top of Nuvio's menu. Hidden while the rail is icons.
+  /// The Zangetsu mark and name at the top of the open drawer. Hidden while
+  /// the rail is icons.
   Widget _railLogo() => Padding(
     padding: const EdgeInsets.only(left: _kRailHPad, top: 28),
     child: _dockLabel(

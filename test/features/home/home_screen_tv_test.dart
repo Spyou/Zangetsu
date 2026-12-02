@@ -405,7 +405,7 @@ void main() {
       expect((selected.decoration as BoxDecoration).color, Colors.white);
       expect(
         (selected.decoration as BoxDecoration).borderRadius,
-        BorderRadius.circular(24),
+        BorderRadius.circular(18),
       );
 
       await tester.runAsync(

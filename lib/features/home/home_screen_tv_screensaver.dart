@@ -2,7 +2,7 @@
 part of 'home_screen_tv.dart';
 
 /// How long the TV home must sit without a button press before the
-/// screensaver starts (about what Nuvio waits).
+/// screensaver starts (a typical TV screensaver delay).
 const Duration kTvScreensaverAfter = Duration(minutes: 5);
 
 /// How long each title stays on screen, fades included.
@@ -49,8 +49,8 @@ class _TvScreensaverController {
   void detach() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _idle?.cancel();
+    _context = null; // before _close, so it can't start a new countdown
     _close();
-    _context = null;
   }
 
   bool get _open => _route != null;
@@ -78,6 +78,7 @@ class _TvScreensaverController {
   /// Starts the idle countdown again from zero.
   void _restartIdle() {
     _idle?.cancel();
+    if (_context == null) return; // detached: no more countdowns
     _idle = Timer(kTvScreensaverAfter, _maybeOpen);
   }
 
