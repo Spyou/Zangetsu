@@ -107,8 +107,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   /// loaded page, so its art doesn't load or fade in twice.
   final GlobalKey _backdropKey = GlobalKey(debugLabel: 'tv-detail-backdrop');
 
-  /// Scrolls the whole page; the backdrop darkens as it moves down.
-  final ScrollController _page = ScrollController();
+  /// Scrolls the whole page; the backdrop darkens as it moves down. Moves
+  /// keep their speed when a new press arrives, so fast Up / Down glides.
+  final ScrollController _page = TvSmoothScrollController();
 
   /// Focus area of the first screen (actions, source match line).
   final FocusScopeNode _heroScope = FocusScopeNode(
