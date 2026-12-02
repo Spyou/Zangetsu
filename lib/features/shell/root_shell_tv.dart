@@ -143,6 +143,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Low-end TV boxes have under 2 GB of RAM: the shared 80 MB image cache
+    // was close to a tenth of it and Android killed the app while in use.
+    if (LowEndDevice.isLowEnd) {
+      PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
+    }
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.addListener(_onProfileChanged);
       sl<ViewerProfileStore>().contextRevision.addListener(
