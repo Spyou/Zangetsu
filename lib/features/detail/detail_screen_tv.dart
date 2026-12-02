@@ -96,6 +96,13 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   /// then cast and relations when the title has them).
   int _section = 0;
 
+  /// The first screen as last built, and what it was built from. When cast
+  /// or relations arrive the page rebuilds; if nothing the first screen
+  /// shows has changed, this same widget is reused and its part of the
+  /// tree is skipped instead of being built again.
+  Widget? _heroCache;
+  List<Object?>? _heroInputs;
+
   /// Keeps the backdrop the same widget from the loading screen into the
   /// loaded page, so its art doesn't load or fade in twice.
   final GlobalKey _backdropKey = GlobalKey(debugLabel: 'tv-detail-backdrop');
@@ -718,12 +725,16 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                     children: [
                       _TvDetailTitle(item: item, title: item.title),
                       const SizedBox(height: 24),
-                      SizedBox(
-                        width: 26,
-                        height: 26,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white.withValues(alpha: 0.85),
+                      // Its own layer, so each turn of the spinner repaints
+                      // only the spinner, not the art and title around it.
+                      RepaintBoundary(
+                        child: SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
                         ),
                       ),
                     ],
@@ -852,153 +863,192 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
 
     final size = MediaQuery.sizeOf(context);
-    final hero = SizedBox(
-      height: size.height,
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          _kTvDetailEdge,
-          24,
-          size.width * 0.38,
-          30,
-        ),
-        child: FocusScope(
-          node: _heroScope,
-          onKeyEvent: _onHeroKey,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _TvDetailTitle(item: item, title: detail.title),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  _TvDetailAction(
-                    focusKey: const ValueKey('tv-detail-play'),
-                    icon: Icons.play_arrow_rounded,
-                    label: buttonLabel,
-                    primary: true,
-                    autofocus: true,
-                    onTap: play,
-                  ),
-                  _TvDetailAction(
-                    focusKey: const ValueKey('tv-detail-download'),
-                    icon: Icons.download_rounded,
-                    label: context.l10n.download,
-                    onTap: download,
-                  ),
-                  _TvDetailAction(
-                    focusKey: const ValueKey('tv-detail-mylist'),
-                    icon: _inMyList ? Icons.check_rounded : Icons.add_rounded,
-                    label: _status?.shortLabel ?? context.l10n.myList,
-                    active: _inMyList,
-                    onTap: () => _openListSheet(detail),
-                  ),
-                  if (_trackingAvailable(detail))
-                    _TvDetailAction(
-                      focusKey: const ValueKey('tv-detail-tracking'),
-                      icon: _tracked
-                          ? Icons.published_with_changes_rounded
-                          : Icons.sync_rounded,
-                      label: context.l10n.tracking,
-                      active: _tracked,
-                      onTap: () => _openTrackingSheet(detail),
-                    ),
-                  if (eps.length > 1)
-                    _TvDetailAction(
-                      focusKey: const ValueKey('tv-detail-ep-search'),
-                      icon: _epQuery.isEmpty
-                          ? Icons.search_rounded
-                          : Icons.filter_alt_rounded,
-                      label: _epQuery.isEmpty
-                          ? context.l10n.searchEpisodes
-                          : context.l10n.searchColon(_epQuery),
-                      active: _epQuery.isNotEmpty,
-                      onTap: _openEpisodeSearch,
-                    ),
-                ],
+    final heroInputs = <Object?>[
+      detail,
+      buttonLabel,
+      _inMyList,
+      _status,
+      _tracked,
+      _epQuery,
+      category,
+      resumeIdx,
+      size,
+      eps.length,
+      _trackingAvailable(detail),
+      Localizations.localeOf(context),
+    ];
+    final cached = _heroCache;
+    final hero =
+        cached != null &&
+            _heroInputs != null &&
+            listEquals(heroInputs, _heroInputs)
+        ? cached
+        : _heroCache = SizedBox(
+            height: size.height,
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                _kTvDetailEdge,
+                24,
+                size.width * 0.38,
+                30,
               ),
-              // Z Mode: matched source + "Wrong title?", same as the phone.
-              if (ZmodeIds.isZ(item.url)) ...[
-                const SizedBox(height: 12),
-                MatchLine(
-                  canonical: ZmodeIds.parseShow(item.url)!,
-                  title: detail.title,
-                  altTitle: detail.englishTitle,
-                  malId: detail.malId,
-                  metadataAliases: [
-                    if (detail.englishTitle != null) detail.englishTitle!,
-                    if (detail.nativeTitle != null) detail.nativeTitle!,
-                    ...detail.synonyms,
-                  ],
-                ),
-              ],
-              if (synopsis.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                // Three lines here; "Show more" takes you to the Details
-                // section below, which has the whole text.
-                _TvDetailSynopsis(text: synopsis, onShowMore: _showDetails),
-              ],
-              if (metaParts.isNotEmpty || score != null) ...[
-                const SizedBox(height: 14),
-                Row(
+              child: FocusScope(
+                node: _heroScope,
+                onKeyEvent: _onHeroKey,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        metaParts.join('  •  '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.72),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    _TvDetailTitle(item: item, title: detail.title),
+                    const SizedBox(height: 20),
+                    // The buttons and lines below rise in one after another.
+                    _TvRise(
+                      delay: Duration.zero,
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        children: [
+                          _TvDetailAction(
+                            focusKey: const ValueKey('tv-detail-play'),
+                            icon: Icons.play_arrow_rounded,
+                            label: buttonLabel,
+                            primary: true,
+                            autofocus: true,
+                            onTap: play,
+                          ),
+                          _TvDetailAction(
+                            focusKey: const ValueKey('tv-detail-download'),
+                            icon: Icons.download_rounded,
+                            label: context.l10n.download,
+                            onTap: download,
+                          ),
+                          _TvDetailAction(
+                            focusKey: const ValueKey('tv-detail-mylist'),
+                            icon: _inMyList
+                                ? Icons.check_rounded
+                                : Icons.add_rounded,
+                            label: _status?.shortLabel ?? context.l10n.myList,
+                            active: _inMyList,
+                            onTap: () => _openListSheet(detail),
+                          ),
+                          if (_trackingAvailable(detail))
+                            _TvDetailAction(
+                              focusKey: const ValueKey('tv-detail-tracking'),
+                              icon: _tracked
+                                  ? Icons.published_with_changes_rounded
+                                  : Icons.sync_rounded,
+                              label: context.l10n.tracking,
+                              active: _tracked,
+                              onTap: () => _openTrackingSheet(detail),
+                            ),
+                          if (eps.length > 1)
+                            _TvDetailAction(
+                              focusKey: const ValueKey('tv-detail-ep-search'),
+                              icon: _epQuery.isEmpty
+                                  ? Icons.search_rounded
+                                  : Icons.filter_alt_rounded,
+                              label: _epQuery.isEmpty
+                                  ? context.l10n.searchEpisodes
+                                  : context.l10n.searchColon(_epQuery),
+                              active: _epQuery.isNotEmpty,
+                              onTap: _openEpisodeSearch,
+                            ),
+                        ],
                       ),
                     ),
-                    if (score != null && score > 0) ...[
-                      const SizedBox(width: 12),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF5C518),
-                          borderRadius: BorderRadius.circular(4),
+                    // Z Mode: matched source + "Wrong title?", same as the phone.
+                    if (ZmodeIds.isZ(item.url)) ...[
+                      const SizedBox(height: 12),
+                      MatchLine(
+                        canonical: ZmodeIds.parseShow(item.url)!,
+                        title: detail.title,
+                        altTitle: detail.englishTitle,
+                        malId: detail.malId,
+                        metadataAliases: [
+                          if (detail.englishTitle != null) detail.englishTitle!,
+                          if (detail.nativeTitle != null) detail.nativeTitle!,
+                          ...detail.synonyms,
+                        ],
+                      ),
+                    ],
+                    if (synopsis.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      // Three lines here; "Show more" takes you to the Details
+                      // section below, which has the whole text.
+                      _TvRise(
+                        delay: const Duration(milliseconds: 90),
+                        child: _TvDetailSynopsis(
+                          text: synopsis,
+                          onShowMore: _showDetails,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          child: Text(
-                            (score / 10).toStringAsFixed(1),
-                            style: const TextStyle(
-                              color: Colors.black,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
+                      ),
+                    ],
+                    if (metaParts.isNotEmpty || score != null) ...[
+                      const SizedBox(height: 14),
+                      _TvRise(
+                        delay: const Duration(milliseconds: 160),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                metaParts.join('  •  '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                             ),
+                            if (score != null && score > 0) ...[
+                              const SizedBox(width: 12),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF5C518),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  child: Text(
+                                    (score / 10).toStringAsFixed(1),
+                                    style: const TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (facts.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _TvRise(
+                        delay: const Duration(milliseconds: 220),
+                        child: Text(
+                          facts.join('   ·   '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 12,
                           ),
                         ),
                       ),
                     ],
                   ],
                 ),
-              ],
-              if (facts.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  facts.join('   ·   '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+              ),
+            ),
+          );
+    _heroInputs = heroInputs;
 
     final versions = <Widget>[
       if (showSubDubFor(detail))
@@ -1099,80 +1149,99 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _TvDetailSections(
-                          labels: [for (final s in sections) s.$1],
-                          selected: section,
-                          onSelect: (i) => setState(() => _section = i),
+                        // Each part below the first screen is built a moment
+                        // after the one before, once the buttons have risen in,
+                        // so the page never builds everything in one frame.
+                        _TvLater(
+                          delay: const Duration(milliseconds: 420),
+                          child: _TvDetailSections(
+                            labels: [for (final s in sections) s.$1],
+                            selected: section,
+                            onSelect: (i) => setState(() => _section = i),
+                          ),
                         ),
                         // Switching sections cross-fades the rows with a
                         // short rise while the page height eases to fit.
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 320),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 300),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            layoutBuilder: (current, previous) => Stack(
-                              alignment: Alignment.topLeft,
-                              children: [
-                                // The fading-out rows must not take focus.
-                                // Same wrapper and key on both sides, so a
-                                // row is kept, not rebuilt, as it leaves.
-                                for (final p in previous)
-                                  ExcludeFocus(key: ValueKey(p.key), child: p),
-                                if (current != null)
-                                  ExcludeFocus(
-                                    key: ValueKey(current.key),
-                                    excluding: false,
-                                    child: current,
-                                  ),
-                              ],
-                            ),
-                            transitionBuilder: (child, anim) => FadeTransition(
-                              opacity: anim,
-                              child: SlideTransition(
-                                position: Tween(
-                                  begin: const Offset(0, 0.06),
-                                  end: Offset.zero,
-                                ).animate(anim),
-                                child: child,
+                        _TvLater(
+                          delay: const Duration(milliseconds: 520),
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 300),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.topLeft,
+                                children: [
+                                  // The fading-out rows must not take focus.
+                                  // Same wrapper and key on both sides, so a
+                                  // row is kept, not rebuilt, as it leaves.
+                                  for (final p in previous)
+                                    ExcludeFocus(
+                                      key: ValueKey(p.key),
+                                      child: p,
+                                    ),
+                                  if (current != null)
+                                    ExcludeFocus(
+                                      key: ValueKey(current.key),
+                                      excluding: false,
+                                      child: current,
+                                    ),
+                                ],
                               ),
-                            ),
-                            child: KeyedSubtree(
-                              key: ValueKey('tv-detail-body-$section'),
-                              child: sections[section].$2(),
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween(
+                                        begin: const Offset(0, 0.06),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: KeyedSubtree(
+                                key: ValueKey('tv-detail-body-$section'),
+                                child: sections[section].$2(),
+                              ),
                             ),
                           ),
                         ),
                         // Below the section pills, not one of them: the full
                         // synopsis and every fact about the title.
-                        _TvDetailInfo(
-                          focusNode: _detailsFocus,
-                          scroll: _page,
-                          synopsis: synopsis,
-                          facts: [
-                            if (sourceName.isNotEmpty)
-                              (context.l10n.playerInfoSource, sourceName),
-                            if (statusStr.isNotEmpty)
-                              (context.l10n.status, statusStr),
-                            if ((detail.year ?? '').isNotEmpty)
-                              (context.l10n.year, detail.year!),
-                            if (!detail.isFilm && eps.isNotEmpty)
-                              (context.l10n.episodes, '${eps.length}'),
-                            if (detail.studios.isNotEmpty)
-                              (context.l10n.studio, detail.studios.join(', ')),
-                            if (detail.genres.isNotEmpty)
-                              (context.l10n.genres, detail.genres.join(', ')),
-                            if (score != null && score > 0)
-                              ('Score', (score / 10).toStringAsFixed(1)),
-                            if ((detail.englishTitle ?? '').isNotEmpty &&
-                                detail.englishTitle != detail.title)
-                              ('English', detail.englishTitle!),
-                            if ((detail.nativeTitle ?? '').isNotEmpty)
-                              ('Native', detail.nativeTitle!),
-                          ],
+                        _TvLater(
+                          delay: const Duration(milliseconds: 640),
+                          child: _TvDetailInfo(
+                            focusNode: _detailsFocus,
+                            scroll: _page,
+                            synopsis: synopsis,
+                            facts: [
+                              if (sourceName.isNotEmpty)
+                                (context.l10n.playerInfoSource, sourceName),
+                              if (statusStr.isNotEmpty)
+                                (context.l10n.status, statusStr),
+                              if ((detail.year ?? '').isNotEmpty)
+                                (context.l10n.year, detail.year!),
+                              if (!detail.isFilm && eps.isNotEmpty)
+                                (context.l10n.episodes, '${eps.length}'),
+                              if (detail.studios.isNotEmpty)
+                                (
+                                  context.l10n.studio,
+                                  detail.studios.join(', '),
+                                ),
+                              if (detail.genres.isNotEmpty)
+                                (context.l10n.genres, detail.genres.join(', ')),
+                              if (score != null && score > 0)
+                                ('Score', (score / 10).toStringAsFixed(1)),
+                              if ((detail.englishTitle ?? '').isNotEmpty &&
+                                  detail.englishTitle != detail.title)
+                                ('English', detail.englishTitle!),
+                              if ((detail.nativeTitle ?? '').isNotEmpty)
+                                ('Native', detail.nativeTitle!),
+                            ],
+                          ),
                         ),
                       ],
                     ),

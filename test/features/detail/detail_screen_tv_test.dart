@@ -354,6 +354,8 @@ void main() {
         child: const MaterialApp(home: DetailScreenTv(item: _testItem)),
       ),
     );
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.byKey(const ValueKey('tv-ep-2')), findsOneWidget);
     final dubChip = find.byKey(const ValueKey('tv-version-1'));
@@ -404,6 +406,8 @@ void main() {
         ),
       );
       await tester.pump(); // let BlocBuilder resolve
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
       expect(prefetches, isNotEmpty);
       expect(prefetches, everyElement('/e1'));
 
@@ -465,6 +469,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Season 1 and Season 2 chips must be present and be TvFocusables.
       expect(find.byKey(const ValueKey('tv-season-1')), findsOneWidget);
@@ -524,6 +530,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
     // Related titles sit behind the Relations pill (the last section pill).
     expect(find.byKey(const ValueKey('tv-rel-0')), findsNothing);
@@ -563,6 +571,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.byType(MatchLine), findsNothing);
   });
@@ -581,6 +591,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Play button — autofocused, label is the visible button text ('Play',
       // no watch history in this fixture).
@@ -662,6 +674,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Only ONE node carries each season label — the chip's own "Season N"
       // Text is excluded so semanticLabel is the sole announcement.
@@ -698,6 +712,8 @@ void main() {
           ),
         );
         await tester.pump();
+        // The rows below the first screen are built a moment later.
+        await tester.pump(const Duration(milliseconds: 700));
 
         bool focusedIn(String key) {
           final ctx = tester.binding.focusManager.primaryFocus?.context;
@@ -783,6 +799,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pump(); // let _ensureFiller setState land
 
     expect(find.text('FILLER'), findsNWidgets(2));
@@ -817,6 +835,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       expect(find.byKey(const ValueKey('tv-range-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('tv-range-1')), findsOneWidget);
@@ -847,6 +867,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       expect(find.byKey(const ValueKey('tv-range-0')), findsNothing);
       expect(find.byKey(const ValueKey('tv-ep-0')), findsOneWidget);
@@ -893,6 +915,8 @@ void main() {
       ),
     );
     await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.byKey(const ValueKey('tv-ep-54')), findsOneWidget);
     expect(find.byKey(const ValueKey('tv-ep-0')), findsNothing);
