@@ -1212,7 +1212,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   Widget _inlineBody(BuildContext context) {
     final hasQuery = _query.isNotEmpty;
     final content = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(36, 22, 36, 16),
+      // Same gap from the dock as the row titles on Home.
+      padding: const EdgeInsets.fromLTRB(12, 22, 28, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
