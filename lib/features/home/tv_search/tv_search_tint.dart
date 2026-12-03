@@ -59,8 +59,9 @@ class TvSearchTint {
   static String? _shownKey;
 
   /// Switches to [item]'s backdrop. TMDB's wide backdrop is asked for first
-  /// (cached after the first time), like Home; if it is not there quickly,
-  /// the title's own banner or cover is used instead.
+  /// (cached after the first time), like Home; the title's own banner, or
+  /// its cover shown soft, is used only when TMDB has none. The previous
+  /// backdrop stays on screen meanwhile.
   static Future<void> _show(MediaItem item) async {
     final key = '${item.sourceId}:${item.id}';
     if (key == _shownKey) return;
@@ -70,7 +71,7 @@ class TvSearchTint {
       try {
         wide = await sl<TitleLogoService>()
             .bannerFor(item)
-            .timeout(const Duration(milliseconds: 400));
+            .timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
     if (_shownKey != key) return;
@@ -153,28 +154,7 @@ class TvSearchBackdropTint extends StatelessWidget {
                 right: 0,
                 width: artW,
                 height: artH,
-                child: ValueListenableBuilder<TvSearchTintArt?>(
-                  valueListenable: TvSearchTint.art,
-                  builder: (context, art, _) => AnimatedSwitcher(
-                    duration: Duration(
-                      milliseconds: MediaQuery.disableAnimationsOf(context)
-                          ? 0
-                          : 450,
-                    ),
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: [...previous, ?current],
-                    ),
-                    child: art == null
-                        ? const SizedBox.expand(key: ValueKey('no-backdrop'))
-                        : _BackdropArt(
-                            key: ValueKey(art.url),
-                            art: art,
-                            width: artW,
-                            height: artH,
-                          ),
-                  ),
-                ),
+                child: _LoadedBackdrop(width: artW, height: artH),
               ),
               // Fade the art into the page from the left and from below.
               IgnorePointer(
@@ -222,6 +202,103 @@ class TvSearchBackdropTint extends StatelessWidget {
 /// enough that stretching it reads as a soft blur, with no blur filter.
 const int _kSoftArtHeight = 28;
 
+/// Shows the [TvSearchTint] art, but swaps to new art only once its picture
+/// has loaded, so the previous backdrop stays up while the next one loads
+/// instead of the page going blank or showing a placeholder.
+class _LoadedBackdrop extends StatefulWidget {
+  const _LoadedBackdrop({required this.width, required this.height});
+
+  final double width;
+  final double height;
+
+  @override
+  State<_LoadedBackdrop> createState() => _LoadedBackdropState();
+}
+
+class _LoadedBackdropState extends State<_LoadedBackdrop> {
+  /// Art on screen now.
+  TvSearchTintArt? _shown;
+
+  /// Art being loaded to replace [_shown].
+  ImageStream? _loading;
+  ImageStreamListener? _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    TvSearchTint.art.addListener(_onArt);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shown == null && _loading == null) _onArt();
+  }
+
+  @override
+  void dispose() {
+    TvSearchTint.art.removeListener(_onArt);
+    _stopLoading();
+    super.dispose();
+  }
+
+  void _stopLoading() {
+    final l = _listener;
+    if (l != null) _loading?.removeListener(l);
+    _loading = null;
+    _listener = null;
+  }
+
+  /// Starts loading the new art; it replaces the shown art once ready.
+  void _onArt() {
+    if (!mounted) return;
+    final next = TvSearchTint.art.value;
+    _stopLoading();
+    if (next == _shown) return;
+    if (next == null) {
+      setState(() => _shown = null);
+      return;
+    }
+    final stream = _BackdropArt.providerFor(
+      next,
+      widget.width,
+      widget.height,
+      MediaQuery.devicePixelRatioOf(context),
+    ).resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener(
+      (_, _) {
+        _stopLoading();
+        if (mounted) setState(() => _shown = next);
+      },
+      // A picture that fails to load leaves the previous backdrop up.
+      onError: (_, _) => _stopLoading(),
+    );
+    _loading = stream;
+    _listener = listener;
+    stream.addListener(listener);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final art = _shown;
+    return AnimatedSwitcher(
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 450,
+      ),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: art == null
+          ? const SizedBox.expand(key: ValueKey('no-backdrop'))
+          : _BackdropArt(
+              key: ValueKey(art.url),
+              art: art,
+              width: widget.width,
+              height: widget.height,
+            ),
+    );
+  }
+}
+
 /// The backdrop picture, decoded at the box's height (never upscaled) so
 /// wide art keeps its detail; a portrait cover is decoded tiny and dimmed so
 /// it reads as mood.
@@ -237,19 +314,31 @@ class _BackdropArt extends StatelessWidget {
   final double width;
   final double height;
 
+  /// The image for [art] in a [width] x [height] box, the same one the
+  /// backdrop draws, so loading it ahead fills the image cache for the draw.
+  static ImageProvider providerFor(
+    TvSearchTintArt art,
+    double width,
+    double height,
+    double dpr,
+  ) {
+    final soft = art.coverOnly;
+    return ResizeImage(
+      // Asked from TMDB at the size the screen needs, not the 4K original.
+      nativeCoverProvider(
+        tvArtUrl(art.url, soft ? 100 : width * dpr),
+        art.headers,
+      ),
+      height: soft ? _kSoftArtHeight : (height * dpr).round(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final soft = art.coverOnly;
     return Image(
-      image: ResizeImage(
-        // Asked from TMDB at the size the screen needs, not the 4K original.
-        nativeCoverProvider(
-          tvArtUrl(art.url, soft ? 100 : width * dpr),
-          art.headers,
-        ),
-        height: soft ? _kSoftArtHeight : (height * dpr).round(),
-      ),
+      image: providerFor(art, width, height, dpr),
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,
