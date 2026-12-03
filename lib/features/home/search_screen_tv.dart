@@ -10,6 +10,8 @@ import '../../core/profiles/viewer_profile.dart';
 import '../../core/playback/search_history.dart';
 import '../../core/playback/search_scope.dart';
 import '../../core/playback/search_prefs.dart';
+import '../../core/playback/search_source_prefs.dart';
+import '../../core/state/active_source_cubit.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
@@ -33,6 +35,7 @@ import '../../core/zmode/metadata_provider_prefs.dart';
 import '../detail/detail_screen.dart';
 import 'genres_screen_tv.dart';
 import 'tv_search/tv_glass_pill.dart';
+import 'tv_search/tv_sources_page.dart';
 import 'tv_search_input_screen.dart';
 import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
@@ -344,12 +347,12 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     if (!_newSearch && _isLibrary) applyMetaFilters(context, _metaFilters);
   }
 
-  /// Filters & Genres, Sources and (for an all-sources search) the All /
-  /// Current source scope, as compact glass pills beside the Search pill.
+  /// Filters & Genres and Sources as compact glass pills beside the Search
+  /// pill. Which sources an all-sources search covers is picked on the
+  /// Sources page.
   Widget _newSearchControls() {
     final l10n = context.l10n;
     final count = metaFilterActiveCount(_metaFilters);
-    final showScope = !_isLibrary && _pinnedSourceId == null;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -367,45 +370,20 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
           if (_currentTarget != null) ...[
             const SizedBox(width: 8),
             BlocBuilder<SearchBloc, SearchState>(
-              buildWhen: (a, b) => a.switchedSourceId != b.switchedSourceId,
+              buildWhen: (a, b) =>
+                  a.switchedSourceId != b.switchedSourceId ||
+                  a.currentSourceOnly != b.currentSourceOnly,
               builder: (context, _) => TvGlassPill(
                 key: const ValueKey('tv-search-target'),
                 label: l10n.sources,
                 semanticLabel: _targetLabel,
-                leading: _TargetBadge(name: _targetName(_currentTarget!)),
+                leading: _TargetBadge(name: _sourcesBadge(_currentTarget!)),
                 trailingIcon: Icons.expand_more_rounded,
                 horizontalPadding: 12,
-                onTap: _openTargetPicker,
+                onTap: _openSourcesPage,
               ),
             ),
           ],
-          if (showScope)
-            BlocBuilder<SearchBloc, SearchState>(
-              buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
-              builder: (context, state) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(width: 8),
-                  TvGlassPill(
-                    key: const ValueKey('tv-search-scope-all'),
-                    label: l10n.allSources,
-                    selected: !state.currentSourceOnly,
-                    onTap: () => context.read<SearchBloc>().add(
-                      const SearchScopeChanged(false),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TvGlassPill(
-                    key: const ValueKey('tv-search-scope-current'),
-                    label: l10n.currentSource,
-                    selected: state.currentSourceOnly,
-                    onTap: () => context.read<SearchBloc>().add(
-                      const SearchScopeChanged(true),
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
@@ -841,10 +819,10 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         : '${context.l10n.searching} ${_targetName(target)}';
   }
 
-  /// Targets the picker and the phone remote offer: metadata providers,
-  /// Stremio, all sources (only when Z Mode is off) and installed sources.
-  List<SearchTarget> _targets() =>
-      tvSearchTargets(includeAllSources: !ZModePrefs.enabled);
+  /// Targets the picker, the Sources page and the phone remote offer:
+  /// metadata providers, Stremio, all sources (several sources at once, in
+  /// Z Mode too) and installed sources.
+  List<SearchTarget> _targets() => tvSearchTargets(includeAllSources: true);
 
   /// What the phone remote shows for this search: the current target and
   /// every target it can switch to (`{id, name, sources: [{id, name}]}`).
@@ -888,6 +866,93 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         TvSearchSourceBridge.instance.detach(this);
       }
     });
+  }
+
+  /// Source ids an all-sources search covers now: just the Home source in
+  /// current-source mode, else every listed source not switched off.
+  Set<String> _allSourcesOn(List<SearchTarget> targets) {
+    final bloc = context.read<SearchBloc>();
+    if (bloc.state.currentSourceOnly) {
+      return {SearchTarget.source(sl<ActiveSourceCubit>().state).id};
+    }
+    final prefs = sl<SearchSourcePrefs>();
+    return {
+      for (final t in targets)
+        if (t.sourceId case final id? when prefs.isIncluded(id)) t.id,
+    };
+  }
+
+  /// Badge on the Sources pill: the target's name, or "N sources" when an
+  /// all-sources search covers several.
+  String _sourcesBadge(SearchTarget target) {
+    if (target != const SearchTarget.allSources()) return _targetName(target);
+    final on = _allSourcesOn(_targets());
+    return on.length == 1
+        ? _targetName(SearchTarget.fromId(on.first) ?? target)
+        : context.l10n.sourcesCount(on.length);
+  }
+
+  /// Opens the full-screen Sources page and applies what was turned on.
+  Future<void> _openSourcesPage() async {
+    final targets = _targets();
+    if (targets.isEmpty) return;
+    final current = _currentTarget;
+    final on = current == null
+        ? <String>{}
+        : current == const SearchTarget.allSources()
+        ? _allSourcesOn(targets)
+        : {current.id};
+    final picked = await showTvSourcesPage(
+      context,
+      entries: tvSourceEntries(context, targets, _targetName),
+      initialOn: on,
+    );
+    if (picked == null || !mounted) return;
+    await _applySources(targets, picked);
+  }
+
+  /// Runs this search on the [on] targets: a catalogue provider or a single
+  /// source directly, several sources as an all-sources search limited to
+  /// them (saved as the search-source choice, like the phone's).
+  Future<void> _applySources(List<SearchTarget> targets, Set<String> on) async {
+    SearchTarget? firstProvider;
+    final ids = <String>[];
+    final all = <String>[];
+    for (final t in targets) {
+      if (t.isMetadata) {
+        firstProvider ??= t;
+        if (on.contains(t.id)) return _switchTarget(t);
+      } else if (t.sourceId case final id?) {
+        all.add(id);
+        if (on.contains(t.id)) ids.add(id);
+      }
+    }
+    if (ids.isEmpty) {
+      if (firstProvider != null) _switchTarget(firstProvider);
+      return;
+    }
+    if (ids.length == 1) return _switchTarget(SearchTarget.source(ids.first));
+    final prefs = sl<SearchSourcePrefs>();
+    await prefs.setManyIncluded(ids, true);
+    await prefs.setManyIncluded(all.where((id) => !ids.contains(id)), false);
+    if (!mounted) return;
+    const target = SearchTarget.allSources();
+    if (_currentTarget != target) {
+      await sl<SearchPrefs>().setCurrentSourceOnly(false);
+      _switchTarget(target);
+      return;
+    }
+    // Same all-sources search, new set of sources: search again in place.
+    final bloc = context.read<SearchBloc>();
+    if (bloc.state.currentSourceOnly) {
+      bloc.add(const SearchScopeChanged(false));
+      return;
+    }
+    final query = _controller.text.trim().isNotEmpty
+        ? _controller.text.trim()
+        : bloc.state.query.trim();
+    if (query.isNotEmpty) bloc.add(SearchRunRequested(query));
+    setState(() {});
   }
 
   /// D-pad list of everything this search can run on, focus on the current

@@ -1853,6 +1853,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get turnAllOff => 'Tout désactiver';
 
   @override
+  String get turnedOn => 'Turned on';
+
+  @override
+  String get moreSources => 'More sources';
+
+  @override
+  String get findASource => 'Find a source';
+
+  @override
+  String get infoAndSearch => 'Info & search';
+
+  @override
+  String sourcesOnCount(int on, int total) {
+    return 'Pick where search looks · $on of $total on';
+  }
+
+  @override
   String get extensionsUpdated => 'Extensions mises à jour';
 
   @override

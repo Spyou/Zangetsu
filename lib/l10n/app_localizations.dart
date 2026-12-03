@@ -3526,6 +3526,36 @@ abstract class AppLocalizations {
   /// **'Turn all off'**
   String get turnAllOff;
 
+  /// No description provided for @turnedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned on'**
+  String get turnedOn;
+
+  /// No description provided for @moreSources.
+  ///
+  /// In en, this message translates to:
+  /// **'More sources'**
+  String get moreSources;
+
+  /// No description provided for @findASource.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a source'**
+  String get findASource;
+
+  /// No description provided for @infoAndSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Info & search'**
+  String get infoAndSearch;
+
+  /// No description provided for @sourcesOnCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick where search looks · {on} of {total} on'**
+  String sourcesOnCount(int on, int total);
+
   /// No description provided for @extensionsUpdated.
   ///
   /// In en, this message translates to:

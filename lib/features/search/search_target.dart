@@ -85,8 +85,8 @@ String searchTargetName(SearchTarget target, {required String allSources}) {
 /// providers for the current browse kind (saved one first), Stremio when an
 /// addon is enabled, all sources, then each installed source for the mode.
 ///
-/// [includeAllSources] adds the all-sources entry (used when Z Mode is off,
-/// where a plain search covers every source).
+/// [includeAllSources] adds the all-sources entry (the TV search always asks
+/// for it: the Sources page turns several sources on through it).
 List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
   final providers = <PreferredProvider>[];
   if (sl.isRegistered<MetadataRepository>()) {

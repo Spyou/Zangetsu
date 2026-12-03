@@ -290,9 +290,7 @@ class _SearchScreenState extends State<SearchScreen> {
       // changed, source removed) falls back to following Home.
       final picked = _tvTarget;
       if (picked != null &&
-          !tvSearchTargets(
-            includeAllSources: !ZModePrefs.enabled,
-          ).contains(picked)) {
+          !tvSearchTargets(includeAllSources: true).contains(picked)) {
         _tvTarget = null;
         _carryQuery = null;
         _carryFilters = null;
