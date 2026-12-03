@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -217,18 +218,17 @@ void main() {
       );
       expect(longArt, shortArt);
       expect(longArt.width / longArt.height, closeTo(2 / 3, 0.001));
-      final image = tester.widget<Image>(
+      // The art is disk-cached and decoded at card size.
+      final image = tester.widget<CachedNetworkImage>(
         find.descendant(
           of: find.byKey(
             const ValueKey('tv-recommendation-art-metadata-tanya'),
           ),
-          matching: find.byType(Image),
+          matching: find.byType(CachedNetworkImage),
         ),
       );
-      expect(
-        ((image.image as ResizeImage).imageProvider as NetworkImage).url,
-        tanya.cover,
-      );
+      expect(image.imageUrl, tanya.cover);
+      expect(image.memCacheWidth, isNotNull);
       // Top to bottom: the one-row keyboard, the pills row, the suggestion
       // chips, then the result cards, all inside a 500 px tall screen.
       final keyboard = tester.getRect(
