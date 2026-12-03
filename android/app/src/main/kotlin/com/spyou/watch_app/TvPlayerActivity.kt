@@ -255,6 +255,15 @@ class TvPlayerActivity : Activity() {
             "volume" -> p.volume = command.getInt("value").coerceIn(0, 100) / 100f
             // The phone's Info button: show the same Info popover on the TV.
             "info" -> { showControls(); openInfoPanel() }
+            // The phone's Info sheet scrolled: move the TV's Info panel to the same spot
+            // (`fraction` 0 = top, 1 = bottom).
+            "infoScroll" -> if (menuOpen && menuOpener === btnInfo) {
+                val scroll = menuPanel as android.widget.ScrollView
+                val range = (menuContent.height - scroll.height + scroll.paddingTop + scroll.paddingBottom).coerceAtLeast(0)
+                scroll.smoothScrollTo(0, (command.optDouble("fraction", 0.0).coerceIn(0.0, 1.0) * range).toInt())
+            }
+            // The phone's Info sheet closed: close the TV's Info panel too.
+            "infoClose" -> if (menuOpen && menuOpener === btnInfo) closeMenu()
             "episode" -> {
                 val index = command.getInt("index")
                 require(index in 0 until episodeCount) { "No episode in that direction" }
