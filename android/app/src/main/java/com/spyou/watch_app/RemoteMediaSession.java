@@ -15,12 +15,12 @@ import org.json.JSONObject;
 /**
  * Mirrors the TV's playback state into an Android {@link MediaSession} so lock-screen, quick
  * settings and OEM media capsules show it, and routes their buttons back to the TV through
- * {@link RemoteCompanionBridge}. Uses remote (relative) volume playback; no audio focus or
+ * {@link RemoteCompanionBridge}. Uses remote volume playback set to the TV's own level; no audio focus or
  * silent audio, because the phone is controlling a TV, not playing anything. Owned by
  * {@link RemoteConnectionService}.
  */
 final class RemoteMediaSession {
-    /** The system media session and its relative remote volume control. */
+    /** The system media session and its TV volume slider (0-100). */
     private final MediaSession session;
     private final VolumeProvider volume;
     /** Shared result sink for bridge calls: failures are only logged, nothing awaits them. */
@@ -37,9 +37,19 @@ final class RemoteMediaSession {
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setSessionActivity(PendingIntent.getActivity(context, 0,
             new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        volume = new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+        volume = new VolumeProvider(VolumeProvider.VOLUME_CONTROL_ABSOLUTE, 100, 50) {
             @Override public void onAdjustVolume(int direction) {
                 if (direction != 0) control(direction > 0 ? "volumeUp" : "volumeDown");
+            }
+            @Override public void onSetVolumeTo(int level) {
+                int value = Math.max(0, Math.min(100, level));
+                setCurrentVolume(value);
+                localVolumeAt = SystemClock.elapsedRealtime();
+                pendingVolume = value;
+                if (!volumeQueued) {
+                    volumeQueued = true;
+                    main.postDelayed(sendVolume, 120);
+                }
             }
         };
         session.setPlaybackToRemote(volume);
@@ -53,6 +63,19 @@ final class RemoteMediaSession {
             @Override public void onSeekTo(long position) { request("seek", "positionMs", Math.max(0, position)); }
         });
     }
+    /** Main-thread handler that batches slider drags into one TV request at a time. */
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** Latest slider level waiting to be sent, and whether a send is queued. */
+    private int pendingVolume;
+    private boolean volumeQueued;
+    /** When the slider was last moved here; TV reports just after are older than it. */
+    private long localVolumeAt;
+    /** Sends the latest slider level to the TV as {@code systemVolumeTo}. */
+    private final Runnable sendVolume = () -> {
+        volumeQueued = false;
+        request("systemVolumeTo", "value", pendingVolume);
+    };
+
     /** Session token used by the service notification's MediaStyle. */
     MediaSession.Token token() { return session.getSessionToken(); }
     /** Routes a transport/volume action as a {@code control} MethodCall to the remote bridge. */
@@ -75,7 +98,7 @@ final class RemoteMediaSession {
     /**
      * Publishes receiver metadata and position, and deactivates the session outside TV playback.
      * Reads the companion state JSON keys active, playerForeground, playing, buffering, title,
-     * episodeLabel, durationMs, positionMs and volume (0-100).
+     * episodeLabel, durationMs, positionMs and tvVolume (0-100).
      */
     void update(JSONObject state) {
         boolean active = state.optBoolean("active") && state.optBoolean("playerForeground");
@@ -96,7 +119,10 @@ final class RemoteMediaSession {
                 PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD)
             .setState(status, Math.max(0, state.optLong("positionMs")), playing && status != PlaybackState.STATE_BUFFERING ? 1 : 0, SystemClock.elapsedRealtime())
             .build());
-        volume.setCurrentVolume(Math.max(0, Math.min(100, state.optInt("volume", 50))));
+        // The TV's own volume, so the slider matches it; held while the slider is moving.
+        if (state.has("tvVolume") && SystemClock.elapsedRealtime() - localVolumeAt > 1500) {
+            volume.setCurrentVolume(Math.max(0, Math.min(100, state.optInt("tvVolume"))));
+        }
         session.setActive(true);
     }
     /** Releases the system session when the owning connection service ends. */
