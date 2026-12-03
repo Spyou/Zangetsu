@@ -107,4 +107,54 @@ void main() {
     );
     expect(flips, isEmpty);
   });
+
+  group('searchSources', () {
+    late List<Set<String>> applied;
+
+    /// Attaches a page that records the Sources sheet's picks.
+    void attachSources() {
+      applied = [];
+      bridge.attach(
+        owner,
+        snapshot: () => {
+          'id': 'all',
+          'name': 'All sources',
+          'sources': const [],
+          'on': const ['first'],
+        },
+        onSwitch: (_) {},
+        onSources: applied.add,
+        changes: changes.stream,
+      );
+    }
+
+    test('runs the search on every id turned on', () {
+      attachSources();
+      final reply = bridge.handleSources({
+        'ids': ['meta:anilist', 'first', 'films'],
+      });
+      expect(applied, [
+        {'meta:anilist', 'first', 'films'},
+      ]);
+      expect(reply['ok'], isTrue);
+      expect(reply['searchSource'], isA<Map>());
+    });
+
+    test('nothing turned on is refused', () {
+      attachSources();
+      expect(() => bridge.handleSources({'ids': const []}), throwsStateError);
+      expect(() => bridge.handleSources({}), throwsStateError);
+      expect(applied, isEmpty);
+    });
+
+    test('a page that cannot take several sources refuses', () {
+      attach();
+      expect(
+        () => bridge.handleSources({
+          'ids': ['first'],
+        }),
+        throwsStateError,
+      );
+    });
+  });
 }

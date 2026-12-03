@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -965,18 +967,31 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
 
   /// What the phone remote shows for this search: the current target and
   /// every target it can switch to (`{id, name, sources: [{id, name}]}`),
-  /// plus `filters` (`{count, groups}`) when Filters & Genres can apply.
+  /// plus `filters` (`{count, groups}`) when Filters & Genres can apply, and
+  /// the Sources page's cards (`entries`: `[{id, name, subtitle, kind}]`)
+  /// with the ids turned on now (`on`) for the phone's Sources sheet.
   Map<String, dynamic>? _remoteSnapshot() {
     if (!mounted) return null;
     final current = _currentTarget;
     if (current == null) return null;
     final filters = _remoteFilters();
+    final targets = _targets();
     return {
       'id': current.id,
       'name': _targetName(current),
       'sources': [
-        for (final t in _targets()) {'id': t.id, 'name': _targetName(t)},
+        for (final t in targets) {'id': t.id, 'name': _targetName(t)},
       ],
+      'entries': [
+        for (final e in tvSourceEntries(context, targets, _targetName))
+          {
+            'id': e.id,
+            'name': e.name,
+            'subtitle': e.subtitle,
+            'kind': e.kind.name,
+          },
+      ],
+      'on': [..._sourcesOnNow(targets)],
       'filters': ?filters,
     };
   }
@@ -1003,6 +1018,15 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
             _switchTarget(target);
           },
           onFilter: _onRemoteFilter,
+          // The phone's Sources sheet: the same rules as the TV page.
+          onSources: (ids) {
+            final targets = _targets();
+            final known = {for (final t in targets) t.id};
+            if (!ids.every(known.contains)) {
+              throw StateError('That source is not available on the TV.');
+            }
+            unawaited(_applySources(targets, ids));
+          },
           // Only what the snapshot shows; results streaming in from each
           // source must not rebuild and re-send it.
           changes: context
@@ -1039,6 +1063,16 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     };
   }
 
+  /// Target ids this search runs on now, as the Sources page (TV or phone)
+  /// shows them turned on.
+  Set<String> _sourcesOnNow(List<SearchTarget> targets) {
+    final current = _currentTarget;
+    if (current == null) return <String>{};
+    return current == const SearchTarget.allSources()
+        ? _allSourcesOn(targets)
+        : {current.id};
+  }
+
   /// Badge on the Sources pill: the target's name, or "N sources" when an
   /// all-sources search covers several.
   String _sourcesBadge(SearchTarget target) {
@@ -1053,16 +1087,10 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   Future<void> _openSourcesPage() async {
     final targets = _targets();
     if (targets.isEmpty) return;
-    final current = _currentTarget;
-    final on = current == null
-        ? <String>{}
-        : current == const SearchTarget.allSources()
-        ? _allSourcesOn(targets)
-        : {current.id};
     final picked = await showTvSourcesPage(
       context,
       entries: tvSourceEntries(context, targets, _targetName),
-      initialOn: on,
+      initialOn: _sourcesOnNow(targets),
     );
     if (!mounted) return;
     if (picked != null) await _applySources(targets, picked);

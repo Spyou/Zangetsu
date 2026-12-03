@@ -1012,9 +1012,12 @@ class AppleCompanion {
       'openFromPhone',
       'searchSource',
       'searchFilters',
+      'searchSources',
     ].contains(action)) {
       if (catalogue == null) throw StateError('Catalogue is not ready');
-      if ((action == 'searchSource' || action == 'searchFilters') &&
+      if ((action == 'searchSource' ||
+              action == 'searchFilters' ||
+              action == 'searchSources') &&
           playerActive) {
         throw StateError('Open Search on the TV first.');
       }

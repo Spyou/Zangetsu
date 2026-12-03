@@ -253,6 +253,9 @@ class CompanionCatalogue {
       case 'searchFilters':
         // Phone remote flipping a Filters & Genres choice on TV Search.
         return TvSearchSourceBridge.instance.handleFilter(request);
+      case 'searchSources':
+        // Phone remote's Sources sheet: several sources/catalogues at once.
+        return TvSearchSourceBridge.instance.handleSources(request);
       default:
         throw StateError('Unsupported catalogue command');
     }

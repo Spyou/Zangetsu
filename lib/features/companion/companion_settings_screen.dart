@@ -7,6 +7,7 @@ import 'remote_picker_sheet.dart';
 import 'remote_prefs.dart';
 import 'remote_keyboard.dart';
 import 'remote_info_sheet.dart';
+import 'remote_sources_sheet.dart';
 import 'remote_tv_settings_sheet.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -301,6 +302,17 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
   /// Lets the user pick another source for the TV Search page from the
   /// `searchSource` the TV reported, then tells the TV to switch to it.
   Future<void> _switchTvSearchSource() async {
+    // A TV that sends its Sources cards gets the full Sources sheet: any
+    // mix turned on, searched once on Done.
+    final entries = remoteSourceEntries(_playback.value);
+    if (entries != null && entries.isNotEmpty) {
+      return RemoteSourcesSheet.show(
+        context,
+        entries: entries,
+        initialOn: remoteSourcesOn(_playback.value),
+        send: (ids) => _command('searchSources', values: {'ids': ids.toList()}),
+      );
+    }
     final info = _playback.value['searchSource'];
     if (info is! Map || info['sources'] is! List) return;
     final sources = [

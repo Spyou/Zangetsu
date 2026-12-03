@@ -558,7 +558,7 @@ object CompanionReceiver {
                         override fun notImplemented() { done(keyboardRefused()) }
                     })
                 }
-            } else if (action == "searchSource" || action == "searchFilters") {
+            } else if (action == "searchSource" || action == "searchFilters" || action == "searchSources") {
                 // Switches the open TV Search page's source or flips one of its filters; Dart answers {ok, searchSource} or {error}.
                 val bridge = channel ?: error("Catalogue is not ready")
                 check(CompanionVisibility.foreground && !CompanionVisibility.playerForeground) { "Open Search on the TV first." }
