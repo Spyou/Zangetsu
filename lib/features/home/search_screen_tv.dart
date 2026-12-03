@@ -398,7 +398,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       return cached.$3;
     }
     final json = {
-      'count': metaFilterActiveCount(_metaFilters),
+      'count': _activeFilterEntries().length,
       'groups': [
         for (final g in metaFilterGroups(context, kind, _metaFilters))
           g.toJson(),
@@ -416,7 +416,8 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   /// Sources page.
   Widget _newSearchControls() {
     final l10n = context.l10n;
-    final count = metaFilterActiveCount(_metaFilters);
+    // One per chip shown (each genre counts), like the Filters page.
+    final count = _activeFilterEntries().length;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
