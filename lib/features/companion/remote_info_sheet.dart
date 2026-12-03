@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -21,29 +23,85 @@ List<({String label, String value})> remoteInfoRows(
 
 /// Quick Info sheet on the phone remote: what the TV is playing (provider,
 /// server, Sub/Dub, quality and stream details), the same rows as the TV
-/// player's Info panel, kept up to date from the remote's state.
-class RemoteInfoSheet extends StatelessWidget {
+/// player's Info panel, kept up to date from the remote's state. Scrolling it
+/// scrolls the TV's Info panel along, and closing it closes the TV's too.
+class RemoteInfoSheet extends StatefulWidget {
   /// Creates the sheet body; use [show] to open it.
-  const RemoteInfoSheet({super.key, required this.playback});
+  const RemoteInfoSheet({super.key, required this.playback, this.onScroll});
 
   /// The remote's latest TV state.
   final ValueListenable<Map<String, dynamic>> playback;
 
-  /// Opens the sheet over [context].
+  /// Called with how far down the list is (0 top, 1 bottom) as it scrolls.
+  final ValueChanged<double>? onScroll;
+
+  /// Opens the sheet over [context]. [onScroll] follows the list's scroll
+  /// position and [onClose] runs once the sheet is closed.
   static Future<void> show(
     BuildContext context, {
     required ValueListenable<Map<String, dynamic>> playback,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: RemotePickerSheet.background,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => RemoteInfoSheet(playback: playback),
-  );
+    ValueChanged<double>? onScroll,
+    VoidCallback? onClose,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: RemotePickerSheet.background,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => RemoteInfoSheet(playback: playback, onScroll: onScroll),
+    );
+    onClose?.call();
+  }
+
+  @override
+  State<RemoteInfoSheet> createState() => _RemoteInfoSheetState();
+}
+
+class _RemoteInfoSheetState extends State<RemoteInfoSheet> {
+  final _scroll = ScrollController();
+
+  /// Sends the scroll position at most every 80 ms while the list moves, and
+  /// once more where it stops, so the TV follows without a flood of requests.
+  Timer? _throttle;
+  double? _lastSent;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScrolled);
+  }
+
+  @override
+  void dispose() {
+    _throttle?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScrolled() {
+    if (widget.onScroll == null || _throttle != null) return;
+    _send();
+    _throttle = Timer(const Duration(milliseconds: 80), () {
+      _throttle = null;
+      _send();
+    });
+  }
+
+  void _send() {
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    final fraction = p.maxScrollExtent <= 0
+        ? 0.0
+        : (p.pixels / p.maxScrollExtent).clamp(0.0, 1.0);
+    if (fraction == _lastSent) return;
+    _lastSent = fraction;
+    widget.onScroll?.call(fraction);
+  }
 
   /// Heading plus one glass row per Info entry, at most 70% of the screen.
   @override
   Widget build(BuildContext context) {
+    final playback = widget.playback;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -76,6 +134,7 @@ class RemoteInfoSheet extends StatelessWidget {
                 else
                   Flexible(
                     child: ListView(
+                      controller: _scroll,
                       shrinkWrap: true,
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                       children: [

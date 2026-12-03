@@ -1080,7 +1080,13 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
       case 'info':
         // The TV opens its own Info panel too, so both screens match.
         unawaited(_command('info'));
-        RemoteInfoSheet.show(context, playback: _playback);
+        RemoteInfoSheet.show(
+          context,
+          playback: _playback,
+          onScroll: (fraction) =>
+              unawaited(_command('infoScroll', values: {'fraction': fraction})),
+          onClose: () => unawaited(_command('infoClose')),
+        );
       case 'tvSettings':
         RemoteTvSettingsSheet.show(
           context,
