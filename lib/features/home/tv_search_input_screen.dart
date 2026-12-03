@@ -115,6 +115,9 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
 
   /// Waits for focus to rest on a result card before the backdrop follows.
   Timer? _backdropSettle;
+
+  /// The card [_backdropSettle] is waiting on.
+  MediaItem? _backdropSettleItem;
   int _recommendSeq = 0;
   List<MediaItem> _recommendations = const [];
   bool _loadingRecommendations = false;
@@ -693,7 +696,7 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                   canRequestFocus: false,
                   skipTraversal: true,
                   onFocusChange: (has) =>
-                      has ? _followFocus(item) : _backdropSettle?.cancel(),
+                      has ? _followFocus(item) : _unfollowFocus(item),
                   child: card,
                 ),
         );
@@ -1372,9 +1375,20 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   /// [TvSearchTint.settle], so moving along the row stays smooth.
   void _followFocus(MediaItem item) {
     _backdropSettle?.cancel();
+    _backdropSettleItem = item;
     _backdropSettle = Timer(TvSearchTint.settle, () {
+      _backdropSettleItem = null;
       if (mounted) TvSearchTint.follow(item);
     });
+  }
+
+  /// Focus left [item]'s card. Only stops the wait when it was for that
+  /// card: moving along a row, the next card can report focus before the
+  /// last one reports losing it, and must keep its wait.
+  void _unfollowFocus(MediaItem item) {
+    if (!identical(_backdropSettleItem, item)) return;
+    _backdropSettle?.cancel();
+    _backdropSettleItem = null;
   }
 
   /// Id of the first result that last tinted the page, so the tint is only
