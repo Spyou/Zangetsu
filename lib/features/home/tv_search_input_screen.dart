@@ -1290,8 +1290,18 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     );
     return Stack(
       fit: StackFit.expand,
+      // The backdrop reaches past this page into the shell's top and right
+      // padding, like Home's, so it meets the screen edges instead of
+      // sitting in a box.
+      clipBehavior: Clip.none,
       children: [
-        const Positioned.fill(child: TvSearchBackdropTint()),
+        const Positioned(
+          top: -TvSearchBackdropTint.bleed,
+          right: -TvSearchBackdropTint.bleed,
+          left: 0,
+          bottom: 0,
+          child: TvSearchBackdropTint(),
+        ),
         Align(alignment: Alignment.topLeft, child: content),
       ],
     );
@@ -1313,15 +1323,22 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     });
   }
 
+  /// True for the New search page shown inline in the TV shell.
+  bool get _inlineCompact => widget.inlineSearch && widget.compactStyle;
+
   @override
   Widget build(BuildContext context) {
     final scaffold = Scaffold(
       key: const ValueKey('tv-search-input-screen'),
       // The inline layout paints its own tinted background.
-      backgroundColor: widget.inlineSearch && widget.compactStyle
-          ? Colors.transparent
-          : AppColors.bg,
+      backgroundColor: _inlineCompact ? Colors.transparent : AppColors.bg,
+      // The inline page lines up with Home inside the shell's own inset; a
+      // SafeArea here boxed the backdrop in and pushed the content right.
       body: SafeArea(
+        left: !_inlineCompact,
+        top: !_inlineCompact,
+        right: !_inlineCompact,
+        bottom: !_inlineCompact,
         child: FocusScope(
           node: _keyboardFocus,
           onFocusChange: (focused) {

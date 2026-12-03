@@ -81,6 +81,10 @@ class TvSearchBackdropTint extends StatelessWidget {
   /// Opacity of the stretched art under the dark gradient.
   final double strength;
 
+  /// How far the backdrop reaches past the search page into the TV shell's
+  /// top and right padding, the same as Home's backdrop.
+  static const double bleed = 24;
+
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
