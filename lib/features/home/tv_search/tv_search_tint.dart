@@ -37,8 +37,9 @@ class TvSearchTint {
   static void releasePick() => _pinned = false;
 
   /// How long focus must rest on a card before the backdrop follows it, so
-  /// running along a row doesn't load every backdrop on the way.
-  static const settle = Duration(milliseconds: 330);
+  /// running along a row doesn't load every backdrop on the way. The same
+  /// wait as Home's backdrop.
+  static const settle = Duration(milliseconds: 300);
 
   /// Follows focus: shows [item]'s backdrop once focus has rested on its
   /// card for [settle] (the page owns that timer). Does not pin it, so new
@@ -58,14 +59,17 @@ class TvSearchTint {
   /// Key of the title whose art is shown or being looked up.
   static String? _shownKey;
 
-  /// Switches to [item]'s backdrop. TMDB's wide backdrop is asked for first
-  /// (cached after the first time), like Home; the title's own banner, or
-  /// its cover shown soft, is used only when TMDB has none. The previous
-  /// backdrop stays on screen meanwhile.
+  /// Switches to [item]'s backdrop the way Home does: the title's own wide
+  /// banner straight away when it has one, then TMDB's sharper backdrop
+  /// (cached after the first time) once it arrives. A title with only a
+  /// cover waits for TMDB and shows the cover soft only when TMDB has
+  /// nothing. The previous backdrop stays on screen meanwhile.
   static Future<void> _show(MediaItem item) async {
     final key = '${item.sourceId}:${item.id}';
     if (key == _shownKey) return;
     _shownKey = key;
+    final own = TvSearchTintArt.of(item);
+    if (own != null && !own.coverOnly && own != art.value) art.value = own;
     String? wide;
     if (sl.isRegistered<TitleLogoService>()) {
       try {
@@ -77,7 +81,7 @@ class TvSearchTint {
     if (_shownKey != key) return;
     final next = wide != null && wide.isNotEmpty
         ? TvSearchTintArt(wide, null)
-        : TvSearchTintArt.of(item);
+        : own;
     if (next != art.value) art.value = next;
   }
 }
