@@ -822,6 +822,8 @@ class TvNativePlayer {
     // ("Sub", "Dub (English)"); empty when the source doesn't say.
     'serverName': src.label?.trim() ?? '',
     'audioTag': audioTag(src) ?? '',
+    // Sub/Dub of this mirror, for the phone remote's Sources list.
+    if (src.kind != AudioKind.unknown) 'kind': src.kind.name,
     'subtitleSkewSeconds': src.subtitleSkewSeconds ?? 0.0,
     'subtitleSkewAfterSeconds': src.subtitleSkewAfterSeconds ?? 0.0,
     // ClearKey DRM (base64url kid/key) for encrypted CENC/DASH channels; the
