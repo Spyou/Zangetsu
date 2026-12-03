@@ -105,6 +105,7 @@ class _NewSearchPrefs extends _StubSearchPrefs {
 /// [SearchSourcePrefs] kept in memory instead of Hive.
 class _MemorySearchSourcePrefs extends SearchSourcePrefs {
   final _excluded = <String>{};
+  final _catalogues = <String>{};
 
   @override
   Set<String> get excluded => {..._excluded};
@@ -113,6 +114,16 @@ class _MemorySearchSourcePrefs extends SearchSourcePrefs {
   Future<void> setManyIncluded(Iterable<String> ids, bool included) async {
     final list = ids.toList();
     included ? _excluded.removeAll(list) : _excluded.addAll(list);
+  }
+
+  @override
+  Set<String> get catalogues => {..._catalogues};
+
+  @override
+  Future<void> setCatalogues(Set<String> names) async {
+    _catalogues
+      ..clear()
+      ..addAll(names);
   }
 }
 
@@ -751,6 +762,16 @@ void main() {
       GetIt.I.unregister<SourceRepository>();
     });
 
+    /// Gives the test a 1280x720 TV-shaped screen: the Sources page lays its
+    /// find box and filter pills out in one row sized for a TV, which the
+    /// default 800x600 test surface is too narrow for.
+    void tvScreen(WidgetTester tester) {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
     /// New search on [target]; every target the page switches to lands in
     /// [picked].
     Widget page(
@@ -770,6 +791,7 @@ void main() {
 
     testWidgets('Sources pill opens the page; one source left on switches '
         'to it', (tester) async {
+      tvScreen(tester);
       final bloc = _FakeSearchBloc(SearchState());
       addTearDown(bloc.close);
       final picked = <SearchTarget>[];
@@ -804,6 +826,7 @@ void main() {
     testWidgets('several sources on run one all-sources search over them', (
       tester,
     ) async {
+      tvScreen(tester);
       await sourcePrefs.setManyIncluded(['second'], false);
       final bloc = _FakeSearchBloc(SearchState());
       addTearDown(bloc.close);
@@ -827,6 +850,7 @@ void main() {
     testWidgets('all-sources pill counts the sources it covers', (
       tester,
     ) async {
+      tvScreen(tester);
       final bloc = _FakeSearchBloc(SearchState(currentSourceOnly: false));
       addTearDown(bloc.close);
       final picked = <SearchTarget>[];
@@ -843,7 +867,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(picked, isEmpty);
 
-      // Turning one of the two off leaves a single-source search.
+      // Turning one of the two off leaves a single-source search. The pill
+      // drops a second press within 250 ms of real time (a wall-clock guard
+      // the test's fake clock does not move), so let that pass first.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
       await tester.tap(find.byKey(const ValueKey('tv-search-target')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tv-source-second')));
