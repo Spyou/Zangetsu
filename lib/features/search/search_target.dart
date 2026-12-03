@@ -122,3 +122,13 @@ List<SearchTarget> tvSearchTargets({
         SearchTarget.source(s.id),
   ];
 }
+
+/// Id of a catalogue provider's result group in a TV all-sources search;
+/// the same as its [SearchTarget.metadata] id, so the Sources page and the
+/// result rows agree.
+String catalogueGroupId(PreferredProvider p) => 'meta:${p.name}';
+
+/// The catalogue provider a result group id from [catalogueGroupId] names,
+/// or null for a source's group.
+PreferredProvider? catalogueOfGroupId(String id) =>
+    SearchTarget.fromId(id)?.provider;

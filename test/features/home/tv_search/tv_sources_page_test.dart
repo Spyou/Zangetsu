@@ -102,16 +102,17 @@ void main() {
     expect(result.value, {'first', 'second', 'films'});
   });
 
-  testWidgets('a catalogue provider is searched on its own', (tester) async {
-    final result = await _open(tester, {'first', 'second'});
+  testWidgets('a catalogue provider can be on with sources', (tester) async {
+    final result = await _open(tester, {'first'});
     await _tap(tester, 'tv-source-meta:anilist');
+    await _tap(tester, 'tv-source-films');
     await _tap(tester, 'tv-sources-done');
-    expect(result.value, {'meta:anilist'});
+    expect(result.value, {'meta:anilist', 'first', 'films'});
   });
 
-  testWidgets('turning a source on turns the provider off', (tester) async {
-    final result = await _open(tester, {'meta:anilist'});
-    await _tap(tester, 'tv-source-first');
+  testWidgets('tapping an on card turns it off', (tester) async {
+    final result = await _open(tester, {'meta:anilist', 'first'});
+    await _tap(tester, 'tv-source-meta:anilist');
     await _tap(tester, 'tv-sources-done');
     expect(result.value, {'first'});
   });

@@ -294,9 +294,22 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   }
 
   void _openDetail(MediaItem item) {
-    // A metadata result opens on the provider this search ran on.
-    final prefer = _isLibrary ? widget.metadataPrefer : null;
+    // A metadata result opens on the provider this search ran on; in a
+    // mixed all-sources search, on the catalogue whose row it came from.
+    final prefer = _isLibrary
+        ? widget.metadataPrefer
+        : _catalogueOfResult(item);
     Navigator.push(context, DetailScreen.route(item, prefer: prefer));
+  }
+
+  /// The catalogue provider whose row [item] sits in, when this is a mixed
+  /// all-sources search; null for a source's result.
+  PreferredProvider? _catalogueOfResult(MediaItem item) {
+    for (final g in context.read<SearchBloc>().state.groups) {
+      final provider = catalogueOfGroupId(g.sourceId);
+      if (provider != null && g.items.contains(item)) return provider;
+    }
+    return null;
   }
 
   /// Whether Filters and Genres can apply here: a provider picked for this
@@ -1014,10 +1027,15 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       return targets.contains(home) ? {home.id} : {};
     }
     // Read the switched-off set once, not once per source.
-    final excluded = sl<SearchSourcePrefs>().excluded;
+    final prefs = sl<SearchSourcePrefs>();
+    final excluded = prefs.excluded;
+    final catalogues = prefs.catalogues;
     return {
       for (final t in targets)
-        if (t.sourceId case final id? when !excluded.contains(id)) t.id,
+        if (t.sourceId case final id? when !excluded.contains(id))
+          t.id
+        else if (t.provider case final p? when catalogues.contains(p.name))
+          t.id,
     };
   }
 
@@ -1063,24 +1081,32 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     });
   }
 
-  /// Runs this search on the [on] targets: a catalogue provider or a single
-  /// source directly, several sources as an all-sources search limited to
-  /// them (saved as the search-source choice, like the phone's).
+  /// Runs this search on the [on] targets: one catalogue provider or one
+  /// source directly; any other mix (catalogues included) as an all-sources
+  /// search limited to them, with each catalogue as its own row on top
+  /// (saved as the search-source choice, like the phone's).
   Future<void> _applySources(List<SearchTarget> targets, Set<String> on) async {
     final ids = <String>[];
     final all = <String>[];
+    final catalogues = <PreferredProvider>[];
     for (final t in targets) {
-      if (t.isMetadata) {
-        if (on.contains(t.id)) return _switchTarget(t);
+      if (t.provider case final p?) {
+        if (on.contains(t.id)) catalogues.add(p);
       } else if (t.sourceId case final id?) {
         all.add(id);
         if (on.contains(t.id)) ids.add(id);
       }
     }
     // Nothing turned on: keep searching what it searched before.
-    if (ids.isEmpty) return;
-    if (ids.length == 1) return _switchTarget(SearchTarget.source(ids.first));
+    if (ids.isEmpty && catalogues.isEmpty) return;
+    if (ids.isEmpty && catalogues.length == 1) {
+      return _switchTarget(SearchTarget.metadata(catalogues.single));
+    }
+    if (catalogues.isEmpty && ids.length == 1) {
+      return _switchTarget(SearchTarget.source(ids.first));
+    }
     final prefs = sl<SearchSourcePrefs>();
+    await prefs.setCatalogues({for (final p in catalogues) p.name});
     await prefs.setManyIncluded(ids, true);
     await prefs.setManyIncluded(all.where((id) => !ids.contains(id)), false);
     if (!mounted) return;
@@ -1220,6 +1246,19 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
             ? null
             : [for (final group in state.sortedVisibleGroups) ...group.items],
         submittedLoading: state?.status == SearchStatus.loading,
+        // A search with a catalogue in it shows a row per catalogue/source.
+        submittedGroups:
+            state == null ||
+                !state.groups.any((g) => g.sourceId.startsWith('meta:'))
+            ? null
+            : [
+                for (final g in state.sortedVisibleGroups)
+                  TvSearchResultGroup(
+                    id: g.sourceId,
+                    name: g.sourceName,
+                    items: g.items,
+                  ),
+              ],
       );
       if (_isLibrary) return keyboard(null);
       return BlocBuilder<SearchBloc, SearchState>(

@@ -16,7 +16,8 @@ import 'tv_search_tint.dart';
 
 /// What kind of card a [TvSourceEntry] is, for the page's filter chips.
 enum TvSourceKind {
-  /// A catalogue provider (AniList, TMDB...): searched on its own.
+  /// A catalogue provider (AniList, TMDB...): its results show as their
+  /// own row above the sources'.
   metadata,
 
   /// A source that serves anime.
@@ -49,9 +50,6 @@ class TvSourceEntry {
   /// Which filter chip the card falls under.
   final TvSourceKind kind;
 
-  /// Catalogue providers search on their own, so picking one turns every
-  /// other card off (and picking a source turns the provider off).
-  bool get exclusive => kind == TvSourceKind.metadata;
 }
 
 /// Builds the Sources page cards from the search [targets] (the all-sources
@@ -222,24 +220,11 @@ class _TvSourcesPageState extends State<_TvSourcesPage> {
     ];
   }
 
-  /// Turns [entry] on or off, keeping catalogue providers on their own.
+  /// Turns [entry] on or off. Catalogues and sources mix freely: one search
+  /// covers all of them, a row each.
   void _toggle(TvSourceEntry entry) {
     setState(() {
-      if (_on.contains(entry.id)) {
-        _on.remove(entry.id);
-      } else if (entry.exclusive) {
-        _on
-          ..clear()
-          ..add(entry.id);
-      } else {
-        final providers = {
-          for (final e in widget.entries)
-            if (e.exclusive) e.id,
-        };
-        _on
-          ..removeAll(providers)
-          ..add(entry.id);
-      }
+      if (!_on.remove(entry.id)) _on.add(entry.id);
     });
   }
 

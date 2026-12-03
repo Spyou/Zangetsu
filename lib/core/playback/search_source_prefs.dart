@@ -52,4 +52,23 @@ class SearchSourcePrefs extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  static const String _cataloguesKey = 'tvSearchCatalogues';
+
+  /// Catalogue providers (`PreferredProvider` names, e.g. `anilist`) the TV
+  /// all-sources search also runs on, each as its own row above the
+  /// sources. Empty by default.
+  Set<String> get catalogues {
+    final raw = _box.get(_cataloguesKey);
+    if (raw is List) return {for (final e in raw) '$e'};
+    return <String>{};
+  }
+
+  /// Sets the catalogue providers the TV all-sources search runs on.
+  Future<void> setCatalogues(Set<String> names) async {
+    final now = catalogues;
+    if (now.length == names.length && now.containsAll(names)) return;
+    await _box.put(_cataloguesKey, names.toList());
+    notifyListeners();
+  }
 }

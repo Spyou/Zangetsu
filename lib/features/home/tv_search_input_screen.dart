@@ -11,6 +11,27 @@ import '../../l10n/l10n.dart';
 import 'tv_search/tv_glass_pill.dart';
 import 'tv_search/tv_search_tint.dart';
 
+/// One row of a mixed TV search's results: a catalogue's or a source's
+/// [items] under its [name].
+@immutable
+class TvSearchResultGroup {
+  /// Creates a row.
+  const TvSearchResultGroup({
+    required this.id,
+    required this.name,
+    required this.items,
+  });
+
+  /// The catalogue's or source's id (keys the row).
+  final String id;
+
+  /// Row title.
+  final String name;
+
+  /// The results in this row.
+  final List<MediaItem> items;
+}
+
 /// App-owned keyboard for New search, with controls and live results.
 /// Used by both Android TV and Apple TV; input and focus stay in shared Flutter code.
 /// Classic search uses its original system text field and does not open this.
@@ -30,6 +51,7 @@ class TvSearchInputScreen extends StatefulWidget {
     this.onSearchSubmitted,
     this.submittedResults,
     this.submittedLoading = false,
+    this.submittedGroups,
     this.filterChips,
   });
 
@@ -66,6 +88,10 @@ class TvSearchInputScreen extends StatefulWidget {
   /// Results from the owning search bloc after an explicit submission.
   final List<MediaItem>? submittedResults;
   final bool submittedLoading;
+
+  /// The same results split by catalogue or source, in display order. With
+  /// more than one group they show as one row each instead of one row.
+  final List<TvSearchResultGroup>? submittedGroups;
 
   /// Removable chips for the active filters, shown under the divider in the
   /// inline layout; null or empty hides the row.
@@ -471,6 +497,37 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
       return SizedBox(height: panelHeight);
     }
     if (widget.inlineSearch && !loading) _offerTint(results);
+    // A mixed search (catalogues and sources) shows a row per catalogue or
+    // source, catalogues first, as soon as any of them has answered.
+    final groups = externalResults ? widget.submittedGroups : null;
+    if (groups != null && groups.length > 1 && results.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final g in groups)
+            SizedBox(
+              key: ValueKey('tv-search-row-${g.id}'),
+              height: panelHeight + 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    g.name,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(child: _cardList(context, g.items, cardWidth)),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     return SizedBox(
       height: panelHeight,
       child: Column(
@@ -509,141 +566,138 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                       ),
                     ),
                   )
-                : ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: results.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, index) {
-                      final item = results[index];
-                      // Search uses the same cover as the mobile poster cards.
-                      // A hero banner is a different image, not a wider poster.
-                      final artwork = item.cover;
-                      final title = _recommendationTitle(item);
-                      final card = TvFocusable(
-                        key: ValueKey(
-                          'tv-recommendation-${item.sourceId}-${item.id}',
-                        ),
-                        waitForKeyUp: true,
-                        requireKeyDown: widget.inlineSearch,
-                        scale: 1,
-                        semanticLabel: title,
-                        onTap: () {
-                          if (widget.inlineSearch) {
-                            TvSearchTint.rememberSelected(item);
-                          }
-                          widget.onRecommendationSelected?.call(item);
-                          if (widget.inlineSearch) {
-                            if (widget.submittedResults == null) {
-                              widget.onSearchSubmitted?.call(_query);
-                            }
-                            return;
-                          }
-                          _query = title;
-                          _finish();
-                        },
-                        child: TweenAnimationBuilder<double>(
-                          // Keyed on the title only: a typed letter must
-                          // not re-fade every card already on screen.
-                          key: ValueKey('${item.sourceId}:${item.id}'),
-                          tween: Tween(begin: 0, end: 1),
-                          duration: Duration(
-                            milliseconds:
-                                MediaQuery.disableAnimationsOf(context)
-                                ? 0
-                                : 180,
-                          ),
-                          builder: (_, value, child) =>
-                              Opacity(opacity: value, child: child),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AspectRatio(
-                                key: ValueKey(
-                                  'tv-recommendation-art-${item.sourceId}-${item.id}',
-                                ),
-                                aspectRatio: widget.inlineSearch
-                                    ? 2 / 3
-                                    : 16 / 9,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: SizedBox(
-                                    width: cardWidth,
-                                    child: artwork == null
-                                        ? ColoredBox(
-                                            color: AppColors.surface2,
-                                            child: Icon(
-                                              Icons.movie_outlined,
-                                              color: AppColors.textSecondary,
-                                            ),
-                                          )
-                                        // Disk-cached, decoded at card size:
-                                        // revisits and re-searches skip the
-                                        // download and the big decode.
-                                        : CachedNetworkImage(
-                                            imageUrl: artwork,
-                                            httpHeaders: item.coverHeaders,
-                                            memCacheWidth:
-                                                (cardWidth *
-                                                        MediaQuery.devicePixelRatioOf(
-                                                          context,
-                                                        ))
-                                                    .round(),
-                                            fit: BoxFit.cover,
-                                            alignment: Alignment.topCenter,
-                                            placeholder: (_, _) => ColoredBox(
-                                              color: AppColors.surface2,
-                                            ),
-                                            errorWidget: (_, _, _) =>
-                                                ColoredBox(
-                                                  color: AppColors.surface2,
-                                                  child: Icon(
-                                                    Icons.movie_outlined,
-                                                    color:
-                                                        AppColors.textSecondary,
-                                                  ),
-                                                ),
-                                          ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              SizedBox(
-                                height: 34,
-                                child: Text(
-                                  title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    height: 1.2,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                      return SizedBox(
-                        width: cardWidth,
-                        child: !widget.inlineSearch
-                            ? card
-                            // The backdrop follows the card focus rests on.
-                            : Focus(
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                onFocusChange: (has) => has
-                                    ? _followFocus(item)
-                                    : _backdropSettle?.cancel(),
-                                child: card,
-                              ),
-                      );
-                    },
-                  ),
+                : _cardList(context, results, cardWidth),
           ),
         ],
       ),
+    );
+  }
+
+  /// One horizontal row of poster cards for [results].
+  Widget _cardList(
+    BuildContext context,
+    List<MediaItem> results,
+    double cardWidth,
+  ) {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: results.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 12),
+      itemBuilder: (context, index) {
+        final item = results[index];
+        // Search uses the same cover as the mobile poster cards.
+        // A hero banner is a different image, not a wider poster.
+        final artwork = item.cover;
+        final title = _recommendationTitle(item);
+        final card = TvFocusable(
+          key: ValueKey('tv-recommendation-${item.sourceId}-${item.id}'),
+          waitForKeyUp: true,
+          requireKeyDown: widget.inlineSearch,
+          scale: 1,
+          semanticLabel: title,
+          onTap: () {
+            if (widget.inlineSearch) {
+              TvSearchTint.rememberSelected(item);
+            }
+            widget.onRecommendationSelected?.call(item);
+            if (widget.inlineSearch) {
+              if (widget.submittedResults == null) {
+                widget.onSearchSubmitted?.call(_query);
+              }
+              return;
+            }
+            _query = title;
+            _finish();
+          },
+          child: TweenAnimationBuilder<double>(
+            // Keyed on the title only: a typed letter must
+            // not re-fade every card already on screen.
+            key: ValueKey('${item.sourceId}:${item.id}'),
+            tween: Tween(begin: 0, end: 1),
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+            ),
+            builder: (_, value, child) => Opacity(opacity: value, child: child),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspectRatio(
+                  key: ValueKey(
+                    'tv-recommendation-art-${item.sourceId}-${item.id}',
+                  ),
+                  aspectRatio: widget.inlineSearch ? 2 / 3 : 16 / 9,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: cardWidth,
+                      child: artwork == null
+                          ? ColoredBox(
+                              color: AppColors.surface2,
+                              child: Icon(
+                                Icons.movie_outlined,
+                                color: AppColors.textSecondary,
+                              ),
+                            )
+                          // Disk-cached, decoded at card size:
+                          // revisits and re-searches skip the
+                          // download and the big decode.
+                          : CachedNetworkImage(
+                              imageUrl: artwork,
+                              httpHeaders: item.coverHeaders,
+                              memCacheWidth:
+                                  (cardWidth *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
+                                      .round(),
+                              fit: BoxFit.cover,
+                              alignment: Alignment.topCenter,
+                              placeholder: (_, _) =>
+                                  ColoredBox(color: AppColors.surface2),
+                              errorWidget: (_, _, _) => ColoredBox(
+                                color: AppColors.surface2,
+                                child: Icon(
+                                  Icons.movie_outlined,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                SizedBox(
+                  height: 34,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.2,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        return SizedBox(
+          width: cardWidth,
+          child: !widget.inlineSearch
+              ? card
+              // The backdrop follows the card focus rests on.
+              : Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onFocusChange: (has) =>
+                      has ? _followFocus(item) : _backdropSettle?.cancel(),
+                  child: card,
+                ),
+        );
+      },
     );
   }
 

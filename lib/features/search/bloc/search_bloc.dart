@@ -20,6 +20,7 @@ import '../../../core/stremio/stremio_ref.dart';
 // sourceTypeOf lives with the source picker; search_screen.dart reaches for it
 // the same way for its own mode narrowing.
 import '../../../core/ui/source_switcher.dart';
+import '../search_target.dart';
 import 'search_event.dart';
 import 'search_state.dart';
 
@@ -32,6 +33,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     this.forceMode,
     this.fixedSourceId,
     this.metadataPrefer,
+    this.searchCatalogues = false,
   }) : _repo = repo,
        _history = history,
        _prefs = prefs ?? sl<SearchPrefs>(),
@@ -101,6 +103,11 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
   /// search target chip). Only used when [_repo] is the metadata catalogue;
   /// the saved provider is never changed.
   final PreferredProvider? metadataPrefer;
+
+  /// TV all-sources search: also run the catalogue providers turned on in
+  /// [SearchSourcePrefs.catalogues], each as its own group (see
+  /// [catalogueGroupId]) shown above the sources.
+  final bool searchCatalogues;
 
   /// [CatalogueRepository.searchStatus], run on [metadataPrefer] when this is
   /// a metadata search with a provider picked for it.
@@ -523,7 +530,19 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       final prefs = sl<SearchSourcePrefs>();
       sources = _modeSources().where((s) => prefs.isIncluded(s.id)).toList();
     }
-    if (sources.isEmpty) {
+    // TV all-sources search: the catalogue providers turned on with the
+    // sources run too, each as its own row above them.
+    final catalogues = <PreferredProvider>[];
+    if (searchCatalogues &&
+        pinnedSourceId == null &&
+        !state.currentSourceOnly &&
+        sl.isRegistered<MetadataRepository>()) {
+      final names = sl<SearchSourcePrefs>().catalogues;
+      for (final p in PreferredProvider.values) {
+        if (names.contains(p.name)) catalogues.add(p);
+      }
+    }
+    if (sources.isEmpty && catalogues.isEmpty) {
       // Not a failure — there was nothing to search. Says so, rather than
       // reusing the generic "search failed" copy for a setup problem.
       emit(
@@ -579,7 +598,10 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     // instead of its own guess at the source list.
     emit(
       state.copyWith(
-        queriedSources: {for (final s in sources) s.id},
+        queriedSources: {
+          for (final s in sources) s.id,
+          for (final p in catalogues) catalogueGroupId(p),
+        },
         failedSources: {for (final id in skipped) id: SourceOutcome.error},
       ),
     );
@@ -592,8 +614,53 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     // arrivalIndex N, so sections render fastest-first (CloudStream-style).
     var arrived = 0;
 
-    await Future.wait(
-      sources.map((s) async {
+    /// One catalogue provider's search, added as its own group. Catalogues
+    /// are not sources, so they leave the source health marks alone.
+    Future<void> searchCatalogue(PreferredProvider p) async {
+      final id = catalogueGroupId(p);
+      try {
+        final res = await sl<MetadataRepository>()
+            .searchStatus(q, cache: true, prefer: p)
+            .timeout(sourceTimeout, onTimeout: _timedOut);
+        if (isClosed || gen != _runGen) return;
+        final responded =
+            res.outcome == SourceOutcome.ok ||
+            res.outcome == SourceOutcome.empty;
+        if (!responded) failed[id] = res.outcome;
+        if (res.items.isNotEmpty) {
+          acc.add(
+            SourceResultGroup(
+              sourceId: id,
+              sourceName: searchProviderName(p),
+              items: res.items,
+              arrivalIndex: arrived++,
+            ),
+          );
+        }
+        emit(
+          state.copyWith(
+            status: res.items.isNotEmpty ? SearchStatus.success : null,
+            groups: res.items.isNotEmpty ? List.of(acc) : null,
+            respondedSources: {...state.respondedSources, id},
+            failedSources: Map.of(failed),
+          ),
+        );
+      } catch (_) {
+        failed[id] = SourceOutcome.error;
+        if (!isClosed && gen == _runGen) {
+          emit(
+            state.copyWith(
+              respondedSources: {...state.respondedSources, id},
+              failedSources: Map.of(failed),
+            ),
+          );
+        }
+      }
+    }
+
+    await Future.wait([
+      ...catalogues.map(searchCatalogue),
+      ...sources.map((s) async {
         final sw = Stopwatch()..start();
         try {
           final res = await _searchStatus(
@@ -660,7 +727,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
           }
         }
       }),
-    );
+    ]);
 
     if (isClosed || gen != _runGen) return;
     // Finalize: if nothing came back, surface error-or-empty appropriately.
