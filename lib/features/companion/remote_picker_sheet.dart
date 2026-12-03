@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/tv/tv_marquee_text.dart';
 import '../../core/theme/app_text.dart';
 
 /// One row of a [RemotePickerSheet]: its text and an optional short tag
@@ -296,12 +297,11 @@ class _PickerRow extends StatelessWidget {
                     Icon(Icons.check_rounded, size: 18, color: ink),
                     const SizedBox(width: 8),
                   ],
+                  // Long names (episode titles) scroll sideways instead of
+                  // being cut off.
                   Flexible(
-                    child: Text(
+                    child: TvMarqueeText(
                       item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
                       style: AppText.body.copyWith(
                         color: ink,
                         fontWeight: selected
