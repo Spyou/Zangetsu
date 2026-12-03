@@ -28,6 +28,7 @@ import '../../core/ui/dock_visibility.dart';
 import '../../core/ui/states.dart';
 import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/metadata_repository.dart';
+import '../../core/zmode/zmode_ids.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../companion/tv_search_source_bridge.dart';
 import '../search/search_target.dart';
@@ -41,6 +42,7 @@ import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
 import '../search/bloc/search_state.dart';
 import '../search/meta_filter_dialog_tv.dart';
+import '../search/meta_filter_options.dart';
 import '../search/search_meta_filter_helpers.dart';
 
 /// TV Search: D-pad-navigable layout backed by the same [SearchBloc] provided
@@ -341,11 +343,61 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       canFilter: _metaSupportsFilters,
     );
     if (picked == null || !mounted) return;
+    _setMetaFilters(picked);
+  }
+
+  /// Uses [picked] as this search's filters. On a source search they only
+  /// apply to the metadata catalogue, so the search switches to it.
+  void _setMetaFilters(MetaFilters picked) {
     if (!_isLibrary && _switchToMetadataWith(picked)) return;
     setState(() => _metaFilters = picked);
     // Only a metadata search takes these filters into its bloc.
     if (!_newSearch && _isLibrary) applyMetaFilters(context, _metaFilters);
   }
+
+  /// Flips one Filters & Genres choice from the phone remote (group [key]
+  /// and choice [id]; key `clear` resets them all).
+  void _onRemoteFilter(String key, String id) {
+    if (!mounted || !_metaSupportsFilters) {
+      throw StateError('Filters need a catalogue search on the TV.');
+    }
+    final next = key == 'clear'
+        ? MetaFilters(adult: _metaFilters.adult)
+        : metaFilterToggled(_metaFilters, key, id);
+    if (next == null) {
+      throw StateError('That filter is not available on the TV.');
+    }
+    // Set first so the reply to the phone already carries the new picks,
+    // even when applying them rebuilds the search on the catalogue.
+    _metaFilters = next;
+    _setMetaFilters(next);
+  }
+
+  /// Filters & Genres rows for the phone remote, cached per filters value
+  /// and catalogue kind so the frequent snapshot pushes stay cheap.
+  Map<String, dynamic>? _remoteFilters() {
+    if (!_metaSupportsFilters) return null;
+    final kind = currentMetaFilterKind();
+    if (kind == null) return null;
+    final cached = _remoteFiltersCache;
+    if (cached != null &&
+        identical(cached.$1, _metaFilters) &&
+        cached.$2 == kind) {
+      return cached.$3;
+    }
+    final json = {
+      'count': metaFilterActiveCount(_metaFilters),
+      'groups': [
+        for (final g in metaFilterGroups(context, kind, _metaFilters))
+          g.toJson(),
+      ],
+    };
+    _remoteFiltersCache = (_metaFilters, kind, json);
+    return json;
+  }
+
+  /// Last [_remoteFilters] answer and what it was built from.
+  (MetaFilters, ZKind, Map<String, dynamic>)? _remoteFiltersCache;
 
   /// Filters & Genres and Sources as compact glass pills beside the Search
   /// pill. Which sources an all-sources search covers is picked on the
@@ -825,17 +877,20 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   List<SearchTarget> _targets() => tvSearchTargets(includeAllSources: true);
 
   /// What the phone remote shows for this search: the current target and
-  /// every target it can switch to (`{id, name, sources: [{id, name}]}`).
+  /// every target it can switch to (`{id, name, sources: [{id, name}]}`),
+  /// plus `filters` (`{count, groups}`) when Filters & Genres can apply.
   Map<String, dynamic>? _remoteSnapshot() {
     if (!mounted) return null;
     final current = _currentTarget;
     if (current == null) return null;
+    final filters = _remoteFilters();
     return {
       'id': current.id,
       'name': _targetName(current),
       'sources': [
         for (final t in _targets()) {'id': t.id, 'name': _targetName(t)},
       ],
+      'filters': ?filters,
     };
   }
 
@@ -860,6 +915,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
             }
             _switchTarget(target);
           },
+          onFilter: _onRemoteFilter,
           changes: context.read<SearchBloc>().stream,
         );
       } else {

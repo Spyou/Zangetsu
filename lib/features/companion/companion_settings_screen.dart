@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:async';
 import 'remote_session.dart';
 import 'remote_panel.dart';
+import 'remote_filters_sheet.dart';
 import 'remote_picker_sheet.dart';
 import 'remote_prefs.dart';
 import 'remote_keyboard.dart';
@@ -286,6 +287,15 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
       ),
     );
   }
+
+  /// Opens the TV Search page's Filters & Genres on the phone; each chip
+  /// tapped there is sent to the TV as a `searchFilters` command.
+  Future<void> _openTvSearchFilters() => RemoteFiltersSheet.show(
+    context,
+    playback: _playback,
+    send: (key, value) =>
+        _command('searchFilters', values: {'key': key, 'value': value}),
+  );
 
   /// Lets the user pick another source for the TV Search page from the
   /// `searchSource` the TV reported, then tells the TV to switch to it.
@@ -720,6 +730,7 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
           child: RemotePanel(
             onKeyboard: () => RemoteKeyboardSheet.show(context, manual: true),
             onSearchSource: _switchTvSearchSource,
+            onSearchFilters: _openTvSearchFilters,
             inRemoteTab: !widget.showBack,
             systemControls: !Platform.isIOS && _session.hid,
             connected: _connected,

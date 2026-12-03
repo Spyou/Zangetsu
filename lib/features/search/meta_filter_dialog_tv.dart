@@ -7,6 +7,7 @@ import '../../core/zmode/zmode_ids.dart';
 import '../../l10n/l10n.dart';
 import '../home/tv_search/tv_glass_pill.dart';
 import '../home/tv_search/tv_search_tint.dart';
+import 'meta_filter_options.dart';
 
 /// Full-screen "Filters & Genres" page for TV.
 ///
@@ -73,11 +74,9 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
   );
 
   /// Years offered in the Year row, newest first.
-  late final List<int> _years = [
-    for (var y = DateTime.now().year; y > DateTime.now().year - 25; y--) y,
-  ];
+  late final List<int> _years = metaFilterYears();
 
-  bool get _isVideo => widget.kind == ZKind.movie || widget.kind == ZKind.tv;
+  bool get _isVideo => metaKindIsVideo(widget.kind);
 
   /// Filters switched on. Sort counts only when moved off its default.
   int get _count =>
@@ -90,18 +89,7 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
       (_f.sort != MetaSort.popularity ? 1 : 0);
 
   /// Formats this catalogue can filter by.
-  List<MetaFormat> get _formats {
-    if (_isVideo) return const [MetaFormat.tv, MetaFormat.movie];
-    if (widget.kind == ZKind.anime) {
-      return const [
-        MetaFormat.tv,
-        MetaFormat.movie,
-        MetaFormat.ova,
-        MetaFormat.special,
-      ];
-    }
-    return const [];
-  }
+  List<MetaFormat> get _formats => metaFormatsFor(widget.kind);
 
   /// Adds or removes [genre].
   void _toggleGenre(String genre) {
@@ -308,7 +296,7 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
       _chipRow<int>(
         key: 'score',
         title: l10n.minimumScore,
-        values: const [50, 60, 70, 80, 90],
+        values: metaFilterScores,
         current: _f.minScore,
         label: (v) => '$v+',
         onPick: (v) => v == null

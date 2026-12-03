@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import 'glass_pad.dart';
+import 'remote_filters_sheet.dart';
 import 'remote_prefs.dart';
 
 /// Responsive presentation of receiver capabilities; transport decisions belong to RemoteSession.
@@ -31,6 +32,7 @@ class RemotePanel extends StatelessWidget {
     this.systemControls = true,
     this.onKeyboard,
     this.onSearchSource,
+    this.onSearchFilters,
     this.onRetry,
     this.prefs,
   });
@@ -81,6 +83,10 @@ class RemotePanel extends StatelessWidget {
   /// TV reports a `searchSource` (its Search page is on a Home Source
   /// Catalogue source).
   final VoidCallback? onSearchSource;
+
+  /// Opens the TV Search page's Filters & Genres; shown only while the TV
+  /// reports filters for its Search page.
+  final VoidCallback? onSearchFilters;
 
   /// Look-and-feel store; defaults to [RemotePrefs.instance].
   final RemotePrefs? prefs;
@@ -277,6 +283,17 @@ class RemotePanel extends StatelessWidget {
           'Source',
           onSearchSource!,
           tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
+          fit: navFit,
+        ),
+      if (onSearchFilters != null &&
+          browsing &&
+          remoteSearchFilters(state) != null)
+        pill(
+          Icons.tune_rounded,
+          'Filters',
+          onSearchFilters!,
+          tooltip: 'Filters & Genres',
+          dot: (remoteSearchFilters(state)!['count'] as num? ?? 0) > 0,
           fit: navFit,
         ),
     ]);
