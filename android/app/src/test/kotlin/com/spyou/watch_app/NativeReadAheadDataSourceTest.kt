@@ -18,7 +18,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class NativeReadAheadDataSourceTest {
-    private class Source(val content: ByteArray, val failAfter: Int = Int.MAX_VALUE) : DataSource {
+    private class Source(
+        val content: ByteArray,
+        val failAfter: Int = Int.MAX_VALUE,
+        val closeFails: Boolean = false,
+    ) : DataSource {
         var offset = 0
         override fun open(spec: DataSpec): Long { offset = spec.position.toInt(); return (content.size - offset).toLong() }
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -29,7 +33,7 @@ class NativeReadAheadDataSourceTest {
             this.offset += count
             return count
         }
-        override fun close() {}
+        override fun close() { if (closeFails) throw IllegalStateException("Unbalanced enter/exit") }
         override fun getUri(): Uri = Uri.parse("https://test/video.mp4")
         override fun addTransferListener(listener: TransferListener) {}
     }
@@ -67,6 +71,14 @@ class NativeReadAheadDataSourceTest {
             assertEquals("test failure", error.message)
             assertEquals(17, received)
         } finally { source.close() }
+    }
+
+    @Test fun `close survives the platform http stack failing while read-ahead runs`() {
+        val source = NativeReadAheadDataSource(
+            DataSource.Factory { Source(ByteArray(100000), closeFails = true) }, 16,
+            allocate = { ByteBuffer.allocateDirect(it) }, release = {})
+        source.open(DataSpec(Uri.parse("https://test/video.mp4")))
+        source.close() // must not throw
     }
 
     @Test fun `close wakes a full producer and releases its mapping`() {

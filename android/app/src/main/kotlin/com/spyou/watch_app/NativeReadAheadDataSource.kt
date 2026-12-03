@@ -141,7 +141,16 @@ internal class NativeReadAheadDataSource(
         }
         val source = upstream
         upstream = null
-        source?.close()
+        try {
+            source?.close()
+        } catch (error: IllegalStateException) {
+            // The read-ahead thread may still be inside read() on this same
+            // connection. The platform HTTP stack isn't thread-safe there and
+            // throws "Unbalanced enter/exit" from close(), which media3 doesn't
+            // catch, so a good link was reported as a failed one. The data
+            // source's own cleanup has already dropped the connection.
+            if (current == null) throw error
+        }
     }
 
     // A blocked producer may still be reading; only its exit can release that mapping.
