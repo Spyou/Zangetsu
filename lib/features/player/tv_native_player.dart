@@ -563,7 +563,7 @@ class TvNativePlayer {
           if (stale()) return const <Map>[];
           return [
             for (var i = 0; i < prepared.length; i++)
-              {..._srcMap(prepared[i]), 'label': _srcLabel(prepared[i], i)},
+              {..._srcMap(prepared[i]), 'label': serverLabel(prepared[i], i)},
           ];
         } catch (_) {
           return const <Map>[];
@@ -759,14 +759,53 @@ class TvNativePlayer {
       // and each skewed mirror may download several subtitle files.
       Future.wait([for (final source in sources) _withSkewedSubtitles(source)]);
 
-  /// Human label for a mirror in the Server picker: the provider's own name,
-  /// else the quality, else "Server N".
-  static String _srcLabel(VideoSource src, int i) {
-    final l = src.label?.trim();
-    if (l != null && l.isNotEmpty) return l;
-    final q = src.quality?.trim();
-    if (q != null && q.isNotEmpty) return q;
-    return 'Server ${i + 1}';
+  /// Human label for a mirror in the Server picker, built like the phone and
+  /// PC Sources sheet: the provider's own name (else "Server N"), then Sub /
+  /// Dub / Raw with the audio language when known, then the resolution. Two
+  /// servers with the same name ("Vidstream") then read "Vidstream · Sub" and
+  /// "Vidstream · Dub". Parts the name already contains are not repeated.
+  @visibleForTesting
+  static String serverLabel(VideoSource src, int i) {
+    final name = src.label?.trim();
+    final base = (name != null && name.isNotEmpty) ? name : 'Server ${i + 1}';
+    final lower = base.toLowerCase();
+    final parts = <String>[base];
+    final audio = audioTag(src);
+    if (audio != null && !_containsWord(lower, audio.toLowerCase())) {
+      parts.add(audio);
+    }
+    final q = src.quality?.trim() ?? '';
+    if (q.isNotEmpty &&
+        q.toLowerCase() != 'auto' &&
+        !lower.contains(q.toLowerCase())) {
+      parts.add(q);
+    }
+    return parts.join(' · ');
+  }
+
+  /// "Sub", "Dub" or "Raw" for [src], with its audio language in brackets
+  /// when the provider gave one ("Dub (English)", "Dub (EN)"). Null when the
+  /// source says nothing about its audio.
+  @visibleForTesting
+  static String? audioTag(VideoSource src) {
+    final kind = switch (src.kind) {
+      AudioKind.sub => 'Sub',
+      AudioKind.dub => 'Dub',
+      AudioKind.raw => 'Raw',
+      AudioKind.unknown => null,
+    };
+    final rawLang = src.audioLang?.trim() ?? '';
+    final lang = rawLang.length <= 3 ? rawLang.toUpperCase() : rawLang;
+    if (kind == null) return lang.isEmpty ? null : lang;
+    return lang.isEmpty ? kind : '$kind ($lang)';
+  }
+
+  /// Whether [word] (lower case) appears in [text] (lower case) as a whole
+  /// word, so "Dub" is found in "HD-1 (Dub)" but not in "Dubai".
+  static bool _containsWord(String text, String word) {
+    // Only the first word of the tag ("dub" of "dub (english)") matters.
+    final head = word.split(' ').first;
+    return RegExp('\\b${RegExp.escape(head)}\\b').hasMatch(text);
   }
 
   static Map<String, dynamic> _srcMap(VideoSource src) => {
