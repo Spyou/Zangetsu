@@ -276,7 +276,7 @@ class _TvSourcesPageState extends State<_TvSourcesPage> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const TvSearchBackdropTint(),
+            const TvSearchBackdropTint(blurred: true),
             FocusScope(
               autofocus: true,
               child: Padding(

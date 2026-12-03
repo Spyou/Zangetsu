@@ -33,8 +33,11 @@ Future<MetaFilters?> showMetaFilterDialogTv(
       reverseTransitionDuration: Duration(
         milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 140,
       ),
-      pageBuilder: (_, _, _) =>
-          _MetaFilterPageTv(kind: kind, initial: current, showStatus: showStatus),
+      pageBuilder: (_, _, _) => _MetaFilterPageTv(
+        kind: kind,
+        initial: current,
+        showStatus: showStatus,
+      ),
       transitionsBuilder: (_, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),
     ),
@@ -109,7 +112,7 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const Positioned.fill(child: TvSearchBackdropTint()),
+            const Positioned.fill(child: TvSearchBackdropTint(blurred: true)),
             FocusScope(
               autofocus: true,
               child: Padding(
@@ -336,9 +339,8 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
         selected: on,
         height: 32,
         fontSize: 13.5,
-        onTap: () => setState(
-          () => _f = onPick(on && clearable ? null : value),
-        ),
+        onTap: () =>
+            setState(() => _f = onPick(on && clearable ? null : value)),
       );
     }
 
