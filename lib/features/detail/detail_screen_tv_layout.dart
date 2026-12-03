@@ -25,7 +25,7 @@ class _TvDetailBackdrop extends StatefulWidget {
     required this.banner,
     required this.cover,
     required this.headers,
-    required this.scroll,
+    this.scroll,
   });
 
   /// The title, used to look up its TMDB backdrop.
@@ -40,8 +40,9 @@ class _TvDetailBackdrop extends StatefulWidget {
   /// HTTP headers the source's images need.
   final Map<String, String>? headers;
 
-  /// The page scroll; the art darkens as it moves down.
-  final ScrollController scroll;
+  /// The page scroll; the art darkens as it moves down. Null for a page
+  /// that keeps the art at one shade, like the TV person page.
+  final ScrollController? scroll;
 
   @override
   State<_TvDetailBackdrop> createState() => _TvDetailBackdropState();
@@ -146,16 +147,15 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
           ),
         ),
         // Darkens with scrolling so the rows below the info read clearly.
-        AnimatedBuilder(
-          animation: widget.scroll,
-          builder: (_, _) {
-            final offset = widget.scroll.hasClients
-                ? widget.scroll.offset
-                : 0.0;
-            final t = (offset / (size.height * 0.5)).clamp(0.0, 1.0);
-            return ColoredBox(color: bg.withValues(alpha: 0.72 * t));
-          },
-        ),
+        if (widget.scroll case final scroll?)
+          AnimatedBuilder(
+            animation: scroll,
+            builder: (_, _) {
+              final offset = scroll.hasClients ? scroll.offset : 0.0;
+              final t = (offset / (size.height * 0.5)).clamp(0.0, 1.0);
+              return ColoredBox(color: bg.withValues(alpha: 0.72 * t));
+            },
+          ),
       ],
     );
   }

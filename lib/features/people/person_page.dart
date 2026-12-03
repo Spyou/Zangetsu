@@ -22,17 +22,31 @@ part 'person_page_tv.dart';
 /// only: it never touches a provider except to open a tapped title in the
 /// active source (searched by title, like the Relations tab).
 class PersonPage extends StatefulWidget {
-  const PersonPage({super.key, required this.person, this.sourceId});
+  const PersonPage({
+    super.key,
+    required this.person,
+    this.sourceId,
+    this.tvBackdrop,
+  });
 
   final PersonRef person;
 
   /// The source to search when a title on this page is tapped. Null → active.
   final String? sourceId;
 
-  static Route<void> route(PersonRef person, {String? sourceId}) =>
-      MaterialPageRoute<void>(
-        builder: (_) => PersonPage(person: person, sourceId: sourceId),
-      );
+  /// On TV, the full-screen art of the show the person was opened from,
+  /// drawn behind the page so it carries on from the show page. Unused on
+  /// phones.
+  final Widget? tvBackdrop;
+
+  static Route<void> route(
+    PersonRef person, {
+    String? sourceId,
+    Widget? tvBackdrop,
+  }) => MaterialPageRoute<void>(
+    builder: (_) =>
+        PersonPage(person: person, sourceId: sourceId, tvBackdrop: tvBackdrop),
+  );
 
   @override
   State<PersonPage> createState() => _PersonPageState();
@@ -81,9 +95,13 @@ class _PersonPageState extends State<PersonPage> {
   );
 
   void _openRelated(PersonRef ref) {
-    Navigator.of(
-      context,
-    ).push(PersonPage.route(ref, sourceId: widget.sourceId));
+    Navigator.of(context).push(
+      PersonPage.route(
+        ref,
+        sourceId: widget.sourceId,
+        tvBackdrop: widget.tvBackdrop,
+      ),
+    );
   }
 
   @override
@@ -94,6 +112,7 @@ class _PersonPageState extends State<PersonPage> {
         future: _future,
         onOpenWork: _openWorkTv,
         onOpenRelated: _openRelated,
+        backdrop: widget.tvBackdrop,
       );
     }
     return Scaffold(

@@ -27,7 +27,12 @@ class _PersonPageTv extends StatelessWidget {
     required this.future,
     required this.onOpenWork,
     required this.onOpenRelated,
+    this.backdrop,
   });
+
+  /// The show's full-screen art drawn behind the page, or null for the plain
+  /// page colour.
+  final Widget? backdrop;
 
   /// The person whose page this is; its name shows while the profile loads.
   final PersonRef person;
@@ -43,10 +48,11 @@ class _PersonPageTv extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    final page = Scaffold(
+      backgroundColor: backdrop == null ? AppColors.bg : Colors.transparent,
       appBar: AppBar(
-        backgroundColor: AppColors.bg,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         automaticallyImplyLeading: false,
         toolbarHeight: 60,
@@ -83,6 +89,21 @@ class _PersonPageTv extends StatelessWidget {
           }
           return _content(context, p);
         },
+      ),
+    );
+    final art = backdrop;
+    if (art == null) return page;
+    return ColoredBox(
+      color: AppColors.bg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          art,
+          // The person's details sit over the art, so it is dimmed a little
+          // more than on the show page.
+          ColoredBox(color: AppColors.bg.withValues(alpha: 0.35)),
+          page,
+        ],
       ),
     );
   }
