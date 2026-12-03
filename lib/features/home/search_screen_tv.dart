@@ -1790,20 +1790,23 @@ class _TargetBadge extends StatelessWidget {
       height: 24,
       constraints: const BoxConstraints(maxWidth: 150),
       padding: const EdgeInsets.symmetric(horizontal: 9),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: const Color(0xFF02A9FF),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-          height: 1,
-          fontWeight: FontWeight.w800,
+      // widthFactor 1: as wide as the name, not the whole 150 px allowed.
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11.5,
+            height: 1,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );
