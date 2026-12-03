@@ -371,6 +371,7 @@ class TvPlayerActivity : Activity() {
     private var pauseSynopsis = ""
     private var pauseYear = ""
     private var pauseCast: List<String> = emptyList()
+    private var pauseInfoAsked = false
     private var category = "sub"
     private var availableCategories: List<String> = emptyList()
     private var episodeSources: List<Map<String, Any?>> = emptyList() // mirrors for the Server picker
@@ -1123,11 +1124,22 @@ class TvPlayerActivity : Activity() {
         btnNext.alpha = if (hasNext) 1f else 0.35f
     }
 
-    /** Late synopsis / year / cast from Dart (Home launches don't have them at start). */
-    fun applyPauseInfo(synopsis: String?, year: String?, cast: List<String>?) {
-        if (!synopsis.isNullOrBlank()) pauseSynopsis = synopsis
-        if (!year.isNullOrBlank()) pauseYear = year
-        if (!cast.isNullOrEmpty()) pauseCast = cast
+    /** Synopsis / year / cast aren't known on Home launches: ask Dart once, the first time the sheet is due. */
+    private fun requestPauseInfo() {
+        if (pauseInfoAsked || pauseSynopsis.isNotBlank() || pauseCast.isNotEmpty()) return
+        pauseInfoAsked = true
+        MainActivity.tvBridge?.invokeMethod("pauseInfo", null, object : MethodChannel.Result {
+            override fun success(result: Any?) {
+                val m = result as? Map<*, *> ?: return
+                (m["synopsis"] as? String)?.takeIf { it.isNotBlank() }?.let { pauseSynopsis = it }
+                (m["year"] as? String)?.takeIf { it.isNotBlank() }?.let { pauseYear = it }
+                @Suppress("UNCHECKED_CAST")
+                (m["cast"] as? List<String>)?.takeIf { it.isNotEmpty() }?.let { pauseCast = it }
+                if (pauseSheet.visibility == View.VISIBLE) fillPauseSheet()
+            }
+            override fun error(code: String, msg: String?, details: Any?) {}
+            override fun notImplemented() {}
+        })
     }
 
     /** Late filler info from Dart (Jikan fetch finished after launch). */
@@ -3074,14 +3086,8 @@ class TvPlayerActivity : Activity() {
         }
     }
 
-    private fun showPauseSheet() {
-        val p = player ?: return
-        if (p.playWhenReady || switching || isFinishing) return
-        // Mid-navigation (row focused, menu open, scrubbing): try again later.
-        if (menuOpen || rowFocused || scrubbing || seekTarget >= 0) {
-            handler.postDelayed(showPauseSheetRunnable, PAUSE_SHEET_MS)
-            return
-        }
+    /** Writes the current title / episode / synopsis / cast into the pause sheet. */
+    private fun fillPauseSheet() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val epLabel = episodeLabels.getOrNull(currentIndex).orEmpty()
         findViewById<TextView>(R.id.pause_title).text = title
@@ -3112,6 +3118,18 @@ class TvPlayerActivity : Activity() {
         val hasCast = cast.isNotEmpty()
         chips.visibility = if (hasCast) View.VISIBLE else View.GONE
         findViewById<View>(R.id.pause_cast_label).visibility = if (hasCast) View.VISIBLE else View.GONE
+    }
+
+    private fun showPauseSheet() {
+        val p = player ?: return
+        if (p.playWhenReady || switching || isFinishing) return
+        // Mid-navigation (row focused, menu open, scrubbing): try again later.
+        if (menuOpen || rowFocused || scrubbing || seekTarget >= 0) {
+            handler.postDelayed(showPauseSheetRunnable, PAUSE_SHEET_MS)
+            return
+        }
+        requestPauseInfo()
+        fillPauseSheet()
 
         cancelAutoHide()
         controls.visibility = View.GONE

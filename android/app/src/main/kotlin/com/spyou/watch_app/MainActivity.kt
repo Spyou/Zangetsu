@@ -739,14 +739,6 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             TvPlayerActivity.active?.applyFillerInfo(flags, auto)
                             result.success(null)
                         }
-                        "setPauseInfo" -> {
-                            TvPlayerActivity.active?.applyPauseInfo(
-                                call.argument<String>("synopsis"),
-                                call.argument<String>("year"),
-                                call.argument<List<String>>("cast"),
-                            )
-                            result.success(null)
-                        }
                         else -> result.notImplemented()
                     }
                 }
