@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -449,7 +450,7 @@ class RemotePanel extends StatelessWidget {
       ),
       if (systemControls)
         pill(Icons.home_outlined, 'Home', () => command('home', {})),
-      volume,
+        volume,
     ]);
 
     final pad = LayoutBuilder(
@@ -468,7 +469,15 @@ class RemotePanel extends StatelessWidget {
           onLongPress: playing && navigation
               ? () => command('key', {'value': 'ok'})
               : null,
-          caption: box.maxHeight >= 110
+          // While playing, a slider for the TV's own volume replaces the
+          // "Now playing" line, when the TV reports its level.
+          footer: playing && state['tvVolume'] is num
+              ? _TvVolumeSlider(
+                  level: (state['tvVolume'] as num).toDouble(),
+                  onSet: (v) => command('systemVolumeTo', {'value': v}),
+                )
+              : null,
+          caption: box.maxHeight >= 110 && !playing
               ? Text(
                   connected
                       ? (playing
@@ -1435,6 +1444,91 @@ class _PadPainter extends CustomPainter {
       old.accent != accent ||
       old.surface != surface ||
       old.enabled != enabled;
+}
+
+/// The TV volume slider on the touch pad: shows the TV's own level (0-100)
+/// and sets it while dragging, a few times a second, then once where the
+/// finger lifts.
+class _TvVolumeSlider extends StatefulWidget {
+  const _TvVolumeSlider({required this.level, required this.onSet});
+
+  /// The TV's level from its latest state.
+  final double level;
+
+  /// Sends a new level (0-100) to the TV.
+  final ValueChanged<int> onSet;
+
+  @override
+  State<_TvVolumeSlider> createState() => _TvVolumeSliderState();
+}
+
+class _TvVolumeSliderState extends State<_TvVolumeSlider> {
+  /// Level under the finger, or the one just set until the TV's state
+  /// catches up; null shows [_TvVolumeSlider.level].
+  double? _local;
+  DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _settle;
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  void _drag(double v) {
+    _settle?.cancel();
+    setState(() => _local = v);
+    final now = DateTime.now();
+    if (now.difference(_lastSent) >= const Duration(milliseconds: 120)) {
+      _lastSent = now;
+      widget.onSet(v.round());
+    }
+  }
+
+  void _end(double v) {
+    widget.onSet(v.round());
+    // Keep showing the new level until the TV reports it back.
+    _settle = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _local = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = (_local ?? widget.level).clamp(0.0, 100.0);
+    return Row(
+      children: [
+        Icon(
+          value == 0 ? Icons.volume_off_rounded : Icons.volume_down_rounded,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+        Expanded(
+          child: Semantics(
+            label: 'TV volume',
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: Slider(
+                value: value,
+                max: 100,
+                onChanged: _drag,
+                onChangeEnd: _end,
+              ),
+            ),
+          ),
+        ),
+        const Icon(
+          Icons.volume_up_rounded,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+      ],
+    );
+  }
 }
 
 /// Keeps drag feedback local while publishing the final seek or volume change.

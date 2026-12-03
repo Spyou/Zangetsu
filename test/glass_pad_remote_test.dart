@@ -300,7 +300,7 @@ void main() {
     expect(find.text('Episode 1'), findsOneWidget);
     expect(find.text('1:01'), findsOneWidget);
     expect(find.text('23:40'), findsOneWidget);
-    expect(find.text('Now playing'), findsOneWidget);
+    expect(find.text('Now playing'), findsNothing);
     await tester.tap(find.text('Skip Recap'));
     await tester.tap(find.byTooltip('Mega Skip +90s'));
     await tester.tap(find.byTooltip('Pause'));

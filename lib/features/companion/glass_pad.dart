@@ -23,6 +23,7 @@ class GlassPad extends StatefulWidget {
     this.onLongPress,
     this.tapLabel = 'OK',
     this.caption,
+    this.footer,
     this.overlay,
     this.stepDistance = 44,
     // A held press makes the phone send one key at once before repeating, so
@@ -41,6 +42,7 @@ class GlassPad extends StatefulWidget {
 
   /// Ends a press started by [onHold].
   final VoidCallback onRelease;
+
   /// Called for a tap that neither moved nor became a hold or long press
   /// (usually OK/select). When null and [navigation] is off, touch is ignored.
   final VoidCallback? onTap;
@@ -54,6 +56,10 @@ class GlassPad extends StatefulWidget {
 
   /// Muted line drawn near the bottom edge (status or hint).
   final Widget? caption;
+
+  /// Touchable strip along the bottom edge (e.g. the TV volume slider) shown
+  /// in place of [caption]; its own drags win over the pad's gestures.
+  final Widget? footer;
 
   /// Drawn over the surface; its own buttons win over the pad's gestures.
   final Widget? overlay;
@@ -264,7 +270,12 @@ class _GlassPadState extends State<GlassPad> {
           Column(
             children: [
               Expanded(child: widget.overlay ?? const SizedBox.shrink()),
-              if (widget.caption != null)
+              if (widget.footer != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: widget.footer,
+                )
+              else if (widget.caption != null)
                 IgnorePointer(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
