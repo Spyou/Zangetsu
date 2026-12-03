@@ -10,6 +10,13 @@ import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/playback/search_prefs.dart';
 import 'package:watch_app/features/home/tv_search_input_screen.dart';
 
+/// Lets real time pass beyond [TvFocusable]'s 250 ms wall-clock guard, so
+/// the next press of the same key counts as a new press. That guard reads
+/// `DateTime.now()`, which a widget test's fake clock does not advance.
+Future<void> waitOutPressGuard(WidgetTester tester) => tester.runAsync(
+  () => Future<void>.delayed(const Duration(milliseconds: 300)),
+);
+
 void main() {
   test(
     'TV keyboard preference survives reopening the settings store',
@@ -77,6 +84,7 @@ void main() {
       );
       // abc brings the letters back; after the first letter they are lower
       // case.
+      await waitOutPressGuard(tester);
       await tester.tap(find.byKey(const ValueKey('tv-key-symbols')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('tv-key-b')));
@@ -117,6 +125,7 @@ void main() {
     );
     // The one-row keyboard has no Clear key: backspace down to empty.
     for (var i = 0; i < 3; i++) {
+      await waitOutPressGuard(tester);
       await tester.tap(find.byKey(const ValueKey('tv-key-delete')));
       await tester.pumpAndSettle();
     }
