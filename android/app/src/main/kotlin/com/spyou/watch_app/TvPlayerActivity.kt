@@ -262,8 +262,9 @@ class TvPlayerActivity : Activity() {
                 val range = (menuContent.height - scroll.height + scroll.paddingTop + scroll.paddingBottom).coerceAtLeast(0)
                 scroll.smoothScrollTo(0, (command.optDouble("fraction", 0.0).coerceIn(0.0, 1.0) * range).toInt())
             }
-            // The phone's Info sheet closed: close the TV's Info panel too.
-            "infoClose" -> if (menuOpen && menuOpener === btnInfo) closeMenu()
+            // The phone's Info sheet closed: close the TV's Info panel too, and leave the
+            // button row so the controls fade away again like after any other phone tap.
+            "infoClose" -> if (menuOpen && menuOpener === btnInfo) { closeMenu(); exitRow() }
             "episode" -> {
                 val index = command.getInt("index")
                 require(index in 0 until episodeCount) { "No episode in that direction" }
