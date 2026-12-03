@@ -1363,7 +1363,7 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
           top: -TvSearchBackdropTint.bleed,
           right: -TvSearchBackdropTint.bleed,
           left: 0,
-          bottom: 0,
+          bottom: -TvSearchBackdropTint.bleed,
           child: TvSearchBackdropTint(),
         ),
         Align(alignment: Alignment.topLeft, child: content),

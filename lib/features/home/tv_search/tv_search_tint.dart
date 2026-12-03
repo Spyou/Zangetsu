@@ -125,8 +125,8 @@ class TvSearchTintArt {
 }
 
 /// The search pages' backdrop, drawn like Home's: the current
-/// [TvSearchTint] art in the top-right, fading smoothly into the page from
-/// the left and from below, and crossfading when the title changes.
+/// [TvSearchTint] art across the whole page, tinted and fading smoothly into
+/// the page from the left and from below, crossfading when the title changes.
 ///
 /// Only this widget rebuilds when the art changes.
 class TvSearchBackdropTint extends StatelessWidget {
@@ -148,46 +148,29 @@ class TvSearchBackdropTint extends StatelessWidget {
         builder: (context, box) {
           final w = box.maxWidth;
           final h = box.maxHeight;
-          final artW = w * 0.75;
-          final artH = h * 0.72;
-          // Where the art's left edge falls across the page; the fade is
-          // solid up to just past it, so the art never shows a straight cut.
-          final artEdge = (w - artW) / w + 0.01;
           return Stack(
             fit: StackFit.expand,
             children: [
               ColoredBox(color: AppColors.bg),
-              Positioned(
-                top: 0,
-                right: 0,
-                width: artW,
-                height: artH,
-                child: _LoadedBackdrop(width: artW, height: artH),
+              // The art fills the whole page, so it never stops at a hard
+              // edge partway down.
+              _LoadedBackdrop(width: w, height: h),
+              // An even tint over all of it keeps light text readable on
+              // bright art; option pages get a deeper one.
+              ColoredBox(
+                color: AppColors.bg.withValues(alpha: dimmed ? 0.62 : 0.42),
               ),
-              if (dimmed)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  width: artW,
-                  height: artH,
-                  child: ColoredBox(
-                    color: AppColors.bg.withValues(alpha: 0.55),
-                  ),
-                ),
-              // Fade the art into the page from the left and from below.
+              // Eased fades from the left (behind the keyboard and labels)
+              // and towards the bottom (behind the rows), with no visible
+              // line where they end.
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                    gradient: _easedFade(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      colors: [
-                        AppColors.bg,
-                        AppColors.bg,
-                        AppColors.bg.withValues(alpha: 0.82),
-                        AppColors.bg.withValues(alpha: 0),
-                      ],
-                      stops: [0.0, artEdge, artEdge + 0.1, 0.66],
+                      from: 0.9,
+                      until: 0.62,
                     ),
                   ),
                 ),
@@ -195,15 +178,11 @@ class TvSearchBackdropTint extends StatelessWidget {
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        AppColors.bg.withValues(alpha: 0),
-                        AppColors.bg.withValues(alpha: 0.95),
-                        AppColors.bg,
-                      ],
-                      stops: const [0.3, 0.62, 0.75],
+                    gradient: _easedFade(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      from: 0.8,
+                      until: 0.65,
                     ),
                   ),
                 ),
@@ -213,6 +192,27 @@ class TvSearchBackdropTint extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// A fade of the page colour from [from] opacity at [begin] to clear at
+  /// [until] of the way to [end], eased (smoothstep) over many stops so it
+  /// shows no band or edge.
+  static LinearGradient _easedFade({
+    required Alignment begin,
+    required Alignment end,
+    required double from,
+    required double until,
+  }) {
+    const steps = 12;
+    final colors = <Color>[];
+    final stops = <double>[];
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final eased = 1 - t * t * (3 - 2 * t);
+      colors.add(AppColors.bg.withValues(alpha: from * eased));
+      stops.add(t * until);
+    }
+    return LinearGradient(begin: begin, end: end, colors: colors, stops: stops);
   }
 }
 
