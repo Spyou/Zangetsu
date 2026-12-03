@@ -501,6 +501,19 @@ object CompanionReceiver {
     }
 
     /**
+     * Adds the TV's own media volume to [state] as `tvVolume` (0-100), so the phone's
+     * volume slider can show it; left out when no TV activity is up.
+     */
+    private fun withTvVolume(state: JSONObject): JSONObject {
+        val context = activity ?: TvPlayerActivity.active ?: return state
+        val audio = context.getSystemService(android.media.AudioManager::class.java) ?: return state
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        if (max <= 0) return state
+        val level = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        return state.put("tvVolume", Math.round(level * 100f / max))
+    }
+
+    /**
      * Runs only allowlisted app/player actions on the main thread and returns one result.
      * Catalogue and keyboard actions go to Dart over [channel]; key and volume actions run
      * natively. Player state and commands go to [TvPlayerActivity] when it is open, or to
@@ -528,7 +541,7 @@ object CompanionReceiver {
                 /** Idle reply used when no TV player reports state. */
                 fun idle() = JSONObject().put("active", false).put("title", "Choose something to watch on TV").put("playbackError", catalogueError ?: JSONObject.NULL)
                 /** Adds the app/keyboard fields every state reply carries. */
-                fun withApp(state: JSONObject) = state
+                fun withApp(state: JSONObject) = withTvVolume(state)
                     .put("appForeground", CompanionVisibility.foreground).put("playerForeground", CompanionVisibility.playerForeground)
                     .put("keyboardVersion", 1).put("keyboard", keyboardSnapshot())
                     .put("searchSource", searchSourceSnapshot())
@@ -537,7 +550,7 @@ object CompanionReceiver {
                 } else if (dartPlayer && channel != null) {
                     askDart(JSONObject().put("action", "playerState")) { reply ->
                         if (reply != null && reply.optBoolean("active")) {
-                            done(reply.put("appForeground", CompanionVisibility.foreground)
+                            done(withTvVolume(reply).put("appForeground", CompanionVisibility.foreground)
                                 .put("keyboardVersion", 1).put("keyboard", JSONObject.NULL))
                         } else done(withApp(idle()))
                     }
@@ -572,7 +585,14 @@ object CompanionReceiver {
             } else if (action == "systemVolume" || action == "systemMute") {
                 val audio = (activity ?: player ?: error("TV unavailable")).getSystemService(android.media.AudioManager::class.java)
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (action == "systemMute") android.media.AudioManager.ADJUST_TOGGLE_MUTE else if (command.optInt("direction") > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
-                done(JSONObject().put("ok", true))
+                done(withTvVolume(JSONObject().put("ok", true)))
+            } else if (action == "systemVolumeTo") {
+                // The phone's volume slider: sets the TV's own volume to a 0-100 level.
+                val audio = (activity ?: player ?: error("TV unavailable")).getSystemService(android.media.AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                val step = Math.round(command.optInt("value").coerceIn(0, 100) * max / 100f)
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, step, android.media.AudioManager.FLAG_SHOW_UI)
+                done(withTvVolume(JSONObject().put("ok", true)))
             } else if (action == "key") {
                 check(CompanionVisibility.foreground) { "Use Bluetooth remote controls outside Zangetsu." }
                 val key = mapOf("up" to 19, "down" to 20, "left" to 21, "right" to 22, "ok" to 23, "back" to 4, "escape" to 111, "menu" to 82)[command.optString("value")]
