@@ -85,17 +85,23 @@ String searchTargetName(SearchTarget target, {required String allSources}) {
 /// providers for the current browse kind (saved one first), Stremio when an
 /// addon is enabled, all sources, then each installed source for the mode.
 ///
-/// [includeAllSources] adds the all-sources entry (the TV search always asks
+/// [everyKind] lists the anime and the movie catalogues whatever Home shows
+/// (the TV Sources page), Home's own first. [includeAllSources] adds the
+/// all-sources entry (the TV search always asks
 /// for it: the Sources page turns several sources on through it). [mode]
 /// overrides the Home content mode, like the search's own forced mode.
 List<SearchTarget> tvSearchTargets({
   bool includeAllSources = false,
+  bool everyKind = false,
   ContentMode? mode,
 }) {
   final providers = <PreferredProvider>[];
   if (sl.isRegistered<MetadataRepository>()) {
     try {
-      providers.addAll(sl<MetadataRepository>().searchProviders());
+      final repo = sl<MetadataRepository>();
+      providers.addAll(
+        everyKind ? repo.allSearchProviders() : repo.searchProviders(),
+      );
     } catch (_) {
       // A catalogue that cannot say (test fakes) offers no providers.
     }

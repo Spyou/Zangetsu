@@ -198,6 +198,20 @@ class MetadataRepository implements CatalogueRepository {
 
   static bool _isTmdb(ZKind k) => k == ZKind.movie || k == ZKind.tv;
 
+  /// The catalogue kind a search on [prefer] runs on: Home's browse kind,
+  /// unless [prefer] belongs to the other side (AniList or MyAnimeList while
+  /// Home shows Movies & TV, TMDB or Simkl while it shows Anime), so the TV
+  /// search can switch catalogue without going back Home.
+  ZKind _kindFor(PreferredProvider? prefer) {
+    final k = _browseKind();
+    if (prefer == null) return k;
+    final animeProvider =
+        prefer == PreferredProvider.anilist || prefer == PreferredProvider.mal;
+    if (animeProvider && _isTmdb(k)) return ZKind.anime;
+    if (!animeProvider && !_isTmdb(k)) return ZKind.movie;
+    return k;
+  }
+
   /// The chosen anime/manga provider, and the one that stands in for it.
   ///
   /// Falling back is worth doing because the two are genuinely
@@ -535,6 +549,24 @@ class MetadataRepository implements CatalogueRepository {
     return (forced ?? _animeChain.$1).supportsFilters;
   }
 
+  /// Every catalogue the TV search can run on, whatever Home shows: Home's
+  /// own kind first ([searchProviders]), then the other kind's providers.
+  List<PreferredProvider> allSearchProviders() {
+    final first = searchProviders();
+    // Manga and novels have no movie side.
+    final k = _browseKind();
+    if (k == ZKind.manga || k == ZKind.novel) return first;
+    final simkl = _simkl != null;
+    final mal = _mal != null;
+    final all = [
+      PreferredProvider.anilist,
+      if (mal) PreferredProvider.mal,
+      PreferredProvider.tmdb,
+      if (simkl) PreferredProvider.simkl,
+    ];
+    return [...first, ...all.where((p) => !first.contains(p))];
+  }
+
   /// Providers one search can be run on for the current browse kind, saved
   /// one first: AniList / MyAnimeList for anime, manga and novels, TMDB /
   /// Simkl for movies and TV. Only providers this build has are listed.
@@ -614,7 +646,7 @@ class MetadataRepository implements CatalogueRepository {
     int page = 1,
     PreferredProvider? prefer,
   }) async {
-    final k = _browseKind();
+    final k = _kindFor(prefer);
     // Enforced here, not just in the sheet: filters are persisted, so a saved
     // "adult" selection would otherwise survive the Privacy switch being
     // turned back off.
@@ -652,10 +684,10 @@ class MetadataRepository implements CatalogueRepository {
   }) async {
     if (query.trim().isEmpty ||
         (filters?.isNotEmpty ?? false) ||
-        _searchCandidates(_browseKind()).isEmpty) {
+        _searchCandidates(_kindFor(prefer)).isEmpty) {
       return searchFiltered(query, filters: filters, prefer: prefer);
     }
-    final kind = _browseKind();
+    final kind = _kindFor(prefer);
     final items = await _searchWithContingency(query, kind, () async {
       final metadata = _isTmdb(kind)
           ? await _viaVideo((c) => c.searchFiltered(query), prefer: prefer)
@@ -731,7 +763,7 @@ class MetadataRepository implements CatalogueRepository {
     String? sourceId,
     PreferredProvider? prefer,
   }) async {
-    final k = _browseKind();
+    final k = _kindFor(prefer);
     final items = _isTmdb(k)
         ? await _viaVideo((c) => c.search(query), prefer: prefer)
         : await _viaAnime((c) => c.search(query, k), prefer: prefer);

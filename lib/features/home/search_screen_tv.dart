@@ -962,8 +962,11 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   /// Targets the picker, the Sources page and the phone remote offer:
   /// metadata providers, Stremio, all sources (several sources at once, in
   /// Z Mode too) and installed sources.
-  List<SearchTarget> _targets() =>
-      tvSearchTargets(includeAllSources: true, mode: widget.forceMode);
+  List<SearchTarget> _targets() => tvSearchTargets(
+    includeAllSources: true,
+    everyKind: true,
+    mode: widget.forceMode,
+  );
 
   /// What the phone remote shows for this search: the current target and
   /// every target it can switch to (`{id, name, sources: [{id, name}]}`),

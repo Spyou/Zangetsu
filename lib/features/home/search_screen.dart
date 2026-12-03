@@ -295,7 +295,10 @@ class _SearchScreenState extends State<SearchScreen> {
       // changed, source removed) falls back to following Home.
       final picked = _tvTarget;
       if (picked != null &&
-          !tvSearchTargets(includeAllSources: true).contains(picked)) {
+          !tvSearchTargets(
+            includeAllSources: true,
+            everyKind: true,
+          ).contains(picked)) {
         _tvTarget = null;
         _carryQuery = null;
         _carryFilters = null;
