@@ -391,7 +391,6 @@ class RemotePanel extends StatelessWidget {
       ('audio', 'Audio', 'Audio', Icons.audiotrack_rounded),
       ('subtitles', 'Subtitles', 'Subtitles', Icons.subtitles_outlined),
       ('info', 'Info', 'What the TV is playing', Icons.info_outline_rounded),
-      ('tvSettings', 'TV settings', 'TV player settings', Icons.tune_rounded),
     ];
     final chips = SizedBox(
       height: 40,
@@ -450,6 +449,16 @@ class RemotePanel extends StatelessWidget {
       ),
       if (systemControls)
         pill(Icons.home_outlined, 'Home', () => command('home', {})),
+      // TV volume lives on the pad's slider while playing, so this corner
+      // opens the TV player settings instead.
+      if (state['settingsVersion'] == 1)
+        pill(
+          Icons.tune_rounded,
+          'TV settings',
+          () => onShortcut('tvSettings'),
+          tooltip: 'TV player settings',
+        )
+      else
         volume,
     ]);
 
