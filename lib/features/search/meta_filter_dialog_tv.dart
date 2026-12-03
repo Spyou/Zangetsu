@@ -112,7 +112,7 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const Positioned.fill(child: TvSearchBackdropTint(blurred: true)),
+            const Positioned.fill(child: TvSearchBackdropTint()),
             FocusScope(
               autofocus: true,
               child: Padding(

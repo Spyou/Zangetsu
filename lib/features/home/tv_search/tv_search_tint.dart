@@ -125,13 +125,8 @@ class TvSearchTintArt {
 ///
 /// Only this widget rebuilds when the art changes.
 class TvSearchBackdropTint extends StatelessWidget {
-  /// Creates the backdrop; [blurred] softens it for the Sources and
-  /// Filters & Genres pages.
-  const TvSearchBackdropTint({super.key, this.blurred = false});
-
-  /// Shows the art lightly blurred and a little darker, so a page full of
-  /// cards stays readable while the picture still shows through.
-  final bool blurred;
+  /// Creates the backdrop.
+  const TvSearchBackdropTint({super.key});
 
   /// How far the backdrop reaches past the search page into the TV shell's
   /// top and right padding, the same as Home's backdrop.
@@ -175,7 +170,6 @@ class TvSearchBackdropTint extends StatelessWidget {
                         : _BackdropArt(
                             key: ValueKey(art.url),
                             art: art,
-                            blurred: blurred,
                             width: artW,
                             height: artH,
                           ),
@@ -216,8 +210,6 @@ class TvSearchBackdropTint extends StatelessWidget {
                   ),
                 ),
               ),
-              if (blurred)
-                ColoredBox(color: AppColors.bg.withValues(alpha: 0.3)),
             ],
           );
         },
@@ -230,11 +222,6 @@ class TvSearchBackdropTint extends StatelessWidget {
 /// enough that stretching it reads as a soft blur, with no blur filter.
 const int _kSoftArtHeight = 28;
 
-/// Decode height of lightly blurred art: stretched about six times, it
-/// reads as a gentle blur while the picture stays clear. A real blur filter
-/// is redone by the GPU every frame and weak TV chips cannot keep up.
-const int _kBlurredArtHeight = 96;
-
 /// The backdrop picture, decoded at the box's height (never upscaled) so
 /// wide art keeps its detail; a portrait cover is decoded tiny and dimmed so
 /// it reads as mood.
@@ -242,13 +229,11 @@ class _BackdropArt extends StatelessWidget {
   const _BackdropArt({
     super.key,
     required this.art,
-    required this.blurred,
     required this.width,
     required this.height,
   });
 
   final TvSearchTintArt art;
-  final bool blurred;
   final double width;
   final double height;
 
@@ -260,20 +245,16 @@ class _BackdropArt extends StatelessWidget {
       image: ResizeImage(
         // Asked from TMDB at the size the screen needs, not the 4K original.
         nativeCoverProvider(
-          tvArtUrl(art.url, soft || blurred ? 300 : width * dpr),
+          tvArtUrl(art.url, soft ? 100 : width * dpr),
           art.headers,
         ),
-        height: soft
-            ? _kSoftArtHeight
-            : blurred
-            ? _kBlurredArtHeight
-            : (height * dpr).round(),
+        height: soft ? _kSoftArtHeight : (height * dpr).round(),
       ),
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,
       height: height,
-      filterQuality: soft || blurred ? FilterQuality.low : FilterQuality.medium,
+      filterQuality: soft ? FilterQuality.low : FilterQuality.medium,
       // Dimmed in the draw itself rather than through an Opacity layer.
       opacity: soft ? const AlwaysStoppedAnimation(0.55) : null,
       gaplessPlayback: true,
