@@ -176,7 +176,9 @@ class TvPlayerActivity : Activity() {
      * a state poll and after every command: title/episode, position/duration,
      * playing/buffering, volume, skip availability, tracks, sources and the
      * `optionsVersion` the phone must echo back. `player` and `settingsVersion`
-     * tell the phone which TV settings it can offer. Main thread only.
+     * tell the phone which TV settings it can offer. Each source also carries
+     * optional `selected` (the one playing) and `kind` (sub/dub/raw, or null)
+     * that older phones ignore. Main thread only.
      */
     fun companionState(): org.json.JSONObject {
         val p = player
@@ -207,6 +209,9 @@ class TvPlayerActivity : Activity() {
             .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)
             .put("tracks", tracks).put("sources", org.json.JSONArray(episodeSources.mapIndexed { index, source ->
                 org.json.JSONObject().put("index", index).put("label", source["label"] ?: "Source ${index + 1}")
+                    .put("selected", source["url"] == currentUrl)
+                    .put("kind", (source["kind"] as? String)?.takeIf { it == "sub" || it == "dub" || it == "raw" }
+                        ?: if (availableCategories.size > 1) category else org.json.JSONObject.NULL)
             }))
     }
 
