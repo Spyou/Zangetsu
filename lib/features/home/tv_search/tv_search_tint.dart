@@ -97,6 +97,12 @@ class TvSearchBackdropTint extends StatelessWidget {
                       ? 0
                       : 450,
                 ),
+                // Stretch to the page: the default layout lets each child
+                // take its own size, which left the 8 px art as a dot.
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
                 child: art == null
                     ? const SizedBox.expand(key: ValueKey('no-tint'))
                     // Disk-cached and decoded 8 px tall; the image's own
