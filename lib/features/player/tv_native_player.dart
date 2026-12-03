@@ -7,6 +7,7 @@ import '../../core/di/injector.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/discord/discord_rpc.dart';
 import '../../core/metadata/episode_metadata_service.dart';
+import '../../core/metadata/synopsis.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart';
 import '../../core/models/provider_info.dart';
@@ -225,7 +226,7 @@ class TvNativePlayer {
       'resolveOnOpen': true,
       'title': _showTitle,
       // Pause-sheet metadata (shown after a few seconds paused).
-      'synopsis': ?synopsis,
+      'synopsis': ?cleanSynopsis(synopsis),
       'year': ?year,
       'cast': cast.take(6).toList(),
       'loadingArtwork': startupArtwork,
@@ -579,7 +580,7 @@ class TvNativePlayer {
             sourceId: _sourceId,
           );
           return <String, dynamic>{
-            'synopsis': d.description,
+            'synopsis': cleanSynopsis(d.description),
             'year': d.year,
             'cast': d.cast.take(6).toList(),
           };
