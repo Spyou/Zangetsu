@@ -476,9 +476,11 @@ object CompanionReceiver {
         if (CompanionVisibility.foreground && !CompanionVisibility.playerForeground) keyboard?.let { JSONObject(it.toString()) } ?: JSONObject.NULL
         else JSONObject.NULL
 
-    /** Copy of the pushed Search page source, only while the app (not the player) is in front. */
+    /** The pushed Search page source, only while the app (not the player) is in front. */
     private fun searchSourceSnapshot(): Any =
-        if (CompanionVisibility.foreground && !CompanionVisibility.playerForeground) searchSource?.let { JSONObject(it.toString()) } ?: JSONObject.NULL
+        // Shared as is: each push stores a fresh object and nothing edits it, so
+        // no text round-trip copy on every phone poll.
+        if (CompanionVisibility.foreground && !CompanionVisibility.playerForeground) searchSource ?: JSONObject.NULL
         else JSONObject.NULL
 
     /** Keyboard reply used when no text box can take phone input right now. */

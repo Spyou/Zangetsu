@@ -271,7 +271,8 @@ class _TvSourcesPageState extends State<_TvSourcesPage> {
         if (!didPop) _finish();
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        // The tint below paints the page colour; no second full-screen fill.
+        backgroundColor: Colors.transparent,
         body: Stack(
           fit: StackFit.expand,
           children: [

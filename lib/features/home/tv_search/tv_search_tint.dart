@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/models/media_item.dart';
@@ -45,10 +46,10 @@ class TvSearchTintArt {
   /// Holds [url] and its [headers].
   const TvSearchTintArt(this.url, this.headers);
 
-  /// Picks the wide banner when there is one, else the cover; null when the
-  /// title has neither.
+  /// Picks the cover (small, and usually already cached from the result
+  /// card), else the banner; null when the title has neither.
   static TvSearchTintArt? of(MediaItem item) {
-    final url = item.banner ?? item.cover;
+    final url = item.cover ?? item.banner;
     if (url == null || url.isEmpty) return null;
     return TvSearchTintArt(url, item.coverHeaders);
   }
@@ -98,18 +99,22 @@ class TvSearchBackdropTint extends StatelessWidget {
                 ),
                 child: art == null
                     ? const SizedBox.expand(key: ValueKey('no-tint'))
-                    : Opacity(
+                    // Disk-cached and decoded 8 px tall; the image's own
+                    // opacity avoids an extra full-screen Opacity layer.
+                    : Image(
                         key: ValueKey(art.url),
-                        opacity: strength,
-                        child: Image.network(
-                          art.url,
-                          headers: art.headers,
-                          cacheHeight: 8,
-                          fit: BoxFit.cover,
-                          filterQuality: FilterQuality.low,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) => const SizedBox.expand(),
+                        image: ResizeImage(
+                          CachedNetworkImageProvider(
+                            art.url,
+                            headers: art.headers,
+                          ),
+                          height: 8,
                         ),
+                        opacity: AlwaysStoppedAnimation(strength),
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.low,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.expand(),
                       ),
               ),
               const DecoratedBox(

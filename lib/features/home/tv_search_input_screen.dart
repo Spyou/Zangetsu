@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -226,6 +227,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
       _syncAutomaticCase();
     });
     widget.onQueryChanged?.call(_query);
+    // New text brings new results; let them tint the page again.
+    TvSearchTint.releasePick();
     _refreshRecommendations();
     _bridgeChanged();
   }
@@ -321,6 +324,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
       _syncAutomaticCase();
     });
     widget.onQueryChanged?.call(_query);
+    // New text brings new results; let them tint the page again.
+    TvSearchTint.releasePick();
     _refreshRecommendations();
     _bridgeChanged();
   }
@@ -334,6 +339,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
       _syncAutomaticCase();
     });
     widget.onQueryChanged?.call(_query);
+    // New text brings new results; let them tint the page again.
+    TvSearchTint.releasePick();
     _refreshRecommendations();
     _bridgeChanged();
   }
@@ -348,6 +355,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
       _syncAutomaticCase();
     });
     widget.onQueryChanged?.call(_query);
+    // New text brings new results; let them tint the page again.
+    TvSearchTint.releasePick();
     _refreshRecommendations();
     _bridgeChanged();
   }
@@ -536,7 +545,9 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                             _finish();
                           },
                           child: TweenAnimationBuilder<double>(
-                            key: ValueKey('${_query.trim()}:${item.id}'),
+                            // Keyed on the title only: a typed letter must
+                            // not re-fade every card already on screen.
+                            key: ValueKey('${item.sourceId}:${item.id}'),
                             tween: Tween(begin: 0, end: 1),
                             duration: Duration(
                               milliseconds:
@@ -568,13 +579,25 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                                                 color: AppColors.textSecondary,
                                               ),
                                             )
-                                          : Image.network(
-                                              artwork,
-                                              headers: item.coverHeaders,
-                                              cacheWidth: 320,
+                                          // Disk-cached, decoded at card size:
+                                          // revisits and re-searches skip the
+                                          // download and the big decode.
+                                          : CachedNetworkImage(
+                                              imageUrl: artwork,
+                                              httpHeaders: item.coverHeaders,
+                                              memCacheWidth:
+                                                  (cardWidth *
+                                                          MediaQuery.devicePixelRatioOf(
+                                                            context,
+                                                          ))
+                                                      .round(),
                                               fit: BoxFit.cover,
                                               alignment: Alignment.topCenter,
-                                              errorBuilder: (_, _, _) =>
+                                              placeholder: (_, _) =>
+                                                  ColoredBox(
+                                                    color: AppColors.surface2,
+                                                  ),
+                                              errorWidget: (_, _, _) =>
                                                   ColoredBox(
                                                     color: AppColors.surface2,
                                                     child: Icon(
@@ -862,6 +885,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                   _syncAutomaticCase();
                 });
                 widget.onQueryChanged?.call(_query);
+                // New text brings new results; let them tint the page again.
+                TvSearchTint.releasePick();
                 _bridgeChanged();
                 _finish();
               },
@@ -1064,6 +1089,22 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   /// Character typed by [key], following the automatic first-letter case.
   String _typed(String key) => _uppercase ? key.toUpperCase() : key;
 
+  /// Last built keyboard row and the (symbols, uppercase) it was built for.
+  Widget? _keyboardRowCache;
+  (bool, bool)? _keyboardRowFor;
+
+  /// [_keyboardRow], reused while the layout and case are unchanged. The
+  /// same widget instance lets Flutter skip its ~30 keys when the page
+  /// rebuilds for new results, which matters on low-end TVs.
+  Widget _cachedKeyboardRow(BuildContext context) {
+    final key = (_symbols, _uppercase);
+    if (_keyboardRowCache == null || _keyboardRowFor != key) {
+      _keyboardRowCache = _keyboardRow(context);
+      _keyboardRowFor = key;
+    }
+    return _keyboardRowCache!;
+  }
+
   /// The one-row keyboard: 123 (or abc), SPACE, the letters (or digits and
   /// symbols) and backspace.
   Widget _keyboardRow(BuildContext context) {
@@ -1150,6 +1191,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                     _syncAutomaticCase();
                   });
                   widget.onQueryChanged?.call(_query);
+                  // New text brings new results; let them tint the page again.
+                  TvSearchTint.releasePick();
                   _bridgeChanged();
                   _finish();
                 },
@@ -1216,7 +1259,7 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
             ),
           ),
           const SizedBox(height: 12),
-          _keyboardRow(context),
+          _cachedKeyboardRow(context),
           const SizedBox(height: 14),
           Row(
             key: const ValueKey('tv-search-keyboard-controls'),
