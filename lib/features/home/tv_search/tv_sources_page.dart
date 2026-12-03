@@ -49,7 +49,6 @@ class TvSourceEntry {
 
   /// Which filter chip the card falls under.
   final TvSourceKind kind;
-
 }
 
 /// Builds the Sources page cards from the search [targets] (the all-sources
@@ -261,7 +260,7 @@ class _TvSourcesPageState extends State<_TvSourcesPage> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const TvSearchBackdropTint(),
+            const TvSearchBackdropTint(dimmed: true),
             FocusScope(
               autofocus: true,
               child: Padding(

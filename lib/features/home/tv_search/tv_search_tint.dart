@@ -131,7 +131,11 @@ class TvSearchTintArt {
 /// Only this widget rebuilds when the art changes.
 class TvSearchBackdropTint extends StatelessWidget {
   /// Creates the backdrop.
-  const TvSearchBackdropTint({super.key});
+  const TvSearchBackdropTint({super.key, this.dimmed = false});
+
+  /// Darkens the picture (still sharp) so option pages drawn over it, like
+  /// Sources and Filters & Genres, stay readable on bright art.
+  final bool dimmed;
 
   /// How far the backdrop reaches past the search page into the TV shell's
   /// top and right padding, the same as Home's backdrop.
@@ -160,6 +164,16 @@ class TvSearchBackdropTint extends StatelessWidget {
                 height: artH,
                 child: _LoadedBackdrop(width: artW, height: artH),
               ),
+              if (dimmed)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  width: artW,
+                  height: artH,
+                  child: ColoredBox(
+                    color: AppColors.bg.withValues(alpha: 0.55),
+                  ),
+                ),
               // Fade the art into the page from the left and from below.
               IgnorePointer(
                 child: DecoratedBox(
