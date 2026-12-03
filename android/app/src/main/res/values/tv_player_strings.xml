@@ -8,6 +8,23 @@
     <string name="tv_btn_speed">Speed 1×</string>
     <string name="tv_btn_speed_fmt">Speed %1$s</string>
     <string name="tv_btn_settings">Settings</string>
+    <string name="tv_btn_info">Info</string>
+
+    <string name="tv_menu_info">Playback info</string>
+    <string name="tv_info_source">Source</string>
+    <string name="tv_info_server">Server</string>
+    <string name="tv_info_audio">Audio</string>
+    <string name="tv_info_quality">Quality</string>
+    <string name="tv_info_resolution">Resolution</string>
+    <string name="tv_info_video_codec">Video codec</string>
+    <string name="tv_info_frame_rate">Frame rate</string>
+    <string name="tv_info_bitrate">Video bitrate</string>
+    <string name="tv_info_audio_codec">Audio codec</string>
+    <string name="tv_info_audio_track">Audio track</string>
+    <string name="tv_info_subtitle_track">Subtitle track</string>
+    <string name="tv_info_decoder">Decoder</string>
+    <string name="tv_info_speed">Speed</string>
+    <string name="tv_info_off">Off</string>
 
     <string name="tv_menu_settings">Settings</string>
     <string name="tv_menu_audio_subs">Audio &amp; Subtitles</string>

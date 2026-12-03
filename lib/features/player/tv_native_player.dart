@@ -22,6 +22,7 @@ import '../../core/playback/subtitle_encode_skew.dart';
 import '../../core/playback/subtitle_font_stage.dart';
 import '../../core/playback/subtitle_search_service.dart';
 import '../../core/repository/catalogue_repository.dart';
+import '../../core/repository/source_repository.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/tv/tv_playback_failure.dart';
 import '../../core/zmode/playback_resolver.dart';
@@ -360,6 +361,8 @@ class TvNativePlayer {
           ..._streamPayload(src, mark?.position.inMilliseconds ?? 0),
           'url': playUrl,
           'episodeLabel': _episodeLabel(ep),
+          // The provider that served this episode, for the native Info panel.
+          'providerName': _providerName(epIndex, category),
         };
       case 'saveProgress':
         final args = (call.arguments as Map).cast<String, dynamic>();
@@ -815,6 +818,10 @@ class TvNativePlayer {
     // The mobile Quality menu keys off per-source quality; carry it through so
     // the native Quality menu can list distinct resolutions.
     'quality': src.quality ?? '',
+    // Shown by the native Info panel: the server's own name and its audio
+    // ("Sub", "Dub (English)"); empty when the source doesn't say.
+    'serverName': src.label?.trim() ?? '',
+    'audioTag': audioTag(src) ?? '',
     'subtitleSkewSeconds': src.subtitleSkewSeconds ?? 0.0,
     'subtitleSkewAfterSeconds': src.subtitleSkewAfterSeconds ?? 0.0,
     // ClearKey DRM (base64url kid/key) for encrypted CENC/DASH channels; the
@@ -1033,6 +1040,29 @@ class TvNativePlayer {
   static void _announceBrowsing() {
     if (!sl.isRegistered<DiscordRpc>()) return;
     sl<DiscordRpc>().clear(delay: DiscordRpc.playerExitClearDelay);
+  }
+
+  /// Display name of the provider that actually serves episode [index] in
+  /// [category]: under Z Mode that is the resolver's winner, not 'zm'. Same
+  /// lookup the phone player's info overlay uses. Falls back to the raw id.
+  static String _providerName(int index, String category) {
+    var id = _sourceId;
+    try {
+      if (sl.isRegistered<PlaybackResolver>() &&
+          index >= 0 &&
+          index < _episodes.length) {
+        final winner = sl<PlaybackResolver>().resolvedSourceId(
+          tvEpisodeUrl(_episodes[index].url, category),
+          category: category,
+        );
+        if (winner != null && winner.isNotEmpty) id = winner;
+      }
+      if (sl.isRegistered<SourceRepository>()) {
+        final name = sl<SourceRepository>().displayName(id);
+        if (name.isNotEmpty) return name;
+      }
+    } catch (_) {}
+    return id;
   }
 
   /// Top-left label under the show title, e.g. "Episode 3 · Real Name".
