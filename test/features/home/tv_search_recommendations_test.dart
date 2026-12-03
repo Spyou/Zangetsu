@@ -42,8 +42,7 @@ const alternative = MediaItem(
 void main() {
   // The first result tints the page through a static; start each test clean.
   tearDown(() {
-    TvSearchTint.art.value = null;
-    TvSearchTint.releasePick();
+    TvSearchTint.reset();
   });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets('OK opening Search cannot type A on its release on $platform', (

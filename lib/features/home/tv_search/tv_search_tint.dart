@@ -32,9 +32,26 @@ class TvSearchTint {
     _show(item);
   }
 
-  /// Lets the next first result change the backdrop again (called when the
-  /// typed text changes, so new results bring their own picture).
+  /// Lets the next first result change the backdrop again. Called when
+  /// Search is pressed: typing or filtering keeps the show last opened.
   static void releasePick() => _pinned = false;
+
+  /// How long focus must rest on a card before the backdrop follows it, so
+  /// running along a row doesn't load every backdrop on the way.
+  static const settle = Duration(milliseconds: 330);
+
+  /// Follows focus: shows [item]'s backdrop once focus has rested on its
+  /// card for [settle] (the page owns that timer). Does not pin it, so new
+  /// first results can still take over once focus is back on the keyboard.
+  static void follow(MediaItem item) => _show(item);
+
+  /// Clears everything, for tests that share this static state.
+  @visibleForTesting
+  static void reset() {
+    _pinned = false;
+    _shownKey = null;
+    art.value = null;
+  }
 
   static bool _pinned = false;
 
