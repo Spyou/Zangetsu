@@ -389,6 +389,7 @@ class RemotePanel extends StatelessWidget {
       ('quality', 'Quality', 'Quality', Icons.high_quality_outlined),
       ('audio', 'Audio', 'Audio', Icons.audiotrack_rounded),
       ('subtitles', 'Subtitles', 'Subtitles', Icons.subtitles_outlined),
+      ('info', 'Info', 'What the TV is playing', Icons.info_outline_rounded),
       ('tvSettings', 'TV settings', 'TV player settings', Icons.tune_rounded),
     ];
     final chips = SizedBox(
@@ -400,7 +401,9 @@ class RemotePanel extends StatelessWidget {
             for (final item in shortcutItems)
               if ((item.$1 != 'quality' ||
                       state['qualitySelection'] != false) &&
-                  (item.$1 != 'tvSettings' || state['settingsVersion'] == 1))
+                  (item.$1 != 'tvSettings' || state['settingsVersion'] == 1) &&
+                  // Only TVs that send their Info rows get the Info pill.
+                  (item.$1 != 'info' || state['info'] is List))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _Pill(

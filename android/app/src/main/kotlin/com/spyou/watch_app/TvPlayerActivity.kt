@@ -213,6 +213,12 @@ class TvPlayerActivity : Activity() {
                     .put("kind", (source["kind"] as? String)?.takeIf { it == "sub" || it == "dub" || it == "raw" }
                         ?: if (availableCategories.size > 1) category else org.json.JSONObject.NULL)
             }))
+            // The Info popover's rows, for the phone's quick Info sheet.
+            .put("info", org.json.JSONArray(infoEntries().mapNotNull { (label, value) ->
+                value?.takeIf { it.isNotBlank() }?.let {
+                    org.json.JSONObject().put("label", getString(label)).put("value", it)
+                }
+            }))
     }
 
     /**
@@ -247,6 +253,8 @@ class TvPlayerActivity : Activity() {
                 p.seekTo(target.coerceIn(0, p.duration.coerceAtLeast(0)))
             }
             "volume" -> p.volume = command.getInt("value").coerceIn(0, 100) / 100f
+            // The phone's Info button: show the same Info popover on the TV.
+            "info" -> { showControls(); openInfoPanel() }
             "episode" -> {
                 val index = command.getInt("index")
                 require(index in 0 until episodeCount) { "No episode in that direction" }
@@ -3276,52 +3284,56 @@ class TvPlayerActivity : Activity() {
      */
     private fun openInfoPanel() = showMenu(btnInfo) { buildInfoPanel() }
 
-    /** Fills the Info popover from the current source map and ExoPlayer's selected formats. */
+    /** Fills the Info popover from [infoEntries]. */
     private fun buildInfoPanel() {
         menuTitle(getString(R.string.tv_menu_info))
+        for ((label, value) in infoEntries()) infoRow(label, value)
+    }
+
+    /**
+     * What the Info popover shows, as (label string, value) pairs in order,
+     * from the current source map and ExoPlayer's selected formats. Blank
+     * values are dropped by the readers. Shared with the phone remote's Info
+     * sheet (see [companionState]).
+     */
+    private fun infoEntries(): List<Pair<Int, String?>> {
+        val rows = mutableListOf<Pair<Int, String?>>()
         val src = currentSourceInfo
         val p = player
-        infoRow(R.string.tv_info_source, providerName)
-        infoRow(R.string.tv_info_server, currentServerName())
+        rows += R.string.tv_info_source to providerName
+        rows += R.string.tv_info_server to currentServerName()
         val audioTag = (src["audioTag"] as? String).orEmpty()
-        infoRow(
-            R.string.tv_info_audio,
-            audioTag.ifBlank { category.replaceFirstChar { it.uppercaseChar() } },
-        )
+        rows += R.string.tv_info_audio to audioTag.ifBlank { category.replaceFirstChar { it.uppercaseChar() } }
         val quality = (src["quality"] as? String).orEmpty()
-        if (!quality.equals("auto", ignoreCase = true)) infoRow(R.string.tv_info_quality, quality)
+        if (!quality.equals("auto", ignoreCase = true)) rows += R.string.tv_info_quality to quality
         val video = p?.videoFormat
         if (video != null) {
             if (video.width > 0 && video.height > 0) {
-                infoRow(R.string.tv_info_resolution, "${video.width}×${video.height}")
+                rows += R.string.tv_info_resolution to "${video.width}×${video.height}"
             }
-            infoRow(R.string.tv_info_video_codec, codecName(video))
+            rows += R.string.tv_info_video_codec to codecName(video)
             if (video.frameRate > 0f) {
-                infoRow(R.string.tv_info_frame_rate, String.format(java.util.Locale.US, "%.2f fps", video.frameRate))
+                rows += R.string.tv_info_frame_rate to String.format(java.util.Locale.US, "%.2f fps", video.frameRate)
             }
             val bitrate = if (video.bitrate > 0) video.bitrate else video.averageBitrate
-            if (bitrate > 0) infoRow(R.string.tv_info_bitrate, bitrateLabel(bitrate))
+            if (bitrate > 0) rows += R.string.tv_info_bitrate to bitrateLabel(bitrate)
         }
         val audio = p?.audioFormat
         if (audio != null) {
             val channels = if (audio.channelCount > 0) " · ${audio.channelCount} ch" else ""
-            infoRow(R.string.tv_info_audio_codec, codecName(audio) + channels)
+            rows += R.string.tv_info_audio_codec to codecName(audio) + channels
         }
         val groups = p?.currentTracks?.groups.orEmpty()
-        infoRow(R.string.tv_info_audio_track, selectedTrackLabel(groups, C.TRACK_TYPE_AUDIO))
-        infoRow(
-            R.string.tv_info_subtitle_track,
-            selectedTrackLabel(groups, C.TRACK_TYPE_TEXT) ?: getString(R.string.tv_info_off),
-        )
-        infoRow(
-            R.string.tv_info_decoder,
-            when (decoderMode) {
-                DECODER_MODE_HARDWARE_ONLY -> "Hardware"
-                DECODER_MODE_SOFTWARE_FIRST -> "Software first"
-                else -> "Hardware first"
-            },
-        )
-        infoRow(R.string.tv_info_speed, if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×")
+        rows += R.string.tv_info_audio_track to selectedTrackLabel(groups, C.TRACK_TYPE_AUDIO)
+        rows += R.string.tv_info_subtitle_track to
+            (selectedTrackLabel(groups, C.TRACK_TYPE_TEXT) ?: getString(R.string.tv_info_off))
+        rows += R.string.tv_info_decoder to when (decoderMode) {
+            DECODER_MODE_HARDWARE_ONLY -> "Hardware"
+            DECODER_MODE_SOFTWARE_FIRST -> "Software first"
+            else -> "Hardware first"
+        }
+        rows += R.string.tv_info_speed to if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
+        return rows
     }
 
     /** The playing server's own name, else its label in the Server picker, else null. */

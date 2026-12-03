@@ -6,6 +6,7 @@ import 'remote_filters_sheet.dart';
 import 'remote_picker_sheet.dart';
 import 'remote_prefs.dart';
 import 'remote_keyboard.dart';
+import 'remote_info_sheet.dart';
 import 'remote_tv_settings_sheet.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -1064,6 +1065,10 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
         _options('tracks', 1);
       case 'subtitles':
         _options('tracks', 3);
+      case 'info':
+        // The TV opens its own Info panel too, so both screens match.
+        unawaited(_command('info'));
+        RemoteInfoSheet.show(context, playback: _playback);
       case 'tvSettings':
         RemoteTvSettingsSheet.show(
           context,
