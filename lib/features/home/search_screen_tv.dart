@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/mode/content_mode.dart';
-import '../../core/mode/content_mode_cubit.dart';
 import '../../core/models/media_item.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/profiles/viewer_profile.dart';
@@ -27,15 +26,13 @@ import '../../core/ui/dock_visibility.dart';
 import '../../core/ui/states.dart';
 import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/metadata_repository.dart';
-import '../../core/zmode/genre_catalog.dart';
-import '../../core/zmode/zmode_ids.dart';
-import '../../core/zmode/zmode_module.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../companion/tv_search_source_bridge.dart';
 import '../search/search_target.dart';
 import '../../core/zmode/metadata_provider_prefs.dart';
 import '../detail/detail_screen.dart';
 import 'genres_screen_tv.dart';
+import 'tv_search/tv_glass_pill.dart';
 import 'tv_search_input_screen.dart';
 import '../search/bloc/search_bloc.dart';
 import '../search/bloc/search_event.dart';
@@ -347,241 +344,126 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     if (!_newSearch && _isLibrary) applyMetaFilters(context, _metaFilters);
   }
 
-  /// Applies a genre directly to New search without opening the Classic page.
-  Future<void> _openNewGenres() async {
-    if (!_metaSupportsFilters) {
-      await _openMetaFilters();
-      return;
-    }
-    final kind = sl.isRegistered<ContentModeCubit>()
-        ? browseKindFor(sl<ContentModeCubit>().state, ZModePrefs.streamKind)
-        : ZKind.anime;
-    final genres = GenreCatalog.genresFor(kind);
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: Text(context.l10n.genres),
-        children: [
-          SizedBox(
-            width: 360,
-            height: 300,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final genre in ['', ...genres])
-                  TvFocusable(
-                    waitForKeyUp: true,
-                    autofocus: genre.isEmpty,
-                    onTap: () => Navigator.pop(dialogContext, genre),
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              genre.isEmpty ? context.l10n.clear : genre,
-                            ),
-                          ),
-                          if (_metaFilters.genres.contains(genre))
-                            const Icon(Icons.check, size: 18),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    if (picked == null || !mounted) return;
-    final withGenre = _metaFilters.copyWith(
-      genres: picked.isEmpty ? [] : [picked],
-    );
-    if (!_isLibrary && _switchToMetadataWith(withGenre)) return;
-    setState(() => _metaFilters = withGenre);
-  }
-
-  /// Places source, genre, and filter actions beneath the compact keyboard.
+  /// Filters & Genres, Sources and (for an all-sources search) the All /
+  /// Current source scope, as compact glass pills beside the Search pill.
   Widget _newSearchControls() {
-    Widget chip(
-      String id,
-      IconData icon,
-      String label,
-      VoidCallback action, {
-      bool selected = false,
-      bool marquee = false,
-    }) => TvFocusable(
-      key: ValueKey(id),
-      waitForKeyUp: true,
-      requireKeyDown: true,
-      scale: 1,
-      variant: TvFocusVariant.none,
-      borderRadius: 8,
-      onTap: action,
-      builder: (focused) => AnimatedContainer(
-        duration: Duration(
-          milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 110,
-        ),
-        curve: Curves.easeOutCubic,
-        height: 24,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: BoxDecoration(
-          color: focused || selected ? Colors.white : AppColors.surface2,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        // A long label (source names) scrolls instead of shrinking.
-        child: marquee
-            ? Row(
+    final l10n = context.l10n;
+    final count = metaFilterActiveCount(_metaFilters);
+    final showScope = !_isLibrary && _pinnedSourceId == null;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TvGlassPill(
+            key: const ValueKey('tv-search-filters'),
+            label: '${l10n.filters} & ${l10n.genres}',
+            icon: Icons.tune_rounded,
+            badge: count,
+            onTap: _openMetaFilters,
+          ),
+          // What the search runs on; OK opens the list to change it.
+          if (_currentTarget != null) ...[
+            const SizedBox(width: 8),
+            BlocBuilder<SearchBloc, SearchState>(
+              buildWhen: (a, b) => a.switchedSourceId != b.switchedSourceId,
+              builder: (context, _) => TvGlassPill(
+                key: const ValueKey('tv-search-target'),
+                label: l10n.sources,
+                semanticLabel: _targetLabel,
+                leading: _TargetBadge(name: _targetName(_currentTarget!)),
+                trailingIcon: Icons.expand_more_rounded,
+                horizontalPadding: 12,
+                onTap: _openTargetPicker,
+              ),
+            ),
+          ],
+          if (showScope)
+            BlocBuilder<SearchBloc, SearchState>(
+              buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
+              builder: (context, state) => Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: focused || selected
-                        ? Colors.black
-                        : AppColors.textSecondary,
+                  const SizedBox(width: 8),
+                  TvGlassPill(
+                    key: const ValueKey('tv-search-scope-all'),
+                    label: l10n.allSources,
+                    selected: !state.currentSourceOnly,
+                    onTap: () => context.read<SearchBloc>().add(
+                      const SearchScopeChanged(false),
+                    ),
                   ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: TvMarqueeText(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: focused || selected
-                            ? Colors.black
-                            : AppColors.textPrimary,
-                      ),
+                  const SizedBox(width: 8),
+                  TvGlassPill(
+                    key: const ValueKey('tv-search-scope-current'),
+                    label: l10n.currentSource,
+                    selected: state.currentSourceOnly,
+                    onTap: () => context.read<SearchBloc>().add(
+                      const SearchScopeChanged(true),
                     ),
                   ),
                 ],
-              )
-            : FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: focused || selected
-                          ? Colors.black
-                          : AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: focused || selected
-                            ? Colors.black
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
               ),
+            ),
+        ],
       ),
     );
-    // All-sources search (Z Mode off): keep the All / Current chips, above
-    // the Filters / Genres / target row.
-    final Widget? scopeChips = !_isLibrary && _pinnedSourceId == null
-        ? BlocBuilder<SearchBloc, SearchState>(
-            buildWhen: (a, b) => a.currentSourceOnly != b.currentSourceOnly,
-            builder: (context, state) => Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                chip(
-                  'tv-search-scope-all',
-                  Icons.travel_explore_rounded,
-                  context.l10n.allSources,
-                  () => context.read<SearchBloc>().add(
-                    const SearchScopeChanged(false),
-                  ),
-                  selected: !state.currentSourceOnly,
-                ),
-                chip(
-                  'tv-search-scope-current',
-                  Icons.filter_center_focus_rounded,
-                  context.l10n.currentSource,
-                  () => context.read<SearchBloc>().add(
-                    const SearchScopeChanged(true),
-                  ),
-                  selected: state.currentSourceOnly,
-                ),
-              ],
+  }
+
+  /// The active filters as grey removable chips (OK removes one), plus Clear
+  /// all when there are several; null when no filter is on.
+  Widget? _newFilterChips() {
+    final chips = _activeFilterEntries();
+    if (chips.isEmpty) return null;
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        children: [
+          for (final (label, without) in chips) ...[
+            TvGlassPill(
+              key: ValueKey('tv-search-filter-chip-$label'),
+              label: label,
+              selected: true,
+              trailingIcon: Icons.close_rounded,
+              onTap: () => setState(() => _metaFilters = without),
             ),
-          )
-        : null;
-    final count = metaFilterActiveCount(_metaFilters);
-    final controls = LayoutBuilder(
-      builder: (context, constraints) {
-        // Match the three action-key columns, including their horizontal inset.
-        Widget slot(Widget child) => SizedBox(
-          width: constraints.maxWidth / 3,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: child,
-          ),
-        );
-        return Wrap(
-          runSpacing: 6,
-          children: [
-            slot(
-              chip(
-                'tv-search-filters',
-                Icons.tune_rounded,
-                '${context.l10n.filters}${count > 0 ? ' · $count' : ''}',
-                _openMetaFilters,
-              ),
-            ),
-            slot(
-              chip(
-                'tv-search-genres',
-                Icons.grid_view_rounded,
-                context.l10n.genres,
-                _openNewGenres,
-              ),
-            ),
-            // What the search runs on; OK opens the list to change it.
-            if (_currentTarget != null)
-              slot(
-                BlocBuilder<SearchBloc, SearchState>(
-                  buildWhen: (a, b) => a.switchedSourceId != b.switchedSourceId,
-                  builder: (context, _) => chip(
-                    'tv-search-target',
-                    Icons.swap_horiz_rounded,
-                    _currentTarget == null
-                        ? context.l10n.searchIn
-                        : _targetName(_currentTarget!),
-                    _openTargetPicker,
-                    marquee: true,
-                  ),
-                ),
-              ),
-            if (count > 0)
-              slot(
-                chip(
-                  'tv-search-clear-filters',
-                  Icons.close_rounded,
-                  context.l10n.clear,
-                  () => setState(() => _metaFilters = const MetaFilters()),
-                ),
-              ),
+            const SizedBox(width: 8),
           ],
-        );
-      },
+          if (chips.length > 1)
+            TvGlassPill(
+              key: const ValueKey('tv-search-clear-filters'),
+              label: context.l10n.clearAll,
+              onTap: () => setState(
+                () => _metaFilters = MetaFilters(adult: _metaFilters.adult),
+              ),
+            ),
+        ],
+      ),
     );
-    if (scopeChips == null) return controls;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [scopeChips, const SizedBox(height: 6), controls],
-    );
+  }
+
+  /// Each active filter's label with the filters left once it is removed.
+  List<(String, MetaFilters)> _activeFilterEntries() {
+    final f = _metaFilters;
+    return [
+      for (final g in f.genres)
+        (g, f.copyWith(genres: [...f.genres]..remove(g))),
+      for (final t in f.tags) (t, f.copyWith(tags: [...f.tags]..remove(t))),
+      if (f.year != null) ('${f.year}', f.copyWith(clearYear: true)),
+      if (f.season != null)
+        (metaSeasonLabel(f.season!), f.copyWith(clearSeason: true)),
+      if (f.format != null)
+        (metaFormatLabel(f.format!), f.copyWith(clearFormat: true)),
+      if (f.status != null)
+        (metaStatusLabel(f.status!), f.copyWith(clearStatus: true)),
+      if (f.minScore != null) ('${f.minScore}+', f.copyWith(clearScore: true)),
+      if (f.sort != MetaSort.popularity)
+        (metaSortLabel(context, f.sort), f.copyWith(sort: MetaSort.popularity)),
+    ];
   }
 
   Widget _libraryControls() {
@@ -672,22 +554,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   /// Removable chips for applied catalogue filters so D-pad can clear one
   /// without reopening the dialog.
   Widget _activeFilterChips() {
-    final f = _metaFilters;
-    final chips = <(String, MetaFilters)>[
-      for (final g in f.genres)
-        (g, f.copyWith(genres: [...f.genres]..remove(g))),
-      for (final t in f.tags) (t, f.copyWith(tags: [...f.tags]..remove(t))),
-      if (f.year != null) ('${f.year}', f.copyWith(clearYear: true)),
-      if (f.season != null)
-        (metaSeasonLabel(f.season!), f.copyWith(clearSeason: true)),
-      if (f.format != null)
-        (metaFormatLabel(f.format!), f.copyWith(clearFormat: true)),
-      if (f.status != null)
-        (metaStatusLabel(f.status!), f.copyWith(clearStatus: true)),
-      if (f.minScore != null) ('${f.minScore}+', f.copyWith(clearScore: true)),
-      if (f.sort != MetaSort.popularity)
-        (metaSortLabel(context, f.sort), f.copyWith(sort: MetaSort.popularity)),
-    ];
+    final chips = _activeFilterEntries();
     if (chips.isEmpty) return const SizedBox.shrink();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1128,6 +995,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         compactStyle: true,
         inlineSearch: true,
         controls: _newSearchControls(),
+        filterChips: _newFilterChips(),
         requestKey:
             '${_metaFilters.toJson()}:${state?.switchedSourceId ?? widget.fixedSourceId}:${ZModePrefs.streamKind}',
         recentQueries: widget.history?.recent() ?? const [],
@@ -1697,5 +1565,40 @@ class _RouteCurrentWatcher extends StatelessWidget {
   Widget build(BuildContext context) {
     onBuild(ModalRoute.of(context)?.isCurrent ?? true);
     return child;
+  }
+}
+
+/// Small blue badge on the Sources pill naming what the search runs on now
+/// (for example AniList or one source's name); long names are cut short.
+class _TargetBadge extends StatelessWidget {
+  /// Shows [name].
+  const _TargetBadge({required this.name});
+
+  /// Target name shown in the badge.
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 24,
+      constraints: const BoxConstraints(maxWidth: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFF02A9FF),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11.5,
+          height: 1,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
   }
 }

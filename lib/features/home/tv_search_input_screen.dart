@@ -7,6 +7,8 @@ import '../../core/models/media_item.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_keyboard_bridge.dart';
 import '../../l10n/l10n.dart';
+import 'tv_search/tv_glass_pill.dart';
+import 'tv_search/tv_search_tint.dart';
 
 /// App-owned keyboard for New search, with controls and live results.
 /// Used by both Android TV and Apple TV; input and focus stay in shared Flutter code.
@@ -27,6 +29,7 @@ class TvSearchInputScreen extends StatefulWidget {
     this.onSearchSubmitted,
     this.submittedResults,
     this.submittedLoading = false,
+    this.filterChips,
   });
 
   /// Draft to restore when entering search.
@@ -62,6 +65,10 @@ class TvSearchInputScreen extends StatefulWidget {
   /// Results from the owning search bloc after an explicit submission.
   final List<MediaItem>? submittedResults;
   final bool submittedLoading;
+
+  /// Removable chips for the active filters, shown under the divider in the
+  /// inline layout; null or empty hides the row.
+  final Widget? filterChips;
 
   @override
   State<TvSearchInputScreen> createState() => _TvSearchInputScreenState();
@@ -441,8 +448,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
 
   /// Shows recent queries, predictions, and consistently sized poster results.
   Widget _recommendationPanel(BuildContext context) {
-    final panelHeight = widget.inlineSearch ? 200.0 : 150.0;
-    final cardWidth = widget.inlineSearch ? 90.0 : 150.0;
+    final panelHeight = widget.inlineSearch ? 226.0 : 150.0;
+    final cardWidth = widget.inlineSearch ? 104.0 : 150.0;
     final externalResults = _submitted && widget.submittedResults != null;
     final results = externalResults
         ? widget.submittedResults!
@@ -454,6 +461,7 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
         widget.loadRecommendations == null) {
       return SizedBox(height: panelHeight);
     }
+    if (widget.inlineSearch && !loading) _offerTint(results);
     return SizedBox(
       height: panelHeight,
       child: Column(
@@ -465,11 +473,11 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                 : 'Recommendations',
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              height: 1,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Expanded(
             child: loading
                 ? const Center(
@@ -514,6 +522,9 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                           scale: 1,
                           semanticLabel: title,
                           onTap: () {
+                            if (widget.inlineSearch) {
+                              TvSearchTint.rememberSelected(item);
+                            }
                             widget.onRecommendationSelected?.call(item);
                             if (widget.inlineSearch) {
                               if (widget.submittedResults == null) {
@@ -993,11 +1004,280 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     );
   }
 
+  /// Letters on the one-row keyboard.
+  static const _rowLetters = 'abcdefghijklmnopqrstuvwxyz';
+
+  /// Digits and symbols shown in the same row after 123.
+  static const _rowSymbols = "1234567890-'.,&!?:#@";
+
+  /// One letter (or the backspace) on the one-row keyboard: plain text at
+  /// rest, a white pill with black text when focused. Each key shares the
+  /// row's width, so the row fits any TV width.
+  Widget _rowKey(
+    String id,
+    String label,
+    VoidCallback action, {
+    bool autofocus = false,
+    IconData? icon,
+  }) => Expanded(
+    child: TvFocusable(
+      key: ValueKey('tv-key-$id'),
+      focusNode: autofocus ? _firstKeyFocus : null,
+      autofocus: autofocus,
+      waitForKeyUp: true,
+      requireKeyDown: true,
+      scale: 1.12,
+      variant: TvFocusVariant.none,
+      borderRadius: 18,
+      semanticLabel: label,
+      onTap: action,
+      builder: (focused) => Container(
+        height: 36,
+        alignment: Alignment.center,
+        decoration: focused
+            ? BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              )
+            : null,
+        child: icon != null
+            ? Icon(
+                icon,
+                size: 21,
+                color: focused ? Colors.black : const Color(0xFFB9B9C4),
+              )
+            : Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 21,
+                  height: 1,
+                  fontWeight: focused ? FontWeight.w700 : FontWeight.w500,
+                  color: focused ? Colors.black : const Color(0xFFB9B9C4),
+                ),
+              ),
+      ),
+    ),
+  );
+
+  /// Character typed by [key], following the automatic first-letter case.
+  String _typed(String key) => _uppercase ? key.toUpperCase() : key;
+
+  /// The one-row keyboard: 123 (or abc), SPACE, the letters (or digits and
+  /// symbols) and backspace.
+  Widget _keyboardRow(BuildContext context) {
+    final keys = _symbols ? _rowSymbols : _rowLetters;
+    return Row(
+      key: const ValueKey('tv-search-keyboard'),
+      children: [
+        TvGlassPill(
+          key: const ValueKey('tv-key-symbols'),
+          label: _symbols ? 'abc' : '123',
+          height: 28,
+          fontSize: 11.5,
+          horizontalPadding: 12,
+          onTap: () => setState(() {
+            _symbols = !_symbols;
+            _confirmBack = false;
+          }),
+        ),
+        const SizedBox(width: 6),
+        TvGlassPill(
+          key: const ValueKey('tv-key-space'),
+          label: 'SPACE',
+          height: 28,
+          fontSize: 11.5,
+          horizontalPadding: 12,
+          onTap: () => _insert(' '),
+        ),
+        const SizedBox(width: 6),
+        for (final key in keys.split(''))
+          _rowKey(
+            key,
+            key,
+            () => _insert(_typed(key)),
+            autofocus: !_symbols && key == 'a',
+          ),
+        const SizedBox(width: 4),
+        _rowKey(
+          'delete',
+          context.l10n.delete,
+          _delete,
+          icon: Icons.backspace_outlined,
+        ),
+      ],
+    );
+  }
+
+  /// Recent searches (or, once three letters are typed, suggestions) as a
+  /// row of chips; OK runs that search.
+  Widget _queryChips(BuildContext context) {
+    final predicting = _query.trim().characters.length >= 3;
+    final queries = predicting
+        ? _predictions
+        : widget.recentQueries.take(6).toList();
+    if (queries.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          predicting ? 'Search suggestions' : context.l10n.recentSearches,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            height: 1,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            itemCount: queries.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final query = queries[i];
+              return TvGlassPill(
+                key: ValueKey('tv-search-suggestion-$query'),
+                label: query,
+                icon: predicting ? Icons.search_rounded : Icons.history_rounded,
+                onTap: () {
+                  setState(() {
+                    _query = query;
+                    _syncAutomaticCase();
+                  });
+                  widget.onQueryChanged?.call(_query);
+                  _bridgeChanged();
+                  _finish();
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  /// New search layout: the typed text large at the top, the one-row
+  /// keyboard, the Filters & Genres / Sources / Search pills, then under a
+  /// thin divider the active filters, recent searches and results, over a
+  /// soft colour wash from the current title's art.
+  Widget _inlineBody(BuildContext context) {
+    final hasQuery = _query.isNotEmpty;
+    final content = SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(36, 22, 36, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.textSecondary,
+                  size: 30,
+                ),
+                const SizedBox(width: 14),
+                Flexible(
+                  child: Text(
+                    hasQuery ? _query : context.l10n.search,
+                    key: const ValueKey('tv-search-draft'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasQuery
+                          ? AppColors.textPrimary
+                          : AppColors.textTertiary,
+                      fontSize: 30,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (hasQuery)
+                  Container(
+                    width: 3,
+                    height: 30,
+                    margin: const EdgeInsets.only(left: 4),
+                    color: AppColors.accent,
+                  ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: TvKeyboardBridge.instance.phoneTyping,
+                  builder: (context, typing, _) =>
+                      typing ? _phoneTypingPill() : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _keyboardRow(context),
+          const SizedBox(height: 14),
+          Row(
+            key: const ValueKey('tv-search-keyboard-controls'),
+            children: [
+              if (widget.controls != null) ...[
+                Flexible(child: widget.controls!),
+                const SizedBox(width: 8),
+              ],
+              TvGlassPill(
+                key: const ValueKey('tv-key-done'),
+                label: context.l10n.search,
+                icon: Icons.search_rounded,
+                onTap: _finish,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+          const SizedBox(height: 14),
+          if (widget.filterChips != null) ...[
+            widget.filterChips!,
+            const SizedBox(height: 12),
+          ],
+          _queryChips(context),
+          _recommendationPanel(context),
+        ],
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const Positioned.fill(child: TvSearchBackdropTint()),
+        Align(alignment: Alignment.topLeft, child: content),
+      ],
+    );
+  }
+
+  /// Id of the first result that last tinted the page, so the tint is only
+  /// offered once per new first result.
+  String? _tintedFirstId;
+
+  /// Offers the first visible result as the page tint, after this frame.
+  void _offerTint(List<MediaItem> results) {
+    if (results.isEmpty) return;
+    final first = results.first;
+    final id = '${first.sourceId}:${first.id}';
+    if (id == _tintedFirstId) return;
+    _tintedFirstId = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) TvSearchTint.offerFirstResult(first);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final scaffold = Scaffold(
       key: const ValueKey('tv-search-input-screen'),
-      backgroundColor: AppColors.bg,
+      // The inline layout paints its own tinted background.
+      backgroundColor: widget.inlineSearch && widget.compactStyle
+          ? Colors.transparent
+          : AppColors.bg,
       body: SafeArea(
         child: FocusScope(
           node: _keyboardFocus,
@@ -1020,7 +1300,9 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
             skipTraversal: true,
             onKeyEvent: _onKey,
             child: widget.compactStyle
-                ? _compactBody(context)
+                ? (widget.inlineSearch
+                      ? _inlineBody(context)
+                      : _compactBody(context))
                 : Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(

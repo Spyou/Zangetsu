@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/models/media_item.dart';
+import '../../../core/theme/app_colors.dart';
+
+/// Remembers which title's art tints the TV search pages, so the Search,
+/// Filters & Genres and Sources pages all share one colour: the show last
+/// opened from search, else the first result on screen.
+class TvSearchTint {
+  TvSearchTint._();
+
+  /// Art URL (and its request headers) that tints the pages now; null
+  /// leaves the plain app background.
+  static final ValueNotifier<TvSearchTintArt?> art = ValueNotifier(null);
+
+  /// Remembers [item] as the show last selected; its art keeps tinting the
+  /// pages until another show is picked.
+  static void rememberSelected(MediaItem item) {
+    final next = TvSearchTintArt.of(item);
+    if (next != null) {
+      _pinned = true;
+      art.value = next;
+    }
+  }
+
+  /// Offers [item] (the first result) as the tint, unless a show was picked
+  /// since the page opened.
+  static void offerFirstResult(MediaItem? item) {
+    if (_pinned || item == null) return;
+    final next = TvSearchTintArt.of(item);
+    if (next != null && next != art.value) art.value = next;
+  }
+
+  /// Lets the next first result tint the page again (called when the typed
+  /// text changes, so new results bring their own colour).
+  static void releasePick() => _pinned = false;
+
+  static bool _pinned = false;
+}
+
+/// One piece of art used as the tint: its URL plus the headers some sources
+/// need to serve it.
+@immutable
+class TvSearchTintArt {
+  /// Holds [url] and its [headers].
+  const TvSearchTintArt(this.url, this.headers);
+
+  /// Picks the wide banner when there is one, else the cover; null when the
+  /// title has neither.
+  static TvSearchTintArt? of(MediaItem item) {
+    final url = item.banner ?? item.cover;
+    if (url == null || url.isEmpty) return null;
+    return TvSearchTintArt(url, item.coverHeaders);
+  }
+
+  /// Image address.
+  final String url;
+
+  /// Request headers for [url], if the source needs them.
+  final Map<String, String>? headers;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TvSearchTintArt && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
+
+/// Full-page colour wash taken from the current [TvSearchTint] art.
+///
+/// The art is decoded only 8 px tall and stretched over the page, which
+/// gives a soft wash of its colours for almost nothing: no blur filter, no
+/// full-size decode. A dark gradient on top keeps text readable. Only this
+/// widget rebuilds when the art changes.
+class TvSearchBackdropTint extends StatelessWidget {
+  /// [strength] is how strongly the colours show (0..1).
+  const TvSearchBackdropTint({super.key, this.strength = 0.55});
+
+  /// Opacity of the stretched art under the dark gradient.
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<TvSearchTintArt?>(
+        valueListenable: TvSearchTint.art,
+        builder: (context, art, _) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: AppColors.bg),
+              AnimatedSwitcher(
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 450,
+                ),
+                child: art == null
+                    ? const SizedBox.expand(key: ValueKey('no-tint'))
+                    : Opacity(
+                        key: ValueKey(art.url),
+                        opacity: strength,
+                        child: Image.network(
+                          art.url,
+                          headers: art.headers,
+                          cacheHeight: 8,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.low,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => const SizedBox.expand(),
+                        ),
+                      ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [
+                      Color(0x8C0B0B0F),
+                      Color(0xE60B0B0F),
+                      Color(0xF50B0B0F),
+                    ],
+                    stops: [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
