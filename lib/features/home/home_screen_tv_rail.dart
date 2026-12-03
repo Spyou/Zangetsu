@@ -516,7 +516,16 @@ class _TvWideningPosterState extends State<_TvWideningPoster> {
   /// was stretched to fill the card. The same provider is used to preload
   /// and to paint, so the painted image comes straight from the cache.
   ImageProvider _artProvider(String url) => ResizeImage(
-    nativeCoverProvider(url, widget.item.coverHeaders),
+    nativeCoverProvider(
+      // A card-sized copy from TMDB rather than the 4K original.
+      tvArtUrl(
+        url,
+        widget.height *
+            _TvWideningPoster._wideAspect *
+            MediaQuery.devicePixelRatioOf(context),
+      ),
+      widget.item.coverHeaders,
+    ),
     height: (widget.height * MediaQuery.devicePixelRatioOf(context)).round(),
   );
 

@@ -191,6 +191,120 @@ class _MatchLineState extends State<MatchLine> {
     return InkWell(key: key, onTap: onTap, child: child);
   }
 
+  /// The TV source button: a compact glass pill sized to its text, like the
+  /// detail page's Download and My List buttons, white while focused.
+  Widget _tvSourcePill({
+    required VoidCallback onTap,
+    required String semanticLabel,
+    required bool auto,
+    required String label,
+    String? hint,
+  }) => _tvGlassPill(
+    key: const ValueKey('tv-match-source'),
+    onTap: onTap,
+    semanticLabel: semanticLabel,
+    padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
+    content: (fg, dim, _) => [
+      Icon(
+        auto ? Icons.auto_awesome_rounded : Icons.dns_rounded,
+        size: 16,
+        color: fg,
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: fg,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      if (hint != null) ...[
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: dim, fontSize: 13),
+          ),
+        ),
+      ],
+      const SizedBox(width: 2),
+      Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: dim),
+    ],
+  );
+
+  /// A fully rounded glass pill for the TV detail page. Focus eases it to
+  /// white with dark text and lifts it slightly, all on one smooth curve.
+  /// [content] gets the text colour, the dimmer secondary colour and how far
+  /// the focus animation has run (0 to 1).
+  Widget _tvGlassPill({
+    required Key key,
+    required VoidCallback onTap,
+    required String semanticLabel,
+    required List<Widget> Function(Color fg, Color dim, double t) content,
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 14),
+  }) {
+    return TvFocusable(
+      key: key,
+      onTap: onTap,
+      // Opens a sheet that autofocuses a TvFocusable; see [_tappable].
+      waitForKeyUp: true,
+      variant: TvFocusVariant.none,
+      // Keeps the page at its top, like the action buttons above.
+      focusScrollAlignment: 1,
+      focusScrollCurve: Curves.easeOutCubic,
+      focusScrollDuration: const Duration(milliseconds: 420),
+      semanticLabel: semanticLabel,
+      builder: (focused) => TweenAnimationBuilder<double>(
+        tween: Tween(end: focused ? 1 : 0),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          final fg = Color.lerp(Colors.white, Colors.black, t)!;
+          final dim = Color.lerp(
+            Colors.white.withValues(alpha: 0.6),
+            Colors.black.withValues(alpha: 0.55),
+            t,
+          )!;
+          return Transform.scale(
+            scale: 1 + 0.05 * t,
+            child: Container(
+              height: 38,
+              padding: padding,
+              decoration: BoxDecoration(
+                color: Color.lerp(
+                  Colors.white.withValues(alpha: 0.12),
+                  Colors.white,
+                  t,
+                ),
+                borderRadius: BorderRadius.circular(19),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35 * t),
+                    blurRadius: 14 * t,
+                    offset: Offset(0, 5 * t),
+                  ),
+                ],
+              ),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: content(fg, dim, t),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -227,14 +341,19 @@ class _MatchLineState extends State<MatchLine> {
                 widget.canonical.kind != ZKind.manga &&
                 widget.canonical.kind != ZKind.novel;
             final progress = state.progress;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            final searching = Padding(
+              padding: _isTv
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Container(
-                height: 52,
+                // TV: the same compact glass pill the found source shows in.
+                height: _isTv ? 38 : 52,
                 padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(26),
+                  color: _isTv
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : AppColors.surface2,
+                  borderRadius: BorderRadius.circular(_isTv ? 19 : 26),
                 ),
                 child: canStop
                     ? Row(
@@ -295,6 +414,14 @@ class _MatchLineState extends State<MatchLine> {
                       ),
               ),
             );
+            if (!_isTv) return searching;
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: searching,
+              ),
+            );
           }
           // Candidates exist and the resolve finished, but nothing genuinely
           // matched anywhere and nothing has been picked by hand yet — the
@@ -325,6 +452,11 @@ class _MatchLineState extends State<MatchLine> {
           // outside that tap target so they never double as a row tap.
           // On TV the full gray dropdown pill is one TvFocusable; "Wrong
           // title?" is a second — D-pad can land on each independently.
+          final labelText = state.auto
+              ? 'Auto Resolve'
+              : selectedId == null
+              ? l10n.checkedTopSources
+              : sl<SourceRepository>().taggedName(selectedId);
           final labelRow = Row(
             children: [
               // Glyph so the pill reads as "this picks your source" on
@@ -337,11 +469,7 @@ class _MatchLineState extends State<MatchLine> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  state.auto
-                      ? 'Auto Resolve'
-                      : selectedId == null
-                      ? l10n.checkedTopSources
-                      : sl<SourceRepository>().taggedName(selectedId),
+                  labelText,
                   style: AppText.button.copyWith(
                     // Dimmed only when there is no source to name at all; a
                     // source the user picked reads normally even when it
@@ -387,29 +515,21 @@ class _MatchLineState extends State<MatchLine> {
                 ? EdgeInsets.zero
                 : const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: _isTv
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.end,
               children: [
                 if (_isTv)
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: _tappable(
-                          key: const ValueKey('tv-match-source'),
+                      Flexible(
+                        child: _tvSourcePill(
                           onTap: () => _pickSource(state),
                           semanticLabel: semanticLabel,
-                          child: Material(
-                            color: AppColors.surface2,
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              height: 52,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
-                                child: labelRow,
-                              ),
-                            ),
-                          ),
+                          auto: state.auto,
+                          label: labelText,
+                          hint: autoHint,
                         ),
                       ),
                       if (selectedId != null) _rowActions(context, selectedId),
@@ -454,14 +574,19 @@ class _MatchLineState extends State<MatchLine> {
                 if (selectedId != null)
                   Padding(
                     // Lined up with the pill's text, clear of its rounded ends.
+                    // TV: a gap under the source pill, or the 38-tall
+                    // "Wrong title?" pill sat flush against it.
                     padding: _isTv
-                        ? EdgeInsets.zero
+                        ? const EdgeInsets.only(top: 10)
                         : const EdgeInsetsDirectional.only(
                             start: 18,
                             end: 8,
                             top: 4,
                           ),
                     child: Row(
+                      // TV keeps "Wrong title?" right after the matched
+                      // title instead of pushing it to the far edge.
+                      mainAxisSize: _isTv ? MainAxisSize.min : MainAxisSize.max,
                       children: [
                         // What the source actually matched, beside the button
                         // that corrects it. Naming only the SOURCE hid the case
@@ -474,7 +599,8 @@ class _MatchLineState extends State<MatchLine> {
                         // Silent while still resolving: the screen paints before
                         // the match lands, and an unguarded line would claim
                         // "nothing here" for every title during that window.
-                        Expanded(
+                        Flexible(
+                          fit: _isTv ? FlexFit.loose : FlexFit.tight,
                           child: state.loading
                               ? const SizedBox.shrink()
                               : Text(
@@ -488,24 +614,46 @@ class _MatchLineState extends State<MatchLine> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                         ),
-                        _tappable(
-                          key: const ValueKey('tv-match-wrong-title'),
-                          onTap: () => _fix(selectedId),
-                          semanticLabel: l10n.wrongTitle,
-                          borderRadius: 14,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              l10n.wrongTitle,
-                              style: AppText.caption.copyWith(
-                                color: AppColors.accent,
+                        if (_isTv) ...[
+                          const SizedBox(width: 10),
+                          _tvGlassPill(
+                            key: const ValueKey('tv-match-wrong-title'),
+                            onTap: () => _fix(selectedId),
+                            semanticLabel: l10n.wrongTitle,
+                            content: (_, _, t) => [
+                              Text(
+                                l10n.wrongTitle,
+                                style: TextStyle(
+                                  color: Color.lerp(
+                                    AppColors.accent,
+                                    Colors.black,
+                                    t,
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else
+                          _tappable(
+                            key: const ValueKey('tv-match-wrong-title'),
+                            onTap: () => _fix(selectedId),
+                            semanticLabel: l10n.wrongTitle,
+                            borderRadius: 14,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                l10n.wrongTitle,
+                                style: AppText.caption.copyWith(
+                                  color: AppColors.accent,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),

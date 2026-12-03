@@ -32,7 +32,6 @@ import 'package:watch_app/core/provider/provider_registry.dart';
 import 'package:watch_app/core/repository/source_repository.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
 import 'package:watch_app/core/tv/tv_focusable.dart';
-import 'package:watch_app/core/tv/tv_list_focusable.dart';
 import 'package:watch_app/features/detail/cubit/detail_cubit.dart';
 import 'package:watch_app/features/detail/detail_screen.dart';
 import 'package:watch_app/features/detail/wrong_title_sheet.dart';
@@ -98,7 +97,6 @@ class _FakeMyListStore implements MyListStore {
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
 
-
   @override
   bool contains(MediaItem m) => false;
 
@@ -114,7 +112,6 @@ class _FakeListStatusStore implements ListStatusStore {
   // provider is loaded before searching it. These fakes are already "loaded".
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
-
 
   @override
   WatchStatus? statusOf(MediaItem m) => null;
@@ -132,7 +129,6 @@ class _FakeResumeStore implements ResumeStore {
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
 
-
   @override
   ResumeMark? get(String sourceId, String showId, String episodeId) => null;
 }
@@ -145,7 +141,6 @@ class _ResumeAtEpisode55Store implements ResumeStore {
   // provider is loaded before searching it. These fakes are already "loaded".
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
-
 
   @override
   ResumeMark? get(String sourceId, String showId, String episodeId) {
@@ -168,7 +163,6 @@ class _FakeProviderRegistry implements ProviderRegistry {
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
 
-
   @override
   ProviderRegistryEntry? entryFor(String sourceId) => null;
 
@@ -185,7 +179,6 @@ class _FakeCloudStreamManager extends ChangeNotifier
   // provider is loaded before searching it. These fakes are already "loaded".
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
-
 
   @override
   BaseProvider? get(String sourceId) => null;
@@ -206,13 +199,8 @@ class _FakeDownloadManager extends ChangeNotifier implements DownloadManager {
   @override
   Future<bool> ensureSourceLoaded(String sourceId) async => true;
 
-
   @override
-  DownloadRecord? recordFor(
-    String sourceId,
-    String showId,
-    String episodeId,
-  ) =>
+  DownloadRecord? recordFor(String sourceId, String showId, String episodeId) =>
       null;
 
   @override
@@ -223,8 +211,7 @@ class _FakeDownloadManager extends ChangeNotifier implements DownloadManager {
     String? episodeUrl,
     int? malId,
     double? episodeNumber,
-  }) async =>
-      null;
+  }) async => null;
 }
 
 // ── Test data ─────────────────────────────────────────────────────────────────
@@ -273,9 +260,7 @@ const _testDetailWithRelations = MediaDetail(
   url: 'http://test/rel',
   type: ProviderType.anime,
   sourceId: 'test',
-  episodes: [
-    Episode(id: 'e1', title: 'Episode 1', url: '/e1', number: 1),
-  ],
+  episodes: [Episode(id: 'e1', title: 'Episode 1', url: '/e1', number: 1)],
   relations: [
     MediaRelation(title: 'Sequel Anime', relation: 'Sequel'),
     MediaRelation(title: 'Prequel Anime', relation: 'Prequel'),
@@ -283,21 +268,21 @@ const _testDetailWithRelations = MediaDetail(
 );
 
 MediaDetail _longSeasonDetail(int count) => MediaDetail(
-      id: 'long-show',
-      title: 'Long Season Anime',
-      url: 'http://test/long',
-      type: ProviderType.anime,
-      sourceId: 'test',
-      episodes: [
-        for (var i = 1; i <= count; i++)
-          Episode(
-            id: 'e$i',
-            title: 'Episode $i',
-            url: '/e$i',
-            number: i.toDouble(),
-          ),
-      ],
-    );
+  id: 'long-show',
+  title: 'Long Season Anime',
+  url: 'http://test/long',
+  type: ProviderType.anime,
+  sourceId: 'test',
+  episodes: [
+    for (var i = 1; i <= count; i++)
+      Episode(
+        id: 'e$i',
+        title: 'Episode $i',
+        url: '/e$i',
+        number: i.toDouble(),
+      ),
+  ],
+);
 
 // ── Test ──────────────────────────────────────────────────────────────────────
 
@@ -311,9 +296,9 @@ void main() {
   setUp(() async {
     TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (call) async => '/tmp',
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => '/tmp',
+        );
 
     // Reset GetIt so each test starts clean.
     await sl.reset();
@@ -345,9 +330,9 @@ void main() {
   tearDown(() async {
     TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      null,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
     cubit.close();
     await sl.reset();
   });
@@ -369,20 +354,14 @@ void main() {
         child: const MaterialApp(home: DetailScreenTv(item: _testItem)),
       ),
     );
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.byKey(const ValueKey('tv-ep-2')), findsOneWidget);
-    final episodesTab = find.byKey(const ValueKey('tv-detail-tab-0'));
     final dubChip = find.byKey(const ValueKey('tv-version-1'));
-    expect(
-      tester.getCenter(dubChip).dx,
-      greaterThan(tester.getRect(episodesTab).right),
-    );
-    expect(
-      tester.getCenter(dubChip).dy,
-      closeTo(tester.getCenter(episodesTab).dy, 1),
-    );
+    expect(dubChip, findsOneWidget);
     final chipElement = tester.element(dubChip);
-    await tester.tap(dubChip);
+    tester.widget<TvFocusable>(dubChip).onTap();
     await tester.pump();
     expect(tester.element(dubChip), same(chipElement));
     expect(find.byKey(const ValueKey('tv-ep-2')), findsOneWidget);
@@ -407,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(cubit.state.category, 'dub');
-    expect(find.text('1. Dub Pilot'), findsOneWidget);
+    expect(find.text('Dub Pilot'), findsOneWidget);
     expect(find.byKey(const ValueKey('tv-ep-2')), findsNothing);
   });
 
@@ -427,18 +406,17 @@ void main() {
         ),
       );
       await tester.pump(); // let BlocBuilder resolve
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
       expect(prefetches, isNotEmpty);
       expect(prefetches, everyElement('/e1'));
 
-      // The title should appear in the left info pane.
+      // The title shows in large type while no logo art is known.
       expect(find.text('Test Anime'), findsWidgets);
 
       // The Play button (keyed 'tv-detail-play') must be present and be a
       // TvFocusable with autofocus: true.
-      expect(
-        find.byKey(const ValueKey('tv-detail-play')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('tv-detail-play')), findsOneWidget);
       final playFocusable = tester.widget<TvFocusable>(
         find.byKey(const ValueKey('tv-detail-play')),
       );
@@ -447,46 +425,18 @@ void main() {
       // 'Play' text inside the Play button.
       expect(find.text('Play'), findsWidgets);
 
-      // Three episode tiles should each be wrapped in TvListFocusable.
-      expect(find.byKey(const ValueKey('tv-ep-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-ep-1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-ep-2')), findsOneWidget);
-
-      // Every keyed episode tile is D-pad focusable: a TvListFocusable that
-      // renders a TvFocusable underneath.
+      // Three episode cards, each a D-pad focusable.
       for (int i = 0; i < 3; i++) {
         final key = ValueKey('tv-ep-$i');
-        expect(tester.widget(find.byKey(key)), isA<TvListFocusable>());
-        expect(
-          find.descendant(
-            of: find.byKey(key),
-            matching: find.byType(TvFocusable),
-          ),
-          findsOneWidget,
-        );
+        expect(find.byKey(key), findsOneWidget);
+        expect(tester.widget(find.byKey(key)), isA<TvFocusable>());
       }
 
-      // At least the Play + Download + My List + 4 tabs + 3 episodes are focusable.
-      final focusables =
-          tester.widgetList<TvFocusable>(find.byType(TvFocusable)).toList();
-      expect(focusables.length, greaterThanOrEqualTo(8));
-
-      // The two focus scope nodes for the left/right panes are in the tree.
-      final scopeNodes = <FocusScopeNode>[];
-      void visitScope(FocusNode node) {
-        if (node is FocusScopeNode &&
-            (node.debugLabel ?? '').startsWith('tv-detail-')) {
-          scopeNodes.add(node);
-        }
-        for (final child in node.children) {
-          visitScope(child);
-        }
-      }
-      visitScope(tester.binding.focusManager.rootScope);
-      expect(
-        scopeNodes.map((n) => n.debugLabel).toSet(),
-        containsAll(['tv-detail-left', 'tv-detail-right']),
-      );
+      // Play, Download, My List, episode search and the 3 episode cards.
+      final focusables = tester
+          .widgetList<TvFocusable>(find.byType(TvFocusable))
+          .toList();
+      expect(focusables.length, greaterThanOrEqualTo(7));
     },
   );
 
@@ -515,12 +465,12 @@ void main() {
       await tester.pumpWidget(
         BlocProvider<DetailCubit>.value(
           value: seasonCubit,
-          child: MaterialApp(
-            home: DetailScreenTv(item: multiItem),
-          ),
+          child: MaterialApp(home: DetailScreenTv(item: multiItem)),
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Season 1 and Season 2 chips must be present and be TvFocusables.
       expect(find.byKey(const ValueKey('tv-season-1')), findsOneWidget);
@@ -544,92 +494,88 @@ void main() {
 
   // ── GAP 1: Relations tab TvFocusable ──────────────────────────────────────
 
-  testWidgets(
-    'DetailScreenTv wraps each relation card in TvFocusable (tvFocus: true)',
-    (tester) async {
-      final relCubit = DetailCubit(
-        repo: _StubSourceRepository(_testDetailWithRelations),
-        url: _testDetailWithRelations.url,
-        sourceId: _testDetailWithRelations.sourceId,
-        prefs: _FakeTitlePrefs(),
-      );
-      await relCubit.load();
-      addTearDown(relCubit.close);
+  testWidgets('DetailScreenTv shows related titles as a row of TvFocusables', (
+    tester,
+  ) async {
+    final relCubit = DetailCubit(
+      repo: _StubSourceRepository(_testDetailWithRelations),
+      url: _testDetailWithRelations.url,
+      sourceId: _testDetailWithRelations.sourceId,
+      prefs: _FakeTitlePrefs(),
+    );
+    await relCubit.load();
+    addTearDown(relCubit.close);
 
-      // Verify the cubit state has relations populated via _enrich's fallback.
-      expect(
-        relCubit.state.relations.length,
-        2,
-        reason: '_enrich should emit source-supplied relations for anime '
-            'without malId/tmdbId',
-      );
+    // Verify the cubit state has relations populated via _enrich's fallback.
+    expect(
+      relCubit.state.relations.length,
+      2,
+      reason:
+          '_enrich should emit source-supplied relations for anime '
+          'without malId/tmdbId',
+    );
 
-      final relItem = const MediaItem(
-        id: 'rel-show',
-        title: 'Relations Anime',
-        url: 'http://test/rel',
-        type: ProviderType.anime,
-        sourceId: 'test',
-      );
+    final relItem = const MediaItem(
+      id: 'rel-show',
+      title: 'Relations Anime',
+      url: 'http://test/rel',
+      type: ProviderType.anime,
+      sourceId: 'test',
+    );
 
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: relCubit,
-          child: MaterialApp(
-            home: DetailScreenTv(item: relItem),
-          ),
-        ),
-      );
-      await tester.pump();
+    await tester.pumpWidget(
+      BlocProvider<DetailCubit>.value(
+        value: relCubit,
+        child: MaterialApp(home: DetailScreenTv(item: relItem)),
+      ),
+    );
+    await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
-      // TvFocusable uses Focus + key events, NOT a GestureDetector, so
-      // tester.tap() does not trigger its onTap.  Access onTap directly —
-      // equivalent to pressing D-pad OK on the TV remote.
-      expect(
-        find.byKey(const ValueKey('tv-detail-tab-2')),
-        findsOneWidget,
-        reason: 'Relations tab key must be in the tree',
-      );
-      final relTab = tester.widget<TvFocusable>(
-        find.byKey(const ValueKey('tv-detail-tab-2')),
-      );
-      relTab.onTap(); // programmatically invoke — same as D-pad OK press
-      await tester.pump();
+    // Related titles sit behind the Relations pill (the last section pill).
+    expect(find.byKey(const ValueKey('tv-rel-0')), findsNothing);
+    final pills = find.byWidgetPredicate(
+      (w) =>
+          w is TvFocusable &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('tv-detail-section-'),
+    );
+    expect(pills, findsWidgets);
+    expect(find.text('Relations'), findsOneWidget);
+    tester.widget<TvFocusable>(pills.last).onTap();
+    await tester.pump();
 
-      // Relations tab is now visible; GridView builds its items.
-      // "No related titles" must NOT appear — that would mean relations are empty.
-      expect(find.text('No related titles'), findsNothing);
+    // Both relation cards must now be keyed TvFocusables.
+    expect(find.byKey(const ValueKey('tv-rel-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-rel-1')), findsOneWidget);
 
-      // Both relation cards must now be keyed TvFocusables.
-      expect(find.byKey(const ValueKey('tv-rel-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-rel-1')), findsOneWidget);
+    final rel0 = tester.widget<TvFocusable>(
+      find.byKey(const ValueKey('tv-rel-0')),
+    );
+    expect(rel0, isA<TvFocusable>());
 
-      final rel0 = tester.widget<TvFocusable>(
-        find.byKey(const ValueKey('tv-rel-0')),
-      );
-      expect(rel0, isA<TvFocusable>());
+    final rel1 = tester.widget<TvFocusable>(
+      find.byKey(const ValueKey('tv-rel-1')),
+    );
+    expect(rel1, isA<TvFocusable>());
+  });
 
-      final rel1 = tester.widget<TvFocusable>(
-        find.byKey(const ValueKey('tv-rel-1')),
-      );
-      expect(rel1, isA<TvFocusable>());
-    },
-  );
+  testWidgets('DetailScreenTv does not show MatchLine for non-zm titles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      BlocProvider<DetailCubit>.value(
+        value: cubit,
+        child: MaterialApp(home: DetailScreenTv(item: _testItem)),
+      ),
+    );
+    await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
-  testWidgets(
-    'DetailScreenTv does not show MatchLine for non-zm titles',
-    (tester) async {
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(home: DetailScreenTv(item: _testItem)),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.byType(MatchLine), findsNothing);
-    },
-  );
+    expect(find.byType(MatchLine), findsNothing);
+  });
 
   // ── Semantics labels (TalkBack) ────────────────────────────────────────
 
@@ -645,6 +591,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Play button — autofocused, label is the visible button text ('Play',
       // no watch history in this fixture).
@@ -692,12 +640,6 @@ void main() {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
 
-      // Tab bar — each tab announces its own name.
-      expect(find.bySemanticsLabel('Episodes'), findsOneWidget);
-      expect(find.bySemanticsLabel('Cast'), findsOneWidget);
-      expect(find.bySemanticsLabel('Relations'), findsOneWidget);
-      expect(find.bySemanticsLabel('Details'), findsOneWidget);
-
       handle.dispose();
     },
   );
@@ -732,6 +674,8 @@ void main() {
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       // Only ONE node carries each season label — the chip's own "Season N"
       // Text is excluded so semanticLabel is the sole announcement.
@@ -742,201 +686,125 @@ void main() {
     },
   );
 
-  // ── D-pad bridge: _onLeftKey / _onRightKey ─────────────────────────────────
+  // ── D-pad: actions ↔ episode cards ───────────────────────────────────────
   //
-  // The old accessibleNavigation gate was removed (commit 1ef97f8): Fire TV /
-  // onn falsely report accessibleNavigation: true after the native player,
-  // which dead-keyed the D-pad. Both handlers now bridge left ↔ right the same
-  // way REGARDLESS of accessibleNavigation — the screen-reader-ON case behaves
-  // exactly like the screen-reader-OFF (sighted user) case.
+  // Fire TV / onn falsely report accessibleNavigation: true after the native
+  // player, so the D-pad must move the same way with it on or off.
 
-  testWidgets(
-    'DetailScreenTv _onLeftKey: arrowRight bridges left → right when a '
-    'screen reader is OFF (sighted user, original behaviour)',
-    (tester) async {
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(accessibleNavigation: false),
-              child: DetailScreenTv(item: _testItem),
+  for (final screenReader in [false, true]) {
+    testWidgets(
+      'DetailScreenTv: Down from Play reaches the episode cards and Up goes '
+      'back to Play (accessibleNavigation: $screenReader)',
+      (tester) async {
+        await tester.pumpWidget(
+          BlocProvider<DetailCubit>.value(
+            value: cubit,
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(accessibleNavigation: screenReader),
+                  child: const DetailScreenTv(item: _testItem),
+                ),
+              ),
             ),
           ),
+        );
+        await tester.pump();
+        // The rows below the first screen are built a moment later.
+        await tester.pump(const Duration(milliseconds: 700));
+
+        bool focusedIn(String key) {
+          final ctx = tester.binding.focusManager.primaryFocus?.context;
+          if (ctx == null) return false;
+          var found = ctx.widget.key == ValueKey(key);
+          ctx.visitAncestorElements((e) {
+            if (e.widget.key == ValueKey(key)) found = true;
+            return !found;
+          });
+          return found;
+        }
+
+        expect(focusedIn('tv-detail-play'), isTrue);
+
+        // Down: the section pills, then the episode cards under them.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-detail-section-0'), isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-ep-0'), isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-detail-section-0'), isTrue);
+
+        // Up from the pills returns to the button focus came from.
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        expect(focusedIn('tv-detail-play'), isTrue);
+      },
+    );
+  }
+
+  testWidgets('DetailScreenTv shows FILLER badges from Tenrai and the source', (
+    tester,
+  ) async {
+    FillerService.instance.debugSeedCache(21, {2});
+    addTearDown(FillerService.instance.debugClearCache);
+
+    const detail = MediaDetail(
+      id: 'filler-show',
+      title: 'Filler Anime',
+      url: 'http://test/filler',
+      type: ProviderType.anime,
+      sourceId: 'test',
+      malId: 21,
+      episodes: [
+        Episode(
+          id: 'e1',
+          title: 'Source filler',
+          url: '/e1',
+          number: 1,
+          filler: true,
         ),
-      );
-      await tester.pump();
+        Episode(id: 'e2', title: 'Filler Ep', url: '/e2', number: 2),
+        Episode(id: 'e3', title: 'Canon Again', url: '/e3', number: 3),
+      ],
+    );
+    const item = MediaItem(
+      id: 'filler-show',
+      title: 'Filler Anime',
+      url: 'http://test/filler',
+      type: ProviderType.anime,
+      sourceId: 'test',
+      malId: 21,
+    );
 
-      final playFocus = tester.binding.focusManager.primaryFocus;
-      expect(playFocus, isNotNull);
-      expect(playFocus?.nearestScope?.debugLabel, 'tv-detail-left');
+    await cubit.close();
+    cubit = DetailCubit(
+      repo: _StubSourceRepository(detail),
+      url: item.url,
+      sourceId: item.sourceId,
+      prefs: _FakeTitlePrefs(),
+    );
+    await cubit.load();
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      BlocProvider<DetailCubit>.value(
+        value: cubit,
+        child: MaterialApp(home: DetailScreenTv(item: item)),
+      ),
+    );
+    await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(); // let _ensureFiller setState land
 
-      expect(
-        tester.binding.focusManager.primaryFocus?.nearestScope?.debugLabel,
-        'tv-detail-right',
-      );
-    },
-  );
-
-  testWidgets(
-    'DetailScreenTv _onLeftKey: arrowRight STILL bridges left → right when a '
-    'screen reader is ON (Fire TV / onn falsely report accessibleNavigation, '
-    'so the D-pad bridge must not dead-key)',
-    (tester) async {
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(accessibleNavigation: true),
-              child: DetailScreenTv(item: _testItem),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      final playFocus = tester.binding.focusManager.primaryFocus;
-      expect(playFocus, isNotNull);
-      expect(playFocus?.nearestScope?.debugLabel, 'tv-detail-left');
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-
-      expect(
-        tester.binding.focusManager.primaryFocus?.nearestScope?.debugLabel,
-        'tv-detail-right',
-      );
-    },
-  );
-
-  testWidgets(
-    'DetailScreenTv _onRightKey: arrowLeft bridges right → left when a '
-    'screen reader is OFF (sighted user, original behaviour)',
-    (tester) async {
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(accessibleNavigation: false),
-              child: DetailScreenTv(item: _testItem),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      final playFocus = tester.binding.focusManager.primaryFocus;
-      expect(playFocus, isNotNull);
-
-      // Get into the right pane first (via the already-tested _onLeftKey).
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(
-        tester.binding.focusManager.primaryFocus?.nearestScope?.debugLabel,
-        'tv-detail-right',
-      );
-
-      // arrowLeft at the right pane's left edge (nothing further left to
-      // traverse to intra-pane) → _onRightKey crosses back to the left pane,
-      // restoring the previously-focused Play button (ORIGINAL behaviour).
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pumpAndSettle();
-      expect(tester.binding.focusManager.primaryFocus, same(playFocus));
-    },
-  );
-
-  testWidgets(
-    'DetailScreenTv _onRightKey: arrowLeft STILL bridges right → left when a '
-    'screen reader is ON (mirrors the OFF case — the gate is gone)',
-    (tester) async {
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(accessibleNavigation: true),
-              child: DetailScreenTv(item: _testItem),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      final playFocus = tester.binding.focusManager.primaryFocus;
-      expect(playFocus, isNotNull);
-
-      // Get into the right pane first (via _onLeftKey, which now works with a
-      // screen reader on too).
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(
-        tester.binding.focusManager.primaryFocus?.nearestScope?.debugLabel,
-        'tv-detail-right',
-      );
-
-      // arrowLeft at the right pane's left edge → _onRightKey crosses back to
-      // the left pane, restoring the previously-focused Play button — even
-      // with accessibleNavigation on.
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pumpAndSettle();
-      expect(tester.binding.focusManager.primaryFocus, same(playFocus));
-    },
-  );
-
-  testWidgets(
-    'DetailScreenTv shows FILLER badges from Tenrai and the source',
-    (tester) async {
-      FillerService.instance.debugSeedCache(21, {2});
-      addTearDown(FillerService.instance.debugClearCache);
-
-      const detail = MediaDetail(
-        id: 'filler-show',
-        title: 'Filler Anime',
-        url: 'http://test/filler',
-        type: ProviderType.anime,
-        sourceId: 'test',
-        malId: 21,
-        episodes: [
-          Episode(id: 'e1', title: 'Source filler', url: '/e1', number: 1, filler: true),
-          Episode(id: 'e2', title: 'Filler Ep', url: '/e2', number: 2),
-          Episode(id: 'e3', title: 'Canon Again', url: '/e3', number: 3),
-        ],
-      );
-      const item = MediaItem(
-        id: 'filler-show',
-        title: 'Filler Anime',
-        url: 'http://test/filler',
-        type: ProviderType.anime,
-        sourceId: 'test',
-        malId: 21,
-      );
-
-      await cubit.close();
-      cubit = DetailCubit(
-        repo: _StubSourceRepository(detail),
-        url: item.url,
-        sourceId: item.sourceId,
-        prefs: _FakeTitlePrefs(),
-      );
-      await cubit.load();
-
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: cubit,
-          child: MaterialApp(home: DetailScreenTv(item: item)),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(); // let _ensureFiller setState land
-
-      expect(find.text('FILLER'), findsNWidgets(2));
-    },
-  );
+    expect(find.text('FILLER'), findsNWidgets(2));
+  });
 
   // ── GAP: episode range chips ─────────────────────────────────────────────
 
@@ -963,12 +831,12 @@ void main() {
       await tester.pumpWidget(
         BlocProvider<DetailCubit>.value(
           value: longCubit,
-          child: const MaterialApp(
-            home: DetailScreenTv(item: longItem),
-          ),
+          child: const MaterialApp(home: DetailScreenTv(item: longItem)),
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       expect(find.byKey(const ValueKey('tv-range-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('tv-range-1')), findsOneWidget);
@@ -995,12 +863,12 @@ void main() {
       await tester.pumpWidget(
         BlocProvider<DetailCubit>.value(
           value: cubit,
-          child: MaterialApp(
-            home: DetailScreenTv(item: _testItem),
-          ),
+          child: MaterialApp(home: DetailScreenTv(item: _testItem)),
         ),
       );
       await tester.pump();
+      // The rows below the first screen are built a moment later.
+      await tester.pump(const Duration(milliseconds: 700));
 
       expect(find.byKey(const ValueKey('tv-range-0')), findsNothing);
       expect(find.byKey(const ValueKey('tv-ep-0')), findsOneWidget);
@@ -1009,49 +877,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'DetailScreenTv opens the resume episode range on first build',
-    (tester) async {
-      await sl.reset();
-      sl.registerSingleton<AppMode>(const AppMode(isTv: true));
-      sl.registerSingleton<MyListStore>(_FakeMyListStore());
-      sl.registerSingleton<ListStatusStore>(_FakeListStatusStore());
-      sl.registerSingleton<ResumeStore>(_ResumeAtEpisode55Store());
-      sl.registerSingleton<ProviderRegistry>(_FakeProviderRegistry());
-      sl.registerSingleton<CloudStreamManager>(_FakeCloudStreamManager());
-      sl.registerSingleton<DownloadManager>(_FakeDownloadManager());
-      sl.registerSingleton<TrackerHub>(TrackerHub(const []));
+  testWidgets('DetailScreenTv opens the resume episode range on first build', (
+    tester,
+  ) async {
+    await sl.reset();
+    sl.registerSingleton<AppMode>(const AppMode(isTv: true));
+    sl.registerSingleton<MyListStore>(_FakeMyListStore());
+    sl.registerSingleton<ListStatusStore>(_FakeListStatusStore());
+    sl.registerSingleton<ResumeStore>(_ResumeAtEpisode55Store());
+    sl.registerSingleton<ProviderRegistry>(_FakeProviderRegistry());
+    sl.registerSingleton<CloudStreamManager>(_FakeCloudStreamManager());
+    sl.registerSingleton<DownloadManager>(_FakeDownloadManager());
+    sl.registerSingleton<TrackerHub>(TrackerHub(const []));
 
-      final resumeCubit = DetailCubit(
-        repo: _StubSourceRepository(_longSeasonDetail(60)),
-        url: 'http://test/long',
-        sourceId: 'test',
-        prefs: _FakeTitlePrefs(),
-      );
-      await resumeCubit.load();
-      addTearDown(resumeCubit.close);
-      addTearDown(() async => sl.reset());
+    final resumeCubit = DetailCubit(
+      repo: _StubSourceRepository(_longSeasonDetail(60)),
+      url: 'http://test/long',
+      sourceId: 'test',
+      prefs: _FakeTitlePrefs(),
+    );
+    await resumeCubit.load();
+    addTearDown(resumeCubit.close);
+    addTearDown(() async => sl.reset());
 
-      const longItem = MediaItem(
-        id: 'long-show',
-        title: 'Long Season Anime',
-        url: 'http://test/long',
-        type: ProviderType.anime,
-        sourceId: 'test',
-      );
+    const longItem = MediaItem(
+      id: 'long-show',
+      title: 'Long Season Anime',
+      url: 'http://test/long',
+      type: ProviderType.anime,
+      sourceId: 'test',
+    );
 
-      await tester.pumpWidget(
-        BlocProvider<DetailCubit>.value(
-          value: resumeCubit,
-          child: const MaterialApp(
-            home: DetailScreenTv(item: longItem),
-          ),
-        ),
-      );
-      await tester.pump();
+    await tester.pumpWidget(
+      BlocProvider<DetailCubit>.value(
+        value: resumeCubit,
+        child: const MaterialApp(home: DetailScreenTv(item: longItem)),
+      ),
+    );
+    await tester.pump();
+    // The rows below the first screen are built a moment later.
+    await tester.pump(const Duration(milliseconds: 700));
 
-      expect(find.byKey(const ValueKey('tv-ep-54')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-ep-0')), findsNothing);
-    },
-  );
+    expect(find.byKey(const ValueKey('tv-ep-54')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-ep-0')), findsNothing);
+  });
 }

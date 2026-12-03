@@ -53,147 +53,6 @@ class _PressableCardState extends State<_PressableCard> {
   );
 }
 
-class _CastTab extends StatelessWidget {
-  const _CastTab({required this.cast, this.onOpenPerson, this.loading = false});
-  final List<CastMember> cast;
-
-  /// Still fetching. Cast arrives on its own request after the detail does, so
-  /// without this the tab claimed "No cast information" for a second and then
-  /// filled — a wrong answer, not a slow one.
-  final bool loading;
-
-  /// Tapping a card with a resolved [CastMember.person] opens their page
-  /// (character/actor). Cards without a person id (source-supplied cast) stay
-  /// non-tappable.
-  final void Function(PersonRef)? onOpenPerson;
-
-  @override
-  Widget build(BuildContext context) {
-    if (cast.isEmpty) {
-      if (loading) return const _CardGridSkeleton();
-      return _emptyTab(
-        Icons.people_outline_rounded,
-        context.l10n.noCastInformation,
-      );
-    }
-    // Split characters from the people who MADE the thing. On a manga the tab
-    // holds both, and side by side in one unlabelled grid there's nothing to
-    // say which is which — an author reads as just another character with an
-    // odd subtitle. Everything else (anime, TMDB, source-supplied cast) has no
-    // staff entries, so it falls through as a single unlabelled grid exactly
-    // as before.
-    final staff = [
-      for (final m in cast)
-        if (m.person?.source == PersonSource.anilistStaff) m,
-    ];
-    if (staff.isNotEmpty && staff.length != cast.length) {
-      final people = [
-        for (final m in cast)
-          if (!staff.contains(m)) m,
-      ];
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 40),
-        children: [
-          _castSection(context.l10n.characters, people),
-          _castSection(context.l10n.creators, staff),
-        ],
-      );
-    }
-    return _grid(
-      cast,
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 40),
-      nested: false,
-    );
-  }
-
-  Widget _castSection(String label, List<CastMember> members) {
-    if (members.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 2),
-          child: Text(
-            label.toUpperCase(),
-            style: AppText.overline.copyWith(color: AppColors.textTertiary),
-          ),
-        ),
-        _grid(members, padding: const EdgeInsets.fromLTRB(16, 8, 16, 4)),
-      ],
-    );
-  }
-
-  /// [nested] grids sit inside the sectioned ListView and must not scroll
-  /// themselves; the single-grid path is the scroll view.
-  Widget _grid(
-    List<CastMember> members, {
-    required EdgeInsets padding,
-    bool nested = true,
-  }) {
-    return GridView.builder(
-      shrinkWrap: nested,
-      physics: nested ? const NeverScrollableScrollPhysics() : null,
-      padding: padding,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.66,
-      ),
-      itemCount: members.length,
-      itemBuilder: (_, i) {
-        final m = members[i];
-        final card = Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: (m.photo != null && m.photo!.isNotEmpty)
-                    ? CachedNetworkImage(
-                        imageUrl: m.photo!,
-                        fit: BoxFit.cover,
-                        // Small avatar cell — decode it small, not full-res.
-                        memCacheWidth: 200,
-                        placeholder: (_, _) =>
-                            Container(color: AppColors.surface2),
-                        errorWidget: (_, _, _) => const _AvatarFallback(),
-                      )
-                    : const _AvatarFallback(),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              m.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (m.role != null && m.role!.isNotEmpty)
-              Text(
-                m.role!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                ),
-              ),
-          ],
-        );
-        final ref = m.person;
-        if (ref == null || onOpenPerson == null) return card;
-        return _PressableCard(onTap: () => onOpenPerson!(ref), child: card);
-      },
-    );
-  }
-}
-
 class _AvatarFallback extends StatelessWidget {
   const _AvatarFallback();
   @override
@@ -214,11 +73,9 @@ class _AvatarFallback extends StatelessWidget {
 
 class _RelationsTab extends StatelessWidget {
   const _RelationsTab({
-    this.loading = false,
     required this.relations,
     required this.onOpen,
     this.seasons = const [],
-    this.tvFocus = false,
     this.forcePortraitPosters = false,
   });
   final List<MediaRelation> relations;
@@ -228,13 +85,6 @@ class _RelationsTab extends StatelessWidget {
   final List<SeasonEntry> seasons;
   final void Function(MediaRelation) onOpen;
 
-  /// See [_CastTab.loading] — same request, same reason.
-  final bool loading;
-
-  /// When true, each card is wrapped in [TvFocusable] so D-pad can navigate
-  /// and select relation cards on TV.  Defaults to false — no phone caller
-  /// passes this flag, so the phone render is byte-identical to the original.
-  final bool tvFocus;
   final bool forcePortraitPosters;
 
   /// A season drawn as a relation card. Reusing [MediaRelation] is the whole
@@ -277,7 +127,7 @@ class _RelationsTab extends StatelessWidget {
 
   SliverGridDelegate _grid(BuildContext context) =>
       SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: posterGridColumns(context, tabletFit: !tvFocus),
+        crossAxisCount: posterGridColumns(context, tabletFit: true),
         mainAxisSpacing: 16,
         crossAxisSpacing: 12,
         childAspectRatio: posterLayout(context) == PosterCardLayout.wide
@@ -288,7 +138,6 @@ class _RelationsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (relations.isEmpty && seasons.isEmpty) {
-      if (loading) return const _CardGridSkeleton();
       return _emptyTab(
         Icons.account_tree_outlined,
         context.l10n.noRelatedTitles,
@@ -396,18 +245,6 @@ class _RelationsTab extends StatelessWidget {
           ),
         ],
       );
-      // TV path: D-pad-navigable TvFocusable wrapper.
-      if (tvFocus) {
-        final hasRelationTag = r.relation != null && r.relation!.isNotEmpty;
-        return TvFocusable(
-          key: ValueKey('tv-rel-$i'),
-          onTap: () => onOpen(r),
-          semanticLabel: hasRelationTag ? '${r.relation}, ${r.title}' : r.title,
-          // visual is shared with the phone branch below — exclude it here
-          // instead of touching it.
-          child: ExcludeSemantics(child: visual),
-        );
-      }
       return _PressableCard(onTap: () => onOpen(r), child: visual);
     }
   }
@@ -897,43 +734,6 @@ void _browseBy(BuildContext context, MetaFilters filters) {
       builder: (_) => SearchScreen(initialFilters: filters),
     ),
   );
-}
-
-/// Poster-shaped placeholders for a grid that has not arrived yet.
-///
-/// Shares the shimmer with the page skeleton, so a tab that fills late looks
-/// like the same app rather than a different loading state.
-class _CardGridSkeleton extends StatelessWidget {
-  const _CardGridSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final cell = posterGridCellWidth(context);
-    final wide = posterLayout(context) == PosterCardLayout.wide;
-    return _Shimmer(
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: posterGridColumns(context),
-          childAspectRatio: wide ? 0.95 : 0.47,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
-        ),
-        // Enough to fill the fold and no more — rows nobody can see still
-        // cost a frame to lay out.
-        itemCount: 9,
-        itemBuilder: (_, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _bone(cell, cell * (wide ? 9 / 16 : 1.5), 12),
-            const SizedBox(height: 8),
-            _bone(cell * 0.75, 11),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

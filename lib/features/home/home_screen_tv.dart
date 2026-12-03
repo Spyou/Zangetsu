@@ -4,13 +4,13 @@ import '../../core/zmode/tmdb_catalogue.dart';
 import '../settings/streaming_services_screen_tv.dart';
 import 'cubit/home_rows_composer.dart';
 import 'dart:async';
-import 'dart:ui' as ui;
 import '../../core/stremio/stremio_poster_shape.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -45,6 +45,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
+import '../../core/tv/tv_art.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_shell_tab_scope.dart';
 import '../../core/ui/list_status_sheet.dart';
@@ -113,13 +114,14 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   );
 
   /// Home is the visible tab, nothing is pushed on top of it and the side
-  /// menu is closed (the shell pauses Home's tickers while it is open).
+  /// menu is closed.
   bool _screensaverMayStart() {
     if (!mounted) return false;
     if (ModalRoute.of(context)?.isCurrent == false) return false;
-    final tab = TvShellTabScope.maybeOf(context)?.activeIndex;
+    final scope = TvShellTabScope.maybeOf(context);
+    final tab = scope?.activeIndex;
     if (tab != null && tab != TvShellTab.home) return false;
-    return TickerMode.valuesOf(context).enabled;
+    return !(scope?.menuOpen?.value ?? false);
   }
 
   /// The titles on the catalogue picked at the top (Anime, Movies & TV, the
@@ -999,6 +1001,9 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       header: _homeHeader(),
       rows: CustomScrollView(
         clipBehavior: Clip.none,
+        // About a screen of rows is kept built above and below the visible
+        // ones, so Up / Down always finds the next row ready.
+        scrollCacheExtent: const ScrollCacheExtent.viewport(1),
         slivers: [
           if (history.isNotEmpty)
             SliverToBoxAdapter(
@@ -1029,27 +1034,37 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
                 firstAutofocus: autofocus && history.isEmpty && !loading,
               ),
             ),
-          for (var i = 0; i < sections.length; i++)
-            SliverToBoxAdapter(
-              child: TvRail(
-                section: sections[i],
-                onTap: _openDetail,
-                onLongPress: _showInfo,
-                onSeeAll: () => _openSeeAll(sections[i]),
-                focusScrollAlignment: 0,
-                focusScrollCurve: _kRowGlide,
-                focusScrollDuration: _kRowGlideTime,
-                focusScrollEdgeMargin: _kRowEdge,
-                plainPosters: true,
-                onFocusItem: (item) => focused.value = item,
-                firstAutofocus:
-                    autofocus &&
-                    history.isEmpty &&
-                    !(kind == StreamKind.movie && _streamingRailApplies) &&
-                    i == 0 &&
-                    !loading,
+          // Built as they come near the screen: every row used to be built
+          // at once, poster cards and all, even a dozen rows down the page.
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => KeyedSubtree(
+                // A row rebuilt after scrolling away keeps its place.
+                key: PageStorageKey<String>(
+                  'tv-home-row-${kind.name}-$i-${sections[i].title}',
+                ),
+                child: TvRail(
+                  section: sections[i],
+                  onTap: _openDetail,
+                  onLongPress: _showInfo,
+                  onSeeAll: () => _openSeeAll(sections[i]),
+                  focusScrollAlignment: 0,
+                  focusScrollCurve: _kRowGlide,
+                  focusScrollDuration: _kRowGlideTime,
+                  focusScrollEdgeMargin: _kRowEdge,
+                  plainPosters: true,
+                  onFocusItem: (item) => focused.value = item,
+                  firstAutofocus:
+                      autofocus &&
+                      history.isEmpty &&
+                      !(kind == StreamKind.movie && _streamingRailApplies) &&
+                      i == 0 &&
+                      !loading,
+                ),
               ),
+              childCount: sections.length,
             ),
+          ),
           // Room under the last row so it can pin to the top like the others.
           SliverToBoxAdapter(
             child: SizedBox(height: MediaQuery.sizeOf(context).height * 0.36),

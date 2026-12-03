@@ -173,6 +173,10 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
         // stretched back up, which is what made the art look smeared.
         final memH = ((h * 0.72 + _TvBackdropStage.bleed) * mq.devicePixelRatio)
             .round();
+        // Where the art's left edge falls inside the left fade's box. The
+        // fade is fully solid up to just past it, so the art never shows a
+        // straight cut where it starts, whatever the screen's shape.
+        final artEdge = (w * 0.25) / (w + _TvBackdropStage.bleed) + 0.01;
         return Stack(
           fit: StackFit.expand,
           // The art and its fades reach past this page's box into the shell's
@@ -215,10 +219,11 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                       end: Alignment.centerRight,
                       colors: [
                         AppColors.bg,
-                        AppColors.bg.withValues(alpha: 0.9),
+                        AppColors.bg,
+                        AppColors.bg.withValues(alpha: 0.82),
                         AppColors.bg.withValues(alpha: 0),
                       ],
-                      stops: const [0.0, 0.3, 0.62],
+                      stops: [0.0, artEdge, artEdge + 0.1, 0.66],
                     ),
                   ),
                 ),
@@ -479,6 +484,10 @@ class _TvScoreChip extends StatelessWidget {
   }
 }
 
+/// Decode height of a soft (cover-only) backdrop: small enough that
+/// stretching it to the screen reads as a blur.
+const int _kSoftArtHeight = 28;
+
 /// The backdrop picture. Decoded at the box's height (never upscaled) so
 /// wide art keeps its detail; a portrait cover standing in for missing
 /// backdrop art is blurred and dimmed so it reads as mood, not as a small
@@ -503,25 +512,27 @@ class _TvBackdropArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = Image(
+    // The soft cover is decoded tiny and stretched, which blurs it for free.
+    // A blur filter here was redone by the GPU on every frame the screen
+    // changed, and weak TV chips could not keep up.
+    // Asked from TMDB at the size the screen needs, not the 4K original.
+    final sized = tvArtUrl(
+      url,
+      soft ? 100 : width * MediaQuery.devicePixelRatioOf(context),
+    );
+    return Image(
       image: ResizeImage(
-        nativeCoverProvider(url, headers),
-        height: soft ? (decodeHeight / 3).round() : decodeHeight,
+        nativeCoverProvider(sized, headers),
+        height: soft ? _kSoftArtHeight : decodeHeight,
       ),
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,
       height: height,
       filterQuality: FilterQuality.medium,
+      // Dimmed in the draw itself rather than through an Opacity layer.
+      opacity: soft ? const AlwaysStoppedAnimation(0.55) : null,
       errorBuilder: (_, _, _) => const SizedBox.expand(),
-    );
-    if (!soft) return image;
-    return Opacity(
-      opacity: 0.55,
-      child: ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: image,
-      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/my_list.dart';
+import '../../core/tv/low_end_device.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/playback/series_groups.dart';
 import '../../core/playback/watch_history.dart';
@@ -112,6 +113,13 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// delay the splash overlay from clearing.
   final Set<int> _mountedPages = {0};
   bool _navOpen = false; // visible ⇔ focus is in the rail zone
+
+  /// Freezes the page into one picture while the menu is open on low-end
+  /// TVs, so the menu slide redraws a single image instead of the whole page.
+  final SnapshotController _pageSnapshot = SnapshotController();
+
+  /// Tells the pages whether the side menu is open without rebuilding them.
+  final ValueNotifier<bool> _menuOpen = ValueNotifier<bool>(false);
   List<Widget>? _cachedPages;
   String? _cachedPageContext;
   DateTime? _lastBackPress;
@@ -135,6 +143,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Low-end TV boxes have under 2 GB of RAM: the shared 80 MB image cache
+    // was close to a tenth of it and Android killed the app while in use.
+    if (LowEndDevice.isLowEnd) {
+      PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
+    }
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.addListener(_onProfileChanged);
       sl<ViewerProfileStore>().contextRevision.addListener(
@@ -375,6 +388,8 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       );
     }
     _searchFocusSignal.dispose();
+    _pageSnapshot.dispose();
+    _menuOpen.dispose();
     _railScope.dispose();
     _contentScope.dispose();
     for (final n in _navNodes) {
@@ -776,10 +791,14 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                 Positioned.fill(
                   child: RepaintBoundary(
                     child: ImageFiltered(
-                      enabled: _navOpen,
+                      // Weak TV chips redraw this full-page blur on every
+                      // frame of the menu slide; they get the tint alone.
+                      enabled: _navOpen && !LowEndDevice.isLowEnd,
                       imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: TickerMode(
-                        enabled: !_navOpen,
+                      child: SnapshotWidget(
+                        controller: _pageSnapshot,
+                        // Pages with a platform view paint live instead.
+                        mode: SnapshotMode.permissive,
                         child: Focus(
                           focusNode: _contentScope,
                           onKeyEvent: _onContentKey,
@@ -794,6 +813,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                             ),
                             child: TvShellTabScope(
                               activeIndex: _index,
+                              menuOpen: _menuOpen,
                               child: IndexedStack(
                                 index: _index,
                                 // Home's backdrop reaches into this padding to
@@ -834,7 +854,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                         // backdrop blur recalculation on every animation frame.
                         return ColoredBox(
                           key: const ValueKey('tv-nav-acrylic'),
-                          color: AppColors.bg.withValues(alpha: 0.72 * amount),
+                          // A little darker where there is no blur under it.
+                          color: AppColors.bg.withValues(
+                            alpha:
+                                (LowEndDevice.isLowEnd ? 0.82 : 0.72) * amount,
+                          ),
                         );
                       },
                     ),
@@ -852,6 +876,9 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                     onFocusChange: (hasFocus) {
                       if (hasFocus != _navOpen) {
                         setState(() => _navOpen = hasFocus);
+                        _menuOpen.value = hasFocus;
+                        _pageSnapshot.allowSnapshotting =
+                            hasFocus && LowEndDevice.isLowEnd;
                       }
                     },
                     child: AnimatedContainer(

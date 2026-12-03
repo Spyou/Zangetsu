@@ -524,51 +524,48 @@ class _RemoteKeyboardSheetState extends State<RemoteKeyboardSheet> {
   }
 }
 
-/// Auto-opens the keyboard sheet while the remote page is visible.
+/// Marks the remote page as on screen so the "waiting for text" prompt stays
+/// quiet there.
 ///
-/// Wraps the remote page; opens the sheet when the TV marks a snapshot `auto`
-/// and the field is not the one the user just dismissed.
+/// The keyboard sheet never opens by itself: on the remote page the Keyboard
+/// button (with its dot while the TV waits for text) is the only way in, so
+/// moving across the TV's search box never throws the keyboard up.
 class RemoteKeyboardHost extends StatefulWidget {
-  /// Wraps [child]; [autoOpen] is true while the remote page is on screen.
+  /// Wraps [child]; [visible] is true while the remote page is on screen.
   const RemoteKeyboardHost({
     super.key,
-    required this.autoOpen,
+    required this.visible,
     required this.child,
   });
 
-  /// Whether this host may open the sheet right now.
-  final bool autoOpen;
+  /// Whether the remote page is the visible route right now.
+  final bool visible;
 
   /// The page shown under the sheet.
   final Widget child;
 
-  /// Hosts currently able to auto-open; the global prompter stays quiet while > 0.
+  /// Remote pages on screen; the global prompter stays quiet while > 0.
   static int visibleHosts = 0;
 
   @override
   State<RemoteKeyboardHost> createState() => _RemoteKeyboardHostState();
 }
 
-/// Keeps [RemoteKeyboardHost.visibleHosts] in step and watches snapshots.
+/// Keeps [RemoteKeyboardHost.visibleHosts] in step with [RemoteKeyboardHost.visible].
 class _RemoteKeyboardHostState extends State<RemoteKeyboardHost> {
-  final _session = RemoteSession.instance;
-
   /// Whether this host is currently counted in visibleHosts.
   bool _counted = false;
 
   @override
   void initState() {
     super.initState();
-    _count(widget.autoOpen);
-    _session.keyboard.addListener(_check);
-    _check();
+    _count(widget.visible);
   }
 
   @override
   void didUpdateWidget(covariant RemoteKeyboardHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _count(widget.autoOpen);
-    if (widget.autoOpen && !oldWidget.autoOpen) _check();
+    _count(widget.visible);
   }
 
   /// Adds or removes this host from the visible count, once per change.
@@ -578,29 +575,9 @@ class _RemoteKeyboardHostState extends State<RemoteKeyboardHost> {
     RemoteKeyboardHost.visibleHosts += visible ? 1 : -1;
   }
 
-  /// True when the TV asks for text and no sheet is open for that field.
-  bool get _wantsSheet {
-    final snapshot = _session.keyboard.value;
-    return widget.autoOpen &&
-        _session.keyboardSupported &&
-        snapshot != null &&
-        snapshot['auto'] == true &&
-        keyboardField(snapshot) != RemoteKeyboardSheet.lastDismissedField &&
-        !RemoteKeyboardSheet.isOpen;
-  }
-
-  /// Opens the sheet after the current frame if it is still wanted then.
-  void _check() {
-    if (!_wantsSheet) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _wantsSheet) unawaited(RemoteKeyboardSheet.show(context));
-    });
-  }
-
   @override
   void dispose() {
     _count(false);
-    _session.keyboard.removeListener(_check);
     super.dispose();
   }
 

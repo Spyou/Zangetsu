@@ -707,8 +707,8 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
       child: ValueListenableBuilder<Map<String, dynamic>>(
         valueListenable: _playback,
         builder: (context, state, _) => RemoteKeyboardHost(
-          // Auto-open only while this remote page is the visible route.
-          autoOpen:
+          // Counts as visible only while this remote page is the visible route.
+          visible:
               !_tv &&
               widget.active &&
               (ModalRoute.of(context)?.isCurrent ?? true),

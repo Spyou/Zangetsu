@@ -7,7 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cue/cue.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform, TargetPlatform;
+    show ValueListenable, defaultTargetPlatform, TargetPlatform, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -77,7 +77,6 @@ import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart';
 import '../../core/models/media_detail.dart';
 import 'chapter_meta.dart';
-import '../../core/tv/tv_episode_range_chips.dart';
 import 'episode_filter.dart';
 import '../player/player_lifecycle.dart';
 import 'trailer_route_lifecycle.dart';
@@ -124,8 +123,9 @@ import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/trailer/trailer_service.dart';
-import '../../core/tv/tv_back_button.dart';
+import '../../core/tv/tv_art.dart';
 import '../../core/tv/tv_focusable.dart';
+import '../../core/tv/tv_smooth_scroll.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/source_matcher.dart';
@@ -158,6 +158,7 @@ part 'detail_tabs.dart';
 part 'detail_skeleton.dart';
 
 part 'detail_screen_tv.dart';
+part 'detail_screen_tv_layout.dart';
 
 Future<void> _changeEpisodeVersion(
   BuildContext context,
@@ -713,8 +714,13 @@ class _DetailViewState extends State<_DetailView>
     super.initState();
     _tint.addListener(_onTintChanged);
     ThemeController.revision.addListener(_onThemeRevision);
-    _loadLogo();
-    _loadTmdbBanner();
+    // The TV page looks up its own logo and a screen-sized backdrop. Running
+    // these too made a TV decode the 4K TMDB original it never shows: about
+    // two seconds of stalled frames and 33 MB of memory per title.
+    if (!sl<AppMode>().isTv) {
+      _loadLogo();
+      _loadTmdbBanner();
+    }
     _schedulePlayerWarmup();
     // Discord Rich Presence: "Looking at <title>" while this detail is open.
     // Phone remote: tell the paired TV which title the phone is looking at,
