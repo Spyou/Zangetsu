@@ -49,7 +49,7 @@ class _PersonPageTv extends StatelessWidget {
         backgroundColor: AppColors.bg,
         elevation: 0,
         automaticallyImplyLeading: false,
-        toolbarHeight: 72,
+        toolbarHeight: 60,
         titleSpacing: 16,
         title: Row(
           children: [
@@ -92,7 +92,7 @@ class _PersonPageTv extends StatelessWidget {
   Widget _content(BuildContext context, PersonProfile p) {
     final works = tvWatchableWorks(p.works);
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 48),
+      padding: const EdgeInsets.only(bottom: 24),
       clipBehavior: Clip.none,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,8 +130,8 @@ class _PersonPageTv extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: SizedBox(
-              width: 112,
-              height: 150,
+              width: 90,
+              height: 120,
               child: (p.photo != null && p.photo!.isNotEmpty)
                   ? CachedNetworkImage(
                       imageUrl: p.photo!,
