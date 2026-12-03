@@ -7,6 +7,11 @@ import 'package:flutter/widgets.dart';
 abstract final class TvShellTab {
   static const int home = 0;
   static const int search = 1;
+
+  /// How far the shell insets its pages from the left so they clear the
+  /// collapsed dock (its icon strip plus a small gap). Pages that draw a
+  /// full-screen backdrop reach back this far to run under the dock.
+  static const double dockInset = 78;
 }
 
 /// Published by [RootShellTv] so offstage tabs (Search, Schedule, …) can skip

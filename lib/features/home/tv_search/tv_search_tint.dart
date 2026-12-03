@@ -169,7 +169,7 @@ class TvSearchBackdropTint extends StatelessWidget {
                     gradient: _easedFade(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      from: 0.9,
+                      from: 0.72,
                       until: 0.62,
                     ),
                   ),

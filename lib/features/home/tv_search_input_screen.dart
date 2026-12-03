@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/tv/tv_shell_tab_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/models/media_item.dart';
 import '../../core/tv/tv_focusable.dart';
@@ -1354,15 +1355,14 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     );
     return Stack(
       fit: StackFit.expand,
-      // The backdrop reaches past this page into the shell's top and right
-      // padding, like Home's, so it meets the screen edges instead of
-      // sitting in a box.
+      // The backdrop reaches past this page into the shell's padding on
+      // every side, under the dock too, so it fills the whole screen.
       clipBehavior: Clip.none,
       children: [
         const Positioned(
           top: -TvSearchBackdropTint.bleed,
           right: -TvSearchBackdropTint.bleed,
-          left: 0,
+          left: -TvShellTab.dockInset,
           bottom: -TvSearchBackdropTint.bleed,
           child: TvSearchBackdropTint(),
         ),

@@ -806,7 +806,7 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
                             // Overscan-safe inset. Left gap clears the persistent
                             // collapsed rail so page content never sits under it.
                             padding: const EdgeInsets.fromLTRB(
-                              _kNavCollapsed + 4,
+                              TvShellTab.dockInset,
                               24,
                               24,
                               16,
