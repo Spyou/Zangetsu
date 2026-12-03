@@ -322,8 +322,10 @@ void main() {
       'home',
     ]);
     sent.clear();
+    // Continue on phone left the shortcut row when TV player control came
+    // back (#210).
+    expect(find.byTooltip('Continue on phone'), findsNothing);
     for (final label in [
-      'Continue on phone',
       'Episodes',
       'Sources',
       'Quality',
@@ -335,7 +337,6 @@ void main() {
       await tester.tap(find.byTooltip(label));
     }
     expect(sent, [
-      'shortcut:phone',
       'shortcut:episodes',
       'shortcut:sources',
       'shortcut:quality',
