@@ -1,13 +1,21 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/metadata/people_service.dart';
+import '../../core/playback/playback_prefs.dart';
+import '../../core/tv/tv_back_button.dart';
+import '../../core/tv/tv_focusable.dart';
+import '../../core/tv/tv_poster_tile.dart';
+import '../../core/ui/poster_card.dart';
 import '../detail/open_related.dart';
 import '../../core/models/person.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/states.dart';
+
+part 'person_page_tv.dart';
 
 /// A person page — an anime character or voice actor/staff (AniList), or a
 /// movie/TV person (TMDB). Opened from the Detail screen's Cast tab. Metadata
@@ -55,6 +63,23 @@ class _PersonPageState extends State<PersonPage> {
     fromReadingPage: !w.isReading,
   );
 
+  /// Open a title from the TV page. Only watchable works reach here, and they
+  /// open the way the TV detail page's Relations row does: the source match,
+  /// else the title's metadata page by its MAL, AniList or TMDB id.
+  Future<void> _openWorkTv(PersonWork w) => openRelatedTitle(
+    context,
+    title: w.title,
+    romaji: w.romaji,
+    cover: w.cover,
+    isReading: w.isReading,
+    malId: w.malId,
+    anilistId: w.anilistId,
+    tmdbId: w.tmdbId,
+    tmdbIsTv: w.tmdbIsTv,
+    sourceId: widget.sourceId,
+    fromReadingPage: false,
+  );
+
   void _openRelated(PersonRef ref) {
     Navigator.of(
       context,
@@ -63,6 +88,14 @@ class _PersonPageState extends State<PersonPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (sl.isRegistered<AppMode>() && sl<AppMode>().isTv) {
+      return _PersonPageTv(
+        person: widget.person,
+        future: _future,
+        onOpenWork: _openWorkTv,
+        onOpenRelated: _openRelated,
+      );
+    }
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(

@@ -58,7 +58,7 @@ class PeopleService {
         // No type filter: a manga character's appearances ARE manga, and
         // pinning this to ANIME left every reading character empty.
         'media(sort:[POPULARITY_DESC],perPage:25){ edges{ characterRole '
-        'node{ idMal type title{ romaji english } coverImage{ large } } '
+        'node{ id idMal type title{ romaji english } coverImage{ large } } '
         'voiceActors(language:JAPANESE){ id name{ full } image{ large } } } } } }';
     final d = await _gql(q, {'id': id});
     final c = d?['Character'];
@@ -80,6 +80,7 @@ class PeopleService {
               cover: _aniImage(node, 'coverImage'),
               subtitle: _titleCase(e['characterRole'] as String?),
               malId: _aniMalId(node),
+              anilistId: _aniId(node),
               isReading: node['type'] == 'MANGA',
             ),
           );
@@ -111,13 +112,13 @@ class PeopleService {
         'primaryOccupations '
         'characterMedia(sort:[POPULARITY_DESC],perPage:25){ edges{ '
         'characters{ name{ full } } '
-        'node{ idMal type title{ romaji english } coverImage{ large } } } } '
+        'node{ id idMal type title{ romaji english } coverImage{ large } } } } '
         // What this person MADE, as opposed to characterMedia's "who they
         // voiced". A manga author voices nobody, so characterMedia comes back
         // empty for them and their page had nothing on it — staffMedia is the
         // field that answers "show me everything they wrote".
         'staffMedia(sort:[POPULARITY_DESC],perPage:25){ edges{ staffRole '
-        'node{ idMal type title{ romaji english } coverImage{ large } } } } } }';
+        'node{ id idMal type title{ romaji english } coverImage{ large } } } } } }';
     final d = await _gql(q, {'id': id});
     final s = d?['Staff'];
     if (s is! Map) return null;
@@ -146,6 +147,7 @@ class PeopleService {
             cover: _aniImage(e['node'], 'coverImage'),
             subtitle: character,
             malId: _aniMalId(e['node']),
+            anilistId: _aniId(e['node']),
             isReading: e['node']['type'] == 'MANGA',
           ),
         );
@@ -169,6 +171,7 @@ class PeopleService {
             cover: _aniImage(e['node'], 'coverImage'),
             subtitle: e['staffRole'] as String?,
             malId: _aniMalId(e['node']),
+            anilistId: _aniId(e['node']),
             isReading: e['node']['type'] == 'MANGA',
           ),
         );
@@ -229,6 +232,10 @@ class PeopleService {
   int? _aniMalId(dynamic node) =>
       (node is Map) ? (node['idMal'] as num?)?.toInt() : null;
 
+  /// AniList's own media id from a media [node], or null when it is missing.
+  int? _aniId(dynamic node) =>
+      (node is Map) ? (node['id'] as num?)?.toInt() : null;
+
   // ── TMDB ────────────────────────────────────────────────────────────────────
 
   Future<PersonProfile?> _tmdbPerson(int id) async {
@@ -258,6 +265,8 @@ class PeopleService {
                 ? '$_img/w342$poster'
                 : null,
             subtitle: _tmdbRole(c),
+            tmdbId: (c['id'] as num?)?.toInt(),
+            tmdbIsTv: c['media_type'] == 'tv',
           ),
         );
       }
