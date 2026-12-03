@@ -209,7 +209,7 @@ class TvPlayerActivity : Activity() {
             .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)
             .put("tracks", tracks).put("sources", org.json.JSONArray(episodeSources.mapIndexed { index, source ->
                 org.json.JSONObject().put("index", index).put("label", source["label"] ?: "Source ${index + 1}")
-                    .put("selected", source["url"] == currentUrl)
+                    .put("selected", source["url"] == (currentSourceUrl ?: currentUrl))
                     .put("kind", (source["kind"] as? String)?.takeIf { it == "sub" || it == "dub" || it == "raw" }
                         ?: if (availableCategories.size > 1) category else org.json.JSONObject.NULL)
             }))
@@ -381,6 +381,9 @@ class TvPlayerActivity : Activity() {
     private var availableCategories: List<String> = emptyList()
     private var episodeSources: List<Map<String, Any?>> = emptyList() // mirrors for the Server picker
     private var currentUrl: String? = null
+    /** The playing source entry's own url (a torrent's magnet, not its local
+     *  stream address), set only once that source actually starts loading. */
+    private var currentSourceUrl: String? = null
     /** The source map (episode payload or Server-picker mirror) now playing; read by the Info panel. */
     private var currentSourceInfo: Map<String, Any?> = emptyMap()
     /** Provider that served the current episode (Dart `providerName`); shown in the Info panel. */
@@ -1078,6 +1081,7 @@ class TvPlayerActivity : Activity() {
         val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
         currentIndex = index
         currentSourceInfo = m
+        currentSourceUrl = url
         providerName = (m["providerName"] as? String).orEmpty()
         failedMirrors.clear()
         refreshedForbidden = false
@@ -1448,8 +1452,12 @@ class TvPlayerActivity : Activity() {
         val pos = player?.currentPosition ?: 0L
         val kid = s["drmKid"] as? String
         val key = s["drmKey"] as? String
-        currentSourceInfo = s
-        if (!isTorrentUrl(url)) { loadStream(url, headers, subs, mime, pos, kid, key); return }
+        if (!isTorrentUrl(url)) {
+            currentSourceInfo = s
+            currentSourceUrl = url
+            loadStream(url, headers, subs, mime, pos, kid, key)
+            return
+        }
         loading.visibility = View.VISIBLE
         MainActivity.tvBridge?.invokeMethod(
             "resolveTorrent",
@@ -1458,7 +1466,13 @@ class TvPlayerActivity : Activity() {
                 override fun success(result: Any?) {
                     val local = result as? String
                     if (local == null) { loading.visibility = View.GONE; toastFail() }
-                    else loadStream(local, headers, subs, mime, pos)
+                    else {
+                        // Only now is this the source playing (a failed torrent
+                        // keeps the previous one on screen and in Info).
+                        currentSourceInfo = s
+                        currentSourceUrl = url
+                        loadStream(local, headers, subs, mime, pos)
+                    }
                 }
                 override fun error(code: String, msg: String?, details: Any?) {
                     loading.visibility = View.GONE; toastFail()
@@ -2020,7 +2034,7 @@ class TvPlayerActivity : Activity() {
             sectionHeader("Sources")
             episodeSources.forEachIndexed { i, s ->
                 val label = (s["label"] as? String) ?: "Source ${i + 1}"
-                option(label, selected = (s["url"] as? String) == currentUrl) { loadSource(i) }
+                option(label, selected = (s["url"] as? String) == (currentSourceUrl ?: currentUrl)) { loadSource(i) }
             }
         } else {
             sectionHeader("Sources")
