@@ -721,69 +721,61 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
       top: false,
       child: ValueListenableBuilder<Map<String, dynamic>>(
         valueListenable: _playback,
-        builder: (context, state, _) => RemoteKeyboardHost(
-          // Counts as visible only while this remote page is the visible route.
-          visible:
-              !_tv &&
-              widget.active &&
-              (ModalRoute.of(context)?.isCurrent ?? true),
-          child: RemotePanel(
-            onKeyboard: () => RemoteKeyboardSheet.show(context, manual: true),
-            onSearchSource: _switchTvSearchSource,
-            onSearchFilters: _openTvSearchFilters,
-            inRemoteTab: !widget.showBack,
-            systemControls: !Platform.isIOS && _session.hid,
-            connected: _connected,
-            name: _session.name,
-            status: _connected
-                ? (_session.hid || _session.bluetoothCompanion
-                      ? 'Bluetooth · ${_session.wifi ? "Wi-Fi ready" : "connected"}'
-                      : (Platform.isIOS
-                            ? 'Wi-Fi · connected'
-                            : 'Wi-Fi fallback · Bluetooth not connected'))
-                : _session.reconnecting
-                ? 'Reconnecting…'
-                : _session.saved
-                ? 'Waiting for your TV'
-                : 'Scan your TV to connect',
-            remoteMode: _session.remoteMode,
-            companionReady:
-                _session.companion && state['appForeground'] == true,
-            state: state,
-            error: _error ?? _session.error,
-            // Reconnect only makes sense while the saved TV is not connected.
-            onRetry: _session.saved && !_session.connected
-                ? () => _run(_session.reconnect)
-                : null,
-            onMode: (value) => _run(() => _session.setRemoteMode(value)),
-            onManage: _manage,
-            onScan: _scan,
-            onSearch: _searchOptions,
-            onShortcut: _shortcut,
-            command: (action, values) {
-              if (const {
-                'key',
-                'release',
-                'toggle',
-                'rewind',
-                'forward',
-                'previous',
-                'next',
-                'stop',
-                'home',
-                'menu',
-                'power',
-                'escape',
-                'volumeUp',
-                'volumeDown',
-                'mute',
-              }.contains(action)) {
-                unawaited(_session.control(action, values));
-              } else {
-                unawaited(_command(action, values: values));
-              }
-            },
-          ),
+        builder: (context, state, _) => RemotePanel(
+          onKeyboard: () => RemoteKeyboardSheet.show(context, manual: true),
+          onSearchSource: _switchTvSearchSource,
+          onSearchFilters: _openTvSearchFilters,
+          inRemoteTab: !widget.showBack,
+          systemControls: !Platform.isIOS && _session.hid,
+          connected: _connected,
+          name: _session.name,
+          status: _connected
+              ? (_session.hid || _session.bluetoothCompanion
+                    ? 'Bluetooth · ${_session.wifi ? "Wi-Fi ready" : "connected"}'
+                    : (Platform.isIOS
+                          ? 'Wi-Fi · connected'
+                          : 'Wi-Fi fallback · Bluetooth not connected'))
+              : _session.reconnecting
+              ? 'Reconnecting…'
+              : _session.saved
+              ? 'Waiting for your TV'
+              : 'Scan your TV to connect',
+          remoteMode: _session.remoteMode,
+          companionReady: _session.companion && state['appForeground'] == true,
+          state: state,
+          error: _error ?? _session.error,
+          // Reconnect only makes sense while the saved TV is not connected.
+          onRetry: _session.saved && !_session.connected
+              ? () => _run(_session.reconnect)
+              : null,
+          onMode: (value) => _run(() => _session.setRemoteMode(value)),
+          onManage: _manage,
+          onScan: _scan,
+          onSearch: _searchOptions,
+          onShortcut: _shortcut,
+          command: (action, values) {
+            if (const {
+              'key',
+              'release',
+              'toggle',
+              'rewind',
+              'forward',
+              'previous',
+              'next',
+              'stop',
+              'home',
+              'menu',
+              'power',
+              'escape',
+              'volumeUp',
+              'volumeDown',
+              'mute',
+            }.contains(action)) {
+              unawaited(_session.control(action, values));
+            } else {
+              unawaited(_command(action, values: values));
+            }
+          },
         ),
       ),
     ),

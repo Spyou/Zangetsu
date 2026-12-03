@@ -43,7 +43,6 @@ void main() {
     session.playback.value = {};
     RemoteKeyboardSheet.lastDismissedField = null;
     RemoteKeyboardSheet.isOpen = false;
-    RemoteKeyboardHost.visibleHosts = 0;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(RemoteSession.channel, (call) async {
@@ -91,23 +90,19 @@ void main() {
         home: Scaffold(
           body: ValueListenableBuilder<Map<String, dynamic>>(
             valueListenable: session.playback,
-            builder: (context, state, _) => RemoteKeyboardHost(
-              visible: true,
-              child: RemotePanel(
-                connected: true,
-                name: 'Living room',
-                status: 'Wi-Fi',
-                remoteMode: false,
-                state: state,
-                onMode: (_) {},
-                onManage: () {},
-                onScan: () {},
-                onSearch: () {},
-                onShortcut: (_) {},
-                command: (_, _) {},
-                onKeyboard: () =>
-                    RemoteKeyboardSheet.show(context, manual: true),
-              ),
+            builder: (context, state, _) => RemotePanel(
+              connected: true,
+              name: 'Living room',
+              status: 'Wi-Fi',
+              remoteMode: false,
+              state: state,
+              onMode: (_) {},
+              onManage: () {},
+              onScan: () {},
+              onSearch: () {},
+              onShortcut: (_) {},
+              command: (_, _) {},
+              onKeyboard: () => RemoteKeyboardSheet.show(context, manual: true),
             ),
           ),
         ),

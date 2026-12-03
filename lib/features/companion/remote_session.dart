@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 
 import '../../core/playback/playback_prefs.dart';
 import '../../core/di/injector.dart';
-import 'remote_keyboard.dart';
 
 /// The phone side of the "phone as TV remote" feature: app-owned connection
 /// and playback state that survives disposal of individual remote pages.
@@ -111,7 +110,6 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     PlaybackPrefs.remoteSkipChanges.addListener(_skipChanged);
-    RemoteKeyboardPrompter.start();
     await refreshConnection();
     // Phones that never paired a TV pay nothing: the poller only runs while a
     // TV is saved or connected, and [connect] starts it after pairing.
