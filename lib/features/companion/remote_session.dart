@@ -201,6 +201,9 @@ class RemoteSession extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await channel.invokeMethod<void>('pause');
     } catch (_) {}
+    // Back in the app while the links closed: the resume path is already
+    // reconnecting, so clearing now would wipe its fresh state.
+    if (!_inBackground) return;
     connected = false;
     companion = false;
     hid = false;

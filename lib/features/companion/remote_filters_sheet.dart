@@ -91,8 +91,16 @@ class _RemoteFiltersSheetState extends State<RemoteFiltersSheet> {
     final reply = await widget.send(key, value);
     if (!mounted) return;
     final next = remoteSearchFilters(reply);
-    if (next != null) setState(() => _filters = next);
+    // The remote answers {} when the TV refused or did not answer; say so
+    // here, since its own error banner is hidden behind this sheet.
+    setState(() {
+      _failed = reply.isEmpty;
+      if (next != null) _filters = next;
+    });
   }
+
+  /// True after the TV refused the last change.
+  bool _failed = false;
 
   /// Heading with Clear, then one titled chip row per filter group.
   @override
@@ -136,6 +144,14 @@ class _RemoteFiltersSheetState extends State<RemoteFiltersSheet> {
                 ],
               ),
             ),
+            if (_failed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text(
+                  "Couldn't change that on the TV. Try again.",
+                  style: AppText.caption.copyWith(color: Colors.white70),
+                ),
+              ),
             if (groups.isEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
