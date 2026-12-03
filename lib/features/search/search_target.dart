@@ -86,8 +86,12 @@ String searchTargetName(SearchTarget target, {required String allSources}) {
 /// addon is enabled, all sources, then each installed source for the mode.
 ///
 /// [includeAllSources] adds the all-sources entry (the TV search always asks
-/// for it: the Sources page turns several sources on through it).
-List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
+/// for it: the Sources page turns several sources on through it). [mode]
+/// overrides the Home content mode, like the search's own forced mode.
+List<SearchTarget> tvSearchTargets({
+  bool includeAllSources = false,
+  ContentMode? mode,
+}) {
   final providers = <PreferredProvider>[];
   if (sl.isRegistered<MetadataRepository>()) {
     try {
@@ -99,9 +103,11 @@ List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
   final stremio =
       sl.isRegistered<StremioManager>() &&
       sl<StremioManager>().enabled.isNotEmpty;
-  final mode = sl.isRegistered<ContentModeCubit>()
-      ? sl<ContentModeCubit>().state
-      : null;
+  final contentMode =
+      mode ??
+      (sl.isRegistered<ContentModeCubit>()
+          ? sl<ContentModeCubit>().state
+          : null);
   final sources = sl.isRegistered<SourceRepository>()
       ? sl<SourceRepository>().loadedSources
       : const <({String id, String name})>[];
@@ -111,7 +117,8 @@ List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
     if (includeAllSources) const SearchTarget.allSources(),
     for (final s in sources)
       if (s.id != stremioSourceId &&
-          (mode == null || sourceIdMatchesContentMode(s.id, mode)))
+          (contentMode == null ||
+              sourceIdMatchesContentMode(s.id, contentMode)))
         SearchTarget.source(s.id),
   ];
 }

@@ -81,6 +81,7 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
   /// Filters switched on. Sort counts only when moved off its default.
   int get _count =>
       _f.genres.length +
+      _f.tags.length +
       (_f.year != null ? 1 : 0) +
       (_f.season != null ? 1 : 0) +
       (_f.format != null ? 1 : 0) +
@@ -103,7 +104,8 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
     return PopScope(
       canPop: true,
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        // The tint below paints the page colour; no second full-screen fill.
+        backgroundColor: Colors.transparent,
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -177,17 +179,17 @@ class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
             ],
           ),
         ),
-        if (_count > 0) ...[
-          TvGlassPill(
-            key: const ValueKey('tv-meta-filter-reset'),
-            label: l10n.reset,
-            height: 36,
-            fontSize: 15,
-            horizontalPadding: 16,
-            onTap: () => setState(() => _f = MetaFilters(adult: _f.adult)),
-          ),
-          const SizedBox(width: 10),
-        ],
+        // Always built: hiding Reset when it empties the filters would drop
+        // the D-pad focus that was on it.
+        TvGlassPill(
+          key: const ValueKey('tv-meta-filter-reset'),
+          label: l10n.reset,
+          height: 36,
+          fontSize: 15,
+          horizontalPadding: 16,
+          onTap: () => setState(() => _f = MetaFilters(adult: _f.adult)),
+        ),
+        const SizedBox(width: 10),
         TvGlassPill(
           key: const ValueKey('tv-meta-filter-apply'),
           label: _count == 0 ? l10n.apply : '${l10n.apply} · $_count',

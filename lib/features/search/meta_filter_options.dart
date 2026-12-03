@@ -129,8 +129,14 @@ List<MetaFilterGroup> metaFilterGroups(
 
 /// [f] with choice [id] of group [key] flipped, the way the TV page does
 /// it: a genre toggles; any other choice turns on, or back to Any when it
-/// was already on (sort stays on its pick). Null for an unknown key or id.
-MetaFilters? metaFilterToggled(MetaFilters f, String key, String id) {
+/// was already on (sort stays on its pick). Null for an unknown key or id,
+/// or a genre not in [genres] (the catalogue's list) when that is given.
+MetaFilters? metaFilterToggled(
+  MetaFilters f,
+  String key,
+  String id, {
+  List<String>? genres,
+}) {
   T? byName<T extends Enum>(List<T> values) {
     for (final v in values) {
       if (v.name == id) return v;
@@ -140,6 +146,9 @@ MetaFilters? metaFilterToggled(MetaFilters f, String key, String id) {
 
   switch (key) {
     case 'genres':
+      if (genres != null && !genres.contains(id) && !f.genres.contains(id)) {
+        return null;
+      }
       final next = [...f.genres];
       next.contains(id) ? next.remove(id) : next.add(id);
       return f.copyWith(genres: next);

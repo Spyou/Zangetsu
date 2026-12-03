@@ -271,6 +271,9 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   @override
   void dispose() {
     TvSearchSourceBridge.instance.detach(this);
+    _filtersPillFocus.dispose();
+    _firstChipFocus.dispose();
+    _sourcesPillFocus.dispose();
     _stylePrefs?.removeListener(_onStyleChanged);
     ZModePrefs.revision.removeListener(_onStreamKind);
     _controller.removeListener(_onFieldText);
@@ -342,8 +345,9 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       useDialog: true,
       canFilter: _metaSupportsFilters,
     );
-    if (picked == null || !mounted) return;
-    _setMetaFilters(picked);
+    if (!mounted) return;
+    if (picked != null) _setMetaFilters(picked);
+    _refocus(_filtersPillFocus);
   }
 
   /// Uses [picked] as this search's filters. On a source search they only
@@ -363,7 +367,15 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     }
     final next = key == 'clear'
         ? MetaFilters(adult: _metaFilters.adult)
-        : metaFilterToggled(_metaFilters, key, id);
+        : metaFilterToggled(
+            _metaFilters,
+            key,
+            id,
+            genres: switch (currentMetaFilterKind()) {
+              final kind? => metaGenresFor(kind, adult: _metaFilters.adult),
+              null => const [],
+            },
+          );
     if (next == null) {
       throw StateError('That filter is not available on the TV.');
     }
@@ -413,6 +425,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         children: [
           TvGlassPill(
             key: const ValueKey('tv-search-filters'),
+            focusNode: _filtersPillFocus,
             label: '${l10n.filters} & ${l10n.genres}',
             icon: Icons.tune_rounded,
             badge: count,
@@ -427,6 +440,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
                   a.currentSourceOnly != b.currentSourceOnly,
               builder: (context, _) => TvGlassPill(
                 key: const ValueKey('tv-search-target'),
+                focusNode: _sourcesPillFocus,
                 label: l10n.sources,
                 semanticLabel: _targetLabel,
                 leading: _TargetBadge(name: _sourcesBadge(_currentTarget!)),
@@ -441,6 +455,59 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     );
   }
 
+  /// Focus of the Filters & Genres pill, where focus goes when the last
+  /// filter chip is removed.
+  /// Focus of the Sources pill, given back after the Sources page closes.
+  final _sourcesPillFocus = FocusNode(debugLabel: 'tv-search-sources');
+
+  /// Bumped when the chosen sources change in place, so the cached
+  /// controls (and the Sources pill's count) rebuild.
+  int _sourcesRevision = 0;
+
+  /// Last built controls and filter chips, with what they were built from:
+  /// reused while unchanged so new results don't rebuild the pills.
+  (Object?, Widget)? _controlsCache;
+  (MetaFilters, Widget?)? _chipsCache;
+
+  /// [_newSearchControls], rebuilt only when the filters, target or chosen
+  /// sources change (its Sources pill follows the bloc on its own).
+  Widget _cachedControls() {
+    final key = (_metaFilters, _currentTarget, _sourcesRevision);
+    final cached = _controlsCache;
+    if (cached != null && cached.$1 == key) return cached.$2;
+    final built = _newSearchControls();
+    _controlsCache = (key, built);
+    return built;
+  }
+
+  /// [_newFilterChips], rebuilt only when the filters change.
+  Widget? _cachedFilterChips() {
+    final cached = _chipsCache;
+    if (cached != null && identical(cached.$1, _metaFilters)) return cached.$2;
+    final built = _newFilterChips();
+    _chipsCache = (_metaFilters, built);
+    return built;
+  }
+
+  final _filtersPillFocus = FocusNode(debugLabel: 'tv-search-filters');
+
+  /// Focus of the first filter chip, where focus goes after a chip is
+  /// removed while others are left.
+  final _firstChipFocus = FocusNode(debugLabel: 'tv-search-first-chip');
+
+  /// Removes filter chips by switching to [next], then puts focus on the
+  /// first chip left (or the Filters pill) so the D-pad never loses it.
+  void _removeFilterChips(MetaFilters next) {
+    setState(() => _metaFilters = next);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = _activeFilterEntries().isEmpty
+          ? _filtersPillFocus
+          : _firstChipFocus;
+      if (target.context != null) target.requestFocus();
+    });
+  }
+
   /// The active filters as grey removable chips (OK removes one), plus Clear
   /// all when there are several; null when no filter is on.
   Widget? _newFilterChips() {
@@ -453,13 +520,14 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         clipBehavior: Clip.none,
         padding: const EdgeInsets.symmetric(vertical: 3),
         children: [
-          for (final (label, without) in chips) ...[
+          for (final (i, (label, without)) in chips.indexed) ...[
             TvGlassPill(
               key: ValueKey('tv-search-filter-chip-$label'),
+              focusNode: i == 0 ? _firstChipFocus : null,
               label: label,
               selected: true,
               trailingIcon: Icons.close_rounded,
-              onTap: () => setState(() => _metaFilters = without),
+              onTap: () => _removeFilterChips(without),
             ),
             const SizedBox(width: 8),
           ],
@@ -467,9 +535,8 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
             TvGlassPill(
               key: const ValueKey('tv-search-clear-filters'),
               label: context.l10n.clearAll,
-              onTap: () => setState(
-                () => _metaFilters = MetaFilters(adult: _metaFilters.adult),
-              ),
+              onTap: () =>
+                  _removeFilterChips(MetaFilters(adult: _metaFilters.adult)),
             ),
         ],
       ),
@@ -874,7 +941,8 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   /// Targets the picker, the Sources page and the phone remote offer:
   /// metadata providers, Stremio, all sources (several sources at once, in
   /// Z Mode too) and installed sources.
-  List<SearchTarget> _targets() => tvSearchTargets(includeAllSources: true);
+  List<SearchTarget> _targets() =>
+      tvSearchTargets(includeAllSources: true, mode: widget.forceMode);
 
   /// What the phone remote shows for this search: the current target and
   /// every target it can switch to (`{id, name, sources: [{id, name}]}`),
@@ -916,7 +984,13 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
             _switchTarget(target);
           },
           onFilter: _onRemoteFilter,
-          changes: context.read<SearchBloc>().stream,
+          // Only what the snapshot shows; results streaming in from each
+          // source must not rebuild and re-send it.
+          changes: context
+              .read<SearchBloc>()
+              .stream
+              .map((s) => (s.switchedSourceId, s.currentSourceOnly))
+              .distinct(),
         );
       } else {
         TvSearchSourceBridge.instance.detach(this);
@@ -929,12 +1003,15 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
   Set<String> _allSourcesOn(List<SearchTarget> targets) {
     final bloc = context.read<SearchBloc>();
     if (bloc.state.currentSourceOnly) {
-      return {SearchTarget.source(sl<ActiveSourceCubit>().state).id};
+      final home = SearchTarget.source(sl<ActiveSourceCubit>().state);
+      // Only when it is one of the listed sources (it can be hidden).
+      return targets.contains(home) ? {home.id} : {};
     }
-    final prefs = sl<SearchSourcePrefs>();
+    // Read the switched-off set once, not once per source.
+    final excluded = sl<SearchSourcePrefs>().excluded;
     return {
       for (final t in targets)
-        if (t.sourceId case final id? when prefs.isIncluded(id)) t.id,
+        if (t.sourceId case final id? when !excluded.contains(id)) t.id,
     };
   }
 
@@ -963,30 +1040,39 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
       entries: tvSourceEntries(context, targets, _targetName),
       initialOn: on,
     );
-    if (picked == null || !mounted) return;
-    await _applySources(targets, picked);
+    if (!mounted) return;
+    if (picked != null) await _applySources(targets, picked);
+    _refocus(_sourcesPillFocus);
+  }
+
+  /// After a full-screen page closes, puts focus back on [node] when the
+  /// page left nothing focused here (the search may have been rebuilt).
+  void _refocus(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || node.context == null) return;
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus == null || focus.context == null || focus is FocusScopeNode) {
+        node.requestFocus();
+      }
+    });
   }
 
   /// Runs this search on the [on] targets: a catalogue provider or a single
   /// source directly, several sources as an all-sources search limited to
   /// them (saved as the search-source choice, like the phone's).
   Future<void> _applySources(List<SearchTarget> targets, Set<String> on) async {
-    SearchTarget? firstProvider;
     final ids = <String>[];
     final all = <String>[];
     for (final t in targets) {
       if (t.isMetadata) {
-        firstProvider ??= t;
         if (on.contains(t.id)) return _switchTarget(t);
       } else if (t.sourceId case final id?) {
         all.add(id);
         if (on.contains(t.id)) ids.add(id);
       }
     }
-    if (ids.isEmpty) {
-      if (firstProvider != null) _switchTarget(firstProvider);
-      return;
-    }
+    // Nothing turned on: keep searching what it searched before.
+    if (ids.isEmpty) return;
     if (ids.length == 1) return _switchTarget(SearchTarget.source(ids.first));
     final prefs = sl<SearchSourcePrefs>();
     await prefs.setManyIncluded(ids, true);
@@ -1008,7 +1094,7 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         ? _controller.text.trim()
         : bloc.state.query.trim();
     if (query.isNotEmpty) bloc.add(SearchRunRequested(query));
-    setState(() {});
+    setState(() => _sourcesRevision++);
   }
 
   /// D-pad list of everything this search can run on, focus on the current
@@ -1115,8 +1201,8 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
         initialQuery: _controller.text,
         compactStyle: true,
         inlineSearch: true,
-        controls: _newSearchControls(),
-        filterChips: _newFilterChips(),
+        controls: _cachedControls(),
+        filterChips: _cachedFilterChips(),
         requestKey:
             '${_metaFilters.toJson()}:${state?.switchedSourceId ?? widget.fixedSourceId}:${ZModePrefs.streamKind}',
         recentQueries: widget.history?.recent() ?? const [],
