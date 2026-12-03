@@ -130,6 +130,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(score);
     await t.pump();
+    // A chip drops a second press within 250 ms of real time (a wall-clock
+    // guard the test's fake clock does not move), so let that pass first.
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
     await t.tap(find.byKey(const ValueKey('tv-meta-filter-format-Movie')));
     await t.pump();
 
