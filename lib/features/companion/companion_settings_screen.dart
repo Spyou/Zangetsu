@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:async';
 import 'remote_session.dart';
 import 'remote_panel.dart';
+import 'remote_picker_sheet.dart';
 import 'remote_prefs.dart';
 import 'remote_keyboard.dart';
 import 'remote_tv_settings_sheet.dart';
@@ -338,59 +339,63 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
     }
   }
 
-  /// Presents versioned player choices so stale source/track indices cannot select another item.
-  Future<void> _options(
-    String kind,
-    Map<String, dynamic> state, [
-    int? type,
-  ]) async {
-    final List<dynamic> items = List.of(state[kind] as List? ?? []);
+  /// Presents versioned player choices so stale source/track indices cannot
+  /// select another item. The list follows the TV's state while open, marks
+  /// the episode, source or track in use, and each pick is mapped against
+  /// the snapshot it was made from.
+  Future<void> _options(String kind, [int type = 0]) async {
+    if (!mounted) return;
+    final tracks = kind == 'tracks';
+    final pick = await RemotePickerSheet.show(
+      context,
+      title: switch (kind) {
+        'episodes' => 'Episodes',
+        'sources' => 'Sources',
+        _ =>
+          type == 3
+              ? 'Subtitles'
+              : type == 2
+              ? 'Quality'
+              : 'Audio',
+      },
+      playback: _playback,
+      build: (state) => switch (kind) {
+        'episodes' => remoteEpisodeRows(state),
+        'sources' => remoteSourceRows(state),
+        _ => remoteTrackRows(state, type),
+      },
+      onSettings:
+          tracks &&
+              (type == 1 || type == 3) &&
+              _playback.value['settingsVersion'] == 1
+          ? () => RemoteTvSettingsSheet.show(
+              context,
+              _session,
+              focus: type == 3
+                  ? RemoteTvSettingsFocus.subtitles
+                  : RemoteTvSettingsFocus.audio,
+            )
+          : null,
+    );
+    if (pick == null || !mounted) return;
+    final state = pick.state;
+    final index = pick.index;
     final guard = {
       'episodeIndex': state['episodeIndex'],
       'optionsVersion': state['optionsVersion'],
     };
-    if (kind == 'tracks') {
-      final tracks = items.where((e) => e['type'] == type).toList();
-      final index = await _choose(
-        type == 3
-            ? 'Subtitles'
-            : type == 2
-            ? 'Quality'
-            : 'Audio',
-        [
-          type == 3 ? 'Off' : 'Automatic',
-          ...tracks.map((e) => e['label'].toString()),
-        ],
-        onSettings: (type == 1 || type == 3) && state['settingsVersion'] == 1
-            ? () => RemoteTvSettingsSheet.show(
-                context,
-                _session,
-                focus: type == 3
-                    ? RemoteTvSettingsFocus.subtitles
-                    : RemoteTvSettingsFocus.audio,
-              )
-            : null,
-      );
-      if (index == null) return;
+    if (tracks) {
+      final list = remoteTracksOf(state, type);
       await _command(
         'track',
         values: {
           'type': type,
           ...guard,
-          'group': index == 0 ? -1 : tracks[index - 1]['group'],
-          if (index > 0) 'track': tracks[index - 1]['track'],
+          'group': index == 0 ? -1 : list[index - 1]['group'],
+          if (index > 0) 'track': list[index - 1]['track'],
         },
       );
     } else {
-      final index = await _choose(
-        kind == 'episodes' ? 'Episodes' : 'Sources',
-        items
-            .map(
-              (e) => kind == 'episodes' ? e.toString() : e['label'].toString(),
-            )
-            .toList(),
-      );
-      if (index == null) return;
       await _command(
         kind == 'episodes' ? 'episode' : 'source',
         values: {'index': index, if (kind == 'sources') ...guard},
@@ -1045,18 +1050,17 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
 
   /// Routes a contextual playback shortcut to its corresponding action sheet.
   void _shortcut(String action) {
-    final state = Map<String, dynamic>.of(_playback.value);
     switch (action) {
       case 'episodes':
-        _options('episodes', state);
+        _options('episodes');
       case 'sources':
-        _options('sources', state);
+        _options('sources');
       case 'quality':
-        _options('tracks', state, 2);
+        _options('tracks', 2);
       case 'audio':
-        _options('tracks', state, 1);
+        _options('tracks', 1);
       case 'subtitles':
-        _options('tracks', state, 3);
+        _options('tracks', 3);
       case 'tvSettings':
         RemoteTvSettingsSheet.show(
           context,
