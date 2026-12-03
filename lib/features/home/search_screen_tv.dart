@@ -455,8 +455,6 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     );
   }
 
-  /// Focus of the Filters & Genres pill, where focus goes when the last
-  /// filter chip is removed.
   /// Focus of the Sources pill, given back after the Sources page closes.
   final _sourcesPillFocus = FocusNode(debugLabel: 'tv-search-sources');
 
@@ -489,17 +487,24 @@ class _SearchScreenTvState extends State<SearchScreenTv> {
     return built;
   }
 
+  /// Focus of the Filters & Genres pill, where focus goes when the last
+  /// filter chip is removed.
   final _filtersPillFocus = FocusNode(debugLabel: 'tv-search-filters');
 
   /// Focus of the first filter chip, where focus goes after a chip is
-  /// removed while others are left.
-  final _firstChipFocus = FocusNode(debugLabel: 'tv-search-first-chip');
+  /// removed while others are left. Replaced on each removal: the removed
+  /// chip lets go of its node after the next chip has taken it, which would
+  /// leave a shared node detached.
+  FocusNode _firstChipFocus = FocusNode(debugLabel: 'tv-search-first-chip');
 
   /// Removes filter chips by switching to [next], then puts focus on the
   /// first chip left (or the Filters pill) so the D-pad never loses it.
   void _removeFilterChips(MetaFilters next) {
+    final old = _firstChipFocus;
+    _firstChipFocus = FocusNode(debugLabel: 'tv-search-first-chip');
     setState(() => _metaFilters = next);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      old.dispose();
       if (!mounted) return;
       final target = _activeFilterEntries().isEmpty
           ? _filtersPillFocus
