@@ -314,7 +314,12 @@ class CategoryStore {
     await _writeAll([
       for (final c in cats)
         if (c.id == id)
-          ListCategory(id: c.id, name: trimmed, position: c.position)
+          ListCategory(
+            id: c.id,
+            name: trimmed,
+            position: c.position,
+            kind: c.kind,
+          )
         else
           c,
     ], profileId);
@@ -367,13 +372,17 @@ class CategoryStore {
     for (final id in orderedIds) {
       final c = byId.remove(id);
       if (c != null) {
-        out.add(ListCategory(id: c.id, name: c.name, position: i++));
+        out.add(
+          ListCategory(id: c.id, name: c.name, position: i++, kind: c.kind),
+        );
       }
     }
     // Anything not named keeps its relative order at the end, so a stale list
     // can never silently drop a category.
     for (final c in byId.values) {
-      out.add(ListCategory(id: c.id, name: c.name, position: i++));
+      out.add(
+        ListCategory(id: c.id, name: c.name, position: i++, kind: c.kind),
+      );
     }
     await _writeAll(out, profileId);
     for (final c in out) {
@@ -475,6 +484,7 @@ class CategoryStore {
       return;
     }
 
+    final localKinds = {for (final c in _allFor(profileId)) c.id: c.kind};
     final cats = <ListCategory>[];
     for (final row in catRows) {
       final id = row['id'], name = row['name'];
@@ -484,6 +494,7 @@ class CategoryStore {
           id: id,
           name: name,
           position: (row['position'] as num?)?.toInt() ?? 0,
+          kind: localKinds[id],
         ),
       );
     }

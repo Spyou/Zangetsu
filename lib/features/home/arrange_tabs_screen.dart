@@ -10,25 +10,29 @@ import 'library_filter.dart';
 /// order. Drag by the handle, or use the arrows (focusable, so a TV remote
 /// works too).
 class ArrangeTabsScreen extends StatefulWidget {
-  const ArrangeTabsScreen({super.key, required this.reading, this.categories});
+  const ArrangeTabsScreen({
+    super.key,
+    required this.reading,
+    required this.categories,
+    this.profileId = kDefaultProfileId,
+  });
   final bool reading;
-  final CategoryStore? categories;
+  final List<ListCategory> categories;
+  final String profileId;
 
   @override
   State<ArrangeTabsScreen> createState() => _ArrangeTabsScreenState();
 }
 
 class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
-  late final String _profileId =
-      widget.categories?.profileId ?? kDefaultProfileId;
   late final Map<String, String> _categories = {
-    for (final category in widget.categories?.all() ?? const <ListCategory>[])
+    for (final category in widget.categories)
       'cat:${category.id}': category.name,
   };
   late final List<String> _ids = orderLibraryTabs(
     [...defaultLibraryTabIds, ..._categories.keys],
     (id) => id,
-    profileId: _profileId,
+    profileId: widget.profileId,
   );
 
   String _label(String id) => id == 'all'
@@ -45,7 +49,7 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
   }
 
   Future<void> _done() async {
-    await LibraryTabPrefs.save(_ids, profileId: _profileId);
+    await LibraryTabPrefs.save(_ids, profileId: widget.profileId);
     if (mounted) Navigator.of(context).pop(true);
   }
 

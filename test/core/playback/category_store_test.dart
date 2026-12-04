@@ -147,6 +147,18 @@ void main() {
       expect(store.all().length, 2);
     });
   });
+
+  test('cloud refresh preserves the locally assigned category mode', () async {
+    final remote = _RecordingCategoryRemote();
+    final scoped = CategoryStore(remote: remote, currentUserId: () => 'user');
+    await scoped.create('Manga list', kind: 'manga');
+    remote.upsertedCategories.single['name'] = 'Renamed remotely';
+
+    await scoped.pullFromCloud();
+
+    expect(scoped.all().single.name, 'Renamed remotely');
+    expect(scoped.all().single.kind, 'manga');
+  });
 }
 
 class _RecordingCategoryRemote implements CategoryRemote {
@@ -161,7 +173,7 @@ class _RecordingCategoryRemote implements CategoryRemote {
   Future<List<Map<String, dynamic>>> categoriesFor(
     String uid, {
     String? profileId,
-  }) async => [];
+  }) async => upsertedCategories;
 
   @override
   Future<List<Map<String, dynamic>>> assignmentsFor(

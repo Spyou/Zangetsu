@@ -113,11 +113,13 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     ListSortPrefs.save(next, _sortDesc);
   }
 
-  Future<void> _arrangeTabs() async {
+  Future<void> _arrangeTabs(List<ListCategory> categories) async {
+    final profileId = _cats?.profileId ?? kDefaultProfileId;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ArrangeTabsScreen(
-          categories: _cats,
+          categories: categories,
+          profileId: profileId,
           reading:
               sl.isRegistered<ContentModeCubit>() &&
               sl<ContentModeCubit>().state.isReading,
@@ -341,7 +343,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           sortLabel: _sortChipLabel(isMyList: isMyList),
           autofocusAll: _connectedTrackers().isEmpty,
           tabIds: orderedIds,
-          onArrange: isMyList ? _arrangeTabs : null,
+          onArrange: isMyList ? () => _arrangeTabs(categories) : null,
           onSelect: _selectFilter,
           onCycleSort: () => _cycleSort(isMyList: isMyList),
           onToggleSortDir: () => _toggleSortDir(isMyList: isMyList),

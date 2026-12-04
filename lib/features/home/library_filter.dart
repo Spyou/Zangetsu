@@ -139,10 +139,20 @@ class LibraryTabPrefs {
     return [...saved, ...defaultLibraryTabIds.where((i) => !saved.contains(i))];
   }
 
+  /// Replaces the visible slots while preserving tabs hidden in another mode.
   static Future<void> save(
     List<String> ids, {
     String profileId = kDefaultProfileId,
-  }) async => _box?.put(profileScopedKey(profileId, _key), ids);
+  }) async {
+    final visible = ids.toSet();
+    var index = 0;
+    final merged = [
+      for (final id in order(profileId: profileId))
+        if (visible.contains(id)) ids[index++] else id,
+      ...ids.skip(index),
+    ];
+    await _box?.put(profileScopedKey(profileId, _key), merged);
+  }
 }
 
 /// Applies the saved order, followed by tabs the user hasn't arranged yet.

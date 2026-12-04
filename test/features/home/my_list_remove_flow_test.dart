@@ -9,6 +9,7 @@ import 'package:watch_app/core/mode/content_mode_cubit.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/models/watch_status.dart';
+import 'package:watch_app/core/playback/category_store.dart';
 import 'package:watch_app/core/playback/list_status_store.dart';
 import 'package:watch_app/core/playback/my_list.dart';
 import 'package:watch_app/core/playback/series_groups.dart';
@@ -101,6 +102,30 @@ class _FakeSeriesGroupStore implements SeriesGroupStore {
   noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class _Categories implements CategoryStore {
+  @override
+  final revision = ValueNotifier<int>(0);
+
+  @override
+  String get profileId => 'default';
+
+  @override
+  List<ListCategory> all() => const [
+    ListCategory(id: 'video', name: 'Video list', position: 0, kind: 'anime'),
+    ListCategory(id: 'manga', name: 'Manga list', position: 1, kind: 'manga'),
+    ListCategory(id: 'novel', name: 'Novel list', position: 2, kind: 'novel'),
+  ];
+
+  @override
+  Set<String> categoriesOf(MediaItem item) => {};
+
+  @override
+  bool isIn(MediaItem item, String categoryId) => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   setUp(() async {
     await sl.reset();
@@ -113,6 +138,37 @@ void main() {
 
   tearDown(() async {
     await sl.reset();
+  });
+
+  testWidgets('Arrange tabs follows the selected library mode', (t) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha]));
+    final categories = _Categories();
+    sl.registerSingleton<CategoryStore>(categories);
+    addTearDown(categories.revision.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: BlocProvider<AuthCubit>(
+          create: (_) => _Auth(
+            const AuthState(
+              status: AuthStatus.authenticated,
+              user: AuthUser(id: 'u1', name: 'T', email: 't@example.com'),
+            ),
+          ),
+          child: const MyListScreen(),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Manga'));
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.more_vert_rounded));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Arrange tabs'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Manga list'), findsOneWidget);
+    expect(find.text('Video list'), findsNothing);
+    expect(find.text('Novel list'), findsNothing);
   });
 
   testWidgets('remove dissolves the card and closes the slot without residue', (

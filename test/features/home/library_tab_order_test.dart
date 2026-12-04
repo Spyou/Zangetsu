@@ -41,6 +41,10 @@ void main() {
         orderLibraryTabs(tabs, (t) => t, profileId: 'another-profile'),
         tabs,
       );
+
+      final hiddenPosition = LibraryTabPrefs.order().indexOf('cat:second');
+      await LibraryTabPrefs.save([...defaultLibraryTabIds, 'cat:first']);
+      expect(LibraryTabPrefs.order().indexOf('cat:second'), hiddenPosition);
     },
   );
 }

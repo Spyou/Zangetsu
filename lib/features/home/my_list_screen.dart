@@ -673,11 +673,21 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
         if (isMyList)
           MenuItemButton(
             onPressed: () async {
+              final mode = _selectedKind(context);
+              final entries = context.read<MyListCubit>().state;
+              final counts =
+                  _categoryCounts?.forEntries(entries, mode) ??
+                  const <String, int>{};
+              final categories = (_cats?.all() ?? const <ListCategory>[])
+                  .where(_categoryFitsKind(counts))
+                  .toList();
+              final profileId = _cats?.profileId ?? kDefaultProfileId;
               await Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ArrangeTabsScreen(
-                    reading: _selectedKind(context).isReading,
-                    categories: _cats,
+                    reading: mode.isReading,
+                    categories: categories,
+                    profileId: profileId,
                   ),
                 ),
               );
