@@ -134,11 +134,50 @@ class AniyomiBridge(
                         // commit(), not apply(): must hit disk before a possible abort below.
                         bootPrefs.edit().putBoolean("loading", true).commit()
                         try {
-                            File(dir).listFiles { f -> f.extension == "apk" }?.forEach { apkFile ->
-                                AniyomiExtensionLoader.load(context, apkFile)
-                                    .getOrNull()
-                                    ?.let(AniyomiSourceManager::register)
+                            // Extensions whose source list is cached (same APK
+                            // size + mtime) stay dormant and load on first use;
+                            // only new or changed APKs load now.
+                            val cacheFile = File(context.filesDir, "aniyomi_src_cache.json")
+                            val cache = runCatching { JSONObject(cacheFile.readText()) }
+                                .getOrElse { JSONObject() }
+                            val newCache = JSONObject()
+                            var loadedNow = 0
+                            val apks = File(dir).listFiles { f -> f.extension == "apk" }.orEmpty()
+                            for (apkFile in apks) {
+                                val entry = cache.optJSONObject(apkFile.name)
+                                val cached = entry?.optJSONArray("sources")
+                                if (cached != null && cached.length() > 0 &&
+                                    entry.optLong("size") == apkFile.length() &&
+                                    entry.optLong("mtime") == apkFile.lastModified()
+                                ) {
+                                    AniyomiSourceManager.addDormant(context, apkFile, cached)
+                                    newCache.put(apkFile.name, entry)
+                                    continue
+                                }
+                                val ext = AniyomiExtensionLoader.load(context, apkFile).getOrNull()
+                                    ?: continue
+                                AniyomiSourceManager.register(ext)
+                                loadedNow++
+                                newCache.put(
+                                    apkFile.name,
+                                    JSONObject()
+                                        .put("size", apkFile.length())
+                                        .put("mtime", apkFile.lastModified())
+                                        .put("sources", extensionJson(ext)),
+                                )
+                                // Save as we go, merged with the old cache so a
+                                // kill part-way through keeps both halves.
+                                if (loadedNow % 10 == 0) {
+                                    val partial = JSONObject(cache.toString())
+                                    newCache.keys().forEach { partial.put(it, newCache.get(it)) }
+                                    runCatching { cacheFile.writeText(partial.toString()) }
+                                }
                             }
+                            runCatching { cacheFile.writeText(newCache.toString()) }
+                            android.util.Log.i(
+                                "AniyomiLoad",
+                                "boot: ${apks.size} extensions, $loadedNow loaded now, the rest dormant",
+                            )
                         } finally {
                             bootPrefs.edit().putBoolean("loading", false).apply()
                         }
@@ -575,6 +614,18 @@ class AniyomiBridge(
     private fun sourcesJson(): String {
         val arr = JSONArray()
         AniyomiSourceManager.installed().forEach { ext ->
+            val entries = extensionJson(ext)
+            for (i in 0 until entries.length()) arr.put(entries.getJSONObject(i))
+        }
+        // Installed but not loaded yet: listed from the boot cache.
+        AniyomiSourceManager.dormantEntries().forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    /** The `listSources` entries of one loaded extension (one per source). */
+    private fun extensionJson(ext: LoadedExtension): JSONArray {
+        val arr = JSONArray()
+        run {
             ext.sources.forEach { src ->
                 arr.put(
                     JSONObject().apply {
@@ -598,7 +649,7 @@ class AniyomiBridge(
                 )
             }
         }
-        return arr.toString()
+        return arr
     }
 }
 
