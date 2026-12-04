@@ -300,7 +300,10 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   final _keyboardFocus = FocusScopeNode(
     debugLabel: 'tv-search-keyboard',
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+    // Arrows stop at the page's edges. Looping made Down on the last row
+    // jump back up to the keyboard, and Up on the keyboard drop to the
+    // bottom of the page.
+    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop,
   );
 
   @override
