@@ -25,7 +25,9 @@ import '../../core/models/episode.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/hls.dart';
+import '../../core/playback/dart_stream_precache.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
 import '../../core/playback/source_health_store.dart';
 import '../../core/playback/filler_service.dart';
 import '../../core/playback/skip_service.dart';
@@ -1212,29 +1214,47 @@ class PlayerCubit extends Cubit<PlayerState> {
             _lastDur > Duration.zero &&
             p >= _lastDur * 0.85) {
           _prefetchedNextForIndex = idx;
-          final nextUrl = _episodeUrl(episodes[idx + 1]);
-          if (sourceId == stremioSourceId &&
-              Platform.isAndroid &&
-              sl.isRegistered<StremioProvider>()) {
-            unawaited(
-              sl<StremioProvider>().prefetchVideoSources(
-                nextUrl,
-                allowTorrent: true,
-              ),
-            );
-          } else if (sourceId == ZmodeIds.sourceId) {
-            // Z Mode used to skip this entirely, because SourceRepository's
-            // own prefetch throws for the zm pseudo source — so every episode
-            // of a binge paid the full resolve again (7.3s median across 139
-            // plays, 20s at p90). The catalogue resolves it the same way Play
-            // will, and the winning source is already known here: we are
-            // playing from it. Fire-and-forget; a failure just means the next
-            // Play does the work itself, exactly as it did before.
-            sl<CatalogueRepository>()
-                .sources(nextUrl, sourceId: sourceId, fast: true)
-                .catchError((_) => <VideoSource>[]);
-          } else {
-            sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
+          final canPrefetchNext =
+              !sl.isRegistered<PlaybackPrefs>() ||
+              sl<PlaybackPrefs>().prefetchNextEpisode;
+          if (canPrefetchNext) {
+            final nextUrl = _episodeUrl(episodes[idx + 1]);
+            if (sl.isRegistered<PlaybackPrefetchService>()) {
+              final svc = sl<PlaybackPrefetchService>();
+              if (svc.backend is! DartStreamPrecache) {
+                svc.registerBackend(DartStreamPrecache.instance);
+              }
+              unawaited(
+                svc
+                    .prefetchNextEpisode(
+                      sourceId: sourceId,
+                      nextEpisodeUrl: nextUrl,
+                      currentEpisodeUrl: _episodeUrl(currentEpisode),
+                      showUrl: showUrl,
+                      category: _activeCategory,
+                      availableCategories: availableCategories,
+                      activeSource: state.active,
+                      allowTorrent: true,
+                      allowEarlyCache: true,
+                    )
+                    .catchError((_) => const <VideoSource>[]),
+              );
+            } else if (sourceId == stremioSourceId &&
+                Platform.isAndroid &&
+                sl.isRegistered<StremioProvider>()) {
+              unawaited(
+                sl<StremioProvider>().prefetchVideoSources(
+                  nextUrl,
+                  allowTorrent: true,
+                ),
+              );
+            } else if (sourceId == ZmodeIds.sourceId) {
+              sl<CatalogueRepository>()
+                  .sources(nextUrl, sourceId: sourceId, fast: true)
+                  .catchError((_) => <VideoSource>[]);
+            } else {
+              sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
+            }
           }
         }
       }),
@@ -1303,7 +1323,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     // (CloudStream has no auto-switch at all — error or stall, the user picks.
     // We keep only this open-time backstop so one dead link doesn't strand
     // playback; mid-playback stalls never switch sources anymore.)
-    openEpisode(index);
+    openEpisode(index, resetSourceCooldowns: false);
   }
 
   // ── Public playback helpers (used by the Netflix-style overlay) ───────────
@@ -2252,10 +2272,23 @@ class PlayerCubit extends Cubit<PlayerState> {
         active: () => null,
       ),
     );
+    if (index != state.currentIndex &&
+        sl.isRegistered<PlaybackPrefetchService>()) {
+      unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
+    }
     if (resetSourceCooldowns &&
         sl.isRegistered<PlaybackResolver>() &&
         (showUrl != null && ZmodeIds.isZ(showUrl!))) {
       sl<PlaybackResolver>().invalidateWinner(_episodeUrl(currentEpisode));
+    }
+    if (resetSourceCooldowns && sl.isRegistered<PlaybackPrefetchService>()) {
+      sl<PlaybackPrefetchService>().invalidate(
+        sourceId: sourceId,
+        episodeUrl: _episodeUrl(currentEpisode),
+        category: _activeCategory,
+        allowTorrent: true,
+      );
+      unawaited(DartStreamPrecache.instance.cancel(PrecacheSlot.title));
     }
     try {
       if (sourceOverride != null) {
@@ -2268,6 +2301,22 @@ class PlayerCubit extends Cubit<PlayerState> {
       final downloaded = await _resolveDownloadedSources?.call(epUrl);
       if (gen != _gen || isClosed) return;
       final hasLocalSource = downloaded != null && downloaded.isNotEmpty;
+      if (!hasLocalSource &&
+          !localOnly &&
+          !resetSourceCooldowns &&
+          sl.isRegistered<PlaybackPrefetchService>()) {
+        final prefetched = await sl<PlaybackPrefetchService>().joinOrCached(
+          sourceId: sourceId,
+          episodeUrl: epUrl,
+          category: _activeCategory,
+          allowTorrent: true,
+        );
+        if (gen != _gen || isClosed) return;
+        if (prefetched != null && prefetched.isNotEmpty) {
+          await _openResolved(prefetched, gen);
+          return;
+        }
+      }
       final useProgressive = shouldUseProgressivePlayback(
         progressiveAvailable: _useProgressive(epUrl),
         hasLocalSource: hasLocalSource,
@@ -2864,6 +2913,11 @@ class PlayerCubit extends Cubit<PlayerState> {
             state.torrentPhase != null)) {
       emit(state.copyWith(torrentPhase: () => null));
       unawaited(_stopTorrent().catchError((_) {}));
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      unawaited(
+        sl<PlaybackPrefetchService>().cancelNextPrecache().catchError((_) {}),
+      );
+    }
     }
     if (sourceId == stremioSourceId) {
       _stremioSubtitleSource = s;
@@ -3075,6 +3129,19 @@ class PlayerCubit extends Cubit<PlayerState> {
       );
     }
     _isProxiedStream = playUrl.startsWith('http://127.0.0.1');
+    if (start <= Duration.zero &&
+        playUrlOverride == null &&
+        !trimmedLocal &&
+        !_isProxiedStream &&
+        !isTorrentUrl(s.url) &&
+        !s.isDrm &&
+        !_openedLocalFile) {
+      final cachedLoopback = DartStreamPrecache.instance.playbackUrlFor(s);
+      if (cachedLoopback != null) {
+        playUrl = cachedLoopback;
+        _isProxiedStream = true;
+      }
+    }
     // A direct Aniyomi stream can hang on Cloudflare without a clean mpv error —
     // arm a start watchdog to swap to its hidden proxy fallback if it never
     // starts. Aniyomi-only + direct-only, so other sources are untouched.
@@ -3481,16 +3548,25 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<List<VideoSource>> _resolveNoted(String epUrl) async {
     final sw = Stopwatch()..start();
     try {
-      final out =
+      final freshFn =
           sourceId == stremioSourceId &&
               Platform.isAndroid &&
               sl.isRegistered<StremioProvider>()
-          ? await sl<StremioProvider>().getVideoSources(
+          ? () => sl<StremioProvider>().getVideoSources(
               epUrl,
               fast: true,
               allowTorrent: true,
             )
-          : await _resolveSources(epUrl);
+          : () => _resolveSources(epUrl);
+      final out = sl.isRegistered<PlaybackPrefetchService>()
+          ? await sl<PlaybackPrefetchService>().resolveOrJoin(
+              sourceId: sourceId,
+              episodeUrl: epUrl,
+              category: _activeCategory,
+              allowTorrent: true,
+              freshResolve: freshFn,
+            )
+          : await freshFn();
       sw.stop();
       debugPrint(
         '[player-timing] resolve ${sw.elapsedMilliseconds}ms (${out.length} links)',
@@ -4331,6 +4407,11 @@ class PlayerCubit extends Cubit<PlayerState> {
     _discordPauseTimer?.cancel();
     // Stop any active torrent stream + delete its buffered pieces.
     unawaited(_stopTorrent().catchError((_) {}));
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      unawaited(
+        sl<PlaybackPrefetchService>().cancelNextPrecache().catchError((_) {}),
+      );
+    }
     toast.dispose();
     subtitleStyleRev.dispose();
     fillerEpisodes.dispose();

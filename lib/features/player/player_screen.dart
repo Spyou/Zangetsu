@@ -36,6 +36,10 @@ import '../../core/download/download_record.dart';
 import '../downloads/episode_download_icon.dart';
 import '../downloads/episode_download_source_sheet.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
+import '../../core/playback/dart_stream_precache.dart';
+import '../../core/playback/exo_precache_backend.dart';
+import '../../core/app_mode.dart';
 import 'subtitle_style.dart';
 import 'subtitle_font_service.dart';
 import 'player_lifecycle.dart';
@@ -2037,6 +2041,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _startSession(List<Episode> eps, int startIndex) {
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      sl<PlaybackPrefetchService>().registerBackend(
+        DartStreamPrecache.instance,
+      );
+    }
     _c = PlayerCubit(
       sourceId: widget.sourceId,
       episodes: eps,
@@ -2280,6 +2289,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // is every normal exit.
     if (sl.isRegistered<PlaybackResolver>()) {
       sl<PlaybackResolver>().abortSweeps();
+    }
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      final svc = sl<PlaybackPrefetchService>();
+      unawaited(svc.cancelNextPrecache());
+      if (Platform.isAndroid &&
+          (!sl.isRegistered<AppMode>() || !sl<AppMode>().isTv) &&
+          sl.isRegistered<PlaybackPrefs>() &&
+          sl<PlaybackPrefs>().externalPlayerPackage ==
+              PlaybackPrefs.androidPlayerId) {
+        svc.registerBackend(
+          ExoPlayerPrecacheBackend(prefs: sl<PlaybackPrefs>()),
+        );
+      }
     }
     _hideTimer?.cancel();
     _showTimer?.cancel();

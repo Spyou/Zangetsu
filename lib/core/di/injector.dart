@@ -32,6 +32,7 @@ import '../playback/list_status_store.dart';
 import '../playback/my_list.dart';
 import '../playback/playback_prefs.dart';
 import '../playback/playback_prefetch_service.dart';
+import '../playback/dart_stream_precache.dart';
 import '../playback/exo_precache_backend.dart';
 import '../poster_source/custom_poster_prefs.dart';
 import '../playback/pinned_sources.dart';
@@ -1157,10 +1158,15 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     matchStore: sl.isRegistered<MatchStore>() ? sl<MatchStore>() : null,
     titlePrefs: sl<TitlePrefsStore>(),
   );
-  if (Platform.isAndroid && !isTv) {
+  if (Platform.isAndroid &&
+      !isTv &&
+      sl<PlaybackPrefs>().externalPlayerPackage ==
+          PlaybackPrefs.androidPlayerId) {
     prefetchService.registerBackend(
       ExoPlayerPrecacheBackend(prefs: sl<PlaybackPrefs>()),
     );
+  } else {
+    prefetchService.registerBackend(DartStreamPrecache.instance);
   }
   sl.registerSingleton<PlaybackPrefetchService>(
     prefetchService,
