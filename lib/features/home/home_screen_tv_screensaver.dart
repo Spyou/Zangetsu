@@ -38,6 +38,12 @@ class _TvScreensaverController {
   Timer? _idle;
   Route<void>? _route;
 
+  /// Restarts the countdown when the app comes back to the front. The TV
+  /// player is its own Android screen, so while a show plays Home still looks
+  /// visible to Flutter; without this the countdown ran through the episode
+  /// and the screensaver was waiting the moment the viewer backed out.
+  AppLifecycleListener? _lifecycle;
+
   /// The press that closed the screensaver; its key-up is swallowed too.
   LogicalKeyboardKey? _swallowing;
 
@@ -58,6 +64,7 @@ class _TvScreensaverController {
     final events = ServicesBinding.instance.keyEventManager;
     _focusHandler = events.keyMessageHandler;
     events.keyMessageHandler = _focusGate;
+    _lifecycle = AppLifecycleListener(onResume: _restartIdle);
     _restartIdle();
   }
 
@@ -70,6 +77,8 @@ class _TvScreensaverController {
     }
     _focusHandler = null;
     _eatMessage = false;
+    _lifecycle?.dispose();
+    _lifecycle = null;
     _idle?.cancel();
     _context = null; // before _close, so it can't start a new countdown
     _close();
@@ -128,6 +137,10 @@ class _TvScreensaverController {
   void _maybeOpen() {
     final context = _context;
     if (context == null || !context.mounted || _open) return;
+    // Another screen (the native player) is in front: wait for onResume.
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     final items = canStart() ? pool() : const <MediaItem>[];
     if (items.isEmpty) {
       _restartIdle();
