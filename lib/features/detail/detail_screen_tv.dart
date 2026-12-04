@@ -851,7 +851,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     );
     final related = [
       for (final s in state.seasons) _RelationsTab._asRelation(context, s),
-      ...relations._rest,
+      // The TV has no reader, so a show's source manga or light novel is
+      // left out; only watchable titles are listed.
+      for (final r in relations._rest)
+        if (!r.isReading) r,
     ];
 
     void play() {
