@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/next_up_card"
     android:layout_width="212dp"
-    android:layout_height="44dp"
+    android:layout_height="52dp"
     android:clickable="true"
     android:focusable="true"
     android:visibility="gone">
@@ -13,9 +13,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="8dp"
-        android:paddingTop="3dp"
+        android:paddingTop="4dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="5dp">
+        android:paddingBottom="6dp">
 
         <ImageView
             android:id="@+id/next_up_thumb"
