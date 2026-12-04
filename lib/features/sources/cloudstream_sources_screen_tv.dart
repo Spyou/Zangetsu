@@ -875,41 +875,43 @@ class _CsScreenTvReposListState extends State<_CsScreenTvReposList> {
           ];
     if (!searching) _maybeFetchCatalogs(groups);
     final lines = _lines(context, groups);
-    return ListView.builder(
-      // Clipped, so rows scrolled up never cover Back and the title;
-      // the top inset leaves room for the focused row's outline.
-      clipBehavior: Clip.hardEdge,
-      padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-      // Rows a little past the screen edge are ready before the D-pad
-      // reaches them.
-      cacheExtent: 400,
-      itemCount: lines.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          if (lines.isNotEmpty) return const LockedSourcesBanner();
-          return Column(
-            children: [
-              const LockedSourcesBanner(),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: EmptyState(
-                  icon: Icons.cloud_outlined,
-                  message: searching
-                      ? context.l10n.noExtensionsMatchQuery(query.trim())
-                      : context.l10n.noCloudStreamReposAddedYetPress(
-                          context.l10n.addCSRepo,
-                        ),
+    return TvRowListNav(
+      child: ListView.builder(
+        // Clipped, so rows scrolled up never cover Back and the title;
+        // the top inset leaves room for the focused row's outline.
+        clipBehavior: Clip.hardEdge,
+        padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+        // Rows a little past the screen edge are ready before the D-pad
+        // reaches them.
+        cacheExtent: 400,
+        itemCount: lines.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            if (lines.isNotEmpty) return const LockedSourcesBanner();
+            return Column(
+              children: [
+                const LockedSourcesBanner(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: EmptyState(
+                    icon: Icons.cloud_outlined,
+                    message: searching
+                        ? context.l10n.noExtensionsMatchQuery(query.trim())
+                        : context.l10n.noCloudStreamReposAddedYetPress(
+                            context.l10n.addCSRepo,
+                          ),
+                  ),
                 ),
-              ),
-            ],
-          );
-        }
-        return switch (lines[i - 1]) {
-          final _CsTvRepoHeaderLine h => _header(h),
-          final _CsTvRepoStatusLine s => _status(s),
-          final _CsTvPluginLine p => _pluginRow(p),
-        };
-      },
+              ],
+            );
+          }
+          return switch (lines[i - 1]) {
+            final _CsTvRepoHeaderLine h => _header(h),
+            final _CsTvRepoStatusLine s => _status(s),
+            final _CsTvPluginLine p => _pluginRow(p),
+          };
+        },
+      ),
     );
   }
 

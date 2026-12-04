@@ -738,33 +738,35 @@ class _ZTvReposListState extends State<_ZTvReposList> {
             );
           }
         }
-        return ListView.builder(
-          // Clipped, so rows scrolled up never cover Back and the title;
-          // the top inset leaves room for the focused row's outline.
-          clipBehavior: Clip.hardEdge,
-          padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-          cacheExtent: 400,
-          itemCount: lines.length + 1,
-          itemBuilder: (context, i) {
-            if (i > 0) return lines[i - 1]();
-            if (repos.isNotEmpty) return const LockedSourcesBanner();
-            return Column(
-              children: [
-                const LockedSourcesBanner(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: EmptyState(
-                    icon: Icons.cloud_off_rounded,
-                    message: searching
-                        ? context.l10n.noProvidersMatchQuery(query.trim())
-                        : context.l10n.noReposAddedYetPress(
-                            context.l10n.addRepo,
-                          ),
+        return TvRowListNav(
+          child: ListView.builder(
+            // Clipped, so rows scrolled up never cover Back and the title;
+            // the top inset leaves room for the focused row's outline.
+            clipBehavior: Clip.hardEdge,
+            padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+            cacheExtent: 400,
+            itemCount: lines.length + 1,
+            itemBuilder: (context, i) {
+              if (i > 0) return lines[i - 1]();
+              if (repos.isNotEmpty) return const LockedSourcesBanner();
+              return Column(
+                children: [
+                  const LockedSourcesBanner(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: EmptyState(
+                      icon: Icons.cloud_off_rounded,
+                      message: searching
+                          ? context.l10n.noProvidersMatchQuery(query.trim())
+                          : context.l10n.noReposAddedYetPress(
+                              context.l10n.addRepo,
+                            ),
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         );
       },
     );
