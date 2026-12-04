@@ -3,6 +3,8 @@ import 'dart:collection';
 
 import 'package:zangetsu_source_bridge/stremio.dart';
 
+import '../di/injector.dart';
+import '../trailer/trailer_service.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
 
@@ -152,10 +154,12 @@ class StremioLinkSession {
   Future<void> _run(StremioInstallation installation) async {
     final revision = _revisions[installation.id]!;
     try {
-      final streams = await _manager.streams(
-        installation.id,
-        type: _ref.type,
-        itemId: _ref.requestId,
+      final streams = await _resolveYoutube(
+        await _manager.streams(
+          installation.id,
+          type: _ref.type,
+          itemId: _ref.requestId,
+        ),
       );
       if (_disposed) return;
       final current = _manager.byId(installation.id);
@@ -201,6 +205,38 @@ class StremioLinkSession {
       _active--;
       if (!_disposed) _pump();
     }
+  }
+
+  /// Resolves a YouTube id to a playable URL on this device. Tests replace it.
+  static Future<String?> Function(String id) youtubeUrl = (id) =>
+      sl<TrailerService>().streamUrl(id);
+
+  /// Addons like YouTube ones answer with a video id, not a URL. Turn each into
+  /// a direct stream so the rest of the pipeline treats it like any other link;
+  /// one that can't be resolved is dropped. The URL is short-lived, so this runs
+  /// fresh for every session and is never stored.
+  Future<List<StremioStream>> _resolveYoutube(
+    List<StremioStream> streams,
+  ) async {
+    final resolved = await Future.wait([
+      for (final stream in streams)
+        if (stream.kind == StremioStreamKind.youtube && stream.ytId != null)
+          youtubeUrl(stream.ytId!).then(
+            (url) => url == null
+                ? null
+                : StremioStream(
+                    kind: StremioStreamKind.direct,
+                    url: url,
+                    name: stream.name,
+                    description: stream.description,
+                    bingeGroup: stream.bingeGroup,
+                    subtitles: stream.subtitles,
+                  ),
+          )
+        else
+          Future<StremioStream?>.value(stream),
+    ]);
+    return [for (final stream in resolved) ?stream];
   }
 
   List<StremioLinkChoice> _merge(

@@ -40,6 +40,7 @@ class _Server {
   int active = 0;
   int maxActive = 0;
   bool duplicates = false;
+  bool youtube = false;
 
   Future<http.Response> handle(http.Request request) async {
     requests.add(request.url);
@@ -53,6 +54,18 @@ class _Server {
     final gate = gates[host];
     try {
       if (gate != null) await gate.future;
+      if (youtube) {
+        return _json({
+          'streams': [
+            {'name': 'Stremio Player', 'ytId': 'abc123'},
+            {
+              'name': 'External Player',
+              'externalUrl': 'https://youtube.com/watch?v=abc123',
+            },
+            {'name': 'Gone', 'ytId': 'gone'},
+          ],
+        });
+      }
       if (duplicates) {
         return _json({
           'streams': [
@@ -132,6 +145,27 @@ void main() {
 
   StremioRef refFor(StremioInstallation installation) =>
       StremioRef(installationId: installation.id, type: 'movie', itemId: 'tt1');
+
+  test(
+    'a YouTube id becomes a playable link; unresolvable ones are dropped',
+    () async {
+      final original = StremioLinkSession.youtubeUrl;
+      addTearDown(() => StremioLinkSession.youtubeUrl = original);
+      StremioLinkSession.youtubeUrl = (id) async =>
+          id == 'abc123' ? 'https://googlevideo.example/abc123.mp4' : null;
+      server.youtube = true;
+      final installed = await addon('yt.example');
+      final session = manager.openLinks(refFor(installed));
+      await session.done;
+      final choices = session.currentGroups.single.choices;
+      expect(choices.map((c) => c.stream.url), [
+        'https://googlevideo.example/abc123.mp4',
+      ]);
+      expect(choices.single.stream.kind, StremioStreamKind.direct);
+      expect(choices.single.stream.name, 'Stremio Player');
+      session.dispose();
+    },
+  );
 
   test('a ready link becomes stale when its addon changes', () async {
     final installed = await addon('a.example');
