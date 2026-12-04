@@ -674,8 +674,10 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                   ),
                 ),
                 const SizedBox(height: 5),
-                SizedBox(
+                // Inset so the focus outline never touches the text.
+                Container(
                   height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     title,
                     maxLines: 2,
