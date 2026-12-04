@@ -76,7 +76,7 @@ class NextUpPopup extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: SizedBox(
         width: width,
-        height: 44,
+        height: 52,
         child: Material(
           color: palette.surfaceContainerHigh,
           elevation: 6,
@@ -92,7 +92,7 @@ class NextUpPopup extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 3, 8, 5),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 8, 7),
                   child: Row(
                     children: [
                       ClipOval(
@@ -125,7 +125,7 @@ class NextUpPopup extends StatelessWidget {
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w600,
                                 color: palette.primary,
-                                height: 1.1,
+                                height: 1.15,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -152,7 +152,7 @@ class NextUpPopup extends StatelessWidget {
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w400,
                                 color: palette.onSurfaceVariant,
-                                height: 1.1,
+                                height: 1.15,
                               ),
                             ),
                           ],
