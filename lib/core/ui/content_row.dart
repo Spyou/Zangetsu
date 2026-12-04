@@ -1,4 +1,6 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../cache/app_image_cache.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -29,6 +31,8 @@ class ContentRow extends StatefulWidget {
     this.itemHeight = 210,
     this.onSeeAll,
     this.itemKeys,
+    this.prefetchUrl,
+    this.prefetchHeaders,
     // 300ms like the library grid: reads as a glide, not a snap.
     this.slideDuration = const Duration(milliseconds: 300),
   });
@@ -42,6 +46,12 @@ class ContentRow extends StatefulWidget {
   final double itemHeight;
   final VoidCallback? onSeeAll;
   final List<String>? itemKeys;
+
+  /// Poster url for an index. When set, the next few posters past the one just
+  /// built are fetched and decoded ahead of the swipe, so they are on screen
+  /// the moment they scroll in. Null (the default) leaves the row as before.
+  final String? Function(int index)? prefetchUrl;
+  final Map<String, String>? Function(int index)? prefetchHeaders;
   final Duration slideDuration;
 
   @override
@@ -75,6 +85,33 @@ class _ContentRowState extends State<ContentRow> {
   }
 
   List<String> _prevKeys = const [];
+
+  // Indices already queued, so a rebuild never queues the same poster twice.
+  final Set<int> _prefetched = {};
+
+  void _prefetchAhead(int built) {
+    final url = widget.prefetchUrl;
+    if (url == null) return;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // Skip the cards the lazy window already builds; warm the ones after it.
+    for (var i = built + 3; i <= built + 8 && i < widget.itemCount; i++) {
+      if (!_prefetched.add(i)) continue;
+      final u = url(i);
+      if (u == null || u.isEmpty) continue;
+      final w = widget.itemWidthForIndex?.call(i) ?? widget.itemWidth;
+      final provider = ResizeImage.resizeIfNeeded(
+        (w * dpr).round(),
+        null,
+        CachedNetworkImageProvider(
+          u,
+          cacheManager: AppImageCache.manager,
+          headers: widget.prefetchHeaders?.call(i),
+        ),
+      );
+      // Best effort: a failed warm-up just means the card loads itself later.
+      precacheImage(provider, context, onError: (_, _) {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +158,11 @@ class _ContentRowState extends State<ContentRow> {
               return i < 0 ? null : i;
             },
             itemBuilder: (context, index) {
+              if (widget.prefetchUrl != null) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => mounted ? _prefetchAhead(index) : null,
+                );
+              }
               final keys = widget.itemKeys;
               final key = keys != null && index < keys.length
                   ? keys[index]

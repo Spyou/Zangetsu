@@ -1205,6 +1205,8 @@ class _HomeViewState extends State<_HomeView> {
         itemWidthForIndex: (i) => widths[i],
         itemHeight: heights.fold<double>(0, (a, b) => a > b ? a : b),
         itemCount: items.length,
+        prefetchUrl: (i) => items[i].cover,
+        prefetchHeaders: (i) => items[i].coverHeaders,
         onSeeAll: () => _openSeeAll(section, sourceCatalogue: sourceCatalogue),
         itemBuilder: (c, i) => Align(
           alignment: Alignment.topLeft,
