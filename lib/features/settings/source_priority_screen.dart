@@ -641,7 +641,15 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
         scale: 1.0,
         semanticLabel: semanticLabel,
         onTap: onTap,
-        child: child,
+        // Dark icon on the white focused pill, so the − / + stays visible.
+        builder: (focused) => Padding(
+          padding: const EdgeInsets.all(5),
+          child: Icon(
+            icon,
+            size: 19,
+            color: focused ? Colors.black : AppColors.textTertiary,
+          ),
+        ),
       );
     }
     return Semantics(
@@ -734,12 +742,16 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
       scale: 1.0,
       semanticLabel: semanticLabel,
       onTap: enabled ? onTap : () {},
-      child: Padding(
+      // The focused pill is white, so the arrow goes dark on it; a white
+      // arrow on the white pill left an empty blob.
+      builder: (focused) => Padding(
         padding: const EdgeInsets.all(6),
         child: Icon(
           icon,
           size: 22,
-          color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
+          color: focused
+              ? Colors.black
+              : (enabled ? AppColors.textPrimary : AppColors.textTertiary),
         ),
       ),
     );
