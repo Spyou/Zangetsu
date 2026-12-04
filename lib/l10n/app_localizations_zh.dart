@@ -1126,6 +1126,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fit => '适应';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => '背景';
 
   @override

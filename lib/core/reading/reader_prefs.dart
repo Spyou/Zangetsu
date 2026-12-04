@@ -64,6 +64,9 @@ class ReaderPrefs {
   String get direction => _box.get('direction', defaultValue: 'ltr') as String;
   Future<void> setDirection(String value) => _box.put('direction', value);
 
+  bool get paperPageTurn => _box.get('paperPageTurn') == true;
+  Future<void> setPaperPageTurn(bool value) => _box.put('paperPageTurn', value);
+
   /// Reader background colour: 'black' | 'dark'. Kept working untouched —
   /// [mangaBackground] below is the new, wider enum and migrates from this
   /// key; the reader itself still reads `background` directly.

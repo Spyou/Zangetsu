@@ -1192,6 +1192,57 @@ void main() {
       await disposeHarness(tester);
     });
 
+    for (final direction in ['ltr', 'rtl']) {
+      testWidgets('paper turn follows a swipe and settles in $direction', (
+        tester,
+      ) async {
+        await tester.runAsync(() async {
+          final prefs = sl<ReaderPrefs>();
+          await prefs.setDirection(direction);
+          await prefs.setPaperPageTurn(true);
+        });
+        await tester.pumpWidget(harness());
+        await settle(tester);
+
+        final pager = find.byKey(const ValueKey('manga-pageview'));
+        final controller = tester.widget<PageView>(pager).controller!;
+        final rtl = direction == 'rtl';
+        final corner = rtl
+            ? tester.getBottomLeft(pager) + const Offset(48, -80)
+            : tester.getBottomRight(pager) - const Offset(48, 80);
+        final sign = rtl ? 1.0 : -1.0;
+        final curl = find.descendant(
+          of: pager,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is SnapshotWidget && widget.controller.allowSnapshotting,
+          ),
+        );
+
+        final partialSwipe = await tester.startGesture(corner);
+        await partialSwipe.moveBy(Offset(sign * 25, 0));
+        await partialSwipe.moveBy(Offset(sign * 110, 0));
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(curl, findsOneWidget);
+        await partialSwipe.cancel();
+        await tester.pumpAndSettle();
+        expect(curl, findsNothing);
+        expect(controller.page, closeTo(0, 0.01));
+
+        final fullSwipe = await tester.startGesture(corner);
+        await fullSwipe.moveBy(Offset(sign * 25, 0));
+        await fullSwipe.moveBy(Offset(sign * 280, 0));
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(curl, findsOneWidget);
+        await fullSwipe.moveBy(Offset(sign * 230, 0));
+        await fullSwipe.up();
+        await tester.pumpAndSettle();
+        expect(curl, findsNothing);
+        expect(controller.page, closeTo(1, 0.01));
+        await disposeHarness(tester);
+      });
+    }
+
     testWidgets('rtl direction renders a reversed PageView', (tester) async {
       await tester.runAsync(() => sl<ReaderPrefs>().setDirection('rtl'));
       await tester.pumpWidget(harness());

@@ -449,6 +449,7 @@
 	"copyUPIID": "Copy UPI ID",
 	"readingMode": "Reading mode",
 	"fit": "Fit",
+	"paperPageTurn": "Paper turn (single-page only)",
 	"background": "Background",
 	"colourFilter": "Colour filter",
 	"orientationLock": "Orientation lock",

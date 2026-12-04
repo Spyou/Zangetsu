@@ -56,6 +56,7 @@ import 'reader_comfort.dart';
 import '../../l10n/l10n.dart';
 import 'reader_pull_chapter.dart';
 import 'manga_page_translation_settings_sheet.dart';
+import 'manga_paper_turn.dart';
 import 'manga_translation_floating_control.dart';
 
 /// Image reader for manga chapters — the paged/webtoon counterpart of
@@ -2328,11 +2329,13 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final extra = _hasTransitionPage ? 1 : 0;
     if (spreads == null) {
       return _pagedGestureLayer(
-        PageView.builder(
-          key: const ValueKey('manga-pageview'),
+        MangaPaperTurn(
           controller: _pageController,
+          enabled: sl<ReaderPrefs>().paperPageTurn &&
+              !MediaQuery.disableAnimationsOf(context),
           reverse: direction == 'rtl',
           physics: _lockPagedScroll ? const _PagedPinchLockPhysics() : null,
+          pageCount: pages.length,
           itemCount: pages.length + extra,
           onPageChanged: _onPageChanged,
           itemBuilder: (context, index) => index >= pages.length
@@ -4254,6 +4257,16 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                                 );
                                 _syncControllersAfterDirectionChange();
                               }),
+                            ),
+                          ),
+                          readerSheetRow(
+                            icon: Icons.auto_stories_outlined,
+                            label: context.l10n.paperPageTurn,
+                            trailing: Switch(
+                              value: prefs.paperPageTurn,
+                              activeThumbColor: AppColors.accent,
+                              onChanged: (v) =>
+                                  apply(() => prefs.setPaperPageTurn(v)),
                             ),
                           ),
                           readerSheetRow(

@@ -375,6 +375,15 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
                 onPicked: prefs.setFitMode,
               ),
               _toggleRow(
+                icon: Icons.auto_stories_outlined,
+                title: context.l10n.paperPageTurn,
+                value: prefs.paperPageTurn,
+                onChanged: (v) async {
+                  await prefs.setPaperPageTurn(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+              _toggleRow(
                 icon: Icons.format_list_numbered_rounded,
                 title: context.l10n.showPageNumber,
                 value: prefs.showPageNumber,

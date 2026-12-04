@@ -1163,6 +1163,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get fit => 'ملاءمة';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'الخلفية';
 
   @override

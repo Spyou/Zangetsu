@@ -1156,6 +1156,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get fit => 'Pas';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'Latar';
 
   @override

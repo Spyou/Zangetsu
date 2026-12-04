@@ -2229,6 +2229,12 @@ abstract class AppLocalizations {
   /// **'Fit'**
   String get fit;
 
+  /// No description provided for @paperPageTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper turn (single-page only)'**
+  String get paperPageTurn;
+
   /// No description provided for @background.
   ///
   /// In en, this message translates to:

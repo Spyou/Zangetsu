@@ -1165,6 +1165,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get fit => 'Ajustar';
 
   @override
+  String get paperPageTurn => 'Paper turn (single-page only)';
+
+  @override
   String get background => 'Fundo';
 
   @override
