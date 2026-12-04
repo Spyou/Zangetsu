@@ -204,6 +204,7 @@ class TvPlayerActivity : Activity() {
             .put("episodeIndex", currentIndex).put("episodes", org.json.JSONArray(episodeLabels.toList()))
             .put("optionsVersion", companionOptionsVersion())
             .put("positionMs", p?.currentPosition ?: 0).put("durationMs", (p?.duration ?: 0).coerceAtLeast(0))
+            .put("bufferedMs", (p?.bufferedPosition ?: 0).coerceAtLeast(0)) // remote draws it behind the seek bar
             .put("playing", p?.playWhenReady == true).put("buffering", switching || p?.playbackState == Player.STATE_BUFFERING)
             .put("volume", ((p?.volume ?: 1f) * 100).toInt())
             .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)

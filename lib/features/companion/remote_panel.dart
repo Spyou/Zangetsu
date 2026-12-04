@@ -122,6 +122,11 @@ class RemotePanel extends StatelessWidget {
       0.0,
       duration,
     );
+    // How far the TV has loaded ahead; older TV builds don't send it.
+    final buffered = ((state['bufferedMs'] as num?)?.toDouble() ?? 0).clamp(
+      0.0,
+      duration,
+    );
     final megaSeconds = state['megaSkipSeconds'] ?? 85;
     final paused = state['playing'] != true;
 
@@ -358,6 +363,7 @@ class RemotePanel extends StatelessWidget {
             height: 22,
             child: _ControlSlider(
               value: position,
+              buffered: buffered,
               max: duration > 0 ? duration : 1,
               label: 'Playback position',
               onEnd: (v) => command('seek', {'positionMs': v.round()}),
@@ -1546,10 +1552,15 @@ class _ControlSlider extends StatefulWidget {
     required this.max,
     required this.label,
     required this.onEnd,
+    this.buffered,
   });
 
   /// Current value from the receiver and the slider's upper bound.
   final double value, max;
+
+  /// How far the TV has loaded, drawn as a lighter band ahead of [value];
+  /// null draws no band (the volume slider).
+  final double? buffered;
 
   /// Accessibility name.
   final String label;
@@ -1569,12 +1580,17 @@ class _ControlSliderState extends State<_ControlSlider> {
     label: widget.label,
     child: SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 2,
+        // Thicker on the seek bar so the buffered band reads at a glance.
+        trackHeight: widget.buffered != null ? 4 : 2,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+        secondaryActiveTrackColor: AppColors.textPrimary.withValues(
+          alpha: 0.6,
+        ),
       ),
       child: Slider(
         value: (drag ?? widget.value).clamp(0, widget.max),
+        secondaryTrackValue: widget.buffered?.clamp(0, widget.max),
         max: widget.max,
         onChanged: (v) => setState(() => drag = v),
         onChangeEnd: (v) {
