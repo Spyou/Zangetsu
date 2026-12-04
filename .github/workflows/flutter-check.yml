@@ -1,0 +1,71 @@
+name: Flutter Analyze & Test
+
+on:
+  push:
+    branches:
+      - "feat/prefetch-*"
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.7"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run l10n codegen
+        run: flutter gen-l10n
+
+      - name: Check branch isolation & Auto Resolve read-only
+        run: |
+          if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            BASE="origin/main"
+          else
+            BASE="main"
+          fi
+          ZMODE_DIFF=$(git diff "$BASE"..HEAD -- lib/core/zmode/)
+          if [ -n "$ZMODE_DIFF" ]; then
+            echo "::error::Auto Resolve files under lib/core/zmode/ must not be modified."
+            echo "$ZMODE_DIFF"
+            exit 1
+          fi
+          if [ "${GITHUB_REF_NAME:-}" = "feat/prefetch-exoplayer" ]; then
+            MPV_DIFF=$(git diff "$BASE"..HEAD -- \
+              lib/features/player/player_controller.dart \
+              lib/features/player/player_screen.dart \
+              lib/features/player/mpv_player_pool.dart)
+            if [ -n "$MPV_DIFF" ]; then
+              echo "::error::feat/prefetch-exoplayer must not modify Dart MPV files."
+              echo "$MPV_DIFF"
+              exit 1
+            fi
+          fi
+
+      - name: Run Flutter analyzer
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        env:
+          ZANGETSU_NO_DISCORD: "1"
+        run: flutter test
