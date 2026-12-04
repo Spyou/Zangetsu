@@ -413,7 +413,9 @@ class _TvSourcesPageState extends State<_TvSourcesPage> {
           ),
         );
     return CustomScrollView(
-      clipBehavior: Clip.none,
+      // Clipped, so cards scrolled up never show under the search box and
+      // the filter chips.
+      clipBehavior: Clip.hardEdge,
       slivers: [
         if (_onGroup.isNotEmpty) ...[
           header('${l10n.turnedOn} · ${_onGroup.length}'),
