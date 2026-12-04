@@ -1001,14 +1001,20 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "listSources" -> {
                         csExecutor.execute {
                             try {
-                                host.loadAll(repo.cachedFiles())
+                                // Plugins with a cached source list stay dormant
+                                // and load on first use; only new, updated or
+                                // eager-only plugins load now (loading all of them
+                                // every launch got the TV app killed for memory).
+                                val files = repo.cachedFiles()
+                                host.prepareSources(files)
                                 // Retry any that hard-failed on the AppCompatActivity
                                 // cast against a real activity, so they survive a
-                                // restart (loadAll runs every launch).
+                                // restart.
                                 loadPluginsViaActivity(host.pendingActivityLoads())
                                 // Plugins that defer registerMainAPI to
                                 // afterPluginsLoadedEvent register now.
                                 host.firePluginsLoaded()
+                                host.saveApiCache(files)
                                 val apis = host.installedApis()
                                 runOnUiThread { result.success(apis) }
                             } catch (e: Exception) {
