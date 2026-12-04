@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/settings_widgets.dart';
@@ -432,6 +433,67 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     ],
   );
 
+  Widget _prefetchSwitch({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required Future<void> Function(bool) onChanged,
+  }) => SettingsTile(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    subtitleMaxLines: null,
+    trailing: Switch(
+      activeThumbColor: AppColors.accent,
+      value: value,
+      onChanged: (v) async {
+        await onChanged(v);
+        if (mounted) setState(() {});
+      },
+    ),
+  );
+
+  Widget _prefetchGroup(AppLocalizations l10n) => SettingsCard(
+    children: [
+      _prefetchSwitch(
+        icon: Icons.bolt_rounded,
+        title: l10n.prefetchOnTitleOpen,
+        subtitle: l10n.prefetchOnTitleOpenDescription,
+        value: _prefs.autoPrefetchOnTitleOpen,
+        onChanged: (v) => _prefs.setAutoPrefetchOnTitleOpen(v),
+      ),
+      _divider(),
+      _prefetchSwitch(
+        icon: Icons.flash_on_rounded,
+        title: l10n.precachePrefetchedLink,
+        subtitle: l10n.precachePrefetchedLinkDescription,
+        value: _prefs.precachePrefetchedLink,
+        onChanged: (v) => sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().onPrecachePrefetchedLinkChanged(v)
+            : _prefs.setPrecachePrefetchedLink(v),
+      ),
+      _divider(),
+      _prefetchSwitch(
+        icon: Icons.skip_next_rounded,
+        title: l10n.prefetchNextEpisode,
+        subtitle: l10n.prefetchNextEpisodeDescription,
+        value: _prefs.prefetchNextEpisode,
+        onChanged: (v) => _prefs.setPrefetchNextEpisode(v),
+      ),
+      _divider(),
+      _prefetchSwitch(
+        icon: Icons.downloading_rounded,
+        title: l10n.cacheNextEpisodeEarly,
+        subtitle: l10n.cacheNextEpisodeEarlyDescription,
+        value: _prefs.cacheNextEpisodeEarly,
+        onChanged: (v) => sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().onCacheNextEpisodeEarlyChanged(v)
+            : _prefs.setCacheNextEpisodeEarly(v),
+      ),
+    ],
+  );
+
   Widget _sectionLabel(String label, {bool first = false}) =>
       SettingsSectionLabel(label, first: first);
 
@@ -467,6 +529,8 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
               ],
             ),
           ],
+          _sectionLabel(l10n.bufferSectionPrefetch),
+          _prefetchGroup(l10n),
           if (widget.showCaches && !_loaded && !_unavailable)
             const Padding(
               padding: EdgeInsets.all(24),

@@ -2862,5 +2862,14 @@
 	"shaderTierHighHeavy": "GPU de gama alta: más pesada, más nítida",
 	"closeConfirmDoubleBackLabel": "Retroceda dos veces: pulse atrás dos veces para salir.",
 	"closeConfirmAskLabel": "Confirmación de cierre: pregunte antes de irse.",
-	"closeConfirmExitImmediatelyLabel": "Cierre directo: salida inmediata"
+	"closeConfirmExitImmediatelyLabel": "Cierre directo: salida inmediata",
+	"bufferSectionPrefetch": "Precarga de enlaces y caché previa",
+	"prefetchOnTitleOpen": "Precargar enlaces al abrir un título",
+	"prefetchOnTitleOpenDescription": "Resuelve los enlaces del episodio en segundo plano al abrir un título sin reproducir automáticamente",
+	"precachePrefetchedLink": "Prealmacenar enlace precargado (2–5 s)",
+	"precachePrefetchedLinkDescription": "Almacena en búfer los primeros segundos del flujo precargado para iniciar al instante al pulsar Reproducir",
+	"prefetchNextEpisode": "Precargar y almacenar el siguiente episodio",
+	"prefetchNextEpisodeDescription": "Resuelve el siguiente episodio cerca del final usando primero el servidor activo o el grupo de maratón",
+	"cacheNextEpisodeEarly": "Almacenar antes el siguiente episodio (4–10 s)",
+	"cacheNextEpisodeEarlyDescription": "Almacena en búfer de 4 a 10 segundos del siguiente episodio antes de que comience"
 }

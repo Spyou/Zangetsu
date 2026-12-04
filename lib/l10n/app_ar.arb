@@ -3014,5 +3014,14 @@
 	"epubExportFailed": "تعذّر حفظ ملف EPUB",
 	"export": "تصدير",
 	"keepDownloadsPrivate": "إبقاء التنزيلات خاصة",
-	"keepDownloadsPrivateSubtitle": "تبقى تنزيلات الفيديو الجديدة داخل Zangetsu بدل مجلد التنزيلات. وتُحذف عند إلغاء تثبيت Zangetsu. أما الفصول والملفات المصدَّرة فلا تتأثر."
+	"keepDownloadsPrivateSubtitle": "تبقى تنزيلات الفيديو الجديدة داخل Zangetsu بدل مجلد التنزيلات. وتُحذف عند إلغاء تثبيت Zangetsu. أما الفصول والملفات المصدَّرة فلا تتأثر.",
+	"bufferSectionPrefetch": "الجلب المسبق والتخزين المؤقت",
+	"prefetchOnTitleOpen": "جلب الروابط تلقائيًا عند فتح العنوان",
+	"prefetchOnTitleOpenDescription": "استخراج روابط الحلقة في الخلفية عند فتح العنوان دون تشغيل تلقائي",
+	"precachePrefetchedLink": "تخزين مؤقت مسبق للرابط المجلوب (2–5 ثوانٍ)",
+	"precachePrefetchedLinkDescription": "تخزين الثواني الأولى من البث المجلوب مسبقًا ليبدأ التشغيل فور النقر",
+	"prefetchNextEpisode": "جلب وتخزين الحلقة التالية مسبقًا",
+	"prefetchNextEpisodeDescription": "تجهيز الحلقة التالية قرب نهاية التشغيل عبر الخادم النشط أو مجموعة المشاهدة المتتابعة أولًا",
+	"cacheNextEpisodeEarly": "تخزين الحلقة التالية مبكرًا (4–10 ثوانٍ)",
+	"cacheNextEpisodeEarlyDescription": "تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها"
 }

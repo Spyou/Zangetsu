@@ -14,6 +14,7 @@ import '../../core/models/provider_info.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/filler_service.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
 import '../../core/playback/title_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/skip_service.dart';
@@ -397,17 +398,42 @@ class TvNativePlayer {
         final position = (args['positionMs'] as num?)?.toInt() ?? 0;
         final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
         final progressive = _progressiveSources;
-        if (progressive != null &&
+        final canPrefetchNext =
+            !sl.isRegistered<PlaybackPrefs>() ||
+            sl<PlaybackPrefs>().prefetchNextEpisode;
+        if (canPrefetchNext &&
             duration > 0 &&
             position >= duration * .85 &&
             index + 1 < _episodes.length &&
             args['playing'] == true) {
-          unawaited(
-            progressive.prefetch(
-              tvEpisodeUrl(_episodes[index + 1].url, _category),
-              _category,
-            ),
-          );
+          if (sl.isRegistered<PlaybackPrefetchService>()) {
+            unawaited(
+              sl<PlaybackPrefetchService>()
+                  .prefetchNextEpisode(
+                    sourceId: _sourceId,
+                    nextEpisodeUrl: tvEpisodeUrl(
+                      _episodes[index + 1].url,
+                      _category,
+                    ),
+                    currentEpisodeUrl: tvEpisodeUrl(
+                      _episodes[index].url,
+                      _category,
+                    ),
+                    showUrl: _showUrl,
+                    category: _category,
+                    allowTorrent: true,
+                    allowEarlyCache: false,
+                  )
+                  .catchError((_) => const <VideoSource>[]),
+            );
+          } else if (progressive != null) {
+            unawaited(
+              progressive.prefetch(
+                tvEpisodeUrl(_episodes[index + 1].url, _category),
+                _category,
+              ),
+            );
+          }
         }
         _tracker?.liveProgress(
           index: index,

@@ -2862,5 +2862,14 @@
 	"shaderTierHighHeavy": "高階GPU－更重，更銳利",
 	"closeConfirmDoubleBackLabel": "返回 — 按兩次返回鍵退出",
 	"closeConfirmAskLabel": "最後確認——離開前請再詢問",
-	"closeConfirmExitImmediatelyLabel": "直接關閉－立即出口"
+	"closeConfirmExitImmediatelyLabel": "直接關閉－立即出口",
+	"bufferSectionPrefetch": "預讀取與預快取",
+	"prefetchOnTitleOpen": "開啟標題時自動預讀取連結",
+	"prefetchOnTitleOpenDescription": "開啟標題時在背景解析集數連結，不會自動播放",
+	"precachePrefetchedLink": "預快取已預讀的連結 (2–5秒)",
+	"precachePrefetchedLinkDescription": "在背景緩衝已預讀串流的前幾秒，點擊播放時幾乎立即開始",
+	"prefetchNextEpisode": "預讀取並緩衝下一集",
+	"prefetchNextEpisodeDescription": "接近播放結束時優先使用目前伺服器或連播群組解析下一集",
+	"cacheNextEpisodeEarly": "提前快取下一集 (4–10秒)",
+	"cacheNextEpisodeEarlyDescription": "在下一集開始前主動緩衝 4–10 秒內容"
 }

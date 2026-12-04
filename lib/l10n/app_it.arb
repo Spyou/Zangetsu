@@ -2862,5 +2862,14 @@
 	"shaderTierHighHeavy": "GPU di fascia alta: più pesante, più nitida",
 	"closeConfirmDoubleBackLabel": "Indietro due volte per uscire",
 	"closeConfirmAskLabel": "Conferma di chiusura: chiedi prima di uscire",
-	"closeConfirmExitImmediatelyLabel": "Chiudi direttamente — esci immediatamente"
+	"closeConfirmExitImmediatelyLabel": "Chiudi direttamente — esci immediatamente",
+	"bufferSectionPrefetch": "Precaricamento link & pre-caching",
+	"prefetchOnTitleOpen": "Precarica i link all’apertura del titolo",
+	"prefetchOnTitleOpenDescription": "Risolvi i link dell’episodio in background all’apertura senza avvio automatico",
+	"precachePrefetchedLink": "Pre-cache del link precaricato (2–5 s)",
+	"precachePrefetchedLinkDescription": "Esegui il buffer dei primi secondi dello stream precaricato per avviare subito alla pressione di Riproduci",
+	"prefetchNextEpisode": "Precarica e bufferizza episodio successivo",
+	"prefetchNextEpisodeDescription": "Risolvi l’episodio successivo vicino alla fine usando prima il server attivo o il gruppo binge",
+	"cacheNextEpisodeEarly": "Metti in cache prima l’episodio successivo (4–10 s)",
+	"cacheNextEpisodeEarlyDescription": "Bufferizza in anticipo 4–10 secondi dell’episodio successivo prima che inizi"
 }

@@ -6124,4 +6124,23 @@ class AppLocalizationsId extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Prapengambilan & pra-cache';
+  @override
+  String get prefetchOnTitleOpen => 'Prapengambilan tautan otomatis saat buka judul';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Urai tautan episode di latar belakang saat membuka judul tanpa memutar otomatis';
+  @override
+  String get precachePrefetchedLink => 'Pra-cache tautan yang dipraambil (2–5 dtk)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Buffer beberapa detik pertama aliran yang dipraambil agar menekan Putar langsung mulai';
+  @override
+  String get prefetchNextEpisode => 'Prapengambilan & buffer episode berikutnya';
+  @override
+  String get prefetchNextEpisodeDescription => 'Siapkan episode berikutnya menjelang akhir pemutaran dengan memprioritaskan server aktif atau grup binge terlebih dahulu';
+  @override
+  String get cacheNextEpisodeEarly => 'Cache episode berikutnya lebih awal (4–10 dtk)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Buffer 4–10 detik episode berikutnya secara proaktif sebelum dimulai';
 }

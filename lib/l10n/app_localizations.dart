@@ -80,6 +80,16 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
 
+  String get bufferSectionPrefetch;
+  String get prefetchOnTitleOpen;
+  String get prefetchOnTitleOpenDescription;
+  String get precachePrefetchedLink;
+  String get precachePrefetchedLinkDescription;
+  String get prefetchNextEpisode;
+  String get prefetchNextEpisodeDescription;
+  String get cacheNextEpisodeEarly;
+  String get cacheNextEpisodeEarlyDescription;
+
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 

@@ -109,6 +109,34 @@ object PhonePlayerBridge {
                         activity.runOnUiThread { result.error("cache_unavailable", "Playback cache is unavailable", null) }
                     }
                 }, "ZangetsuCacheInfo").start()
+                "precacheStream" -> {
+                    val slot = call.argument<String>("slot").orEmpty().ifBlank { "title" }
+                    val url = call.argument<String>("url").orEmpty()
+                    val mime = call.argument<String>("mimeType")
+                    val maxBytes = (call.argument<Number>("maxBytes")?.toInt() ?: (4 * 1024 * 1024))
+                    val rawHeaders = call.argument<Map<*, *>>("headers")
+                    val headers = LinkedHashMap<String, String>()
+                    if (rawHeaders != null) {
+                        for ((k, v) in rawHeaders) {
+                            if (k is String && v is String) headers[k] = v
+                        }
+                    }
+                    if (url.isNotEmpty()) {
+                        PhonePlaybackCache.precache(slot, url, headers, mime, maxBytes)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "cancelPrecache" -> {
+                    val slot = call.argument<String>("slot").orEmpty().ifBlank { "all" }
+                    if (slot == "all") {
+                        PhonePlaybackCache.cancelAllPrecaches()
+                    } else {
+                        PhonePlaybackCache.cancelPrecache(slot)
+                    }
+                    result.success(true)
+                }
                 // Dart-side enrichment (e.g. the show synopsis) arriving after
                 // launch. Session-checked: a stale Dart session's late result
                 // must not paint over the live player's screen.

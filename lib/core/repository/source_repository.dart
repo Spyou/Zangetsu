@@ -94,6 +94,7 @@ class SourceRepository implements CatalogueRepository {
   /// downloads (fast=false).
   final Map<String, ({DateTime at, Future<List<VideoSource>> future})>
   _prefetch = {};
+  final Map<String, Future<List<VideoSource>>> _inFlightFast = {};
   static const Duration _prefetchTtl = Duration(minutes: 2);
 
   /// Resolved-source cache: `sourceId|episodeUrl` → the fast-resolved sources +
@@ -1033,7 +1034,17 @@ class SourceRepository implements CatalogueRepository {
   }) async {
     if (fast) {
       final key = _prefetchKey(episodeUrl, sourceId);
-      // 1. One-shot prefetch started on the detail screen.
+      // 1. Join any active in-flight prefetch / fast resolution for this key
+      //    so tapping Play never cancels or duplicates ongoing work.
+      final active = _inFlightFast[key];
+      if (active != null) {
+        final joined = await active;
+        if (joined.isNotEmpty) {
+          _resolved[key] ??= (at: DateTime.now(), sources: joined);
+          return joined;
+        }
+      }
+      // 2. Completed one-shot prefetch started on the detail screen.
       final entry = _prefetch.remove(key);
       if (entry != null && DateTime.now().difference(entry.at) < _prefetchTtl) {
         final cached = await entry.future;
@@ -1044,24 +1055,44 @@ class SourceRepository implements CatalogueRepository {
           return cached;
         }
       }
-      // 2. Persistent TTL cache → instant re-open of a recent episode.
+      // 3. Persistent TTL cache → instant re-open of a recent episode.
       final hit = _resolved[key];
       if (hit != null &&
           hit.sources.isNotEmpty &&
           DateTime.now().difference(hit.at) < _resolvedTtl) {
         return hit.sources;
       }
-      // 3. Fresh resolve → cache it for the next re-open.
-      final provider = await _providerReady(sourceId);
-      final fresh = await provider.getVideoSources(episodeUrl, fast: true);
-      if (fresh.isNotEmpty) {
-        _resolved[key] = (at: DateTime.now(), sources: fresh);
-      }
-      return fresh;
+      // 4. Fresh resolve → deduplicate via [_inFlightFast] and cache on hit.
+      final future = _resolveFast(key, episodeUrl, sourceId);
+      return await future;
     }
     return (await _providerReady(
       sourceId,
     )).getVideoSources(episodeUrl, fast: fast);
+  }
+
+  Future<List<VideoSource>> _resolveFast(
+    String key,
+    String episodeUrl,
+    String? sourceId,
+  ) {
+    final existing = _inFlightFast[key];
+    if (existing != null) return existing;
+    late final Future<List<VideoSource>> future;
+    future = () async {
+      final provider = await _providerReady(sourceId);
+      final fresh = await provider.getVideoSources(episodeUrl, fast: true);
+      if (identical(_inFlightFast[key], future) && fresh.isNotEmpty) {
+        _resolved[key] = (at: DateTime.now(), sources: fresh);
+      }
+      return fresh;
+    }().whenComplete(() {
+      if (identical(_inFlightFast[key], future)) {
+        _inFlightFast.remove(key);
+      }
+    });
+    _inFlightFast[key] = future;
+    return future;
   }
 
   /// Manga leaf — ordered page images for [chapterUrl]. No expiry cache here:
@@ -1237,7 +1268,9 @@ class SourceRepository implements CatalogueRepository {
   }) {
     final key = _prefetchKey(episodeUrl, sourceId);
     final hadResolved = _resolved.remove(key) != null;
-    final hadPrefetch = includePrefetch && _prefetch.remove(key) != null;
+    final hadPrefetch =
+        includePrefetch &&
+        ((_prefetch.remove(key) != null) | (_inFlightFast.remove(key) != null));
     // Logged because there is otherwise no way to tell a working reload from a
     // no-op: the caches are in-memory, and a reload that cleared nothing looks
     // exactly like one that cleared everything.
@@ -1264,14 +1297,23 @@ class SourceRepository implements CatalogueRepository {
   /// to call repeatedly — deduped within [_prefetchTtl], errors swallowed.
   void prefetch(String episodeUrl, {String? sourceId}) {
     final key = _prefetchKey(episodeUrl, sourceId);
+    final hit = _resolved[key];
+    if (hit != null &&
+        hit.sources.isNotEmpty &&
+        DateTime.now().difference(hit.at) < _resolvedTtl) {
+      return;
+    }
     final existing = _prefetch[key];
     if (existing != null &&
         DateTime.now().difference(existing.at) < _prefetchTtl) {
       return;
     }
-    final future = _providerFor(sourceId)
-        .getVideoSources(episodeUrl, fast: true)
-        .catchError((_) => <VideoSource>[]);
+    if (_inFlightFast[key] != null) return;
+    final future = _resolveFast(
+      key,
+      episodeUrl,
+      sourceId,
+    ).catchError((_) => <VideoSource>[]);
     _prefetch[key] = (at: DateTime.now(), future: future);
   }
 }

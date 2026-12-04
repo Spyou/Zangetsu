@@ -6119,4 +6119,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Ön getirme ve ön önbellekleme';
+  @override
+  String get prefetchOnTitleOpen => 'Başlık açılışında bağlantıları otomatik ön getir';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Başlık açıldığında otomatik oynatmadan arka planda bölüm bağlantılarını çözümler';
+  @override
+  String get precachePrefetchedLink => 'Ön getirilen bağlantıyı önbellekle (2–5 sn)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Oynat’a basıldığında anında başlaması için ön getirilen akışın ilk birkaç saniyesini tamponlar';
+  @override
+  String get prefetchNextEpisode => 'Sonraki bölümü ön getir ve tamponla';
+  @override
+  String get prefetchNextEpisodeDescription => 'Oynatma sonuna yaklaşırken önce etkin sunucu veya maraton grubunu kullanarak sonraki bölümü çözümler';
+  @override
+  String get cacheNextEpisodeEarly => 'Sonraki bölümü erken önbellekle (4–10 sn)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Sonraki bölüm başlamadan önce 4–10 saniyelik kısmını önceden tamponlar';
 }

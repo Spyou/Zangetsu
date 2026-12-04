@@ -6151,4 +6151,23 @@ class AppLocalizationsPt extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Pré-busca e pré-cache';
+  @override
+  String get prefetchOnTitleOpen => 'Pré-buscar links ao abrir um título';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Resolve os links do episódio em segundo plano ao abrir um título sem reproduzir automaticamente';
+  @override
+  String get precachePrefetchedLink => 'Pré-armazenar link pré-buscado (2–5 s)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Faz buffer dos primeiros segundos do stream pré-buscado para iniciar quase na hora ao tocar em Reproduzir';
+  @override
+  String get prefetchNextEpisode => 'Pré-buscar e fazer buffer do próximo episódio';
+  @override
+  String get prefetchNextEpisodeDescription => 'Resolve o próximo episódio perto do fim priorizando o servidor ativo ou o grupo de maratona';
+  @override
+  String get cacheNextEpisodeEarly => 'Armazenar próximo episódio cedo (4–10 s)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Faz buffer antecipado de 4 a 10 segundos do próximo episódio antes de começar';
 }

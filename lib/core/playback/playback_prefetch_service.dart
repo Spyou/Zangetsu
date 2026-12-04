@@ -1,0 +1,682 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/video_source.dart';
+import '../provider/provider_manager.dart';
+import '../repository/catalogue_repository.dart';
+import '../repository/source_repository.dart';
+import '../stremio/stremio_provider.dart';
+import '../stremio/stremio_ref.dart';
+import '../torrent/torrent_util.dart';
+import '../zmode/match_store.dart';
+import '../zmode/playback_resolver.dart';
+import '../zmode/zmode_ids.dart';
+import 'playback_prefs.dart';
+import 'source_selection.dart';
+import 'title_prefs.dart';
+
+/// Slot for bounded stream pre-caching. Each slot owns at most one active task.
+enum PrecacheSlot { title, next }
+
+/// Engine-specific pre-cache backend (ExoPlayer Kotlin or Dart MPV loopback).
+abstract class StreamPrecacheBackend {
+  Future<void> precache({
+    required PrecacheSlot slot,
+    required VideoSource source,
+    required int targetSeconds,
+    required int maxBytes,
+  });
+
+  Future<void> cancel(PrecacheSlot slot);
+
+  Future<void> cancelAll();
+}
+
+/// Coordinates title-open link prefetching, 2–5s pre-caching, Stremio Mode,
+/// and same-server next-episode resolution with optional 4–10s early caching.
+///
+/// Consumes [PlaybackResolver] read-only (never modifies Auto Resolve logic).
+class PlaybackPrefetchService {
+  PlaybackPrefetchService({
+    required PlaybackPrefs prefs,
+    SourceRepository? sourceRepository,
+    CatalogueRepository? catalogueRepository,
+    StremioProvider? stremioProvider,
+    PlaybackResolver? playbackResolver,
+    MatchStore? matchStore,
+    TitlePrefsStore? titlePrefs,
+    Future<T> Function<T>(Future<T> Function())? runInBackground,
+  }) : _prefs = prefs,
+       _sourceRepository = sourceRepository,
+       _catalogueRepository = catalogueRepository,
+       _stremioProvider = stremioProvider,
+       _playbackResolver = playbackResolver,
+       _matchStore = matchStore,
+       _titlePrefs = titlePrefs,
+       _runInBackground = runInBackground;
+
+  static const Duration cacheTtl = Duration(minutes: 2);
+  static const int _maxCacheEntries = 16;
+
+  /// 2–5s title-open pre-cache bounds (mobile-safe).
+  static const int titlePrecacheSeconds = 4;
+  static const int titlePrecacheMaxBytes = 4 * 1024 * 1024;
+
+  /// 4–10s early next-episode pre-cache bounds.
+  static const int nextPrecacheSeconds = 7;
+  static const int nextPrecacheMaxBytes = 8 * 1024 * 1024;
+
+  final PlaybackPrefs _prefs;
+  final SourceRepository? _sourceRepository;
+  final CatalogueRepository? _catalogueRepository;
+  final StremioProvider? _stremioProvider;
+  final PlaybackResolver? _playbackResolver;
+  final MatchStore? _matchStore;
+  final TitlePrefsStore? _titlePrefs;
+  final Future<T> Function<T>(Future<T> Function())? _runInBackground;
+
+  StreamPrecacheBackend? _backend;
+
+  /// Registers the active pre-cache backend (ExoPlayer on Android phone or
+  /// MPV loopback proxy).
+  void registerBackend(StreamPrecacheBackend? backend) {
+    if (identical(_backend, backend)) return;
+    final previous = _backend;
+    _backend = backend;
+    if (previous != null) {
+      unawaited(previous.cancelAll().catchError((_) {}));
+    }
+  }
+
+  StreamPrecacheBackend? get backend => _backend;
+
+  final Map<String, Future<List<VideoSource>>> _inFlight = {};
+  final LinkedHashMap<String, ({DateTime at, List<VideoSource> sources})>
+  _cache = LinkedHashMap();
+
+  int _titleScopeId = 0;
+  int _nextScopeId = 0;
+  String? _activeTitleKey;
+
+  /// Canonical cache key shared by title-open prefetch, pre-cache, and Play.
+  static String cacheKey({
+    required String sourceId,
+    required String episodeUrl,
+    String category = 'sub',
+    bool allowTorrent = false,
+  }) {
+    final isStremio =
+        sourceId == stremioSourceId || StremioRef.isRef(episodeUrl);
+    if (isStremio) {
+      return 'stremio|$episodeUrl|$allowTorrent';
+    }
+    if (ZmodeIds.isZ(episodeUrl) || sourceId == ZmodeIds.sourceId) {
+      return 'zm|$episodeUrl|$category';
+    }
+    return '$sourceId|$episodeUrl';
+  }
+
+  Future<T> _background<T>(Future<T> Function() fn) {
+    final runner = _runInBackground;
+    if (runner != null) return runner(fn);
+    return ProviderManager.inBackground(fn);
+  }
+
+  /// Joins any active in-flight prefetch or returns a fresh cached entry.
+  /// Returns null when nothing is cached/in-flight (caller resolves normally).
+  Future<List<VideoSource>?> joinOrCached({
+    required String sourceId,
+    required String episodeUrl,
+    String category = 'sub',
+    bool allowTorrent = false,
+  }) async {
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    final active = _inFlight[key];
+    if (active != null) {
+      final joined = await active;
+      if (joined.isNotEmpty) return joined;
+    }
+    final hit = _cache[key];
+    if (hit != null) {
+      if (DateTime.now().difference(hit.at) < cacheTtl &&
+          hit.sources.isNotEmpty) {
+        return hit.sources;
+      }
+      _cache.remove(key);
+    }
+    return null;
+  }
+
+  /// Resolves [episodeUrl] while joining any active in-flight prefetch for the
+  /// exact same cache key. Never cancels an active prefetch; falls back
+  /// transparently to [freshResolve] if cached/prefetched links are empty or
+  /// fail.
+  Future<List<VideoSource>> resolveOrJoin({
+    required String sourceId,
+    required String episodeUrl,
+    required Future<List<VideoSource>> Function() freshResolve,
+    String category = 'sub',
+    bool allowTorrent = false,
+  }) async {
+    final cached = await joinOrCached(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    if (cached != null && cached.isNotEmpty) return cached;
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    final active = _inFlight[key];
+    if (active != null) {
+      final joined = await active;
+      if (joined.isNotEmpty) return joined;
+    }
+    final future = freshResolve();
+    _inFlight[key] = future;
+    try {
+      final resolved = await future;
+      if (resolved.isNotEmpty && identical(_inFlight[key], future)) {
+        _putCache(key, resolved);
+      }
+      return resolved;
+    } finally {
+      if (identical(_inFlight[key], future)) {
+        _inFlight.remove(key);
+      }
+    }
+  }
+
+  /// Drops cached and in-flight entries for [episodeUrl] (used on Retry / Reload).
+  void invalidate({
+    required String sourceId,
+    required String episodeUrl,
+    String category = 'sub',
+    bool allowTorrent = false,
+  }) {
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    _cache.remove(key);
+    _inFlight.remove(key);
+    if (sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) {
+      _stremioProvider?.invalidatePrefetch(episodeUrl);
+    }
+    if (sourceId != ZmodeIds.sourceId && !ZmodeIds.isZ(episodeUrl)) {
+      _sourceRepository?.invalidateSources(
+        episodeUrl,
+        sourceId: sourceId,
+        includePrefetch: true,
+      );
+    }
+  }
+
+  /// Title-open background prefetch (fetch only — never auto-plays).
+  ///
+  /// When [PlaybackPrefs.precachePrefetchedLink] is enabled, also starts a
+  /// bounded 2–5s pre-cache of the predicted default/remembered stream.
+  Future<void> prefetchTitleEpisode({
+    required String sourceId,
+    required String episodeUrl,
+    required String showUrl,
+    String category = 'sub',
+    List<String> availableCategories = const [],
+    bool allowTorrent = false,
+    bool isLive = false,
+  }) async {
+    if (isLive || !_prefs.autoPrefetchOnTitleOpen) return;
+
+    final titleIdentity = '$sourceId|$showUrl|$episodeUrl|$category';
+    if (_activeTitleKey != titleIdentity) {
+      _titleScopeId++;
+      _activeTitleKey = titleIdentity;
+      // Cancel any previous title's 2–5s pre-cache when switching titles.
+      unawaited(
+        _backend?.cancel(PrecacheSlot.title).catchError((_) {}) ??
+            Future<void>.value(),
+      );
+    }
+    final scope = _titleScopeId;
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+
+    List<VideoSource> sources = const [];
+    final warm = await joinOrCached(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    if (warm != null && warm.isNotEmpty) {
+      sources = warm;
+    } else {
+      final future = _fetchTitleSources(
+        sourceId: sourceId,
+        episodeUrl: episodeUrl,
+        showUrl: showUrl,
+        category: category,
+        allowTorrent: allowTorrent,
+      );
+      if (future == null) return;
+      _inFlight[key] = future;
+      try {
+        sources = await future;
+        if (sources.isNotEmpty && identical(_inFlight[key], future)) {
+          _putCache(key, sources);
+        }
+      } catch (_) {
+        sources = const [];
+      } finally {
+        if (identical(_inFlight[key], future)) {
+          _inFlight.remove(key);
+        }
+      }
+    }
+
+    if (sources.isEmpty ||
+        scope != _titleScopeId ||
+        !_prefs.precachePrefetchedLink) {
+      return;
+    }
+
+    final pick = pickPredictedSource(
+      sources: sources,
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      showUrl: showUrl,
+      category: category,
+      availableCategories: availableCategories,
+    );
+    if (pick == null || !_isPrecacheable(pick)) return;
+    if (scope != _titleScopeId || !_prefs.precachePrefetchedLink) return;
+    try {
+      await _backend?.precache(
+        slot: PrecacheSlot.title,
+        source: pick,
+        targetSeconds: titlePrecacheSeconds,
+        maxBytes: titlePrecacheMaxBytes,
+      );
+    } catch (_) {
+      // Pre-cache is strictly best-effort.
+    }
+  }
+
+  Future<List<VideoSource>>? _fetchTitleSources({
+    required String sourceId,
+    required String episodeUrl,
+    required String showUrl,
+    required String category,
+    required bool allowTorrent,
+  }) {
+    if (sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) {
+      final stremio = _stremioProvider;
+      if (stremio == null) return null;
+      return _background(
+        () => stremio
+            .getVideoSources(
+              episodeUrl,
+              fast: true,
+              allowTorrent: allowTorrent,
+            )
+            .catchError((_) => <VideoSource>[]),
+      );
+    }
+    if (sourceId == ZmodeIds.sourceId || ZmodeIds.isZ(episodeUrl)) {
+      final resolver = _playbackResolver;
+      final canonical = ZmodeIds.parseShow(showUrl);
+      final hasMatch =
+          canonical != null &&
+          ((_matchStore?.bestFor(canonical) != null) ||
+              (resolver?.resolvedSourceId(episodeUrl, category: category) !=
+                  null));
+      if (!hasMatch) return null;
+      if (resolver != null) {
+        return _background(
+          () => resolver
+              .resolveForPlayback(episodeUrl, fast: true, category: category)
+              .then((r) => r.streams)
+              .catchError((_) => <VideoSource>[]),
+        );
+      }
+      final cat = _catalogueRepository;
+      if (cat == null) return null;
+      return _background(
+        () => cat
+            .sources(episodeUrl, sourceId: sourceId, fast: true)
+            .catchError((_) => <VideoSource>[]),
+      );
+    }
+    final repo = _sourceRepository;
+    if (repo != null) {
+      return _background(
+        () => repo
+            .sources(episodeUrl, sourceId: sourceId, fast: true)
+            .catchError((_) => <VideoSource>[]),
+      );
+    }
+    final cat = _catalogueRepository;
+    if (cat == null) return null;
+    return _background(
+      () => cat
+          .sources(episodeUrl, sourceId: sourceId, fast: true)
+          .catchError((_) => <VideoSource>[]),
+    );
+  }
+
+  /// Resolves or prefetches the next episode with **Same-Server / Provider /
+  /// `bingeGroup` Priority First**, falling back to the active extension /
+  /// Stremio / read-only Auto Resolve ONLY when the active server lacks it.
+  ///
+  /// When [allowEarlyCache] is true and [PlaybackPrefs.cacheNextEpisodeEarly]
+  /// is enabled, pre-caches 4–10s of the winning next-episode stream.
+  Future<List<VideoSource>> prefetchNextEpisode({
+    required String sourceId,
+    required String nextEpisodeUrl,
+    String? currentEpisodeUrl,
+    String? showUrl,
+    String category = 'sub',
+    List<String> availableCategories = const [],
+    VideoSource? activeSource,
+    bool allowTorrent = false,
+    bool allowEarlyCache = true,
+    bool force = false,
+  }) async {
+    if (!force && !_prefs.prefetchNextEpisode) return const [];
+
+    final scope = ++_nextScopeId;
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: nextEpisodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+
+    final warm = await joinOrCached(
+      sourceId: sourceId,
+      episodeUrl: nextEpisodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    List<VideoSource> resolved;
+    if (warm != null && warm.isNotEmpty) {
+      resolved = warm;
+    } else {
+      final future = _resolveNextWithSameServerPriority(
+        sourceId: sourceId,
+        nextEpisodeUrl: nextEpisodeUrl,
+        currentEpisodeUrl: currentEpisodeUrl,
+        showUrl: showUrl,
+        category: category,
+        activeSource: activeSource,
+        allowTorrent: allowTorrent,
+      );
+      _inFlight[key] = future;
+      try {
+        resolved = await future;
+        if (resolved.isNotEmpty && identical(_inFlight[key], future)) {
+          _putCache(key, resolved);
+        }
+      } catch (_) {
+        resolved = const [];
+      } finally {
+        if (identical(_inFlight[key], future)) {
+          _inFlight.remove(key);
+        }
+      }
+    }
+
+    if (resolved.isEmpty ||
+        !allowEarlyCache ||
+        scope != _nextScopeId ||
+        !_prefs.cacheNextEpisodeEarly) {
+      return resolved;
+    }
+
+    final pick = pickPredictedSource(
+      sources: resolved,
+      sourceId: sourceId,
+      episodeUrl: nextEpisodeUrl,
+      showUrl: showUrl,
+      category: category,
+      availableCategories: availableCategories,
+      activeSource: activeSource,
+    );
+    if (pick != null &&
+        _isPrecacheable(pick) &&
+        scope == _nextScopeId &&
+        _prefs.cacheNextEpisodeEarly) {
+      try {
+        await _backend?.precache(
+          slot: PrecacheSlot.next,
+          source: pick,
+          targetSeconds: nextPrecacheSeconds,
+          maxBytes: nextPrecacheMaxBytes,
+        );
+      } catch (_) {
+        // Early next-episode cache is best-effort.
+      }
+    }
+    return resolved;
+  }
+
+  Future<List<VideoSource>> _resolveNextWithSameServerPriority({
+    required String sourceId,
+    required String nextEpisodeUrl,
+    String? currentEpisodeUrl,
+    String? showUrl,
+    required String category,
+    VideoSource? activeSource,
+    required bool allowTorrent,
+  }) async {
+    final isStremio =
+        sourceId == stremioSourceId || StremioRef.isRef(nextEpisodeUrl);
+    if (isStremio) {
+      final stremio = _stremioProvider;
+      if (stremio == null) return const [];
+      final rememberedGroup =
+          activeSource?.bingeGroup ??
+          (showUrl != null && showUrl.isNotEmpty
+              ? _titlePrefs?.stremioBingeGroup(showUrl)
+              : null);
+      // 1. Same addon / bingeGroup first — no fan-out to other addons.
+      final sameServer = await stremio
+          .resolveSameServerNext(
+            nextEpisodeUrl,
+            bingeGroup: rememberedGroup,
+            label: activeSource?.label,
+            streamUrl: activeSource?.url,
+            allowTorrent: allowTorrent,
+          )
+          .catchError((_) => <VideoSource>[]);
+      if (sameServer.isNotEmpty) return sameServer;
+      // 2. Fallback only if missing or failed.
+      return stremio
+          .getVideoSources(
+            nextEpisodeUrl,
+            fast: true,
+            allowTorrent: allowTorrent,
+          )
+          .catchError((_) => <VideoSource>[]);
+    }
+
+    if (sourceId == ZmodeIds.sourceId || ZmodeIds.isZ(nextEpisodeUrl)) {
+      final resolver = _playbackResolver;
+      if (resolver != null) {
+        final canonical = ZmodeIds.parseShow(showUrl ?? '');
+        final activeWinnerId =
+            (currentEpisodeUrl != null
+                ? resolver.resolvedSourceId(
+                    currentEpisodeUrl,
+                    category: category,
+                  )
+                : null) ??
+            (canonical != null ? _matchStore?.bestFor(canonical)?.sourceId : null);
+        // 1. Same active winning provider first (read-only Auto Resolve).
+        if (activeWinnerId != null && activeWinnerId.isNotEmpty) {
+          final sameProvider = await resolver
+              .sourcesFrom(
+                nextEpisodeUrl,
+                activeWinnerId,
+                fast: true,
+                category: category,
+              )
+              .catchError((_) => <VideoSource>[]);
+          if (sameProvider.isNotEmpty) return sameProvider;
+        }
+        // 2. Fallback to Auto Resolve sweep only if current provider lacked it.
+        return resolver
+            .resolveForPlayback(nextEpisodeUrl, fast: true, category: category)
+            .then((r) => r.streams)
+            .catchError((_) => <VideoSource>[]);
+      }
+      final cat = _catalogueRepository;
+      if (cat == null) return const [];
+      return cat
+          .sources(nextEpisodeUrl, sourceId: sourceId, fast: true)
+          .catchError((_) => <VideoSource>[]);
+    }
+
+    // Standard single-source extension: resolve from active sourceId.
+    final repo = _sourceRepository;
+    if (repo != null) {
+      return repo
+          .sources(nextEpisodeUrl, sourceId: sourceId, fast: true)
+          .catchError((_) => <VideoSource>[]);
+    }
+    final cat = _catalogueRepository;
+    if (cat == null) return const [];
+    return cat
+        .sources(nextEpisodeUrl, sourceId: sourceId, fast: true)
+        .catchError((_) => <VideoSource>[]);
+  }
+
+  /// Picks the stream most likely to be opened by Play so 2–5s / 4–10s
+  /// pre-caching targets the exact link Play will consume.
+  VideoSource? pickPredictedSource({
+    required List<VideoSource> sources,
+    required String sourceId,
+    required String episodeUrl,
+    String? showUrl,
+    String category = 'sub',
+    List<String> availableCategories = const [],
+    VideoSource? activeSource,
+  }) {
+    if (sources.isEmpty) return null;
+    final activeBinge = activeSource?.bingeGroup;
+    if (activeBinge != null && activeBinge.isNotEmpty) {
+      for (final s in sources) {
+        if (s.bingeGroup == activeBinge) return s;
+      }
+    }
+    final activeLabel = activeSource?.label?.trim();
+    if (activeLabel != null && activeLabel.isNotEmpty) {
+      for (final s in sources) {
+        if ((s.label ?? '').trim() == activeLabel) return s;
+      }
+    }
+    if ((sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) &&
+        _titlePrefs != null) {
+      final saved = _titlePrefs.preferredStremioLink(
+        episodeUrl,
+        sources,
+        showUrl: showUrl,
+      );
+      if (saved != null) return saved;
+    }
+    if (showUrl != null && showUrl.isNotEmpty && _titlePrefs != null) {
+      final savedLabel = _titlePrefs.sourceLabel(sourceId, showUrl);
+      if (savedLabel != null && savedLabel.isNotEmpty) {
+        for (final s in sources) {
+          if ((s.label ?? '').trim() == savedLabel) return s;
+        }
+      }
+    }
+    final preferKind = availableCategories.length > 1
+        ? (category == 'dub' ? AudioKind.dub : AudioKind.sub)
+        : AudioKind.unknown;
+    final preferQuality =
+        (showUrl != null && showUrl.isNotEmpty
+            ? _titlePrefs?.quality(sourceId, showUrl)
+            : null) ??
+        _prefs.defaultQuality;
+    return pickDefault(
+      sources,
+      prefer: preferKind,
+      preferQuality: preferQuality,
+    );
+  }
+
+  /// Immediately cancels any pending/active title-open pre-cache.
+  Future<void> cancelTitlePrefetch() {
+    _titleScopeId++;
+    _activeTitleKey = null;
+    return _backend?.cancel(PrecacheSlot.title).catchError((_) {}) ??
+        Future<void>.value();
+  }
+
+  /// Immediately cancels any pending/active early next-episode pre-cache.
+  Future<void> cancelNextPrecache() {
+    _nextScopeId++;
+    return _backend?.cancel(PrecacheSlot.next).catchError((_) {}) ??
+        Future<void>.value();
+  }
+
+  /// Cancels all active pre-caches across both slots.
+  Future<void> cancelAllPrecaches() {
+    _titleScopeId++;
+    _nextScopeId++;
+    _activeTitleKey = null;
+    return _backend?.cancelAll().catchError((_) {}) ?? Future<void>.value();
+  }
+
+  /// Called when the user toggles "Pre-cache prefetched link (2–5s)".
+  Future<void> onPrecachePrefetchedLinkChanged(bool enabled) async {
+    await _prefs.setPrecachePrefetchedLink(enabled);
+    if (!enabled) await cancelTitlePrefetch();
+  }
+
+  /// Called when the user toggles "Cache next episode early (4–10s)".
+  Future<void> onCacheNextEpisodeEarlyChanged(bool enabled) async {
+    await _prefs.setCacheNextEpisodeEarly(enabled);
+    if (!enabled) await cancelNextPrecache();
+  }
+
+  static bool _isPrecacheable(VideoSource s) {
+    if (s.isDrm || s.container == SourceContainer.torrent) return false;
+    if (isTorrentUrl(s.url)) return false;
+    final uri = Uri.tryParse(s.url);
+    final scheme = uri?.scheme.toLowerCase() ?? '';
+    return scheme == 'http' || scheme == 'https';
+  }
+
+  void _putCache(String key, List<VideoSource> sources) {
+    if (_cache.length >= _maxCacheEntries) {
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[key] = (at: DateTime.now(), sources: sources);
+  }
+
+  @visibleForTesting
+  int get cacheSize => _cache.length;
+
+  @visibleForTesting
+  int get inFlightCount => _inFlight.length;
+}

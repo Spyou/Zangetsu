@@ -2862,5 +2862,14 @@
 	"shaderTierHighHeavy": "Carte graphique haut de gamme — plus lourde, plus performante",
 	"closeConfirmDoubleBackLabel": "Retour arrière — appuyez deux fois sur la touche retour pour quitter",
 	"closeConfirmAskLabel": "Confirmation de fermeture — demandez avant de partir",
-	"closeConfirmExitImmediatelyLabel": "Fermer directement — sortir immédiatement"
+	"closeConfirmExitImmediatelyLabel": "Fermer directement — sortir immédiatement",
+	"bufferSectionPrefetch": "Préchargement & pré-mise en cache",
+	"prefetchOnTitleOpen": "Précharger les liens à l’ouverture d’un titre",
+	"prefetchOnTitleOpenDescription": "Résoudre les liens de l’épisode en arrière-plan à l’ouverture sans lecture automatique",
+	"precachePrefetchedLink": "Pré-cacher le lien préchargé (2–5 s)",
+	"precachePrefetchedLinkDescription": "Mettre en mémoire tampon les premières secondes du flux préchargé pour démarrer quasi instantanément",
+	"prefetchNextEpisode": "Précharger et tamponner l’épisode suivant",
+	"prefetchNextEpisodeDescription": "Résoudre l’épisode suivant en fin de lecture en priorisant le serveur actif ou le groupe de visionnage",
+	"cacheNextEpisodeEarly": "Mettre en cache l’épisode suivant tôt (4–10 s)",
+	"cacheNextEpisodeEarlyDescription": "Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage"
 }

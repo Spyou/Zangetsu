@@ -414,10 +414,17 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         seed = null;
         return Future.value([picked]);
       }
-      return sl<CatalogueRepository>().sources(
+      final fresh = () => sl<CatalogueRepository>().sources(
         u,
         sourceId: widget.item.sourceId,
         fast: true,
+      );
+      if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
+      return sl<PlaybackPrefetchService>().resolveOrJoin(
+        sourceId: widget.item.sourceId,
+        episodeUrl: u,
+        category: launchCategory,
+        freshResolve: fresh,
       );
     }
 
@@ -815,6 +822,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     final resume = _resumeTarget(eps);
     final resumeIdx = resume.index;
     if (eps.isNotEmpty &&
+        !detail.isLive &&
         detail.type != ProviderType.manga &&
         detail.type != ProviderType.novel) {
       widget.onPrefetchEpisode?.call(eps[resumeIdx].url);

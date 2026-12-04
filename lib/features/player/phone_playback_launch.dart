@@ -26,6 +26,7 @@ import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
 import '../../core/playback/title_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/source_selection.dart';
@@ -630,6 +631,7 @@ class PhoneNativePlayer {
   static PhonePlaybackFailure? _pendingEngineFailure;
   static bool _forceInitialResume = false;
   static final _engineSources = <int, List<VideoSource>>{};
+  static final _activeSources = <int, VideoSource>{};
   static (int, int, String, Episode)? _mirrorPollScope;
 
   static List<VideoSource> _rememberEngineSources(
@@ -722,6 +724,7 @@ class PhoneNativePlayer {
     _forceInitialResume = forceInitialResume;
     _pendingEngineFailure = null;
     _engineSources.clear();
+    _activeSources.clear();
     _mirrorPollScope = null;
     _resolve = resolveSources;
     _resolveDownloaded = resolveDownloadedSources;
@@ -1814,6 +1817,14 @@ class PhoneNativePlayer {
         final existing = cached ?? const <VideoSource>[];
         List<VideoSource> arrivals = const [];
         if (refresh) {
+          if (sl.isRegistered<PlaybackPrefetchService>()) {
+            sl<PlaybackPrefetchService>().invalidate(
+              sourceId: _sourceId,
+              episodeUrl: tvEpisodeUrl(ep.url, requestCategory),
+              category: requestCategory,
+              allowTorrent: false,
+            );
+          }
           try {
             if (sl.isRegistered<CatalogueRepository>()) {
               arrivals = await sl<CatalogueRepository>()
@@ -1975,6 +1986,7 @@ class PhoneNativePlayer {
         }
         _pendingEngineFailure = null;
         _engineSources.clear();
+        _activeSources.clear();
         _onEngineFallback = null;
         _engineFallback = null;
         if (_closed?.isCompleted == false) _closed!.complete(args);
@@ -1982,6 +1994,9 @@ class PhoneNativePlayer {
         phoneNativeStarted.value = false;
         phoneNativeInFront.value = false;
         _prefetchedEpisodes.clear();
+        if (sl.isRegistered<PlaybackPrefetchService>()) {
+          unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
+        }
         _downloadChoice = null;
         _downloadToken++;
         return null;
@@ -2098,6 +2113,7 @@ class PhoneNativePlayer {
     final src0 = seed == null ? _pickSource(prepared, ep) : prepared.first;
     if (src0 == null) return null;
     var src = src0;
+    _activeSources[index] = src;
     // Keyless auto-download for subtitle-less sources: the native player has
     // no fetch of its own, so mirror the built-in player's silent fallback
     // here at resolve time (URL-handed, like the TV player — no temp files).
@@ -2186,6 +2202,10 @@ class PhoneNativePlayer {
 
   static void _preheatNearEnd(Map<String, dynamic>? args) {
     if (_peek || _closed?.isCompleted != false || args == null) return;
+    if (sl.isRegistered<PlaybackPrefs>() &&
+        !sl<PlaybackPrefs>().prefetchNextEpisode) {
+      return;
+    }
     final index = (args['index'] as num?)?.toInt() ?? -1;
     final position = (args['positionMs'] as num?)?.toInt() ?? 0;
     final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
@@ -2196,6 +2216,24 @@ class PhoneNativePlayer {
       return;
     }
     if (!_prefetchedEpisodes.add((index, _category))) return;
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      unawaited(
+        sl<PlaybackPrefetchService>()
+            .prefetchNextEpisode(
+              sourceId: _sourceId,
+              nextEpisodeUrl: tvEpisodeUrl(_episodes[index + 1].url, _category),
+              currentEpisodeUrl: tvEpisodeUrl(_episodes[index].url, _category),
+              showUrl: _showUrl,
+              category: _category,
+              availableCategories: _availableCategories,
+              activeSource: _activeSources[index],
+              allowTorrent: false,
+              allowEarlyCache: true,
+            )
+            .catchError((_) => const <VideoSource>[]),
+      );
+      return;
+    }
     unawaited(
       _resolveSources(
         _episodes[index + 1],
@@ -2301,6 +2339,15 @@ class PhoneNativePlayer {
       }
     }
     try {
+      if (sl.isRegistered<PlaybackPrefetchService>()) {
+        return await sl<PlaybackPrefetchService>().resolveOrJoin(
+          sourceId: _sourceId,
+          episodeUrl: url,
+          category: _category,
+          allowTorrent: false,
+          freshResolve: () => _resolve!(url),
+        );
+      }
       return await _resolve!(url);
     } catch (e) {
       debugPrint('[PhoneNativePlayer] resolve failed · $e');

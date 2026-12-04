@@ -2042,6 +2042,7 @@ class PhonePlayerActivity : Activity() {
             } else 0
             dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
         }
+        dataSource = PhonePlaybackCache.precacheWrap(dataSource, headers)
         val sourceFactory = DefaultMediaSourceFactory(dataSource)
         // ClearKey DRM (CENC/DASH live channels). Same setup the TV player uses;
         // streams without keys skip this and play exactly as before.
@@ -4750,6 +4751,7 @@ class PhonePlayerActivity : Activity() {
             PhonePlaybackCache.release()
             playbackDiskCache = null
         }
+        PhonePlaybackCache.cancelPrecache("next")
         super.onDestroy()
     }
 

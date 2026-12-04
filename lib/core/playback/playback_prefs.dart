@@ -1291,4 +1291,39 @@ class PlaybackPrefs {
       _box.get('autoDownloadSubtitles', defaultValue: true) as bool;
   Future<void> setAutoDownloadSubtitles(bool value) =>
       _box.put('autoDownloadSubtitles', value);
+
+  // ── Link prefetching & pre-caching ────────────────────────────────────────
+
+  /// Automatically prefetch stream links in the background when opening a
+  /// title (fetch only — never auto-plays). On by default.
+  bool get autoPrefetchOnTitleOpen => Hive.isBoxOpen(boxName)
+      ? _box.get('autoPrefetchOnTitleOpen', defaultValue: true) as bool
+      : true;
+  Future<void> setAutoPrefetchOnTitleOpen(bool value) =>
+      _box.put('autoPrefetchOnTitleOpen', value);
+
+  /// Proactively pre-cache 2–5 seconds of a prefetched stream in the
+  /// background (bounded memory, cancelled immediately on navigation away).
+  /// On by default.
+  bool get precachePrefetchedLink => Hive.isBoxOpen(boxName)
+      ? _box.get('precachePrefetchedLink', defaultValue: true) as bool
+      : true;
+  Future<void> setPrecachePrefetchedLink(bool value) =>
+      _box.put('precachePrefetchedLink', value);
+
+  /// Resolve and buffer the next episode's stream near the end of the current
+  /// episode, prioritising the active server / bingeGroup first. On by default.
+  bool get prefetchNextEpisode => Hive.isBoxOpen(boxName)
+      ? _box.get('prefetchNextEpisode', defaultValue: true) as bool
+      : true;
+  Future<void> setPrefetchNextEpisode(bool value) =>
+      _box.put('prefetchNextEpisode', value);
+
+  /// Proactively pre-cache 4–10 seconds of the next episode before it starts.
+  /// Optional; off by default.
+  bool get cacheNextEpisodeEarly => Hive.isBoxOpen(boxName)
+      ? _box.get('cacheNextEpisodeEarly', defaultValue: false) as bool
+      : false;
+  Future<void> setCacheNextEpisodeEarly(bool value) =>
+      _box.put('cacheNextEpisodeEarly', value);
 }

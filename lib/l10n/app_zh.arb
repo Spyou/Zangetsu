@@ -2862,5 +2862,14 @@
 	"shaderTierHighHeavy": "高端GPU——更重，更锐利",
 	"closeConfirmDoubleBackLabel": "返回 — 按两次返回键退出",
 	"closeConfirmAskLabel": "最后确认——离开前务必询问。",
-	"closeConfirmExitImmediatelyLabel": "直接关闭——立即出口"
+	"closeConfirmExitImmediatelyLabel": "直接关闭——立即出口",
+	"bufferSectionPrefetch": "预读取与预缓存",
+	"prefetchOnTitleOpen": "打开标题时自动预读取链接",
+	"prefetchOnTitleOpenDescription": "打开标题时在后台解析剧集链接，不自动播放",
+	"precachePrefetchedLink": "预缓存已预读的链接 (2–5秒)",
+	"precachePrefetchedLinkDescription": "在后台缓冲已预读流的前几秒，点击播放时几乎立即开始",
+	"prefetchNextEpisode": "预读取并缓冲下一集",
+	"prefetchNextEpisodeDescription": "接近播放结束时优先使用当前服务器或连播组解析下一集",
+	"cacheNextEpisodeEarly": "提前缓存下一集 (4–10秒)",
+	"cacheNextEpisodeEarlyDescription": "在下一集开始前主动缓冲 4–10 秒内容"
 }
