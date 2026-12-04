@@ -219,6 +219,13 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // would show through wherever Flutter doesn't paint (transitions, PiP).
         // The manifest meta-data is unchanged; we just have to read it ourselves.
         switchLaunchThemeForNormalTheme()
+        // Create (or fetch) the cached engine BEFORE super.onCreate. After Android
+        // kills the app in the background, super.onCreate restores the saved
+        // FlutterFragment straight away, and that fragment asks FlutterEngineCache
+        // for "audio_service_engine". In a fresh process nothing has put it there
+        // yet, so the app crashed on reopen ("The requested cached FlutterEngine
+        // did not exist"). getFlutterEngine only needs the application context.
+        val engine = AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         // Tracks which of our screens are resumed so the TV can tell a phone
         // remote whether the app / player is on screen.
@@ -229,8 +236,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // fragment would spin up a second FlutterEngine and run the app twice.
         val existing =
             supportFragmentManager.findFragmentByTag(TAG_FLUTTER) as? FlutterFragment
-        // The foreground media service and the fragment must use the same engine.
-        val engine = AudioServicePlugin.getFlutterEngine(this)
+        // The foreground media service and the fragment use the same engine
+        // (created above, before super.onCreate).
         // A fragment only calls configureFlutterEngine for an engine it creates
         // itself, never for a cached one — so run our channel setup by hand.
         configureFlutterEngine(engine)
