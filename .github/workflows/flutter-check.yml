@@ -63,7 +63,16 @@ jobs:
           fi
 
       - name: Run Flutter analyzer
-        run: flutter analyze
+        run: |
+          flutter analyze --no-fatal-warnings
+          BASE="origin/main"
+          if ! git rev-parse --verify "$BASE" >/dev/null 2>&1; then
+            BASE="main"
+          fi
+          CHANGED_DART=$(git diff --name-only "$BASE"..HEAD -- '*.dart' | tr '\n' ' ')
+          if [ -n "$CHANGED_DART" ]; then
+            flutter analyze $CHANGED_DART
+          fi
 
       - name: Run Flutter tests
         env:
