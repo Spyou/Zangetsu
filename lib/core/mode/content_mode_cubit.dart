@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
 
+import '../app_mode.dart';
 import '../di/injector.dart';
 import '../repository/source_repository.dart';
 import '../state/active_source_cubit.dart';
@@ -25,6 +26,11 @@ class ContentModeCubit extends Cubit<ContentMode> {
   }
 
   static ContentMode _restore(Box box) {
+    // The TV is video-only: a manga or novel mode saved before those modes
+    // were removed from the TV must not come back.
+    if (sl.isRegistered<AppMode>() && sl<AppMode>().isTv) {
+      return ContentMode.anime;
+    }
     final stored = box.get('mode') as String?;
     if (stored == null) return ContentMode.anime;
     try {
