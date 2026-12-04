@@ -683,9 +683,11 @@ class _HubTvViewState extends State<_HubTvView> {
             Expanded(
               child: FocusTraversalGroup(
                 child: ListView(
-                  // Focus rings scale slightly past the card; don't clip them.
-                  clipBehavior: Clip.none,
-                  padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+                  // Clip to the list's own box: the page is a little taller than
+                  // the TV screen, so it scrolls, and unclipped rows slid over the
+                  // header and hid Back and the title. The top/side padding
+                  // leaves room for the focus ring instead.
+                  padding: const EdgeInsets.fromLTRB(40, 12, 40, 48),
                   children: [
                     if (mangayomi != null)
                       row(
