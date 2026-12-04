@@ -275,8 +275,10 @@ class _AniScreenTvInstalledList extends StatelessWidget {
         };
         return BlocBuilder<ActiveSourceCubit, String>(
           builder: (context, activeId) => ListView.builder(
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+            // Clipped, so rows scrolled up never cover Back and the title;
+            // the top inset leaves room for the focused row's outline.
+            clipBehavior: Clip.hardEdge,
+            padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
             // Rows a little past the screen edge are ready before the D-pad
             // reaches them.
             cacheExtent: 400,
@@ -767,8 +769,10 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
       for (var i = 0; i < lines.length; i++) _keyOf(lines[i]): i + 1,
     };
     return ListView.builder(
-      clipBehavior: Clip.none,
-      padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+      // Clipped, so rows scrolled up never cover Back and the title;
+      // the top inset leaves room for the focused row's outline.
+      clipBehavior: Clip.hardEdge,
+      padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
       // Rows a little past the screen edge are ready before the D-pad
       // reaches them.
       cacheExtent: 400,

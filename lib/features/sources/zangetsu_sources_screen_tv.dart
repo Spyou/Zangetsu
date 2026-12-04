@@ -317,8 +317,10 @@ class _ZTvInstalledListState extends State<_ZTvInstalledList> {
       builder: (context, state) {
         final lines = _lines(context, state);
         return ListView.builder(
-          clipBehavior: Clip.none,
-          padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+          // Clipped, so rows scrolled up never cover Back and the title;
+          // the top inset leaves room for the focused row's outline.
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
           // Rows a little past the screen edge are ready before the D-pad
           // reaches them.
           cacheExtent: 400,
@@ -737,8 +739,10 @@ class _ZTvReposListState extends State<_ZTvReposList> {
           }
         }
         return ListView.builder(
-          clipBehavior: Clip.none,
-          padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
+          // Clipped, so rows scrolled up never cover Back and the title;
+          // the top inset leaves room for the focused row's outline.
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
           cacheExtent: 400,
           itemCount: lines.length + 1,
           itemBuilder: (context, i) {
