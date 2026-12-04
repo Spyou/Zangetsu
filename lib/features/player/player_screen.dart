@@ -1717,7 +1717,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       AppLogger.instance.logError(e, st);
       if (await _recoverUnavailableNative()) return;
       if (!mounted) return;
-      Navigator.of(context).maybePop();
+      Navigator.maybeOf(context)?.maybePop();
     }
   }
 
@@ -2214,8 +2214,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       dockedPlayer.value = null;
       return;
     }
-    final nav = Navigator.of(context);
-    if (nav.canPop()) nav.pop();
+    final nav = Navigator.maybeOf(context);
+    if (nav != null && nav.canPop()) nav.pop();
   }
 
   // A user-initiated close (back button, system back, cast-panel back). Applies
