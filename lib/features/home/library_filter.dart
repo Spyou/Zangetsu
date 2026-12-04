@@ -4,6 +4,7 @@ import 'package:hive/hive.dart';
 import '../../core/models/watch_status.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/playback/category_store.dart';
+import '../../core/profiles/profile_scope.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
 import 'cubit/my_list_cubit.dart';
@@ -107,8 +108,7 @@ class LibraryCategoryCounts {
 }
 
 /// The order My List's first tabs show in until the user rearranges them:
-/// Watching leads, then All. Only these ids can be rearranged; category and
-/// custom-list tabs keep their own order after them.
+/// Watching leads, then All, until the user arranges their tabs.
 const defaultLibraryTabIds = [
   'status:watching',
   'all',
@@ -125,22 +125,33 @@ class LibraryTabPrefs {
   static Box? get _box =>
       Hive.isBoxOpen('ui_prefs') ? Hive.box('ui_prefs') : null;
 
-  static List<String> get order {
-    final saved = ((_box?.get(_key) as List?) ?? const [])
+  static List<String> order({String profileId = kDefaultProfileId}) {
+    final ownOrder = _box?.get(profileScopedKey(profileId, _key)) as List?;
+    final saved = (ownOrder ?? (_box?.get(_key) as List?) ?? const [])
         .whereType<String>()
-        .where(defaultLibraryTabIds.contains)
-        .toList();
-    // Ids the saved list lacks (none today) fall in at their default spot.
+        .where(
+          (id) =>
+              defaultLibraryTabIds.contains(id) ||
+              (ownOrder != null && id.startsWith('cat:')),
+        )
+        .toSet();
+    // New built-in tabs follow the saved tabs.
     return [...saved, ...defaultLibraryTabIds.where((i) => !saved.contains(i))];
   }
 
-  static Future<void> save(List<String> ids) async => _box?.put(_key, ids);
+  static Future<void> save(
+    List<String> ids, {
+    String profileId = kDefaultProfileId,
+  }) async => _box?.put(profileScopedKey(profileId, _key), ids);
 }
 
-/// Puts the rearrangeable tabs (All + statuses) in the saved order; every
-/// other tab keeps its place after them.
-List<T> orderLibraryTabs<T>(List<T> tabs, String Function(T) idOf) {
-  final order = LibraryTabPrefs.order;
+/// Applies the saved order, followed by tabs the user hasn't arranged yet.
+List<T> orderLibraryTabs<T>(
+  List<T> tabs,
+  String Function(T) idOf, {
+  String profileId = kDefaultProfileId,
+}) {
+  final order = LibraryTabPrefs.order(profileId: profileId);
   final head = tabs.where((t) => order.contains(idOf(t))).toList()
     ..sort((a, b) => order.indexOf(idOf(a)).compareTo(order.indexOf(idOf(b))));
   return [...head, ...tabs.where((t) => !order.contains(idOf(t)))];
