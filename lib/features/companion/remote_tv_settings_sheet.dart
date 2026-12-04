@@ -315,8 +315,9 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
         ),
         Container(
           decoration: BoxDecoration(
-            // Glass card, like the list sheets' rows.
-            color: const Color(0x17FFFFFF),
+            // A faint card: the sheet keeps the list sheets' dark
+            // background, with only the rows' edges marked.
+            color: const Color(0x08FFFFFF),
             border: Border.all(color: const Color(0x12FFFFFF)),
             borderRadius: BorderRadius.circular(20),
           ),
@@ -567,7 +568,7 @@ class _RemoteTvSettingsSheetState extends State<RemoteTvSettingsSheet> {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: hex == current
-                              ? AppColors.accent
+                              ? Colors.white
                               : AppColors.hairline,
                           width: 2,
                         ),
@@ -727,13 +728,16 @@ class _SettingSliderState extends State<_SettingSlider> {
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: enabled ? AppColors.accentSoft : AppColors.hairline,
+                  // Glass value pill, like the list sheets' rows.
+                  color: enabled
+                      ? const Color(0x17FFFFFF)
+                      : AppColors.hairline,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   widget.format(value),
                   style: AppText.body.copyWith(
-                    color: enabled ? AppColors.accent : AppColors.textSecondary,
+                    color: enabled ? Colors.white : AppColors.textSecondary,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -743,10 +747,16 @@ class _SettingSliderState extends State<_SettingSlider> {
           ),
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              activeTrackColor: AppColors.accent,
-              thumbColor: AppColors.accent,
-              inactiveTrackColor: AppColors.hairline,
-              overlayColor: AppColors.accentSoft,
+              // White, like the selected rows of the list sheets.
+              activeTrackColor: Colors.white,
+              thumbColor: Colors.white,
+              inactiveTrackColor: const Color(0x26FFFFFF),
+              overlayColor: const Color(0x1FFFFFFF),
+              valueIndicatorColor: Colors.white,
+              valueIndicatorTextStyle: AppText.caption.copyWith(
+                color: const Color(0xFF0B0B0F),
+                fontWeight: FontWeight.w700,
+              ),
               trackHeight: 4,
             ),
             child: Slider(
