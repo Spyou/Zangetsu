@@ -98,27 +98,56 @@ class _PersonPageTv extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // The show's art fills the whole screen, dimmed evenly so the
+          // header reads anywhere, and a little more towards the rows.
           art,
-          // The person's details sit over the art, so it is dimmed a little
-          // more than on the show page.
-          ColoredBox(color: AppColors.bg.withValues(alpha: 0.35)),
+          ColoredBox(color: AppColors.bg.withValues(alpha: 0.55)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.bg.withValues(alpha: 0),
+                  AppColors.bg.withValues(alpha: 0.6),
+                ],
+                stops: const [0.35, 1],
+              ),
+            ),
+          ),
           page,
         ],
       ),
     );
   }
 
-  /// The loaded page. Only watchable titles are listed: the TV cannot open
-  /// manga or novels, so reading works are left out.
+  /// The loaded page. The header stays pinned at the top, whole, and only
+  /// the rows under it scroll: the header has nothing to focus, so when it
+  /// scrolled with the rows the first focused row pushed the portrait off
+  /// the top and Up could never bring it back. Only watchable titles are
+  /// listed: the TV cannot open manga or novels, so reading works are left
+  /// out.
   Widget _content(BuildContext context, PersonProfile p) {
     final works = tvWatchableWorks(p.works);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _header(p),
+        Expanded(child: _rows(p, works)),
+      ],
+    );
+  }
+
+  /// The scrolling part of the page: the titles row and the linked people.
+  /// Clipped at its top edge so rows scrolled up slide under the header
+  /// instead of over it.
+  Widget _rows(PersonProfile p, List<PersonWork> works) {
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 24),
-      clipBehavior: Clip.none,
+      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _header(p),
           if (works.isNotEmpty) ...[
             _label(
               person.source == PersonSource.anilistStaff
@@ -140,7 +169,8 @@ class _PersonPageTv extends StatelessWidget {
     );
   }
 
-  /// Portrait, names, the subtitle chip and up to four lines of bio.
+  /// Portrait, names, the subtitle chip and up to three lines of bio, kept
+  /// short so the rows below get most of the screen.
   Widget _header(PersonProfile p) {
     final bio = p.description;
     return Padding(
@@ -199,7 +229,7 @@ class _PersonPageTv extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     bio,
-                    maxLines: 4,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.body,
                   ),

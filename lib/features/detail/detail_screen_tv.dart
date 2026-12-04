@@ -1116,6 +1116,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                   banner: detail.banner ?? item.banner,
                   cover: coverUrl,
                   headers: coverHeaders,
+                  // The person page dims the art evenly over the whole
+                  // screen instead.
+                  edgeFades: false,
                 ),
               ),
             ),

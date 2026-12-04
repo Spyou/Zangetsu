@@ -26,6 +26,7 @@ class _TvDetailBackdrop extends StatefulWidget {
     required this.cover,
     required this.headers,
     this.scroll,
+    this.edgeFades = true,
   });
 
   /// The title, used to look up its TMDB backdrop.
@@ -43,6 +44,11 @@ class _TvDetailBackdrop extends StatefulWidget {
   /// The page scroll; the art darkens as it moves down. Null for a page
   /// that keeps the art at one shade, like the TV person page.
   final ScrollController? scroll;
+
+  /// Whether the art fades to the page colour on the left and at the bottom.
+  /// False leaves it over the whole screen, for a page that dims it evenly
+  /// itself, like the TV person page.
+  final bool edgeFades;
 
   @override
   State<_TvDetailBackdrop> createState() => _TvDetailBackdropState();
@@ -122,30 +128,32 @@ class _TvDetailBackdropState extends State<_TvDetailBackdrop> {
               if (mounted && _under != null) setState(() => _under = null);
             },
           ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                bg.withValues(alpha: 0.96),
-                bg.withValues(alpha: 0.72),
-                bg.withValues(alpha: 0),
-              ],
-              stops: const [0, 0.38, 0.72],
+        if (widget.edgeFades) ...[
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  bg.withValues(alpha: 0.96),
+                  bg.withValues(alpha: 0.72),
+                  bg.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.38, 0.72],
+              ),
             ),
           ),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: [bg, bg.withValues(alpha: 0)],
-              stops: const [0, 0.5],
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [bg, bg.withValues(alpha: 0)],
+                stops: const [0, 0.5],
+              ),
             ),
           ),
-        ),
+        ],
         // Darkens with scrolling so the rows below the info read clearly.
         if (widget.scroll case final scroll?)
           AnimatedBuilder(
