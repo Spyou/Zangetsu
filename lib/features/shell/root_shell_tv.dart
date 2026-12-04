@@ -351,7 +351,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       }
     }
     if (hasLeftInRow) {
-      pf?.focusInDirection(TraversalDirection.left);
+      // The node found to the left may not be reachable (off screen, or
+      // outside the page's own focus scope). If no move was made, this was
+      // the row's left edge after all. Use the call's result: the focus
+      // change itself only lands a microtask later.
+      final moved = pf?.focusInDirection(TraversalDirection.left) ?? false;
+      if (!moved) _openRail();
     } else {
       _openRail();
     }
