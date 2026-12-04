@@ -39,7 +39,6 @@ import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/playback_prefetch_service.dart';
 import '../../core/playback/dart_stream_precache.dart';
 import '../../core/playback/exo_precache_backend.dart';
-import '../../core/app_mode.dart';
 import 'subtitle_style.dart';
 import 'subtitle_font_service.dart';
 import 'player_lifecycle.dart';
