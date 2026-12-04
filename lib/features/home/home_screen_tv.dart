@@ -526,12 +526,23 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       }
       return;
     }
+    // The sub/dub the viewer picked for this show, else the Default audio
+    // setting. The history entry only says which version was watched last, so
+    // using it kept a show on sub after Default audio was changed to Dub.
+    final picked = sl.isRegistered<TitlePrefsStore>()
+        ? sl<TitlePrefsStore>().category(e.sourceId, e.showUrl)
+        : null;
+    final category =
+        picked ??
+        (sl.isRegistered<PlaybackPrefs>()
+            ? sl<PlaybackPrefs>().defaultCategory
+            : e.category);
     List<Episode> episodes;
     try {
       debugPrint('[tv-home] _resume · fetching episodes ...');
       episodes = await sl<CatalogueRepository>().episodes(
         e.showUrl,
-        category: e.category,
+        category: category,
         sourceId: e.sourceId,
       );
       debugPrint(
@@ -576,7 +587,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       showTitle: e.showTitle,
       cover: e.cover,
       coverHeaders: e.coverHeaders,
-      category: e.category,
+      category: category,
       malId: e.malId,
       scrobbleTitle: e.malId != null ? e.showTitle : null,
       skipOverlay: true, // source already worked — skip the "Finding…" cover
