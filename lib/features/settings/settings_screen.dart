@@ -53,6 +53,7 @@ import '../../core/state/active_source_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/locale/app_language_picker.dart';
 import '../../l10n/l10n.dart';
+import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../home/metadata_switch_sheet.dart';
 import '../home/cubit/home_cubit.dart';
@@ -1225,6 +1226,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: _pickDns,
       ),
+    // Links are for playing video; manga and novels open in the reader.
+    if (sl<ContentModeCubit>().state == ContentMode.anime)
     _SettingsEntry(
       section: SettingsSection.advanced,
       icon: Icons.list_alt_rounded,

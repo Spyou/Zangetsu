@@ -1783,9 +1783,13 @@ class _DetailViewState extends State<_DetailView>
     // Live channels have no mirrors to choose between.
     // Once a server is remembered for this title the sheet steps aside and the
     // player re-picks it; Play mirror (long-press) is how you choose again.
+    // Chapters open in the reader: there are no links to choose between.
+    final reads =
+        detail.type == ProviderType.novel || detail.type == ProviderType.manga;
     final askFirst =
         sl<PlaybackPrefs>().chooseLinkFirst &&
         !detail.isLive &&
+        !reads &&
         sl<TitlePrefsStore>().sourceLabel(
               widget.item.sourceId,
               widget.item.url,
@@ -1794,6 +1798,7 @@ class _DetailViewState extends State<_DetailView>
     // Stremio has its own links sheet (above); a remembered Stremio link falls
     // through here, and must go straight to the player, not this sheet.
     if (!toTv &&
+        !reads &&
         widget.item.sourceId != stremioSourceId &&
         initialSource == null &&
         index >= 0 &&
