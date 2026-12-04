@@ -192,7 +192,15 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
 
   Widget _ownListBody(BuildContext context) {
     return BlocBuilder<MyListCubit, List<MyListEntry>>(
-      builder: (context, entries) {
+      builder: (context, all) {
+        // The TV has no reader: saved manga or novels (from a restored
+        // backup, say) are left out.
+        final entries = [
+          for (final e in all)
+            if (e.item.type != ProviderType.manga &&
+                e.item.type != ProviderType.novel)
+              e,
+        ];
         if (entries.isEmpty) {
           return EmptyState(
             icon: Icons.bookmark_outline,
