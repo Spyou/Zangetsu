@@ -18,8 +18,41 @@ class TvProgressiveSources {
     category,
   ), () => _SourceLookup(_resolve(url, category)));
 
-  Future<List<VideoSource>> first(String url, String category) =>
-      _for(url, category).first;
+  /// The links to start playback from. Usually the first batch; but when Dub
+  /// is wanted and that batch holds only links marked Sub, waits up to
+  /// [dubWait] for the Dub links of the same sweep. Without that wait the
+  /// player started on Sub (Japanese) although the source had a dub.
+  Future<List<VideoSource>> first(
+    String url,
+    String category, {
+    Duration dubWait = const Duration(seconds: 5),
+  }) async {
+    final lookup = _for(url, category);
+    final sources = await lookup.first;
+    if (category != 'dub' ||
+        _hasDub(sources) ||
+        !sources.any((s) => s.kind == AudioKind.sub)) {
+      return sources;
+    }
+    final timer = Stopwatch()..start();
+    while (timer.elapsed < dubWait) {
+      if (_hasDub(lookup.latest)) return lookup.latest;
+      final remaining = dubWait - timer.elapsed;
+      if (poll != null) {
+        try {
+          lookup.addMirrors(await poll!(url, category).timeout(remaining));
+        } catch (_) {
+          // Keep waiting on the sweep itself until the time runs out.
+        }
+        if (_hasDub(lookup.latest)) return lookup.latest;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    return lookup.latest;
+  }
+
+  static bool _hasDub(List<VideoSource> sources) =>
+      sources.any((s) => s.kind == AudioKind.dub);
 
   Future<List<VideoSource>> latest(String url, String category) async {
     final lookup = _for(url, category);
