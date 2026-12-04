@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_marquee_text.dart';
 import 'glass_pad.dart';
 import 'remote_filters_sheet.dart';
 import 'remote_prefs.dart';
@@ -330,17 +331,15 @@ class RemotePanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    // Long show and episode names scroll sideways instead
+                    // of being cut off.
+                    TvMarqueeText(
                       state['title'] as String? ?? '',
                       style: AppText.title.copyWith(fontSize: 15),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
+                    TvMarqueeText(
                       state['episodeLabel'] as String? ?? '',
                       style: AppText.caption,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
