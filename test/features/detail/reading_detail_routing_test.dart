@@ -179,6 +179,26 @@ class _FakeResumeStore implements ResumeStore {
 class _FakeReadStore extends ReadStore {
   _FakeReadStore(this.marks);
   final Map<String, ({int pos, int total})> marks;
+  final _bookmarks = <(String, String, String)>{};
+
+  @override
+  bool isBookmarked(String sourceId, String showId, String chapterId) =>
+      _bookmarks.contains((sourceId, showId, chapterId));
+
+  @override
+  Future<void> setBookmarked(
+    String sourceId,
+    String showId,
+    String chapterId, {
+    required bool bookmarked,
+  }) async {
+    final key = (sourceId, showId, chapterId);
+    if (bookmarked) {
+      _bookmarks.add(key);
+    } else {
+      _bookmarks.remove(key);
+    }
+  }
 
   @override
   ({int pos, int total})? get(
@@ -1325,6 +1345,146 @@ void main() {
       Episode(id: 'c2', title: 'Chapter 2', url: '/c2', number: 2, date: date),
     ],
   );
+
+  testWidgets('manga chapter bookmarks toggle and filter the chapter list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = sl<ReadStore>();
+    sl.registerSingleton<SourceRepository>(
+      _StubSourceRepository(
+        novelWithDates(null).copyWith(type: ProviderType.manga),
+      ),
+    );
+    sl.registerSingleton<CatalogueRepository>(sl<SourceRepository>());
+    const manga = MediaItem(
+      id: 'test-novel',
+      title: 'Test Manga',
+      url: 'http://test/novel',
+      type: ProviderType.manga,
+      sourceId: 'test',
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: DetailScreen(item: manga, initialTab: 1)),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tapBookmark(Finder button) async {
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> toggleBookmarkFilter({required bool wasActive}) async {
+      expect(find.text('Bookmarked'), findsNothing);
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+      final menuItem = find.ancestor(
+        of: find.text('Bookmarked'),
+        matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+      );
+      expect(
+        find.descendant(
+          of: menuItem,
+          matching: find.byIcon(Icons.bookmark_border_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: menuItem,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        wasActive ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(menuItem);
+      await tester.pumpAndSettle();
+    }
+
+    await tapBookmark(find.byTooltip('Bookmark chapter').last);
+    expect(store.isBookmarked('test', manga.id, 'c2'), isTrue);
+    expect(store.get('test', manga.id, 'c2'), isNull);
+    await toggleBookmarkFilter(wasActive: false);
+    expect(find.text('Chapter 1'), findsNothing);
+    expect(find.text('Chapter 2'), findsOneWidget);
+
+    await tapBookmark(find.byTooltip('Remove chapter bookmark'));
+    expect(find.text('No bookmarked chapters'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Download chapters'));
+    await tester.pumpAndSettle();
+    expect(find.text('All 2'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    await toggleBookmarkFilter(wasActive: true);
+    expect(find.text('Chapter 1'), findsOneWidget);
+    expect(find.text('Chapter 2'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.grid_view_rounded));
+    await tester.pumpAndSettle();
+    await tester.longPress(
+      find.descendant(of: find.byType(SliverGrid), matching: find.text('2')),
+    );
+    await tester.pumpAndSettle();
+    await tapBookmark(find.text('Bookmark chapter'));
+    expect(store.isBookmarked('test', manga.id, 'c2'), isTrue);
+    expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+  });
+
+  testWidgets('Jump uses the chapter numbers shown while filtering bookmarks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const manga = MediaItem(
+      id: 'test-manga',
+      title: 'Test Manga',
+      url: 'http://test/manga',
+      type: ProviderType.manga,
+      sourceId: 'test',
+    );
+    final chapters = [
+      for (var n = 1; n <= 60; n++)
+        Episode(id: 'c$n', title: 'Chapter $n', url: '/c$n'),
+    ];
+    for (final chapter in chapters.skip(5)) {
+      await sl<ReadStore>().setBookmarked(
+        manga.sourceId,
+        manga.id,
+        chapter.id,
+        bookmarked: true,
+      );
+    }
+    sl.registerSingleton<SourceRepository>(
+      _StubSourceRepository(
+        novelWithDates(
+          null,
+        ).copyWith(id: manga.id, type: ProviderType.manga, episodes: chapters),
+      ),
+    );
+    sl.registerSingleton<CatalogueRepository>(sl<SourceRepository>());
+    await tester.pumpWidget(
+      const MaterialApp(home: DetailScreen(item: manga, initialTab: 1)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmarked'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Find episode'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '55');
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: find.byType(SliverGrid), matching: find.text('55')),
+      findsOneWidget,
+    );
+    expect(find.text('6–55'), findsOneWidget);
+  });
 
   testWidgets(
     'reading mode renders the minimal chapter row: 44×62 portrait cover, no '

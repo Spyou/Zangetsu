@@ -24,6 +24,31 @@ void main() {
     expect(s.get('js:m', 'show1', 'ch2'), isNull);
   });
 
+  test(
+    'chapter bookmarks survive reads and stay scoped to their profile',
+    () async {
+      var profile = 'first';
+      final s = ReadStore(currentProfileId: () => profile);
+      await s.setBookmarked('js:m', 'show1', 'ch1', bookmarked: true);
+      expect(s.isBookmarked('js:m', 'show1', 'ch1'), isTrue);
+      expect(s.get('js:m', 'show1', 'ch1'), isNull);
+      expect(s.finished('js:m', 'show1', 'ch1'), isFalse);
+      expect(s.isBookmarked('js:m', 'show2', 'ch1'), isFalse);
+
+      await s.save('js:m', 'show1', 'ch1', pos: 3, total: 20);
+      await s.setRead('js:m', 'show1', 'ch1', read: true);
+      expect(s.isBookmarked('js:m', 'show1', 'ch1'), isTrue);
+
+      profile = 'second';
+      expect(s.isBookmarked('js:m', 'show1', 'ch1'), isFalse);
+      profile = 'first';
+      await s.setBookmarked('js:m', 'show1', 'ch1', bookmarked: false);
+      expect(s.isBookmarked('js:m', 'show1', 'ch1'), isFalse);
+      expect(s.get('js:m', 'show1', 'ch1'), (pos: 3, total: 20));
+      expect(s.finished('js:m', 'show1', 'ch1'), isTrue);
+    },
+  );
+
   test('finished: manga last page', () async {
     final s = ReadStore();
     await s.save('js:m', 'show1', 'ch1', pos: 19, total: 20);

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../models/video_source.dart';
 import 'copy_playback_link.dart';
 import '../playback/external_player.dart';
@@ -39,6 +40,9 @@ enum EpisodeAction {
   /// browser. Reading only — for when the reader can't render it.
   openInBrowser,
 
+  /// Add or remove a manga chapter bookmark.
+  toggleBookmark,
+
   /// Ask every installed source whether it has THIS episode, and watch them
   /// answer. Different from [playMirror]: that picks between mirrors within
   /// the one source already matched, this is about which SOURCE to use at all.
@@ -71,10 +75,10 @@ Future<EpisodeAction?> showEpisodeActionSheet(
   /// chapters by an internal id has nothing to open.
   bool canOpenInBrowser = false,
 
-  /// Manga/novel. Leaves ONLY the two marking rows, reworded as read rather
-  /// than watched. Everything above them is about playback — a chapter
-  /// resolves to the reader, so there is no player to pick, no mirror to
-  /// choose, no stream to reload, and no point surveying sources for one.
+  /// Whether this manga chapter is bookmarked. Null hides the bookmark action.
+  bool? chapterBookmarked,
+
+  /// Manga/novel. Hides playback actions and labels the marking rows as read.
   bool reading = false,
 }) {
   // Without isScrollControlled a sheet is capped at 9/16 of the screen
@@ -158,6 +162,17 @@ Future<EpisodeAction?> showEpisodeActionSheet(
                       Navigator.pop(sheetContext, EpisodeAction.reloadLinks),
                 ),
               Divider(height: 1, color: AppColors.hairline),
+              if (chapterBookmarked != null)
+                _PlayerRow(
+                  icon: chapterBookmarked
+                      ? Icons.bookmark_remove_outlined
+                      : Icons.bookmark_add_outlined,
+                  label: chapterBookmarked
+                      ? sheetContext.l10n.removeChapterBookmark
+                      : sheetContext.l10n.bookmarkChapter,
+                  onTap: () =>
+                      Navigator.pop(sheetContext, EpisodeAction.toggleBookmark),
+                ),
               _PlayerRow(
                 icon: isWatched
                     ? Icons.remove_done_rounded

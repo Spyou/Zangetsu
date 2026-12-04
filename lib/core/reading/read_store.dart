@@ -35,6 +35,30 @@ class ReadStore {
   String _key(String sourceId, String showId, String chapterId) =>
       profileScopedKey(_profileId, hiveKey('$sourceId::$showId::$chapterId'));
 
+  // Separate records keep bookmarks out of resume lookups and let library
+  // backups merge them independently of reading positions.
+  String _bookmarkKey(String sourceId, String showId, String chapterId) =>
+      profileScopedKey(
+        _profileId,
+        'bookmark:${hiveKey('$sourceId::$showId::$chapterId', maxBytes: 0)}',
+      );
+
+  bool isBookmarked(String sourceId, String showId, String chapterId) =>
+      Hive.isBoxOpen(boxName) &&
+      _box.containsKey(_bookmarkKey(sourceId, showId, chapterId));
+
+  Future<void> setBookmarked(
+    String sourceId,
+    String showId,
+    String chapterId, {
+    required bool bookmarked,
+  }) {
+    final key = _bookmarkKey(sourceId, showId, chapterId);
+    return bookmarked
+        ? _box.put(key, const <String, dynamic>{})
+        : _box.delete(key);
+  }
+
   Future<void> save(
     String sourceId,
     String showId,

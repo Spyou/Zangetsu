@@ -68,6 +68,7 @@ String episodeRangeLabel(
   List<Episode> episodes,
   int rangeIndex, {
   bool reversed = false,
+  int Function(Episode)? fallbackNumber,
 }) {
   final total = episodes.length;
   if (total == 0) return '';
@@ -75,8 +76,11 @@ String episodeRangeLabel(
   final slice = episodeRangeSlice(safeRangeIndex, total, reversed: reversed);
   final start = slice.start;
   final end = slice.end - 1;
-  final fallbackStart = reversed ? total - start : start + 1;
-  final fallbackEnd = reversed ? total - end : end + 1;
+  final fallbackStart =
+      fallbackNumber?.call(episodes[start]) ??
+      (reversed ? total - start : start + 1);
+  final fallbackEnd =
+      fallbackNumber?.call(episodes[end]) ?? (reversed ? total - end : end + 1);
   return '${episodeNumLabel(episodes[start], fallbackStart)}'
       '–${episodeNumLabel(episodes[end], fallbackEnd)}';
 }

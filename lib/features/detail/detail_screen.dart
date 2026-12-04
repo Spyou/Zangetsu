@@ -1374,6 +1374,9 @@ class _DetailViewState extends State<_DetailView>
                       ? context.l10n.external
                       : prefs.externalPlayerLabel)),
       isWatched: markedDone(ep),
+      chapterBookmarked: detail.type == ProviderType.manga
+          ? read.isBookmarked(readSource, readShowId, ep.id)
+          : null,
       tracksToServices: hub.anyConnected,
       // Metadata titles only, and only when there is something to survey: a
       // source-backed title already IS one source, and a row that opens an
@@ -1385,6 +1388,14 @@ class _DetailViewState extends State<_DetailView>
     if (action == null || !mounted) return;
 
     switch (action) {
+      case EpisodeAction.toggleBookmark:
+        await read.setBookmarked(
+          readSource,
+          readShowId,
+          ep.id,
+          bookmarked: !read.isBookmarked(readSource, readShowId, ep.id),
+        );
+        if (mounted) setState(() {});
       case EpisodeAction.pickPlayer:
         final choice = await showEpisodePlayerSheet(
           context,
@@ -2993,6 +3004,7 @@ class _DetailViewState extends State<_DetailView>
           // Only a catalogue title has another source to fall back on.
           onSwitchSource: ZmodeIds.isZ(item.url) ? _switchSource : null,
           isReading: isReading,
+          canBookmarkChapters: detail.type == ProviderType.manga,
           filmMeta: _filmMeta(detail),
           filmTitle: detail.title,
           hasScheduledVideos: detail.hasScheduledVideos,

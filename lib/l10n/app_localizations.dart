@@ -399,6 +399,30 @@ abstract class AppLocalizations {
   /// **'Filter'**
   String get filter;
 
+  /// No description provided for @bookmarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarked'**
+  String get bookmarked;
+
+  /// No description provided for @bookmarkChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark chapter'**
+  String get bookmarkChapter;
+
+  /// No description provided for @removeChapterBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove chapter bookmark'**
+  String get removeChapterBookmark;
+
+  /// No description provided for @noBookmarkedChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarked chapters'**
+  String get noBookmarkedChapters;
+
   /// No description provided for @connect.
   ///
   /// In en, this message translates to:
