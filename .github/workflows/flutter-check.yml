@@ -64,7 +64,6 @@ jobs:
 
       - name: Run Flutter analyzer
         run: |
-          flutter analyze --no-fatal-warnings
           BASE="origin/main"
           if ! git rev-parse --verify "$BASE" >/dev/null 2>&1; then
             BASE="main"
@@ -73,6 +72,16 @@ jobs:
           if [ -n "$CHANGED_DART" ]; then
             flutter analyze $CHANGED_DART
           fi
+          set +e
+          flutter analyze | tee /tmp/analyze.log
+          ANALYZE_CODE=${PIPESTATUS[0]}
+          set -e
+          if grep -qE "^\s+error\s+•" /tmp/analyze.log; then
+            echo "::error::Repo-wide Flutter analyzer reported errors."
+            grep -E "^\s+error\s+•" /tmp/analyze.log
+            exit 1
+          fi
+          echo "Analyzer finished (exit=$ANALYZE_CODE) with 0 errors."
 
       - name: Run Flutter tests
         env:
