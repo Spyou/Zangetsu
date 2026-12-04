@@ -75,12 +75,17 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     setState(() => _query = query);
   }
 
-  MangayomiContentType? get _typeFilter => switch (_typeIndex) {
-    1 => MangayomiContentType.video,
-    2 => MangayomiContentType.manga,
-    3 => MangayomiContentType.novel,
-    _ => null,
-  };
+  /// Whether this is the TV app, which only lists video extensions.
+  bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+
+  MangayomiContentType? get _typeFilter => _isTv
+      ? MangayomiContentType.video
+      : switch (_typeIndex) {
+          1 => MangayomiContentType.video,
+          2 => MangayomiContentType.manga,
+          3 => MangayomiContentType.novel,
+          _ => null,
+        };
 
   Set<String> _presentLangs() => presentLangCodes([
     for (final item in _manager.installed) item.source,
@@ -138,27 +143,30 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   }
 
   Future<void> _addRepository() async {
-    final typeIndex = await showModalBottomSheet<int>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Add repository')),
-            for (final (index, label, icon) in [
-              (1, 'Anime', Icons.play_circle_outline_rounded),
-              (2, 'Manga', Icons.menu_book_rounded),
-              (3, 'Novel', Icons.auto_stories_rounded),
-            ])
-              ListTile(
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.pop(context, index),
+    // The TV only takes anime repositories, so it skips the type picker.
+    final typeIndex = _isTv
+        ? 1
+        : await showModalBottomSheet<int>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ListTile(title: Text('Add repository')),
+                  for (final (index, label, icon) in [
+                    (1, 'Anime', Icons.play_circle_outline_rounded),
+                    (2, 'Manga', Icons.menu_book_rounded),
+                    (3, 'Novel', Icons.auto_stories_rounded),
+                  ])
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(label),
+                      onTap: () => Navigator.pop(context, index),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
-    );
+            ),
+          );
     if (typeIndex == null || !mounted) return;
     var repositoryUrl = '';
     final value = await showDialog<String>(
@@ -382,36 +390,40 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
           : sourcesFab(onPressed: _addRepository, label: 'Add repository'),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: TabBar(
-                controller: _typeTabs,
-                onTap: (index) => setState(() => _typeIndex = index),
-                dividerColor: Colors.transparent,
-                dividerHeight: 0,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(
-                  color: AppColors.accentSoft,
-                  borderRadius: BorderRadius.circular(12),
+          // The TV is video-only, so it has no All/Streaming/Manga/Novel row.
+          if (!isTv)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                labelColor: AppColors.accent,
-                unselectedLabelColor: AppColors.textSecondary,
-                labelStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
-                overlayColor: WidgetStateProperty.all(Colors.transparent),
-                tabs: const [
-                  Tab(height: 40, text: 'All'),
-                  Tab(height: 40, text: 'Streaming'),
-                  Tab(height: 40, text: 'Manga'),
-                  Tab(height: 40, text: 'Novel'),
-                ],
+                child: TabBar(
+                  controller: _typeTabs,
+                  onTap: (index) => setState(() => _typeIndex = index),
+                  dividerColor: Colors.transparent,
+                  dividerHeight: 0,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    color: AppColors.accentSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  labelColor: AppColors.accent,
+                  unselectedLabelColor: AppColors.textSecondary,
+                  labelStyle: AppText.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overlayColor: WidgetStateProperty.all(Colors.transparent),
+                  tabs: const [
+                    Tab(height: 40, text: 'All'),
+                    Tab(height: 40, text: 'Streaming'),
+                    Tab(height: 40, text: 'Manga'),
+                    Tab(height: 40, text: 'Novel'),
+                  ],
+                ),
               ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: SourcesSearchField(
@@ -447,12 +459,13 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
       return SourceUpdatesTab(
         items: [
           for (final source in _manager.updates)
-            SourceUpdateItem(
-              id: source.key,
-              name: source.name,
-              detail: 'v${installedVersion[source.key]} → v${source.version}',
-              apply: () => _manager.install(source),
-            ),
+            if (!_isTv || source.contentType == MangayomiContentType.video)
+              SourceUpdateItem(
+                id: source.key,
+                name: source.name,
+                detail: 'v${installedVersion[source.key]} → v${source.version}',
+                apply: () => _manager.install(source),
+              ),
         ],
       );
     },
