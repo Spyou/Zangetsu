@@ -58,6 +58,7 @@ import 'shader_presets.dart';
 import 'subtitle_font_service.dart';
 import 'subtitle_style.dart' show libassOutline;
 import 'player_lifecycle.dart';
+import 'next_up_popup.dart';
 import 'playback_failover.dart';
 import 'player_engine_fallback.dart';
 
@@ -112,6 +113,7 @@ class PlayerState extends Equatable {
     this.torrentPhase,
     this.loadingAddonSubtitles = false,
     this.addonSubtitlesChecked = false,
+    this.playerEpoch = 0,
   });
 
   /// True while sources for the current episode are being resolved.
@@ -145,6 +147,7 @@ class PlayerState extends Equatable {
   final String? torrentPhase;
   final bool loadingAddonSubtitles;
   final bool addonSubtitlesChecked;
+  final int playerEpoch;
 
   PlayerState copyWith({
     bool? loadingSources,
@@ -158,6 +161,7 @@ class PlayerState extends Equatable {
     String? Function()? torrentPhase,
     bool? loadingAddonSubtitles,
     bool? addonSubtitlesChecked,
+    int? playerEpoch,
   }) => PlayerState(
     loadingSources: loadingSources ?? this.loadingSources,
     error: error != null ? error() : this.error,
@@ -170,6 +174,7 @@ class PlayerState extends Equatable {
     torrentPhase: torrentPhase != null ? torrentPhase() : this.torrentPhase,
     loadingAddonSubtitles: loadingAddonSubtitles ?? this.loadingAddonSubtitles,
     addonSubtitlesChecked: addonSubtitlesChecked ?? this.addonSubtitlesChecked,
+    playerEpoch: playerEpoch ?? this.playerEpoch,
   );
 
   @override
@@ -185,6 +190,7 @@ class PlayerState extends Equatable {
     torrentPhase,
     loadingAddonSubtitles,
     addonSubtitlesChecked,
+    playerEpoch,
   ];
 }
 
@@ -413,16 +419,29 @@ class PlayerCubit extends Cubit<PlayerState> {
   String _activeCategory;
 
   // Only unused preparation is shared; every session owns and disposes its core.
-  late final Player player = sl<MpvPlayerPool>().acquire(
+  late Player _player = sl<MpvPlayerPool>().acquire(
     libass: sl<PlaybackPrefs>().styledSubtitles,
   );
+  Player get player => _player;
   final PlayerLifecycleGate _lifecycle = PlayerLifecycleGate();
   Future<void>? _nativeTeardown;
 
   /// Completes after this cubit's native player has been disposed.
   Future<void> get nativeTeardown => _nativeTeardown ?? Future<void>.value();
-  late final VideoController videoController = VideoController(
-    player,
+  late VideoController _videoController = _buildVideoController(_player);
+  VideoController get videoController => _videoController;
+
+  VideoController? _outgoingVideoController;
+  VideoController? get outgoingVideoController => _outgoingVideoController;
+  Player? _outgoingPlayer;
+  Timer? _outgoingDisposeTimer;
+  final ValueNotifier<int> outgoingRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> skipsRevision = ValueNotifier<int>(0);
+  final ValueNotifier<NextUpPreloadState?> nextUpPreload =
+      ValueNotifier<NextUpPreloadState?>(null);
+
+  static VideoController _buildVideoController(Player target) => VideoController(
+    target,
     configuration: VideoControllerConfiguration(
       // Pin hardware decoding (media_kit's default, made explicit) — smoother
       // high-res playback + less battery/heat. media_kit auto-falls back to
@@ -845,8 +864,14 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// hosts drop on a seek (which otherwise restarts playback at 0). HLS already
   /// seeks fine; this is what lets the MP4 mirrors behave like they do in
   /// ExoPlayer-based apps.
-  Future<void> _configureMpv() async {
-    final p = player.platform;
+  Future<void> _configureMpv() => _configureMpvPlayer(_player);
+
+  Future<void> _configureMpvPlayer(
+    Player targetPlayer, {
+    bool muted = false,
+    int? cacheSecsOverride,
+  }) async {
+    final p = targetPlayer.platform;
     if (p is NativePlayer) {
       try {
         await p.setProperty('force-seekable', 'yes');
@@ -855,92 +880,40 @@ class PlayerCubit extends Cubit<PlayerState> {
           'reconnect=1,reconnect_streamed=1,'
               'reconnect_on_network_error=1,reconnect_delay_max=5',
         );
-        // HLS workarounds for anti-leech CDNs (AnimeSalt/AnimixStream, …):
-        //  • extension_picky=0 + allowed_extensions=ALL — segments are disguised
-        //    with non-media extensions (.js/.css/.woff); FFmpeg 7 otherwise
-        //    rejects them by URL extension (segment bytes are still validated).
-        //  • http_persistent=0 — these CDNs break FFmpeg's HLS keepalive
-        //    ("keepalive request failed … Invalid argument"), which corrupts the
-        //    sub-playlist/segment fetches ("parse_playlist error Invalid data").
-        //    Forcing a fresh connection per request fixes playback.
-        //  • analyzeduration=2000000 (2s) — cap FFmpeg's pre-play stream probe
-        //    so the first frame appears sooner. 2s is ample to detect audio+
-        //    video on normal streams; raise it if a source ever loses a track.
         await p.setProperty(
           'demuxer-lavf-o',
           'extension_picky=0,allowed_extensions=ALL,http_persistent=0,'
               'analyzeduration=2000000',
         );
-        // ── Anti-buffering: prefetch a LARGE read-ahead. ──────────────────
-        // mpv's default read-ahead is ~1s, so any CDN/network dip — made worse
-        // by http_persistent=0's per-segment reconnects — stalls playback
-        // instantly. Buffering ~30–60s ahead absorbs those dips. Playback still
-        // starts as soon as there's enough to begin, then keeps filling ahead,
-        // so this doesn't slow startup; ~128 MiB forward buffer is fine on phones.
-        // Buffer size + length come from the user's preset (Settings → Cache);
-        // the 'default' preset returns exactly these numbers (60s / 128MiB /
-        // 48MiB), so untouched installs are unchanged. 'low' shrinks them for
-        // low-RAM/TV, 'high' enlarges them.
         final bufPrefs = sl<PlaybackPrefs>();
+        final cacheSecs = cacheSecsOverride ?? bufPrefs.bufferSecs;
         await p.setProperty('cache', 'yes');
-        await p.setProperty('cache-secs', '${bufPrefs.bufferSecs}');
-        await p.setProperty('demuxer-readahead-secs', '${bufPrefs.bufferSecs}');
-        await p.setProperty('demuxer-max-bytes', bufPrefs.bufferMaxBytes);
+        await p.setProperty('cache-secs', '$cacheSecs');
+        await p.setProperty('demuxer-readahead-secs', '$cacheSecs');
+        await p.setProperty(
+          'demuxer-max-bytes',
+          cacheSecsOverride != null ? '32MiB' : bufPrefs.bufferMaxBytes,
+        );
         await p.setProperty(
           'demuxer-max-back-bytes',
-          bufPrefs.bufferMaxBackBytes,
+          cacheSecsOverride != null ? '8MiB' : bufPrefs.bufferMaxBackBytes,
         );
-        // ── A/V stays in sync after a mid-stream stall. ───────────────────────
-        // Symptom this fixes: a movie/episode freezes mid-playback (host throttle
-        // or a brief dip — not a visible "buffering"), and on recovery the audio
-        // runs AHEAD of the picture. Cause: Android's DIRECT mediacodec decoder
-        // freezes its last frame on the output surface during the hiccup while
-        // the audio track keeps draining, so audio ends up seconds ahead and
-        // mpv's default A/V sync (~0.1s/frame) can't claw it back. COPY mode
-        // routes frames through mpv's own pipeline, timed against the audio
-        // clock, so it drops/resyncs cleanly after a stall — the robustness
-        // ExoPlayer/CloudStream get from decoder fallback + shared-clock
-        // renderers. Still hardware-decoded; mpv falls back to software per-codec
-        // if a device can't hw-decode it.
-        // Decoder is user-selectable (Settings → Playback → Video decoder).
-        // Default 'hw' → 'mediacodec-copy' (unchanged); 'sw' → software decode
-        // for streams the hardware decoder chokes on.
         await p.setProperty('hwdec', sl<PlaybackPrefs>().hwdecValue);
-        // Lighten the SOFTWARE (libavcodec) decode path so streams that fall
-        // back to CPU — odd scraped codecs, malformed HLS, or the 'Software'
-        // decoder setting — stutter less. Inert while hardware-decoding (the
-        // usual case), so it only helps the streams that actually struggle:
-        // multithread across cores, skip the loop filter on non-key frames
-        // (big CPU saving, near-invisible), and allow fast decode shortcuts.
         await p.setProperty('vd-lavc-threads', '4');
         await p.setProperty('vd-lavc-skiploopfilter', 'nonkey');
         await p.setProperty('vd-lavc-fast', 'yes');
-        // On a cache underrun, pause audio+video together and wait until a little
-        // is rebuffered before resuming, so they restart in lock-step instead of
-        // audio-ahead (mirrors ExoPlayer's buffer-for-playback-after-rebuffer).
         await p.setProperty('cache-pause', 'yes');
         await p.setProperty('cache-pause-wait', '2');
-        // ── In-app volume + boost. The gain uses mpv's NATIVE `volume` property
-        // (softvol) with volume-max raised to 200 — a real up-to-2× software
-        // gain, exactly like Aniyomi. NOT an af filter: media_kit's Android
-        // ffmpeg build lacks the `volume` libavfilter, so `af=lavfi=[volume=…]`
-        // fails to init and KILLS all audio (the "no sound" bug). ────────────
         await p.setProperty('volume-max', '200');
         await p.setProperty(
           'volume',
-          sl<PlaybackPrefs>().volumeBoost.toString(),
+          muted ? '0' : sl<PlaybackPrefs>().volumeBoost.toString(),
         );
         await p.setProperty('af', _audioFilterChain());
-        // Keep voices natural (not chipmunk) when playing above 1× speed.
         await p.setProperty('audio-pitch-correction', 'yes');
-        // Real-time GLSL upscaling (Video enhancement). 'off' → clears shaders.
         await _applyShader(p);
-        // Named colour profile (brightness/contrast/…). 'natural' → neutral.
         await _applyColorProfile(p);
       } catch (_) {}
-      // Make the bundled subtitle fonts available to mpv/libass (which can't
-      // read Flutter's asset bundle). Fire-and-forget so it never delays the
-      // first open; the font picker just works once it's done.
       unawaited(_setupSubtitleFonts(p));
     }
   }
@@ -1100,24 +1073,28 @@ class PlayerCubit extends Cubit<PlayerState> {
     unawaited(_mpvConfigured);
     _ensureFiller(); // background filler lookup for auto-skip (anime only)
     unawaited(_enrichEpisodeTitles());
-    emit(state.copyWith(tracks: player.state.tracks));
+    emit(state.copyWith(tracks: _player.state.tracks));
+    _bindPlayerStreams(_player);
+    openEpisode(index, resetSourceCooldowns: false);
+  }
+
+  void _bindPlayerStreams(Player targetPlayer) {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
     _subs.add(
-      player.stream.tracks.listen((t) {
+      targetPlayer.stream.tracks.listen((t) {
+        if (targetPlayer != _player) return;
         emit(state.copyWith(tracks: t));
-        // Tracks just arrived — restore remembered audio/subtitle. When the
-        // stream's track list loads AFTER we've applied an external soft sub,
-        // mpv can drift off it (auto-select another track / none), silently
-        // overriding the preferred language. If the currently-selected sub is
-        // no longer the one we chose, re-arm so _tryApplySubPref re-applies it.
-        // Guarded on drift (not on every track change) so re-applying a URI sub
-        // — which media_kit does via a fresh `sub-add` — can't loop.
         _reapplyIfDrifted();
         _tryApplyAudioPref();
         _tryApplySubPref();
       }),
     );
     _subs.add(
-      player.stream.playing.listen((v) {
+      targetPlayer.stream.playing.listen((v) {
+        if (targetPlayer != _player) return;
         _playing = v;
         if (sourceId == stremioSourceId && !v) _resumePauseEpoch++;
         _syncSimkl();
@@ -1127,8 +1104,6 @@ class PlayerCubit extends Cubit<PlayerState> {
           _pushDiscordWatching();
           return;
         }
-        // Seek/buffer briefly reports not-playing. Only freeze Discord after
-        // a real pause holds.
         _discordPauseTimer?.cancel();
         _discordPauseTimer = Timer(const Duration(milliseconds: 600), () {
           if (!_playing) {
@@ -1139,23 +1114,14 @@ class PlayerCubit extends Cubit<PlayerState> {
       }),
     );
     _subs.add(
-      player.stream.position.listen((p) {
+      targetPlayer.stream.position.listen((p) {
+        if (targetPlayer != _player) return;
         final jumped = (p - _lastPos).abs() > const Duration(seconds: 3);
         _lastPos = p;
-        // Keep the resume target as a FLOOR for re-opens until we're safely past
-        // it (NOT the instant it's touched — a re-open firing right then would
-        // otherwise lose the floor and snap back to ~0). 15s past = stable.
         if (_pendingResume > Duration.zero &&
             p > _pendingResume + const Duration(seconds: 15)) {
           _pendingResume = Duration.zero;
         }
-        // Force the resume seek to actually STICK. Some remote MP4 hosts briefly
-        // report the resume position (mpv's `start` property) then reset to 0
-        // and play from the beginning — the seek-on-open silently failed, and a
-        // one-shot re-seek can be fooled by that transient reading. So while a
-        // resume is still pending and we're playing well short of it, re-issue
-        // the seek, paced so each range request has time to land (never
-        // thrashing). Cleared automatically once playback gets past the target.
         if (_pendingResume > Duration.zero &&
             _lastDur > Duration.zero &&
             _pendingResume < _lastDur &&
@@ -1163,15 +1129,11 @@ class PlayerCubit extends Cubit<PlayerState> {
           final nowS = DateTime.now().millisecondsSinceEpoch;
           if (nowS - _lastResumeSeekMs > 2500) {
             _lastResumeSeekMs = nowS;
-            player.seek(_pendingResume);
+            targetPlayer.seek(_pendingResume);
           }
         }
-        // Opt-in auto-skip of the opening / ending. Sits here (not in the player
-        // UI) so it still fires with the controls hidden or the screen off.
         _maybeAutoSkip(p);
 
-        // Slow safety net for mid-episode subtitle loss with no tracks event
-        // (HLS blip): re-apply at most every 30s while position advances.
         final driftNowMs = DateTime.now().millisecondsSinceEpoch;
         if (driftNowMs - _lastSubDriftCheckMs > 30000) {
           _lastSubDriftCheckMs = driftNowMs;
@@ -1179,24 +1141,20 @@ class PlayerCubit extends Cubit<PlayerState> {
         }
 
         if (p > Duration.zero) {
-          _startedThisSource = true; // source is playing
-          _everStarted = true; // ...and something has played at least once
+          _startedThisSource = true;
+          _everStarted = true;
           _startTimer?.cancel();
           _startTimer = null;
           _neverStartedTimer?.cancel();
           _neverStartedTimer = null;
           if (!_markedWatching) {
             _markedWatching = true;
-            _markWatching(); // "started watching" → CURRENT on AniList now
+            _markWatching();
           }
         }
 
         _syncSimkl();
 
-        // Throttled progress capture so Continue Watching fills mid-episode
-        // (without waiting for an episode switch / dispose). Cheap: at most one
-        // write every ~5s. NOT gated on duration — downloaded HLS (concatenated
-        // TS) often reports no duration, and we still want resume to work.
         final now = DateTime.now().millisecondsSinceEpoch;
         if (jumped) _pushDiscordWatching();
 
@@ -1205,15 +1163,20 @@ class PlayerCubit extends Cubit<PlayerState> {
           _persist();
         }
 
-        // Seamless binge: once we pass ~85% of the episode, resolve the NEXT
-        // episode's stream in the background so advancing is instant. Fires at
-        // most once per current episode (re-armed when the index changes).
+        // Seamless binge: once we pass ~85% of the episode, resolve + pre-buffer
+        // the NEXT episode (using standby Player + VideoController for zero-cut).
         final idx = state.currentIndex;
         if (_prefetchedNextForIndex != idx &&
             idx + 1 < episodes.length &&
             _lastDur > Duration.zero &&
             p >= _lastDur * 0.85) {
           _prefetchedNextForIndex = idx;
+          final nextTarget = nextAutoplayIndex(
+            currentIndex: idx,
+            episodes: episodes,
+            fillerEps: _fillerEps,
+            autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
+          );
           final canPrefetchNext =
               !sl.isRegistered<PlaybackPrefs>() ||
               sl<PlaybackPrefs>().prefetchNextEpisode;
@@ -1256,74 +1219,62 @@ class PlayerCubit extends Cubit<PlayerState> {
               sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
             }
           }
+          if (nextTarget != null &&
+              !localOnly &&
+              roomRole == RoomRole.none &&
+              (!sl.isRegistered<PlaybackPrefs>() ||
+                  sl<PlaybackPrefs>().autoplayNext ||
+                  sl<PlaybackPrefs>().showNextEpisodePopup)) {
+            unawaited(prepareNextEpisodeForSwap(nextTarget));
+          }
         }
       }),
     );
     _subs.add(
-      player.stream.duration.listen((d) {
+      targetPlayer.stream.duration.listen((d) {
+        if (targetPlayer != _player) return;
         _lastDur = d;
         if (d > Duration.zero) _pushDiscordWatching();
-        // The duration arriving is mpv's "ready" signal (its STATE_READY): only
-        // now is the stream reliably seekable. A remote MP4 reports duration
-        // only after its moov atom loads, and any seek issued before that is
-        // clamped to 0 — the "always resumes from 0" bug. So apply the pending
-        // resume HERE, the moment seeking is possible. (This is how CloudStream
-        // does it — re-seek to the saved position on STATE_READY.)
         if (_pendingResume > Duration.zero && d > Duration.zero) {
           if (_pendingResume >= d) {
-            // Mark is at/after the end (corrupted/too-large) — can't resume
-            // there; drop it so playback + saving proceed normally.
             _pendingResume = Duration.zero;
           } else if (_lastPos < _pendingResume) {
-            player.seek(_pendingResume);
+            targetPlayer.seek(_pendingResume);
           }
         }
-        // Re-assert the subtitle preference ONCE at STATE_READY. A soft sub
-        // applied during the racy open can end up SELECTED but not rendering
-        // (mpv added it before the stream finished loading). Re-applying here —
-        // the point where a manual pick reliably renders — forces a fresh
-        // `sub-add` so the preferred language actually shows. The duplicate mpv
-        // track this creates is hidden from the picker (see mediaSubtitleTracks).
         if (d > Duration.zero && !_subReadyReapplied && _wantedSubId != null) {
           _subReadyReapplied = true;
           _subApplied = false;
           _tryApplySubPref();
         }
-        // Auto-translate the subtitle once the episode is ready (opt-in).
         if (d > Duration.zero) _maybeAutoTranslate();
-        // Fetch accurate OP/ED skip times once the episode length is known.
         if (d > Duration.zero && _skipsForIndex != state.currentIndex) {
           _skipsForIndex = state.currentIndex;
           _fetchSkips(state.currentIndex, d);
         }
       }),
     );
-    // Completion is handled by the player screen (it shows the "Up next"
-    // countdown card and then advances), so the controller doesn't auto-advance
-    // here — avoids double-advancing. We DO use it to force an AniList scrobble
-    // (covers HLS streams that report no duration, so the 92% check never fires).
     _subs.add(
-      player.stream.completed.listen((done) {
+      targetPlayer.stream.completed.listen((done) {
+        if (targetPlayer != _player) return;
         if (done) {
           _syncSimkl(completed: true);
           _maybeScrobble(force: true);
         }
       }),
     );
-    _subs.add(player.stream.error.listen((e) => _onPlaybackError(e)));
     _subs.add(
-      player.stream.buffering.listen((buffering) {
+      targetPlayer.stream.error.listen((e) {
+        if (targetPlayer != _player) return;
+        _onPlaybackError(e);
+      }),
+    );
+    _subs.add(
+      targetPlayer.stream.buffering.listen((buffering) {
+        if (targetPlayer != _player) return;
         _syncSimkl(buffering: buffering);
       }),
     );
-    // A stream that never starts never buffers and may never emit an error
-    // (a 403 HLS playlist mpv retries forever), so without a backstop the
-    // screen would sit there indefinitely. A source that has produced no frame
-    // within the window below is treated as dead and cycles to the next source.
-    // (CloudStream has no auto-switch at all — error or stall, the user picks.
-    // We keep only this open-time backstop so one dead link doesn't strand
-    // playback; mid-playback stalls never switch sources anymore.)
-    openEpisode(index, resetSourceCooldowns: false);
   }
 
   // ── Public playback helpers (used by the Netflix-style overlay) ───────────
@@ -2237,6 +2188,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     VideoSource? sourceOverride,
   }) async {
     if (_isRoomViewer && !fromRoom) return;
+    disposeStandby();
     _simklOpening = true;
     _simklPlayback?.stop();
     _simklPlayback = null;
@@ -2253,6 +2205,8 @@ class PlayerCubit extends Cubit<PlayerState> {
     _recovering = false;
     _skips = const []; // clear previous episode's skip markers
     _skipsForIndex = -1; // refetched when the new duration arrives
+    _skipsLoadedForIndex = -1;
+    skipsRevision.value++;
     _autoSkipped.clear(); // new episode → its OP/ED may auto-skip again
     _prefetchedNextForIndex = -1; // re-arm next-episode prefetch for the new ep
     _subApplied = false; // restore the remembered subtitle for the new episode
@@ -3198,19 +3152,20 @@ class PlayerCubit extends Cubit<PlayerState> {
     // Apply the preferred speed ONCE, now that a media is actually loaded
     // (setting it before any open doesn't stick). Mid-session overlay changes
     // are never clobbered afterwards.
+    await _applyPostOpenSetup(s);
+  }
+
+  Future<void> _applyPostOpenSetup(VideoSource s, {double? preserveRate}) async {
     if (!_defaultRateApplied) {
       _defaultRateApplied = true;
       final url = showUrl;
       final perTitle = (url != null && url.isNotEmpty)
           ? sl<TitlePrefsStore>().speed(sourceId, url)
           : null;
-      player.setRate(perTitle ?? sl<PlaybackPrefs>().defaultSpeed);
+      _player.setRate(perTitle ?? sl<PlaybackPrefs>().defaultSpeed);
+    } else if (preserveRate != null && preserveRate > 0) {
+      _player.setRate(preserveRate);
     }
-    // Seed the source's default subtitle ONLY in Auto mode. With a specific
-    // language / Off preference, _tryApplySubPref is the sole authority —
-    // seeding a default here would race and CLOBBER the preferred pick (proven:
-    // the seed's setSubtitleTrack lands after the preferred one and mpv shows
-    // the seed). For Auto, the seed gives the user the source's default sub.
     if (s.subtitles.isNotEmpty &&
         sl<PlaybackPrefs>().subtitlePreference.isEmpty) {
       final sub = s.subtitles.firstWhere(
@@ -3223,9 +3178,9 @@ class PlayerCubit extends Cubit<PlayerState> {
         language: sub.lang,
       );
     }
-    _reapplySync(); // restore sub/audio delay (mpv clears it on a new file)
-    applySubtitleStyle(); // restore subtitle size/colour/background
-    _tryApplySubPref(); // apply the global subtitle preference (off / lang / auto)
+    _reapplySync();
+    applySubtitleStyle();
+    _tryApplySubPref();
   }
 
   /// Stop playback, swallowing anything the platform throws.
@@ -3823,11 +3778,505 @@ class PlayerCubit extends Cubit<PlayerState> {
   // ── Accurate skip times (AniSkip, anime only) ─────────────────────────────
   List<SkipInterval> _skips = const [];
   int _skipsForIndex = -1;
+  int _skipsLoadedForIndex = -1;
+  bool get skipsLoadedForCurrent => _skipsLoadedForIndex == state.currentIndex;
   // Next-episode prefetch fires once per current episode, near the end, so the
   // following episode's stream is already resolved when binge-advancing. Tracks
   // the index it fired for so it re-arms whenever the episode/index changes.
   int _prefetchedNextForIndex = -1;
   List<SkipInterval> get currentSkips => _skips;
+
+  // ── Standby MPV Player + VideoController for 4–10s Zero-Cut Swap ─────────
+  int _standbyIndex = -1;
+  int _standbyGen = 0;
+  Player? _standbyPlayer;
+  VideoController? _standbyController;
+  List<VideoSource> _standbySources = const [];
+  VideoSource? _standbySource;
+  bool _standbyDeferToOpen = false;
+  bool _standbyReady = false;
+  bool _standbyResolving = false;
+  bool _standbySwapPending = false;
+  Timer? _standbySwapTimeout;
+  final List<StreamSubscription<Object?>> _standbySubs = [];
+
+  Future<void> prepareNextEpisodeForSwap(int targetIndex) async {
+    if (isClosed ||
+        localOnly ||
+        roomRole != RoomRole.none ||
+        targetIndex < 0 ||
+        targetIndex >= episodes.length) {
+      return;
+    }
+    if (_standbyIndex == targetIndex &&
+        (_standbyResolving || _standbyPlayer != null || _standbyReady)) {
+      return;
+    }
+    disposeStandby();
+    _standbyIndex = targetIndex;
+    final sGen = ++_standbyGen;
+    _standbyResolving = true;
+    _standbyReady = false;
+    _standbyDeferToOpen = false;
+    nextUpPreload.value = NextUpPreloadState(
+      targetIndex: targetIndex,
+      status: NextUpPreloadStatus.finding,
+    );
+
+    final ep = episodes[targetIndex];
+    final epUrl = _episodeUrl(ep);
+    List<VideoSource> resolved = const [];
+    try {
+      final downloaded = await _resolveDownloadedSources?.call(epUrl);
+      if (isClosed || sGen != _standbyGen) return;
+      if (downloaded != null && downloaded.isNotEmpty) {
+        resolved = downloaded;
+      } else if (sl.isRegistered<PlaybackPrefetchService>()) {
+        final svc = sl<PlaybackPrefetchService>();
+        resolved =
+            await svc.joinOrCached(
+              sourceId: sourceId,
+              episodeUrl: epUrl,
+              category: _activeCategory,
+              allowTorrent: true,
+            ) ??
+            await svc.prefetchNextEpisode(
+              sourceId: sourceId,
+              nextEpisodeUrl: epUrl,
+              currentEpisodeUrl: _episodeUrl(currentEpisode),
+              showUrl: showUrl,
+              category: _activeCategory,
+              availableCategories: availableCategories,
+              activeSource: state.active,
+              allowTorrent: true,
+              allowEarlyCache: false,
+              force: true,
+            );
+      } else {
+        resolved = await _resolveNoted(epUrl);
+      }
+    } catch (_) {
+      resolved = const [];
+    }
+
+    if (isClosed || sGen != _standbyGen) return;
+    _standbyResolving = false;
+
+    final blocked = engineFallback?.blockedUrls(ep.url, _activeCategory);
+    if (blocked != null && blocked.isNotEmpty) {
+      resolved = resolved.where((s) => !blocked.contains(s.url)).toList();
+    }
+    if (resolved.isEmpty) {
+      _standbyIndex = -1;
+      nextUpPreload.value = null;
+      if (_standbySwapPending) {
+        _standbySwapPending = false;
+        await openEpisode(targetIndex);
+      }
+      return;
+    }
+
+    final narrowTo = availableCategories.length > 1
+        ? (_activeCategory == 'dub' ? AudioKind.dub : AudioKind.sub)
+        : AudioKind.unknown;
+    final pick =
+        (sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().pickPredictedSource(
+                sources: resolved,
+                sourceId: sourceId,
+                episodeUrl: epUrl,
+                showUrl: showUrl,
+                category: _activeCategory,
+                availableCategories: availableCategories,
+                activeSource: state.active,
+              )
+            : null) ??
+        _preferredSource(resolved) ??
+        pickDefault(
+          resolved,
+          prefer: narrowTo,
+          preferQuality: _preferredQuality(),
+        );
+    if (pick == null) {
+      _standbyIndex = -1;
+      nextUpPreload.value = null;
+      if (_standbySwapPending) {
+        _standbySwapPending = false;
+        await openEpisode(targetIndex);
+      }
+      return;
+    }
+
+    _standbySources = resolved;
+    _standbySource = pick;
+    final label = (pick.label ?? '').trim();
+
+    // Preserve torrent playback & DRM native handoff via openEpisode on swap.
+    if (isTorrentUrl(pick.url) || pick.isDrm) {
+      _standbyDeferToOpen = true;
+      _standbyReady = true;
+      nextUpPreload.value = NextUpPreloadState(
+        targetIndex: targetIndex,
+        status: NextUpPreloadStatus.ready,
+        sourceLabel: label,
+      );
+      if (_standbySwapPending) {
+        _standbySwapPending = false;
+        disposeStandby();
+        await openEpisode(targetIndex);
+      }
+      return;
+    }
+
+    nextUpPreload.value = NextUpPreloadState(
+      targetIndex: targetIndex,
+      status: NextUpPreloadStatus.buffering,
+      sourceLabel: label,
+    );
+
+    final standby = sl<MpvPlayerPool>().acquire(
+      libass: sl<PlaybackPrefs>().styledSubtitles,
+    );
+    _standbyPlayer = standby;
+    _standbyController = _buildVideoController(standby);
+
+    try {
+      await _configureMpvPlayer(standby, muted: true, cacheSecsOverride: 10);
+      if (isClosed || sGen != _standbyGen) return;
+
+      final autoResume =
+          sl<PlaybackPrefs>().autoResume && roomRole == RoomRole.none;
+      final mark = autoResume ? resume.get(sourceId, _showKey, ep.id) : null;
+      final start = (mark != null && !mark.finished)
+          ? mark.position
+          : Duration.zero;
+
+      var playUrl = pick.url;
+      var trimmedLocal = false;
+      if (pick.container == SourceContainer.hls) {
+        final trimmed = await _trimMasterAudio(pick);
+        if (isClosed || sGen != _standbyGen) return;
+        if (trimmed != null) {
+          playUrl = trimmed;
+          trimmedLocal = true;
+        }
+      }
+      if (start <= Duration.zero && !trimmedLocal) {
+        final loopback = DartStreamPrecache.instance.playbackUrlFor(pick);
+        if (loopback != null) playUrl = loopback;
+      }
+
+      final plat = standby.platform;
+      if (plat is NativePlayer) {
+        final isHls = pick.container == SourceContainer.hls;
+        const protos = 'file,crypto,data,http,https,tcp,tls';
+        final whitelist = ',protocol_whitelist=%${protos.length}%$protos';
+        await plat.setProperty(
+          'demuxer-lavf-o',
+          (isHls
+                  ? 'extension_picky=0,allowed_extensions=ALL,http_persistent=0,'
+                        'analyzeduration=2000000'
+                  : 'extension_picky=0,allowed_extensions=ALL,'
+                        'analyzeduration=2000000') +
+              (trimmedLocal ? whitelist : ''),
+        );
+        if (!isHls) {
+          await plat.setProperty(
+            'stream-lavf-o',
+            'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,'
+                'reconnect_delay_max=30',
+          );
+        }
+        await plat.setProperty(
+          'start',
+          start > Duration.zero
+              ? (start.inMilliseconds / 1000).toStringAsFixed(3)
+              : '0',
+        );
+      }
+
+      void evaluateReady() {
+        if (isClosed || sGen != _standbyGen || _standbyReady) return;
+        final st = standby.state;
+        final w = st.width ?? 0;
+        final dur = st.duration;
+        if (w <= 0 || dur <= Duration.zero) return;
+        final bufAhead = st.buffer - st.position;
+        final enough =
+            bufAhead >= const Duration(seconds: 4) ||
+            dur <= const Duration(seconds: 5) ||
+            _standbySwapPending;
+        if (!enough) return;
+        _standbyReady = true;
+        nextUpPreload.value = NextUpPreloadState(
+          targetIndex: targetIndex,
+          status: NextUpPreloadStatus.ready,
+          sourceLabel: label,
+        );
+        if (_standbySwapPending) {
+          _standbySwapPending = false;
+          unawaited(_commitStandbySwap(targetIndex));
+        }
+      }
+
+      _standbySubs
+        ..add(standby.stream.width.listen((_) => evaluateReady()))
+        ..add(standby.stream.duration.listen((_) => evaluateReady()))
+        ..add(standby.stream.buffer.listen((_) => evaluateReady()))
+        ..add(
+          standby.stream.error.listen((err) {
+            if (isClosed || sGen != _standbyGen || _standbyReady) return;
+            if (isHarmlessPlaybackError(err)) return;
+            final pending = _standbySwapPending;
+            disposeStandby();
+            if (pending) unawaited(openEpisode(targetIndex));
+          }),
+        );
+
+      await standby.open(Media(playUrl, httpHeaders: pick.headers), play: false);
+    } catch (_) {
+      if (sGen == _standbyGen) {
+        final pending = _standbySwapPending;
+        disposeStandby();
+        if (pending && !isClosed) await openEpisode(targetIndex);
+      }
+    }
+  }
+
+  Future<void> swapToStandbyOrPlayNext({bool auto = true}) async {
+    final target = nextAutoplayIndex(
+      currentIndex: state.currentIndex,
+      episodes: episodes,
+      fillerEps: _fillerEps,
+      autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
+    );
+    if (target == null) return;
+    if (_standbyIndex == target && _standbyDeferToOpen) {
+      disposeStandby();
+      await openEpisode(target, resetSourceCooldowns: !auto);
+      return;
+    }
+    if (_standbyIndex == target &&
+        _standbyReady &&
+        _standbyPlayer != null &&
+        _standbyController != null) {
+      await _commitStandbySwap(target);
+      return;
+    }
+    if (_standbyIndex == target &&
+        (_standbyResolving || _standbyPlayer != null)) {
+      _standbySwapPending = true;
+      _standbySwapTimeout?.cancel();
+      _standbySwapTimeout = Timer(const Duration(seconds: 15), () {
+        if (!isClosed && _standbySwapPending) {
+          _standbySwapPending = false;
+          disposeStandby();
+          unawaited(openEpisode(target, resetSourceCooldowns: !auto));
+        }
+      });
+      final sp = _standbyPlayer;
+      if (sp != null &&
+          (sp.state.width ?? 0) > 0 &&
+          sp.state.duration > Duration.zero) {
+        _standbyReady = true;
+        _standbySwapPending = false;
+        await _commitStandbySwap(target);
+      }
+      return;
+    }
+    disposeStandby();
+    await openEpisode(target, resetSourceCooldowns: !auto);
+  }
+
+  Future<void> _commitStandbySwap(int targetIndex) async {
+    final newPlayer = _standbyPlayer;
+    final newController = _standbyController;
+    final newSource = _standbySource;
+    final newSources = _standbySources;
+    if (isClosed ||
+        newPlayer == null ||
+        newController == null ||
+        newSource == null) {
+      disposeStandby();
+      await openEpisode(targetIndex, resetSourceCooldowns: false);
+      return;
+    }
+
+    // Claim standby ownership before any cleanup.
+    _standbySwapTimeout?.cancel();
+    for (final s in _standbySubs) {
+      s.cancel();
+    }
+    _standbySubs.clear();
+    _standbyPlayer = null;
+    _standbyController = null;
+    _standbySource = null;
+    _standbySources = const [];
+    _standbyIndex = -1;
+    _standbyReady = false;
+    _standbyResolving = false;
+    _standbySwapPending = false;
+    _standbyDeferToOpen = false;
+    _standbyGen++;
+    nextUpPreload.value = null;
+
+    await _cancelProgressive();
+    await _persist(flush: true);
+
+    final oldPlayer = _player;
+    final oldController = _videoController;
+    final liveRate = oldPlayer.state.rate;
+
+    _gen++;
+    _pendingResume = Duration.zero;
+    _tried.clear();
+    _sourceHops = 0;
+    _recovering = false;
+    _skips = const [];
+    _skipsForIndex = targetIndex;
+    _skipsLoadedForIndex = -1;
+    skipsRevision.value++;
+    _autoSkipped.clear();
+    _prefetchedNextForIndex = -1;
+    _subApplied = false;
+    _manualSubtitleSelection = false;
+    _autoSubDlTried = false;
+    _wantedSubId = null;
+    _localSubCache.clear();
+    _subReadyReapplied = false;
+    _autoTranslateTried = false;
+    _audioApplied = false;
+    _startedThisSource = true;
+    _everStarted = true;
+    _lastPos = newPlayer.state.position;
+    _lastDur = newPlayer.state.duration;
+    _goodPos = _lastPos;
+    _goodPosMs = DateTime.now().millisecondsSinceEpoch;
+    _markedWatching = false;
+
+    unawaited(oldPlayer.setVolume(0).catchError((_) {}));
+    unawaited(oldPlayer.pause().catchError((_) {}));
+    _disposeOutgoingPlayerNow();
+    _outgoingPlayer = oldPlayer;
+    _outgoingVideoController = oldController;
+    outgoingRevision.value++;
+
+    _player = newPlayer;
+    _videoController = newController;
+    _bindPlayerStreams(newPlayer);
+
+    await newPlayer.setVolume(sl<PlaybackPrefs>().volumeBoost.toDouble());
+    await newPlayer.play();
+
+    if (sourceId == stremioSourceId) {
+      _stremioSubtitleSource = newSource;
+      if (!peek && !IncognitoMode.on && sl.isRegistered<TitlePrefsStore>()) {
+        final store = sl<TitlePrefsStore>();
+        final epUrl = episodes[targetIndex].url;
+        unawaited(store.rememberStremioLink(epUrl, newSource).catchError((_) {}));
+        final show = showUrl;
+        if (show != null && show.isNotEmpty) {
+          unawaited(
+            store
+                .rememberStremioBingeGroup(show, newSource.bingeGroup)
+                .catchError((_) {}),
+          );
+        }
+      }
+    }
+
+    emit(
+      state.copyWith(
+        currentIndex: targetIndex,
+        loadingSources: false,
+        error: () => null,
+        sources: newSources,
+        active: () => newSource,
+        tracks: newPlayer.state.tracks,
+        loadingAddonSubtitles: false,
+        addonSubtitlesChecked: false,
+        playerEpoch: state.playerEpoch + 1,
+      ),
+    );
+
+    _buildQualityMenu(_gen);
+    unawaited(_applyPostOpenSetup(newSource, preserveRate: liveRate));
+    if (_lastDur > Duration.zero) {
+      unawaited(_fetchSkips(targetIndex, _lastDur));
+    }
+    _pushDiscordWatching();
+    _syncSimkl();
+    if (!_openedLocalFile) {
+      unawaited(_pollForMoreSources(_episodeUrl(currentEpisode)));
+    }
+    if (roomRole == RoomRole.host) {
+      onLocalPlayback?.call('episode', Duration.zero);
+    }
+
+    _scheduleOutgoingDispose(newPlayer);
+  }
+
+  void _scheduleOutgoingDispose(Player newPlayer) {
+    _outgoingDisposeTimer?.cancel();
+    var released = false;
+    StreamSubscription<int?>? wSub;
+    void finish() {
+      if (released) return;
+      released = true;
+      wSub?.cancel();
+      _outgoingDisposeTimer?.cancel();
+      _outgoingDisposeTimer = null;
+      _disposeOutgoingPlayerNow();
+    }
+
+    _outgoingDisposeTimer = Timer(const Duration(milliseconds: 350), finish);
+    if ((newPlayer.state.width ?? 0) > 0) {
+      Timer(const Duration(milliseconds: 90), finish);
+    } else {
+      wSub = newPlayer.stream.width.listen((w) {
+        if ((w ?? 0) > 0) Timer(const Duration(milliseconds: 60), finish);
+      });
+    }
+  }
+
+  void _disposeOutgoingPlayerNow() {
+    _outgoingDisposeTimer?.cancel();
+    _outgoingDisposeTimer = null;
+    final p = _outgoingPlayer;
+    _outgoingPlayer = null;
+    _outgoingVideoController = null;
+    if (!isClosed) outgoingRevision.value++;
+    if (p != null) {
+      unawaited(p.stop().catchError((_) {}));
+      unawaited(p.dispose().catchError((_) {}));
+    }
+  }
+
+  void disposeStandby() {
+    _standbyGen++;
+    _standbyIndex = -1;
+    _standbyReady = false;
+    _standbyResolving = false;
+    _standbySwapPending = false;
+    _standbyDeferToOpen = false;
+    _standbySource = null;
+    _standbySources = const [];
+    _standbySwapTimeout?.cancel();
+    _standbySwapTimeout = null;
+    for (final s in _standbySubs) {
+      s.cancel();
+    }
+    _standbySubs.clear();
+    final sp = _standbyPlayer;
+    _standbyPlayer = null;
+    _standbyController = null;
+    if (!isClosed) nextUpPreload.value = null;
+    if (sp != null) {
+      unawaited(sp.setVolume(0).catchError((_) {}));
+      unawaited(sp.stop().catchError((_) {}));
+      unawaited(sp.dispose().catchError((_) {}));
+    }
+  }
 
   /// Interval starts (ms) already auto-skipped for the current episode.
   final Set<int> _autoSkipped = <int>{};
@@ -3873,7 +4322,9 @@ class PlayerCubit extends Cubit<PlayerState> {
       if (!prefs.skipIntro &&
           !prefs.autoSkipOp &&
           !prefs.autoSkipEd &&
-          !prefs.autoSkipRecap) {
+          !prefs.autoSkipRecap &&
+          !prefs.showNextEpisodePopup &&
+          !prefs.autoplayNext) {
         return;
       }
       final service = sl<SkipService>();
@@ -3892,13 +4343,16 @@ class PlayerCubit extends Cubit<PlayerState> {
           duration: dur,
         );
       } else {
-        final title = showTitle;
+        final title = scrobbleTitle ?? showTitle;
         final number = ep.number?.toInt();
-        if (title == null || title.isEmpty || number == null) return;
+        if ((title == null || title.isEmpty) && malId == null || number == null) {
+          return;
+        }
         skips = await service.skipTimes(
-          title: title,
+          title: title ?? '',
           episode: number,
           duration: dur,
+          malId: malId,
         );
       }
       if (!isClosed &&
@@ -3907,7 +4361,13 @@ class PlayerCubit extends Cubit<PlayerState> {
           identical(episodes[index], ep)) {
         _skips = skips;
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (!isClosed && index == state.currentIndex) {
+        _skipsLoadedForIndex = index;
+        skipsRevision.value++;
+      }
+    }
   }
 
   // ── Subtitle / audio sync (delay offsets, applied via mpv) ────────────────
@@ -4405,6 +4865,8 @@ class PlayerCubit extends Cubit<PlayerState> {
     _neverStartedTimer?.cancel();
     _toastTimer?.cancel();
     _discordPauseTimer?.cancel();
+    disposeStandby();
+    _disposeOutgoingPlayerNow();
     // Stop any active torrent stream + delete its buffered pieces.
     unawaited(_stopTorrent().catchError((_) {}));
     if (sl.isRegistered<PlaybackPrefetchService>()) {
@@ -4415,6 +4877,9 @@ class PlayerCubit extends Cubit<PlayerState> {
     toast.dispose();
     subtitleStyleRev.dispose();
     fillerEpisodes.dispose();
+    nextUpPreload.dispose();
+    skipsRevision.dispose();
+    outgoingRevision.dispose();
     // Stop first, wait for any in-flight open to settle, then dispose. The
     // route has already gone; this runs independently without allowing a late
     // open callback to recreate the old native video surface.
