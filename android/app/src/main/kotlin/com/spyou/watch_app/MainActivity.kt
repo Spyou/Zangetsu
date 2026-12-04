@@ -1413,15 +1413,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // channel throws or is missing, so a bad response here never breaks
         // a working source.
         // The novel client must present the device's real WebView UA — see
-        // NovelHttp.deviceUserAgent. Best-effort: this can throw while WebView
-        // is being updated, and a null just leaves the old behaviour.
-        if (NovelHttp.deviceUserAgent == null) {
-            NovelHttp.deviceUserAgent = runCatching {
-                android.webkit.WebSettings.getDefaultUserAgent(this)
-                    .replace("; wv", "")
-                    .takeIf { it.isNotBlank() }
-            }.getOrNull()
-        }
+        // NovelHttp.deviceUserAgent. It is read on the first novel request, not
+        // here: reading it starts Chromium, which cost ~1.5 s of the main
+        // thread at every app start.
+        NovelHttp.appContext = applicationContext
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/novel_http")
             .setMethodCallHandler { call, result ->
                 if (call.method != "request") {

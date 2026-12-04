@@ -137,6 +137,28 @@ object NovelHttp {
      */
     @Volatile
     var deviceUserAgent: String? = null
+
+    /**
+     * Application context for reading the WebView UA on first use. Reading it
+     * starts the whole Chromium engine (about 1.5 s on an Android TV), so it is
+     * no longer done on the main thread at app start; MainActivity only sets
+     * this context and [resolvedUserAgent] fills [deviceUserAgent] lazily, on
+     * the IO thread of the first novel request.
+     */
+    @Volatile
+    var appContext: android.content.Context? = null
+
+    /** [deviceUserAgent], reading it from WebView the first time it's needed.
+     *  Null when it can't be read (WebView updating, tests). */
+    private fun resolvedUserAgent(): String? {
+        deviceUserAgent?.let { return it }
+        val ctx = appContext ?: return null
+        return runCatching {
+            android.webkit.WebSettings.getDefaultUserAgent(ctx)
+                .replace("; wv", "")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()?.also { deviceUserAgent = it }
+    }
     // Built on first use, not at app boot — stays dormant unless a novel
     // source actually needs it.
     private val client: OkHttpClient by lazy {
@@ -195,7 +217,7 @@ object NovelHttp {
         // Override the caller's UA with the device's own, so it matches the TLS
         // stack this client rides. A plugin that deliberately sets its own UA is
         // left alone — only the generic default is replaced.
-        deviceUserAgent?.let { ua ->
+        resolvedUserAgent()?.let { ua ->
             val sent = headers.entries
                 .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
             if (sent == null || sent.contains("Windows NT")) {
