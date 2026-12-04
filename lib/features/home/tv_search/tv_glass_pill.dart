@@ -15,6 +15,7 @@ class TvGlassPill extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.onLongPress,
     this.icon,
     this.trailingIcon,
     this.leading,
@@ -33,6 +34,10 @@ class TvGlassPill extends StatelessWidget {
 
   /// Called when the pill is activated.
   final VoidCallback onTap;
+
+  /// Optional held-OK (or touch long-press) action, for example flipping a
+  /// sort direction. Null keeps OK a plain press.
+  final VoidCallback? onLongPress;
 
   /// Optional icon before the label.
   final IconData? icon;
@@ -82,6 +87,7 @@ class TvGlassPill extends StatelessWidget {
       borderRadius: radius,
       semanticLabel: semanticLabel ?? label,
       onTap: onTap,
+      onLongPress: onLongPress,
       builder: (focused) {
         final fg = focused ? Colors.black : AppColors.textPrimary;
         final iconColor = focused
