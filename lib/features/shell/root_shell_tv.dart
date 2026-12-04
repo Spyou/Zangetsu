@@ -73,6 +73,7 @@ enum _AvatarAction { changeProfile, logOut }
 
 const int _kRailItemCount = 6;
 const int _kMyListRailItem = 2;
+const int _kSettingsRailItem = 5;
 
 List<_RailItem> _railItems(BuildContext context) {
   final l = context.l10n;
@@ -335,6 +336,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// open reliably wherever focus lands.
   void _openRailOnLeft() {
     final pf = FocusManager.instance.primaryFocus;
+    // A Settings sub-page is not a top-level page: Back leads out of it, and
+    // only the main Settings page reaches the side menu.
+    if (_index == _kSettingsRailItem && shellBackIntercepted.value) {
+      pf?.focusInDirection(TraversalDirection.left);
+      return;
+    }
     final r = pf?.rect;
     if (r == null) {
       _openRail();
