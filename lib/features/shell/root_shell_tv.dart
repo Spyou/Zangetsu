@@ -510,6 +510,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       focusNode: _navNodes[i],
       variant: TvFocusVariant.none,
       semanticLabel: item.label,
+      // Open the page on OK's release. Opening on the press moved focus to the
+      // page's first item while OK was still down, and that item (My List
+      // card, Settings row) took the release as its own press: it played the
+      // last show or opened a settings page.
+      waitForKeyUp: true,
       onTap: () => _onItemSelected(i),
       // A soft rounded pill behind the focused entry (and a
       // fainter one behind the current page) while the drawer is open.
