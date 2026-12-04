@@ -230,11 +230,11 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
     _refresh(kind);
   }
 
-  /// The words under the list, saying what pinning does.
+  /// The words under the TV list, saying what pinning does.
   Widget _footnote() => Padding(
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
     child: Text(
-      'Drag a source to keep it where you put it. Everything else is '
+      'Move a source to keep it where you put it. Everything else is '
       'sorted by what has actually worked for you. A title pinned from '
       'its own Detail screen ignores this list.',
       style: AppText.caption.copyWith(color: AppColors.textTertiary),
@@ -596,7 +596,10 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
             // above), and it must not tell anyone to raise a number that is
             // already at its maximum. Dragging one up works at every setting,
             // so that is the action it names.
-            'Auto Resolve stops here · drag one up to use it',
+            // TV has no dragging: rows move with their arrows.
+            _isTv
+                ? 'Auto Resolve stops here · move one up to use it'
+                : 'Auto Resolve stops here · drag one up to use it',
             style: AppText.caption.copyWith(
               color: AppColors.accent.withValues(alpha: 0.9),
               fontSize: 10.5,
