@@ -251,6 +251,8 @@ void main() {
       of: find.text('Cache next episode early (4–10s)'),
       matching: find.byType(SettingsTile),
     );
+    await tester.ensureVisible(earlyRow);
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: earlyRow, matching: find.byType(Switch)));
     await tester.pumpAndSettle();
     expect(prefs.cacheNextEpisodeEarly, isTrue);
