@@ -125,6 +125,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// stay in the content pane beside the left rail instead of covering it.
   final List<_TvSettingsLeaf> _tvLeaves = [];
 
+  /// Key of that nested navigator, so Back can pop a screen a leaf pushed
+  /// on top of itself (Providers → CloudStream) before removing the leaf.
+  final GlobalKey<NavigatorState> _tvNavKey = GlobalKey<NavigatorState>();
+
   bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
   /// The metadata rows show the CURRENT provider, and it can now be changed
@@ -179,6 +183,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: builder));
+  }
+
+  /// Pops the nested navigator's top route when a leaf pushed it with
+  /// Navigator.push (it has no page). Returns whether it did.
+  bool _popTvPagelessRoute() {
+    final nav = _tvNavKey.currentState;
+    if (nav == null) return false;
+    Route<dynamic>? top;
+    nav.popUntil((route) {
+      top = route;
+      return true;
+    });
+    if (top == null || top!.settings is Page) return false;
+    nav.maybePop();
+    return true;
   }
 
   void _removeTvLeaf(Page<dynamic> page) {
@@ -1310,6 +1329,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        // A screen a leaf pushed itself has no page of its own; removing the
+        // leaf would take it and the leaf away together (two screens back).
+        if (_popTvPagelessRoute()) return;
         if (_tvLeaves.isNotEmpty) {
           setState(() {
             final leaf = _tvLeaves.removeLast();
@@ -1330,6 +1352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       },
       child: Navigator(
+        key: _tvNavKey,
         pages: [
           MaterialPage<void>(key: const ValueKey('settings-hub'), child: hub),
           for (final leaf in _tvLeaves)
