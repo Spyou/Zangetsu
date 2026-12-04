@@ -1304,14 +1304,23 @@ class _CsScreenTvPluginRowState extends State<_CsScreenTvPluginRow> {
                 ),
               ),
             )
-          else if (installed && widget.update != null)
+          else if (installed && widget.update != null) ...[
             TvActionChip(
               label: 'Update → v${widget.update!.onlineVersion}',
               onTap: _update,
               semanticLabel:
                   '${widget.plugin.name}, update to v${widget.update!.onlineVersion}',
-            )
-          else if (installed)
+            ),
+            // Keep uninstall reachable: with only the Update chip, a plugin
+            // that had an update could not be removed with the remote.
+            const SizedBox(width: 8),
+            TvActionChip(
+              label: context.l10n.uninstall,
+              emphasized: false,
+              onTap: _uninstall,
+              semanticLabel: '${widget.plugin.name}, uninstall',
+            ),
+          ] else if (installed)
             TvActionChip(
               label: context.l10n.installed,
               emphasized: false,

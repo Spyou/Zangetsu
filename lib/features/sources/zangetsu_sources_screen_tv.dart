@@ -1023,14 +1023,23 @@ class _ZTvRepoSourceRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if (installed && hasUpdate)
+          if (installed && hasUpdate) ...[
             TvActionChip(
               label: context.l10n.update,
               icon: Icons.download_rounded,
               onTap: () => context.read<SourcesBloc>().add(SourceUpdated(_key)),
               semanticLabel: '${source.name}, update',
-            )
-          else if (installed)
+            ),
+            // Keep uninstall reachable: with only the Update chip, a source
+            // that had an update could not be removed with the remote.
+            const SizedBox(width: 8),
+            TvActionChip(
+              label: context.l10n.uninstall,
+              emphasized: false,
+              onTap: () => _uninstall(context),
+              semanticLabel: '${source.name}, uninstall',
+            ),
+          ] else if (installed)
             TvActionChip(
               label: context.l10n.installed,
               emphasized: false,
