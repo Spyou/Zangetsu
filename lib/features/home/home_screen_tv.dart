@@ -993,7 +993,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     required StreamKind kind,
   }) {
     final focused = _focusedFor(kind.name);
-    return _TvBackdropStage(
+    return TvBackdropStage(
       focused: focused,
       fallback: _firstTitle(sections, history),
       active: active,
@@ -1138,7 +1138,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
           )
         : sourceCatalogueContent(mode);
 
-    return _TvBackdropStage(
+    return TvBackdropStage(
       focused: focused,
       fallback: history.isNotEmpty
           ? _historyItem(history.first)

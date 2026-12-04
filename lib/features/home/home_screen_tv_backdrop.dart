@@ -27,14 +27,19 @@ class TvBackdropMeta {
 /// [focused] is fed by the rows as focus moves. The backdrop waits for focus
 /// to settle ([_settle]) before switching, then crossfades, so running along a
 /// row doesn't flash and load every backdrop on the way.
-class _TvBackdropStage extends StatefulWidget {
-  const _TvBackdropStage({
+class TvBackdropStage extends StatefulWidget {
+  /// Creates the stage; other TV pages reuse it through [infoBuilder] and
+  /// [band].
+  const TvBackdropStage({
+    super.key,
     required this.focused,
     required this.fallback,
     required this.active,
     required this.metaOf,
     required this.header,
     required this.rows,
+    this.infoBuilder,
+    this.band,
   });
 
   /// The title whose poster currently has focus.
@@ -57,6 +62,15 @@ class _TvBackdropStage extends StatefulWidget {
   /// focused row pins to the top of the rows area.
   final Widget rows;
 
+  /// Builds the top-left info for a title in place of Home's
+  /// [TvBackdropInfo] (another TV page with its own meta line). Null keeps
+  /// Home's info block.
+  final Widget Function(MediaItem item, String? logoUrl)? infoBuilder;
+
+  /// Drawn in the row-title band just above the rows (for example a page's
+  /// own filter pills over its first row). Null leaves the band to the rows.
+  final Widget? band;
+
   /// How long focus must rest on a poster before the backdrop follows it.
   static const _settle = Duration(milliseconds: 300);
 
@@ -68,11 +82,11 @@ class _TvBackdropStage extends StatefulWidget {
   static const rowTitleBand = 46.0;
 
   @override
-  State<_TvBackdropStage> createState() => _TvBackdropStageState();
+  State<TvBackdropStage> createState() => _TvBackdropStageState();
 }
 
 /// Tracks the title the backdrop shows and loads its art and logo.
-class _TvBackdropStageState extends State<_TvBackdropStage> {
+class _TvBackdropStageState extends State<TvBackdropStage> {
   /// Where the info block starts. The catalogue pills sit top-right, so
   /// the title art can start near the top.
   static const double _infoTop = 30;
@@ -90,7 +104,7 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
   }
 
   @override
-  void didUpdateWidget(_TvBackdropStage old) {
+  void didUpdateWidget(TvBackdropStage old) {
     super.didUpdateWidget(old);
     if (old.focused != widget.focused) {
       old.focused.removeListener(_onFocusMoved);
@@ -113,7 +127,7 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
     _settleTimer?.cancel();
     final next = widget.focused.value;
     if (next == null) return;
-    _settleTimer = Timer(_TvBackdropStage._settle, () {
+    _settleTimer = Timer(TvBackdropStage._settle, () {
       if (mounted) _show(next);
     });
   }
@@ -171,12 +185,12 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
         // Decode by HEIGHT, never upscaling: decoding a wide banner to the
         // box's width left it a few dozen pixels tall before it was
         // stretched back up, which is what made the art look smeared.
-        final memH = ((h * 0.72 + _TvBackdropStage.bleed) * mq.devicePixelRatio)
+        final memH = ((h * 0.72 + TvBackdropStage.bleed) * mq.devicePixelRatio)
             .round();
         // Where the art's left edge falls inside the left fade's box. The
         // fade is fully solid up to just past it, so the art never shows a
         // straight cut where it starts, whatever the screen's shape.
-        final artEdge = (w * 0.25) / (w + _TvBackdropStage.bleed) + 0.01;
+        final artEdge = (w * 0.25) / (w + TvBackdropStage.bleed) + 0.01;
         return Stack(
           fit: StackFit.expand,
           // The art and its fades reach past this page's box into the shell's
@@ -186,10 +200,10 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
             ColoredBox(color: AppColors.bg),
             // Backdrop art, top-right, crossfading between titles.
             Positioned(
-              top: -_TvBackdropStage.bleed,
-              right: -_TvBackdropStage.bleed,
-              width: w * 0.75 + _TvBackdropStage.bleed,
-              height: h * 0.72 + _TvBackdropStage.bleed,
+              top: -TvBackdropStage.bleed,
+              right: -TvBackdropStage.bleed,
+              width: w * 0.75 + TvBackdropStage.bleed,
+              height: h * 0.72 + TvBackdropStage.bleed,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
                 child: art == null || art.isEmpty
@@ -200,15 +214,15 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                         headers: item!.coverHeaders,
                         decodeHeight: memH,
                         soft: coverOnly,
-                        width: w * 0.75 + _TvBackdropStage.bleed,
-                        height: h * 0.72 + _TvBackdropStage.bleed,
+                        width: w * 0.75 + TvBackdropStage.bleed,
+                        height: h * 0.72 + TvBackdropStage.bleed,
                       ),
               ),
             ),
             // Fade the art into the page from the left and from below.
             Positioned(
-              top: -_TvBackdropStage.bleed,
-              right: -_TvBackdropStage.bleed,
+              top: -TvBackdropStage.bleed,
+              right: -TvBackdropStage.bleed,
               left: 0,
               bottom: 0,
               child: IgnorePointer(
@@ -230,8 +244,8 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
               ),
             ),
             Positioned(
-              top: -_TvBackdropStage.bleed,
-              right: -_TvBackdropStage.bleed,
+              top: -TvBackdropStage.bleed,
+              right: -TvBackdropStage.bleed,
               left: 0,
               bottom: 0,
               child: IgnorePointer(
@@ -257,18 +271,22 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
                 left: 24,
                 top: _infoTop,
                 width: w * 0.46,
-                height: rowsTop - _infoTop - _TvBackdropStage.rowTitleBand,
+                height: rowsTop - _infoTop - TvBackdropStage.rowTitleBand,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 300),
                   layoutBuilder: (current, previous) => Stack(
                     alignment: AlignmentDirectional.topStart,
                     children: [...previous, ?current],
                   ),
-                  child: _TvBackdropInfo(
+                  child: KeyedSubtree(
                     key: ValueKey('tv-backdrop-info-${item.url}'),
-                    item: item,
-                    logoUrl: _logoUrl,
-                    meta: widget.metaOf(item),
+                    child:
+                        widget.infoBuilder?.call(item, _logoUrl) ??
+                        TvBackdropInfo(
+                          item: item,
+                          logoUrl: _logoUrl,
+                          meta: widget.metaOf(item),
+                        ),
                   ),
                 ),
               ),
@@ -280,10 +298,18 @@ class _TvBackdropStageState extends State<_TvBackdropStage> {
               right: 0,
               bottom: 0,
               child: ClipRect(
-                clipper: const _RowsClipper(_TvBackdropStage.rowTitleBand),
+                clipper: const _RowsClipper(TvBackdropStage.rowTitleBand),
                 child: widget.rows,
               ),
             ),
+            if (widget.band != null)
+              Positioned(
+                top: rowsTop - TvBackdropStage.rowTitleBand,
+                left: 0,
+                right: 0,
+                height: TvBackdropStage.rowTitleBand,
+                child: widget.band!,
+              ),
             Positioned(top: 0, left: 0, right: 0, child: widget.header),
           ],
         );
@@ -311,17 +337,43 @@ class _RowsClipper extends CustomClipper<Rect> {
 /// The top-left copy for one title: logo art (or the title in large type), a
 /// "Type · genres · year" line with the score, and up to four lines of
 /// synopsis.
-class _TvBackdropInfo extends StatelessWidget {
-  const _TvBackdropInfo({
+///
+/// Other TV pages can swap the meta line ([metaLine]), add a line under it
+/// ([extra]) and cap the synopsis ([maxSynopsisLines]).
+class TvBackdropInfo extends StatelessWidget {
+  /// Creates the info block for [item].
+  const TvBackdropInfo({
     super.key,
     required this.item,
     required this.logoUrl,
     required this.meta,
+    this.initialMeta,
+    this.metaLine,
+    this.extra,
+    this.maxSynopsisLines = 4,
   });
 
+  /// The title shown.
   final MediaItem item;
+
+  /// The title's logo art, when known.
   final String? logoUrl;
+
+  /// Genres, year and synopsis, loaded on demand.
   final Future<TvBackdropMeta?> meta;
+
+  /// Shown while [meta] is still loading; a page that already holds the
+  /// copy passes it here so the first frame is complete.
+  final TvBackdropMeta? initialMeta;
+
+  /// Replaces the "Type · genres · year" line when set.
+  final String? metaLine;
+
+  /// Drawn between the meta line and the synopsis.
+  final Widget? extra;
+
+  /// Most synopsis lines shown; fewer when the space runs out.
+  final int maxSynopsisLines;
 
   /// The kind of title for the meta line: Anime, Movie or Series.
   String get _typeLabel {
@@ -366,15 +418,20 @@ class _TvBackdropInfo extends StatelessWidget {
         Expanded(
           child: FutureBuilder<TvBackdropMeta?>(
             future: meta,
+            initialData: initialMeta,
             builder: (context, snap) {
               final m = snap.data;
               final genres = (m?.genres.isNotEmpty ?? false)
                   ? m!.genres
                   : item.genres;
               final parts = <String>[
-                if (_typeLabel.isNotEmpty) _typeLabel,
-                ...genres.take(2),
-                if ((m?.year ?? '').isNotEmpty) m!.year!,
+                if (metaLine != null)
+                  metaLine!
+                else ...[
+                  if (_typeLabel.isNotEmpty) _typeLabel,
+                  ...genres.take(2),
+                  if ((m?.year ?? '').isNotEmpty) m!.year!,
+                ],
               ];
               // Catalogue synopses can carry HTML (`<i>`, `<br>`); show text.
               final desc = m?.description
@@ -406,10 +463,11 @@ class _TvBackdropInfo extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (extra != null) ...[const SizedBox(height: 10), extra!],
                   if (desc != null && desc.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    // As many synopsis lines as fit (up to four), so a two-line
-                    // title never pushes the copy into the rows.
+                    // As many synopsis lines as fit (up to the cap), so a
+                    // two-line title never pushes the copy into the rows.
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, box) {
@@ -420,7 +478,7 @@ class _TvBackdropInfo extends StatelessWidget {
                           );
                           final lines = (box.maxHeight / (14 * 1.45))
                               .floor()
-                              .clamp(0, 4);
+                              .clamp(0, maxSynopsisLines);
                           if (lines == 0) return const SizedBox.shrink();
                           return Text(
                             desc,
