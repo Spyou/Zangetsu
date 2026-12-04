@@ -166,7 +166,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     required ValueChanged<double> onChangeEnd,
   }) {
     final divisions = ((max - min) / step).round().clamp(1, 100000);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Directionality(
         textDirection: TextDirection.ltr,
@@ -221,6 +221,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
         ),
       ),
     );
+    return _isTv ? _TvSliderFrame(child: row) : row;
   }
 
   Widget _bufferSlider({
@@ -492,4 +493,42 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
       ),
     );
   }
+}
+
+/// TV only: outlines a slider row while its slider has focus, the same way
+/// settings rows show focus. A bare slider shows almost nothing on focus, so
+/// the remote gave no sign of which slider Left/Right would change.
+class _TvSliderFrame extends StatefulWidget {
+  const _TvSliderFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TvSliderFrame> createState() => _TvSliderFrameState();
+}
+
+class _TvSliderFrameState extends State<_TvSliderFrame> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (f) {
+      if (f != _focused) setState(() => _focused = f);
+    },
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: _focused ? AppColors.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _focused ? AppColors.accent : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: widget.child,
+    ),
+  );
 }
