@@ -128,6 +128,35 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   /// which scrolls the page down to the full text.
   void _showDetails() => _detailsFocus.requestFocus();
 
+  /// The card in the open section (episodes, cast, relations) that last had
+  /// focus, so Up from Details goes back to it.
+  FocusNode? _lastSectionFocus;
+
+  /// Wraps the open section's cards, to tell when focus is among them.
+  final FocusNode _sectionBody = FocusNode(
+    debugLabel: 'tv-detail-section-body',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Remembers each card focused inside the open section.
+  void _trackSectionFocus() {
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf != null && pf.ancestors.contains(_sectionBody)) {
+      _lastSectionFocus = pf;
+    }
+  }
+
+  /// Up from the top of Details: back to the card focus came from.
+  bool _upFromDetails() {
+    final node = _lastSectionFocus;
+    if (node == null || node.context == null || !node.canRequestFocus) {
+      return false;
+    }
+    node.requestFocus();
+    return true;
+  }
+
   /// In the first screen: Left / Right stay among its buttons (they used to
   /// jump to a row below when nothing was beside them) and Down past the
   /// last button enters the rows where focus last was.
@@ -206,6 +235,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_trackSectionFocus);
     _status = _listStatus.statusOf(widget.item);
     _inMyList = _status != null || _myList.contains(widget.item);
     if (sl.isRegistered<DiscordRpc>()) {
@@ -223,6 +253,8 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     _heroScope.dispose();
     _rowsScope.dispose();
     _detailsFocus.dispose();
+    FocusManager.instance.removeListener(_trackSectionFocus);
+    _sectionBody.dispose();
     super.dispose();
   }
 
@@ -1185,47 +1217,50 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                         // short rise while the page height eases to fit.
                         _TvLater(
                           delay: const Duration(milliseconds: 520),
-                          child: AnimatedSize(
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOutCubic,
-                            alignment: Alignment.topCenter,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 300),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.topLeft,
-                                children: [
-                                  // The fading-out rows must not take focus.
-                                  // Same wrapper and key on both sides, so a
-                                  // row is kept, not rebuilt, as it leaves.
-                                  for (final p in previous)
-                                    ExcludeFocus(
-                                      key: ValueKey(p.key),
-                                      child: p,
+                          child: Focus(
+                            focusNode: _sectionBody,
+                            child: AnimatedSize(
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment.topCenter,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 300),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.topLeft,
+                                  children: [
+                                    // The fading-out rows must not take focus.
+                                    // Same wrapper and key on both sides, so a
+                                    // row is kept, not rebuilt, as it leaves.
+                                    for (final p in previous)
+                                      ExcludeFocus(
+                                        key: ValueKey(p.key),
+                                        child: p,
+                                      ),
+                                    if (current != null)
+                                      ExcludeFocus(
+                                        key: ValueKey(current.key),
+                                        excluding: false,
+                                        child: current,
+                                      ),
+                                  ],
+                                ),
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: SlideTransition(
+                                        position: Tween(
+                                          begin: const Offset(0, 0.06),
+                                          end: Offset.zero,
+                                        ).animate(anim),
+                                        child: child,
+                                      ),
                                     ),
-                                  if (current != null)
-                                    ExcludeFocus(
-                                      key: ValueKey(current.key),
-                                      excluding: false,
-                                      child: current,
-                                    ),
-                                ],
-                              ),
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(
-                                    opacity: anim,
-                                    child: SlideTransition(
-                                      position: Tween(
-                                        begin: const Offset(0, 0.06),
-                                        end: Offset.zero,
-                                      ).animate(anim),
-                                      child: child,
-                                    ),
-                                  ),
-                              child: KeyedSubtree(
-                                key: ValueKey('tv-detail-body-$section'),
-                                child: sections[section].$2(),
+                                child: KeyedSubtree(
+                                  key: ValueKey('tv-detail-body-$section'),
+                                  child: sections[section].$2(),
+                                ),
                               ),
                             ),
                           ),
@@ -1236,6 +1271,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
                           delay: const Duration(milliseconds: 640),
                           child: _TvDetailInfo(
                             focusNode: _detailsFocus,
+                            onUpOut: _upFromDetails,
                             scroll: _page,
                             synopsis: synopsis,
                             facts: [

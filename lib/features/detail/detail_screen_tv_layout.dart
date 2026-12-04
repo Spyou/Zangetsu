@@ -1128,6 +1128,7 @@ class _TvDetailInfo extends StatefulWidget {
     required this.scroll,
     required this.synopsis,
     required this.facts,
+    this.onUpOut,
   });
 
   /// The page's scroll, moved in small eased steps while this has focus.
@@ -1141,6 +1142,10 @@ class _TvDetailInfo extends StatefulWidget {
 
   /// Label and value pairs: source, status, year, studio and so on.
   final List<(String, String)> facts;
+
+  /// Up at the section's top: returns true when it moved focus itself (back
+  /// to the card focus came from), false to let the D-pad pick.
+  final bool Function()? onUpOut;
 
   @override
   State<_TvDetailInfo> createState() => _TvDetailInfoState();
@@ -1178,7 +1183,11 @@ class _TvDetailInfoState extends State<_TvDetailInfo> {
       to = (from + _step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
     } else {
       // The section's top is already on screen: hand Up to the rows.
-      if (top >= 40 && _target == null) return KeyEventResult.ignored;
+      if (top >= 40 && _target == null) {
+        return widget.onUpOut?.call() == true
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
+      }
       to = (from - _step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
     }
     _target = to;
