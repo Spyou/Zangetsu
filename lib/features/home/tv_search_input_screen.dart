@@ -1278,9 +1278,17 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   /// soft colour wash from the current title's art.
   Widget _inlineBody(BuildContext context) {
     final hasQuery = _query.isNotEmpty;
+    // Opened on its own route (Schedule searches a title this way) there is
+    // no side menu beside it: keep the same distance from the screen edge.
+    final ownRoute = ModalRoute.canPopOf(context) ?? false;
     final content = SingleChildScrollView(
       // Same gap from the dock as the row titles on Home.
-      padding: const EdgeInsets.fromLTRB(12, 22, 28, 16),
+      padding: EdgeInsets.fromLTRB(
+        ownRoute ? 120 : 12,
+        22,
+        ownRoute ? 44 : 28,
+        16,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
