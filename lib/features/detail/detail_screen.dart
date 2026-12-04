@@ -2050,11 +2050,8 @@ class _DetailViewState extends State<_DetailView>
               startIndex: index,
               resume: sl<ResumeStore>(),
               resolveSources: (u) {
-                final fresh = () => sl<CatalogueRepository>().sources(
-                  u,
-                  sourceId: widget.item.sourceId,
-                  fast: true,
-                );
+                Future<List<VideoSource>> fresh() => sl<CatalogueRepository>()
+                    .sources(u, sourceId: widget.item.sourceId, fast: true);
                 if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
                 final usePhoneExo =
                     Platform.isAndroid &&

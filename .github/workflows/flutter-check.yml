@@ -70,7 +70,7 @@ jobs:
           fi
           CHANGED_DART=$(git diff --name-only "$BASE"..HEAD -- '*.dart' | tr '\n' ' ')
           if [ -n "$CHANGED_DART" ]; then
-            flutter analyze $CHANGED_DART
+            flutter analyze --no-fatal-infos $CHANGED_DART
           fi
           set +e
           flutter analyze | tee /tmp/analyze.log

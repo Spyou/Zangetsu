@@ -414,7 +414,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         seed = null;
         return Future.value([picked]);
       }
-      final fresh = () => sl<CatalogueRepository>().sources(
+      Future<List<VideoSource>> fresh() => sl<CatalogueRepository>().sources(
         u,
         sourceId: widget.item.sourceId,
         fast: true,
