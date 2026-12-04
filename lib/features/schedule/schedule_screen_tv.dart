@@ -17,7 +17,7 @@ import '../home/home_screen_tv.dart'
     show TvBackdropInfo, TvBackdropMeta, TvBackdropStage, TvRail;
 import '../home/tv_search/tv_glass_pill.dart';
 import 'schedule_cubit.dart';
-import 'schedule_screen.dart' show openTitle;
+import 'schedule_screen.dart' show openCanonical;
 import '../../l10n/l10n.dart';
 
 String _fmtTime(DateTime d, String locale) => DateFormat.jm(locale).format(d);
@@ -291,8 +291,17 @@ class _ScheduleScreenTvState extends State<ScheduleScreenTv> {
     }
     return TvRail(
       section: HomeSection(title: row.title, items: row.items),
-      onTap: (item) =>
-          openTitle(context, _shows[item.url]?.title ?? item.title),
+      // Straight to the show page, like My List; Search only without an id.
+      onTap: (item) {
+        final show = _shows[item.url];
+        openCanonical(
+          context,
+          kind: show?.canonical?.kind ?? ZKind.anime,
+          id: show?.canonical?.id,
+          title: show?.title ?? item.title,
+          coverUrl: item.cover,
+        );
+      },
       showTitle: !pillsAbove,
       plainPosters: true,
       firstAutofocus: index == firstCardRow,
@@ -509,6 +518,7 @@ class _ScheduleScreenTvState extends State<ScheduleScreenTv> {
 
       followed: _tab == 2 || state.followed.matches(e),
       synopsis: e.synopsis,
+      canonical: c,
     );
   }
 
@@ -547,6 +557,7 @@ class _ScheduleScreenTvState extends State<ScheduleScreenTv> {
       countdown: null,
       followed: false,
       synopsis: e.synopsis,
+      canonical: c,
     );
   }
 
@@ -599,6 +610,7 @@ class _ScheduleShow {
     required this.countdown,
     required this.followed,
     required this.synopsis,
+    required this.canonical,
   });
 
   /// The card's item (poster, wide art, logo lookup).
@@ -627,6 +639,10 @@ class _ScheduleShow {
 
   /// Plain-text synopsis, or null.
   final String? synopsis;
+
+  /// The title's AniList/TMDB id, which OK opens the show page with; null
+  /// for the few airings without one (OK searches for the title then).
+  final ZCanonical? canonical;
 }
 
 /// The air time and episode on a card's top-left corner.
