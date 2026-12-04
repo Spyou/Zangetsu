@@ -300,7 +300,7 @@ void main() {
     expect(find.text('Episode 1'), findsOneWidget);
     expect(find.text('1:01'), findsOneWidget);
     expect(find.text('23:40'), findsOneWidget);
-    expect(find.text('Now playing'), findsOneWidget);
+    expect(find.text('Now playing'), findsNothing);
     await tester.tap(find.text('Skip Recap'));
     await tester.tap(find.byTooltip('Mega Skip +90s'));
     await tester.tap(find.byTooltip('Pause'));
@@ -322,8 +322,10 @@ void main() {
       'home',
     ]);
     sent.clear();
+    // Continue on phone left the shortcut row when TV player control came
+    // back (#210).
+    expect(find.byTooltip('Continue on phone'), findsNothing);
     for (final label in [
-      'Continue on phone',
       'Episodes',
       'Sources',
       'Quality',
@@ -335,7 +337,6 @@ void main() {
       await tester.tap(find.byTooltip(label));
     }
     expect(sent, [
-      'shortcut:phone',
       'shortcut:episodes',
       'shortcut:sources',
       'shortcut:quality',

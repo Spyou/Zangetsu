@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/ui/global_messenger.dart';
 import 'remote_session.dart';
 
 /// Field id of a protocol v1 keyboard snapshot, or null.
@@ -518,119 +517,6 @@ class _RemoteKeyboardSheetState extends State<RemoteKeyboardSheet> {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Marks the remote page as on screen so the "waiting for text" prompt stays
-/// quiet there.
-///
-/// The keyboard sheet never opens by itself: on the remote page the Keyboard
-/// button (with its dot while the TV waits for text) is the only way in, so
-/// moving across the TV's search box never throws the keyboard up.
-class RemoteKeyboardHost extends StatefulWidget {
-  /// Wraps [child]; [visible] is true while the remote page is on screen.
-  const RemoteKeyboardHost({
-    super.key,
-    required this.visible,
-    required this.child,
-  });
-
-  /// Whether the remote page is the visible route right now.
-  final bool visible;
-
-  /// The page shown under the sheet.
-  final Widget child;
-
-  /// Remote pages on screen; the global prompter stays quiet while > 0.
-  static int visibleHosts = 0;
-
-  @override
-  State<RemoteKeyboardHost> createState() => _RemoteKeyboardHostState();
-}
-
-/// Keeps [RemoteKeyboardHost.visibleHosts] in step with [RemoteKeyboardHost.visible].
-class _RemoteKeyboardHostState extends State<RemoteKeyboardHost> {
-  /// Whether this host is currently counted in visibleHosts.
-  bool _counted = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _count(widget.visible);
-  }
-
-  @override
-  void didUpdateWidget(covariant RemoteKeyboardHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _count(widget.visible);
-  }
-
-  /// Adds or removes this host from the visible count, once per change.
-  void _count(bool visible) {
-    if (visible == _counted) return;
-    _counted = visible;
-    RemoteKeyboardHost.visibleHosts += visible ? 1 : -1;
-  }
-
-  @override
-  void dispose() {
-    _count(false);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-/// Shows a one-time "Type" SnackBar when the TV waits for text while the
-/// remote page is not on screen.
-class RemoteKeyboardPrompter {
-  static bool _started = false;
-
-  /// Field already prompted for, so each TV text box prompts once.
-  static int? _prompted;
-
-  /// Starts listening to keyboard snapshots; call once at app start.
-  static void start() {
-    if (_started) return;
-    _started = true;
-    RemoteSession.instance.keyboard.addListener(_check);
-  }
-
-  /// Shows the SnackBar when the app is in front and no host or sheet is up.
-  static void _check() {
-    final session = RemoteSession.instance;
-    final snapshot = session.keyboard.value;
-    final field = keyboardField(snapshot);
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (snapshot == null ||
-        snapshot['auto'] != true ||
-        !session.keyboardSupported ||
-        RemoteKeyboardHost.visibleHosts > 0 ||
-        RemoteKeyboardSheet.isOpen ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
-        field == null ||
-        field == _prompted ||
-        field == RemoteKeyboardSheet.lastDismissedField) {
-      return;
-    }
-    final messenger = rootMessengerKey.currentState;
-    if (messenger == null) return;
-    _prompted = field;
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Your TV is waiting for text'),
-        action: SnackBarAction(
-          label: 'Type',
-          onPressed: () {
-            final navigator = rootNavigatorKey.currentState;
-            final c =
-                navigator?.overlay?.context ?? rootNavigatorKey.currentContext;
-            if (c != null) unawaited(RemoteKeyboardSheet.show(c));
-          },
         ),
       ),
     );

@@ -176,7 +176,9 @@ class TvPlayerActivity : Activity() {
      * a state poll and after every command: title/episode, position/duration,
      * playing/buffering, volume, skip availability, tracks, sources and the
      * `optionsVersion` the phone must echo back. `player` and `settingsVersion`
-     * tell the phone which TV settings it can offer. Main thread only.
+     * tell the phone which TV settings it can offer. Each source also carries
+     * optional `selected` (the one playing) and `kind` (sub/dub/raw, or null)
+     * that older phones ignore. Main thread only.
      */
     fun companionState(): org.json.JSONObject {
         val p = player
@@ -207,6 +209,15 @@ class TvPlayerActivity : Activity() {
             .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)
             .put("tracks", tracks).put("sources", org.json.JSONArray(episodeSources.mapIndexed { index, source ->
                 org.json.JSONObject().put("index", index).put("label", source["label"] ?: "Source ${index + 1}")
+                    .put("selected", source["url"] == (currentSourceUrl ?: currentUrl))
+                    .put("kind", (source["kind"] as? String)?.takeIf { it == "sub" || it == "dub" || it == "raw" }
+                        ?: if (availableCategories.size > 1) category else org.json.JSONObject.NULL)
+            }))
+            // The Info popover's rows, for the phone's quick Info sheet.
+            .put("info", org.json.JSONArray(infoEntries().mapNotNull { (label, value) ->
+                value?.takeIf { it.isNotBlank() }?.let {
+                    org.json.JSONObject().put("label", getString(label)).put("value", it)
+                }
             }))
     }
 
@@ -242,6 +253,18 @@ class TvPlayerActivity : Activity() {
                 p.seekTo(target.coerceIn(0, p.duration.coerceAtLeast(0)))
             }
             "volume" -> p.volume = command.getInt("value").coerceIn(0, 100) / 100f
+            // The phone's Info button: show the same Info popover on the TV.
+            "info" -> { showControls(); openInfoPanel() }
+            // The phone's Info sheet scrolled: move the TV's Info panel to the same spot
+            // (`fraction` 0 = top, 1 = bottom).
+            "infoScroll" -> if (menuOpen && menuOpener === btnInfo) {
+                val scroll = menuPanel as android.widget.ScrollView
+                val range = (menuContent.height - scroll.height + scroll.paddingTop + scroll.paddingBottom).coerceAtLeast(0)
+                scroll.smoothScrollTo(0, (command.optDouble("fraction", 0.0).coerceIn(0.0, 1.0) * range).toInt())
+            }
+            // The phone's Info sheet closed: close the TV's Info panel too, and leave the
+            // button row so the controls fade away again like after any other phone tap.
+            "infoClose" -> if (menuOpen && menuOpener === btnInfo) { closeMenu(); exitRow() }
             "episode" -> {
                 val index = command.getInt("index")
                 require(index in 0 until episodeCount) { "No episode in that direction" }
@@ -376,6 +399,13 @@ class TvPlayerActivity : Activity() {
     private var availableCategories: List<String> = emptyList()
     private var episodeSources: List<Map<String, Any?>> = emptyList() // mirrors for the Server picker
     private var currentUrl: String? = null
+    /** The playing source entry's own url (a torrent's magnet, not its local
+     *  stream address), set only once that source actually starts loading. */
+    private var currentSourceUrl: String? = null
+    /** The source map (episode payload or Server-picker mirror) now playing; read by the Info panel. */
+    private var currentSourceInfo: Map<String, Any?> = emptyMap()
+    /** Provider that served the current episode (Dart `providerName`); shown in the Info panel. */
+    private var providerName = ""
     // Cached loadStream args so an online-searched subtitle can be added by
     // reloading the SAME stream at the current position (reuses loadStream, the
     // proven episode-switch path). Only the new search feature reads these.
@@ -428,6 +458,7 @@ class TvPlayerActivity : Activity() {
     private lateinit var btnMegaskip: TextView
     private lateinit var btnSpeed: ImageView
     private lateinit var btnMore: ImageView
+    private lateinit var btnInfo: ImageView
     private lateinit var btnHint: TextView
     private lateinit var actionRow: View
     private lateinit var bottomBlock: View
@@ -438,7 +469,7 @@ class TvPlayerActivity : Activity() {
     private lateinit var nextTitle: TextView
     private lateinit var nextSub: TextView
     private var seekPreview: TvSeekPreview? = null
-    private val circleButtons by lazy { listOf(btnEpisodes, btnSources, btnQuality, btnAudioSubs, btnSpeed, btnMore) }
+    private val circleButtons by lazy { listOf(btnEpisodes, btnSources, btnQuality, btnAudioSubs, btnSpeed, btnInfo, btnMore) }
     // ±N s seek pills on the bottom row (Settings toggle + duration).
     private lateinit var btnSeekBackward: TextView
     private lateinit var btnSeekForward: TextView
@@ -1067,6 +1098,9 @@ class TvPlayerActivity : Activity() {
         val mime = m["mimeType"] as? String
         val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
         currentIndex = index
+        currentSourceInfo = m
+        currentSourceUrl = url
+        providerName = (m["providerName"] as? String).orEmpty()
         failedMirrors.clear()
         refreshedForbidden = false
         forbiddenSeen = false
@@ -1436,7 +1470,12 @@ class TvPlayerActivity : Activity() {
         val pos = player?.currentPosition ?: 0L
         val kid = s["drmKid"] as? String
         val key = s["drmKey"] as? String
-        if (!isTorrentUrl(url)) { loadStream(url, headers, subs, mime, pos, kid, key); return }
+        if (!isTorrentUrl(url)) {
+            currentSourceInfo = s
+            currentSourceUrl = url
+            loadStream(url, headers, subs, mime, pos, kid, key)
+            return
+        }
         loading.visibility = View.VISIBLE
         MainActivity.tvBridge?.invokeMethod(
             "resolveTorrent",
@@ -1445,7 +1484,13 @@ class TvPlayerActivity : Activity() {
                 override fun success(result: Any?) {
                     val local = result as? String
                     if (local == null) { loading.visibility = View.GONE; toastFail() }
-                    else loadStream(local, headers, subs, mime, pos)
+                    else {
+                        // Only now is this the source playing (a failed torrent
+                        // keeps the previous one on screen and in Info).
+                        currentSourceInfo = s
+                        currentSourceUrl = url
+                        loadStream(local, headers, subs, mime, pos)
+                    }
                 }
                 override fun error(code: String, msg: String?, details: Any?) {
                     loading.visibility = View.GONE; toastFail()
@@ -1538,10 +1583,12 @@ class TvPlayerActivity : Activity() {
         val scroll = menuPanel as LockedScrollView
         val dm = resources.displayMetrics
         val episodes = menuOpener === btnEpisodes
+        val info = menuOpener === btnInfo
         val width = dp(
             when {
                 episodes && episodeRangeCount() > 1 -> 520
                 episodes -> 340
+                info -> 360
                 else -> 300
             },
         )
@@ -1549,7 +1596,7 @@ class TvPlayerActivity : Activity() {
         lp.width = width
         lp.height = if (episodes) dp(260) else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         lp.gravity = Gravity.BOTTOM or Gravity.END
-        scroll.maxHeightPx = dp(280)
+        scroll.maxHeightPx = dp(if (info) 330 else 280)
         // Right edge lines up with the opener's right edge; bottom sits above the row.
         val opener = menuOpener
         var endMargin = dp(44)
@@ -2005,7 +2052,7 @@ class TvPlayerActivity : Activity() {
             sectionHeader("Sources")
             episodeSources.forEachIndexed { i, s ->
                 val label = (s["label"] as? String) ?: "Source ${i + 1}"
-                option(label, selected = (s["url"] as? String) == currentUrl) { loadSource(i) }
+                option(label, selected = (s["url"] as? String) == (currentSourceUrl ?: currentUrl)) { loadSource(i) }
             }
         } else {
             sectionHeader("Sources")
@@ -2746,6 +2793,7 @@ class TvPlayerActivity : Activity() {
         btnMegaskip = findViewById(R.id.btn_megaskip)
         btnSpeed = findViewById(R.id.btn_speed)
         btnMore = findViewById(R.id.btn_more)
+        btnInfo = findViewById(R.id.btn_info)
         btnHint = findViewById(R.id.btn_hint)
         actionRow = findViewById(R.id.action_row)
         bottomBlock = findViewById(R.id.bottom_block)
@@ -2852,6 +2900,7 @@ class TvPlayerActivity : Activity() {
         btnMegaskip.bindSingleTapActivate { seekBy(megaSkipSecs * 1000L) }
         btnSpeed.bindSingleTapActivate { openSpeedMenu() }
         btnMore.bindSingleTapActivate { openMoreMenu() }
+        btnInfo.bindSingleTapActivate { openInfoPanel() }
         updateSpeedPillLabel()
 
         applyCardFocus(skipButton, skipIcon, false)
@@ -3236,6 +3285,143 @@ class TvPlayerActivity : Activity() {
         val label = if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
         btnSpeed.contentDescription = getString(R.string.tv_btn_speed_fmt, label)
         if (btnSpeed.isFocused) updateHint(btnSpeed)
+    }
+
+    /**
+     * Info (ⓘ): a read-only popover with what is playing right now — provider,
+     * server, Sub/Dub, quality and the decoded stream details. Built once when
+     * opened (no refresh timer); Back closes it like any other popover.
+     */
+    private fun openInfoPanel() = showMenu(btnInfo) { buildInfoPanel() }
+
+    /** Fills the Info popover from [infoEntries]. */
+    private fun buildInfoPanel() {
+        menuTitle(getString(R.string.tv_menu_info))
+        for ((label, value) in infoEntries()) infoRow(label, value)
+    }
+
+    /**
+     * What the Info popover shows, as (label string, value) pairs in order,
+     * from the current source map and ExoPlayer's selected formats. Blank
+     * values are dropped by the readers. Shared with the phone remote's Info
+     * sheet (see [companionState]).
+     */
+    private fun infoEntries(): List<Pair<Int, String?>> {
+        val rows = mutableListOf<Pair<Int, String?>>()
+        val src = currentSourceInfo
+        val p = player
+        rows += R.string.tv_info_source to providerName
+        rows += R.string.tv_info_server to currentServerName()
+        val audioTag = (src["audioTag"] as? String).orEmpty()
+        rows += R.string.tv_info_audio to audioTag.ifBlank { category.replaceFirstChar { it.uppercaseChar() } }
+        val quality = (src["quality"] as? String).orEmpty()
+        if (!quality.equals("auto", ignoreCase = true)) rows += R.string.tv_info_quality to quality
+        val video = p?.videoFormat
+        if (video != null) {
+            if (video.width > 0 && video.height > 0) {
+                rows += R.string.tv_info_resolution to "${video.width}×${video.height}"
+            }
+            rows += R.string.tv_info_video_codec to codecName(video)
+            if (video.frameRate > 0f) {
+                rows += R.string.tv_info_frame_rate to String.format(java.util.Locale.US, "%.2f fps", video.frameRate)
+            }
+            val bitrate = if (video.bitrate > 0) video.bitrate else video.averageBitrate
+            if (bitrate > 0) rows += R.string.tv_info_bitrate to bitrateLabel(bitrate)
+        }
+        val audio = p?.audioFormat
+        if (audio != null) {
+            val channels = if (audio.channelCount > 0) " · ${audio.channelCount} ch" else ""
+            rows += R.string.tv_info_audio_codec to codecName(audio) + channels
+        }
+        val groups = p?.currentTracks?.groups.orEmpty()
+        rows += R.string.tv_info_audio_track to selectedTrackLabel(groups, C.TRACK_TYPE_AUDIO)
+        rows += R.string.tv_info_subtitle_track to
+            (selectedTrackLabel(groups, C.TRACK_TYPE_TEXT) ?: getString(R.string.tv_info_off))
+        rows += R.string.tv_info_decoder to when (decoderMode) {
+            DECODER_MODE_HARDWARE_ONLY -> "Hardware"
+            DECODER_MODE_SOFTWARE_FIRST -> "Software first"
+            else -> "Hardware first"
+        }
+        rows += R.string.tv_info_speed to if (kotlin.math.abs(speed - 1f) < 0.001f) "1×" else "${speed}×"
+        return rows
+    }
+
+    /** The playing server's own name, else its label in the Server picker, else null. */
+    private fun currentServerName(): String? {
+        (currentSourceInfo["serverName"] as? String)?.takeIf { it.isNotBlank() }?.let { return it }
+        val url = currentSourceInfo["url"] as? String ?: return null
+        return episodeSources.firstOrNull { it["url"] == url }?.get("label") as? String
+    }
+
+    /** Short codec name ("H.264", "HEVC", "AAC") for [f], else its raw codecs / MIME string. */
+    private fun codecName(f: androidx.media3.common.Format): String = when (f.sampleMimeType) {
+        MimeTypes.VIDEO_H264 -> "H.264"
+        MimeTypes.VIDEO_H265 -> "HEVC"
+        MimeTypes.VIDEO_AV1 -> "AV1"
+        MimeTypes.VIDEO_VP9 -> "VP9"
+        MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+        MimeTypes.AUDIO_AAC -> "AAC"
+        MimeTypes.AUDIO_AC3 -> "AC-3"
+        MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC-3"
+        MimeTypes.AUDIO_OPUS -> "Opus"
+        MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_FLAC -> "FLAC"
+        MimeTypes.AUDIO_DTS -> "DTS"
+        else -> f.codecs ?: f.sampleMimeType?.substringAfter('/') ?: "—"
+    }
+
+    /** Bits per second as "4.2 Mbps" / "640 kbps". */
+    private fun bitrateLabel(bps: Int): String =
+        if (bps >= 1_000_000) String.format(java.util.Locale.US, "%.1f Mbps", bps / 1_000_000f)
+        else "${bps / 1000} kbps"
+
+    /**
+     * One read-only Info row: name on the left, value on the right (wraps to two
+     * lines when long). Skipped when [value] is blank. Focusable so the D-pad can
+     * scroll a long panel; focus is the same white pill as the menu rows.
+     */
+    private fun infoRow(labelRes: Int, value: String?) {
+        if (value.isNullOrBlank()) return
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = pillBg(ROW_FILL)
+            addView(TextView(this@TvPlayerActivity).apply {
+                text = getString(labelRes)
+                tag = "label"
+                setTextColor(0x99FFFFFF.toInt())
+                textSize = 12.5f
+                maxLines = 1
+            })
+            addView(TextView(this@TvPlayerActivity).apply {
+                text = value
+                tag = "value"
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 13f
+                gravity = Gravity.END
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+                ).apply { marginStart = dp(12) }
+            })
+            onFocusChangeListener = View.OnFocusChangeListener { v, has ->
+                v.background = pillBg(if (has) android.graphics.Color.WHITE else ROW_FILL)
+                v.findViewWithTag<TextView>("label")
+                    ?.setTextColor(if (has) 0x99000000.toInt() else 0x99FFFFFF.toInt())
+                v.findViewWithTag<TextView>("value")
+                    ?.setTextColor(if (has) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            }
+        }
+        menuContent.addView(
+            row,
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(3) },
+        )
     }
 
     /** Settings (⋯): aspect ratio, next episode, MegaSkip and the ± seek jumps. */

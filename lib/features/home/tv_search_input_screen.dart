@@ -1,12 +1,37 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/tv/tv_shell_tab_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/models/media_item.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_keyboard_bridge.dart';
 import '../../l10n/l10n.dart';
+import 'tv_search/tv_glass_pill.dart';
+import 'tv_search/tv_search_tint.dart';
+
+/// One row of a mixed TV search's results: a catalogue's or a source's
+/// [items] under its [name].
+@immutable
+class TvSearchResultGroup {
+  /// Creates a row.
+  const TvSearchResultGroup({
+    required this.id,
+    required this.name,
+    required this.items,
+  });
+
+  /// The catalogue's or source's id (keys the row).
+  final String id;
+
+  /// Row title.
+  final String name;
+
+  /// The results in this row.
+  final List<MediaItem> items;
+}
 
 /// App-owned keyboard for New search, with controls and live results.
 /// Used by both Android TV and Apple TV; input and focus stay in shared Flutter code.
@@ -27,6 +52,8 @@ class TvSearchInputScreen extends StatefulWidget {
     this.onSearchSubmitted,
     this.submittedResults,
     this.submittedLoading = false,
+    this.submittedGroups,
+    this.filterChips,
   });
 
   /// Draft to restore when entering search.
@@ -63,6 +90,14 @@ class TvSearchInputScreen extends StatefulWidget {
   final List<MediaItem>? submittedResults;
   final bool submittedLoading;
 
+  /// The same results split by catalogue or source, in display order. With
+  /// more than one group they show as one row each instead of one row.
+  final List<TvSearchResultGroup>? submittedGroups;
+
+  /// Removable chips for the active filters, shown under the divider in the
+  /// inline layout; null or empty hides the row.
+  final Widget? filterChips;
+
   @override
   State<TvSearchInputScreen> createState() => _TvSearchInputScreenState();
 }
@@ -78,6 +113,12 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   late bool _uppercase = !RegExp(r'[A-Za-z]').hasMatch(widget.initialQuery);
   bool _automaticCase = true;
   Timer? _recommendDebounce;
+
+  /// Waits for focus to rest on a result card before the backdrop follows.
+  Timer? _backdropSettle;
+
+  /// The card [_backdropSettle] is waiting on.
+  MediaItem? _backdropSettleItem;
   int _recommendSeq = 0;
   List<MediaItem> _recommendations = const [];
   bool _loadingRecommendations = false;
@@ -268,6 +309,7 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     _rootFocus.removeListener(_bridgeChanged);
     _keyboardFocus.removeListener(_bridgeChanged);
     _recommendDebounce?.cancel();
+    _backdropSettle?.cancel();
     _recommendSeq++;
     _rootFocus.dispose();
     _keyboardFocus.dispose();
@@ -279,6 +321,10 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   void _finish() {
     if (widget.inlineSearch) {
       _submitted = true;
+      // Pressing Search hands the backdrop to the new first result; until
+      // then typing and filtering keep the show last opened.
+      TvSearchTint.releasePick();
+      _tintedFirstId = null;
       widget.onSearchSubmitted?.call(_query);
       _recommendCache.remove(_query.trim().toLowerCase());
       setState(() {});
@@ -441,8 +487,8 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
 
   /// Shows recent queries, predictions, and consistently sized poster results.
   Widget _recommendationPanel(BuildContext context) {
-    final panelHeight = widget.inlineSearch ? 200.0 : 150.0;
-    final cardWidth = widget.inlineSearch ? 90.0 : 150.0;
+    final panelHeight = widget.inlineSearch ? 226.0 : 150.0;
+    final cardWidth = widget.inlineSearch ? 104.0 : 150.0;
     final externalResults = _submitted && widget.submittedResults != null;
     final results = externalResults
         ? widget.submittedResults!
@@ -453,6 +499,38 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     if ((!_submitted && _query.trim().characters.length < 3) ||
         widget.loadRecommendations == null) {
       return SizedBox(height: panelHeight);
+    }
+    if (widget.inlineSearch && !loading) _offerTint(results);
+    // A mixed search (catalogues and sources) shows a row per catalogue or
+    // source, catalogues first, as soon as any of them has answered.
+    final groups = externalResults ? widget.submittedGroups : null;
+    if (groups != null && groups.length > 1 && results.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final g in groups)
+            SizedBox(
+              key: ValueKey('tv-search-row-${g.id}'),
+              height: panelHeight + 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    g.name,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(child: _cardList(context, g.items, cardWidth)),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+        ],
+      );
     }
     return SizedBox(
       height: panelHeight,
@@ -465,11 +543,11 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                 : 'Recommendations',
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              height: 1,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Expanded(
             child: loading
                 ? const Center(
@@ -492,114 +570,138 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                       ),
                     ),
                   )
-                : ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: results.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, index) {
-                      final item = results[index];
-                      // Search uses the same cover as the mobile poster cards.
-                      // A hero banner is a different image, not a wider poster.
-                      final artwork = item.cover;
-                      final title = _recommendationTitle(item);
-                      return SizedBox(
-                        width: cardWidth,
-                        child: TvFocusable(
-                          key: ValueKey(
-                            'tv-recommendation-${item.sourceId}-${item.id}',
-                          ),
-                          waitForKeyUp: true,
-                          requireKeyDown: widget.inlineSearch,
-                          scale: 1,
-                          semanticLabel: title,
-                          onTap: () {
-                            widget.onRecommendationSelected?.call(item);
-                            if (widget.inlineSearch) {
-                              if (widget.submittedResults == null) {
-                                widget.onSearchSubmitted?.call(_query);
-                              }
-                              return;
-                            }
-                            _query = title;
-                            _finish();
-                          },
-                          child: TweenAnimationBuilder<double>(
-                            key: ValueKey('${_query.trim()}:${item.id}'),
-                            tween: Tween(begin: 0, end: 1),
-                            duration: Duration(
-                              milliseconds:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? 0
-                                  : 180,
-                            ),
-                            builder: (_, value, child) =>
-                                Opacity(opacity: value, child: child),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                AspectRatio(
-                                  key: ValueKey(
-                                    'tv-recommendation-art-${item.sourceId}-${item.id}',
-                                  ),
-                                  aspectRatio: widget.inlineSearch
-                                      ? 2 / 3
-                                      : 16 / 9,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: SizedBox(
-                                      width: cardWidth,
-                                      child: artwork == null
-                                          ? ColoredBox(
-                                              color: AppColors.surface2,
-                                              child: Icon(
-                                                Icons.movie_outlined,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            )
-                                          : Image.network(
-                                              artwork,
-                                              headers: item.coverHeaders,
-                                              cacheWidth: 320,
-                                              fit: BoxFit.cover,
-                                              alignment: Alignment.topCenter,
-                                              errorBuilder: (_, _, _) =>
-                                                  ColoredBox(
-                                                    color: AppColors.surface2,
-                                                    child: Icon(
-                                                      Icons.movie_outlined,
-                                                      color: AppColors
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                SizedBox(
-                                  height: 34,
-                                  child: Text(
-                                    title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      height: 1.2,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                : _cardList(context, results, cardWidth),
           ),
         ],
       ),
+    );
+  }
+
+  /// One horizontal row of poster cards for [results].
+  Widget _cardList(
+    BuildContext context,
+    List<MediaItem> results,
+    double cardWidth,
+  ) {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: results.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 12),
+      itemBuilder: (context, index) {
+        final item = results[index];
+        // Search uses the same cover as the mobile poster cards.
+        // A hero banner is a different image, not a wider poster.
+        final artwork = item.cover;
+        final title = _recommendationTitle(item);
+        final card = TvFocusable(
+          key: ValueKey('tv-recommendation-${item.sourceId}-${item.id}'),
+          waitForKeyUp: true,
+          requireKeyDown: widget.inlineSearch,
+          scale: 1,
+          semanticLabel: title,
+          onTap: () {
+            if (widget.inlineSearch) {
+              TvSearchTint.rememberSelected(item);
+            }
+            widget.onRecommendationSelected?.call(item);
+            if (widget.inlineSearch) {
+              if (widget.submittedResults == null) {
+                widget.onSearchSubmitted?.call(_query);
+              }
+              return;
+            }
+            _query = title;
+            _finish();
+          },
+          child: TweenAnimationBuilder<double>(
+            // Keyed on the title only: a typed letter must
+            // not re-fade every card already on screen.
+            key: ValueKey('${item.sourceId}:${item.id}'),
+            tween: Tween(begin: 0, end: 1),
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+            ),
+            builder: (_, value, child) => Opacity(opacity: value, child: child),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AspectRatio(
+                  key: ValueKey(
+                    'tv-recommendation-art-${item.sourceId}-${item.id}',
+                  ),
+                  aspectRatio: widget.inlineSearch ? 2 / 3 : 16 / 9,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      width: cardWidth,
+                      child: artwork == null
+                          ? ColoredBox(
+                              color: AppColors.surface2,
+                              child: Icon(
+                                Icons.movie_outlined,
+                                color: AppColors.textSecondary,
+                              ),
+                            )
+                          // Disk-cached, decoded at card size:
+                          // revisits and re-searches skip the
+                          // download and the big decode.
+                          : CachedNetworkImage(
+                              imageUrl: artwork,
+                              httpHeaders: item.coverHeaders,
+                              memCacheWidth:
+                                  (cardWidth *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
+                                      .round(),
+                              fit: BoxFit.cover,
+                              alignment: Alignment.topCenter,
+                              placeholder: (_, _) =>
+                                  ColoredBox(color: AppColors.surface2),
+                              errorWidget: (_, _, _) => ColoredBox(
+                                color: AppColors.surface2,
+                                child: Icon(
+                                  Icons.movie_outlined,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                SizedBox(
+                  height: 34,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.2,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        return SizedBox(
+          width: cardWidth,
+          child: !widget.inlineSearch
+              ? card
+              // The backdrop follows the card focus rests on.
+              : Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onFocusChange: (has) =>
+                      has ? _followFocus(item) : _unfollowFocus(item),
+                  child: card,
+                ),
+        );
+      },
     );
   }
 
@@ -993,12 +1095,334 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
     );
   }
 
+  /// Letters on the one-row keyboard.
+  static const _rowLetters = 'abcdefghijklmnopqrstuvwxyz';
+
+  /// Digits and symbols shown in the same row after 123.
+  static const _rowSymbols = "1234567890-'.,&!?:#@";
+
+  /// One letter (or the backspace) on the one-row keyboard: plain text at
+  /// rest, a white pill with black text when focused. Each key shares the
+  /// row's width, so the row fits any TV width.
+  Widget _rowKey(
+    String id,
+    String label,
+    VoidCallback action, {
+    bool autofocus = false,
+    IconData? icon,
+  }) => Expanded(
+    child: TvFocusable(
+      key: ValueKey('tv-key-$id'),
+      focusNode: autofocus ? _firstKeyFocus : null,
+      autofocus: autofocus,
+      waitForKeyUp: true,
+      requireKeyDown: true,
+      scale: 1.12,
+      variant: TvFocusVariant.none,
+      borderRadius: 18,
+      semanticLabel: label,
+      onTap: action,
+      builder: (focused) => Container(
+        height: 36,
+        alignment: Alignment.center,
+        decoration: focused
+            ? BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              )
+            : null,
+        child: icon != null
+            ? Icon(
+                icon,
+                size: 21,
+                color: focused ? Colors.black : const Color(0xFFB9B9C4),
+              )
+            : Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 21,
+                  height: 1,
+                  fontWeight: focused ? FontWeight.w700 : FontWeight.w500,
+                  color: focused ? Colors.black : const Color(0xFFB9B9C4),
+                ),
+              ),
+      ),
+    ),
+  );
+
+  /// Character typed by [key], following the automatic first-letter case.
+  String _typed(String key) => _uppercase ? key.toUpperCase() : key;
+
+  /// Last built keyboard row and the (symbols, uppercase) it was built for.
+  Widget? _keyboardRowCache;
+  (bool, bool)? _keyboardRowFor;
+
+  /// [_keyboardRow], reused while the layout and case are unchanged. The
+  /// same widget instance lets Flutter skip its ~30 keys when the page
+  /// rebuilds for new results, which matters on low-end TVs.
+  Widget _cachedKeyboardRow(BuildContext context) {
+    final key = (_symbols, _uppercase);
+    if (_keyboardRowCache == null || _keyboardRowFor != key) {
+      _keyboardRowCache = _keyboardRow(context);
+      _keyboardRowFor = key;
+    }
+    return _keyboardRowCache!;
+  }
+
+  /// The one-row keyboard: 123 (or abc), SPACE, the letters (or digits and
+  /// symbols) and backspace.
+  Widget _keyboardRow(BuildContext context) {
+    final keys = _symbols ? _rowSymbols : _rowLetters;
+    return Row(
+      key: const ValueKey('tv-search-keyboard'),
+      children: [
+        TvGlassPill(
+          key: const ValueKey('tv-key-symbols'),
+          label: _symbols ? 'abc' : '123',
+          height: 28,
+          fontSize: 11.5,
+          horizontalPadding: 12,
+          onTap: () => setState(() {
+            _symbols = !_symbols;
+            _confirmBack = false;
+          }),
+        ),
+        const SizedBox(width: 6),
+        TvGlassPill(
+          key: const ValueKey('tv-key-space'),
+          label: 'SPACE',
+          height: 28,
+          fontSize: 11.5,
+          horizontalPadding: 12,
+          onTap: () => _insert(' '),
+        ),
+        const SizedBox(width: 6),
+        for (final key in keys.split(''))
+          _rowKey(
+            key,
+            key,
+            () => _insert(_typed(key)),
+            autofocus: !_symbols && key == 'a',
+          ),
+        const SizedBox(width: 4),
+        _rowKey(
+          'delete',
+          context.l10n.delete,
+          _delete,
+          icon: Icons.backspace_outlined,
+        ),
+      ],
+    );
+  }
+
+  /// Recent searches (or, once three letters are typed, suggestions) as a
+  /// row of chips; OK runs that search.
+  Widget _queryChips(BuildContext context) {
+    final predicting = _query.trim().characters.length >= 3;
+    final queries = predicting
+        ? _predictions
+        : widget.recentQueries.take(6).toList();
+    if (queries.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          predicting ? 'Search suggestions' : context.l10n.recentSearches,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            height: 1,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            itemCount: queries.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final query = queries[i];
+              return TvGlassPill(
+                key: ValueKey('tv-search-suggestion-$query'),
+                label: query,
+                icon: predicting ? Icons.search_rounded : Icons.history_rounded,
+                onTap: () {
+                  setState(() {
+                    _query = query;
+                    _syncAutomaticCase();
+                  });
+                  widget.onQueryChanged?.call(_query);
+                  _bridgeChanged();
+                  _finish();
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  /// New search layout: the typed text large at the top, the one-row
+  /// keyboard, the Filters & Genres / Sources / Search pills, then under a
+  /// thin divider the active filters, recent searches and results, over a
+  /// soft colour wash from the current title's art.
+  Widget _inlineBody(BuildContext context) {
+    final hasQuery = _query.isNotEmpty;
+    final content = SingleChildScrollView(
+      // Same gap from the dock as the row titles on Home.
+      padding: const EdgeInsets.fromLTRB(12, 22, 28, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.textSecondary,
+                  size: 30,
+                ),
+                const SizedBox(width: 14),
+                Flexible(
+                  child: Text(
+                    hasQuery ? _query : context.l10n.search,
+                    key: const ValueKey('tv-search-draft'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasQuery
+                          ? AppColors.textPrimary
+                          : AppColors.textTertiary,
+                      fontSize: 30,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (hasQuery)
+                  Container(
+                    width: 3,
+                    height: 30,
+                    margin: const EdgeInsets.only(left: 4),
+                    color: AppColors.accent,
+                  ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: TvKeyboardBridge.instance.phoneTyping,
+                  builder: (context, typing, _) =>
+                      typing ? _phoneTypingPill() : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _cachedKeyboardRow(context),
+          const SizedBox(height: 14),
+          Row(
+            key: const ValueKey('tv-search-keyboard-controls'),
+            children: [
+              if (widget.controls != null) ...[
+                Flexible(child: widget.controls!),
+                const SizedBox(width: 8),
+              ],
+              TvGlassPill(
+                key: const ValueKey('tv-key-done'),
+                label: context.l10n.search,
+                icon: Icons.search_rounded,
+                onTap: _finish,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+          const SizedBox(height: 14),
+          if (widget.filterChips != null) ...[
+            widget.filterChips!,
+            const SizedBox(height: 12),
+          ],
+          _queryChips(context),
+          _recommendationPanel(context),
+        ],
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      // The backdrop reaches past this page into the shell's padding on
+      // every side, under the dock too, so it fills the whole screen.
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned(
+          top: -TvSearchBackdropTint.bleed,
+          right: -TvSearchBackdropTint.bleed,
+          left: -TvShellTab.dockInset,
+          bottom: -TvSearchBackdropTint.bleed,
+          child: TvSearchBackdropTint(),
+        ),
+        Align(alignment: Alignment.topLeft, child: content),
+      ],
+    );
+  }
+
+  /// Shows [item]'s backdrop once focus has rested on its card for
+  /// [TvSearchTint.settle], so moving along the row stays smooth.
+  void _followFocus(MediaItem item) {
+    _backdropSettle?.cancel();
+    _backdropSettleItem = item;
+    _backdropSettle = Timer(TvSearchTint.settle, () {
+      _backdropSettleItem = null;
+      if (mounted) TvSearchTint.follow(item);
+    });
+  }
+
+  /// Focus left [item]'s card. Only stops the wait when it was for that
+  /// card: moving along a row, the next card can report focus before the
+  /// last one reports losing it, and must keep its wait.
+  void _unfollowFocus(MediaItem item) {
+    if (!identical(_backdropSettleItem, item)) return;
+    _backdropSettle?.cancel();
+    _backdropSettleItem = null;
+  }
+
+  /// Id of the first result that last tinted the page, so the tint is only
+  /// offered once per new first result.
+  String? _tintedFirstId;
+
+  /// Offers the first visible result as the page tint, after this frame.
+  void _offerTint(List<MediaItem> results) {
+    if (results.isEmpty) return;
+    final first = results.first;
+    final id = '${first.sourceId}:${first.id}';
+    if (id == _tintedFirstId) return;
+    _tintedFirstId = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) TvSearchTint.offerFirstResult(first);
+    });
+  }
+
+  /// True for the New search page shown inline in the TV shell.
+  bool get _inlineCompact => widget.inlineSearch && widget.compactStyle;
+
   @override
   Widget build(BuildContext context) {
     final scaffold = Scaffold(
       key: const ValueKey('tv-search-input-screen'),
-      backgroundColor: AppColors.bg,
+      // The inline layout paints its own tinted background.
+      backgroundColor: _inlineCompact ? Colors.transparent : AppColors.bg,
+      // The inline page lines up with Home inside the shell's own inset; a
+      // SafeArea here boxed the backdrop in and pushed the content right.
       body: SafeArea(
+        left: !_inlineCompact,
+        top: !_inlineCompact,
+        right: !_inlineCompact,
+        bottom: !_inlineCompact,
         child: FocusScope(
           node: _keyboardFocus,
           onFocusChange: (focused) {
@@ -1020,7 +1444,9 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
             skipTraversal: true,
             onKeyEvent: _onKey,
             child: widget.compactStyle
-                ? _compactBody(context)
+                ? (widget.inlineSearch
+                      ? _inlineBody(context)
+                      : _compactBody(context))
                 : Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(

@@ -78,6 +78,9 @@ class PersonWork extends Equatable {
     this.cover,
     this.subtitle,
     this.malId,
+    this.anilistId,
+    this.tmdbId,
+    this.tmdbIsTv = false,
     this.isReading = false,
   });
 
@@ -96,10 +99,30 @@ class PersonWork extends Equatable {
   /// the catalogue [isReading] names: MAL numbers manga and anime separately.
   final int? malId;
 
+  /// AniList's own media id (AniList works). Opens the exact title when it
+  /// has no MAL id, as many Chinese and Korean shows do.
+  final int? anilistId;
+
+  /// TMDB id (TMDB works), so a work opens its exact movie or series page.
+  final int? tmdbId;
+
+  /// True when [tmdbId] is a TV series rather than a film.
+  final bool tmdbIsTv;
+
   /// True for a manga or light novel. An author's page is mostly these, and
   /// they cannot be opened on a video source.
   final bool isReading;
 
   @override
-  List<Object?> get props => [title, romaji, cover, subtitle, malId, isReading];
+  List<Object?> get props => [
+    title,
+    romaji,
+    cover,
+    subtitle,
+    malId,
+    anilistId,
+    tmdbId,
+    tmdbIsTv,
+    isReading,
+  ];
 }

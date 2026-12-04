@@ -1102,9 +1102,20 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
           context.l10n.cast,
           () => _TvDetailCastRow(
             cast: cast,
-            onOpen: (ref) => Navigator.of(
-              context,
-            ).push(PersonPage.route(ref, sourceId: item.sourceId)),
+            // The person page keeps this show's art behind it, so it
+            // carries on from the show page instead of a plain screen.
+            onOpen: (ref) => Navigator.of(context).push(
+              PersonPage.route(
+                ref,
+                sourceId: item.sourceId,
+                tvBackdrop: _TvDetailBackdrop(
+                  item: item,
+                  banner: detail.banner ?? item.banner,
+                  cover: coverUrl,
+                  headers: coverHeaders,
+                ),
+              ),
+            ),
           ),
         ),
       if (related.isNotEmpty)

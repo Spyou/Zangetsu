@@ -1,64 +1,90 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_focusable.dart';
-import '../../core/tv/tv_list_focusable.dart';
 import '../../core/zmode/metadata_filters.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../../l10n/l10n.dart';
+import '../home/tv_search/tv_glass_pill.dart';
+import '../home/tv_search/tv_search_tint.dart';
+import 'meta_filter_options.dart';
 
-/// Leanback filter dialog for TV Search.
+/// Full-screen "Filters & Genres" page for TV.
 ///
-/// The phone sheet (`showMetaFilterSheet`) uses [InkWell] cells and a nested
-/// [GestureDetector] genre wrap — on a remote the only Material focusable is
-/// **Done**, which is the [#116](https://github.com/Spyou/Zangetsu/issues/116)
-/// report. This dialog is full-size at 10 feet, every row is a [TvListFocusable],
-/// and the genre picker autofocuses the first genre (not Done).
+/// Genres sit as a grid of colour tiles on the left; Sort by, Format,
+/// Status, Season, Year and Minimum score are chip rows on the right, so
+/// every option is one D-pad move away with no pop-up pickers. Back leaves
+/// without applying; Show results returns the picked filters.
+///
+/// The page is opaque and tinted with the colours of the show last opened
+/// from search, so the screen behind it is not painted at all (cheap on
+/// low-end TVs) and no blur is used.
 Future<MetaFilters?> showMetaFilterDialogTv(
   BuildContext context,
   ZKind kind,
   MetaFilters current, {
   bool showStatus = true,
 }) {
-  return showDialog<MetaFilters>(
-    context: context,
-    useRootNavigator: true,
-    requestFocus: true,
-    barrierColor: Colors.black.withValues(alpha: 0.7),
-    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-    builder: (_) => _MetaFilterDialogTv(
-      kind: kind,
-      initial: current,
-      showStatus: showStatus,
+  return Navigator.of(context, rootNavigator: true).push<MetaFilters>(
+    PageRouteBuilder<MetaFilters>(
+      transitionDuration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+      ),
+      reverseTransitionDuration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 140,
+      ),
+      pageBuilder: (_, _, _) => _MetaFilterPageTv(
+        kind: kind,
+        initial: current,
+        showStatus: showStatus,
+      ),
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
     ),
   );
 }
 
-class _MetaFilterDialogTv extends StatefulWidget {
-  const _MetaFilterDialogTv({
+/// The Filters & Genres page; see [showMetaFilterDialogTv].
+class _MetaFilterPageTv extends StatefulWidget {
+  /// [kind] picks the genre list and which rows apply.
+  const _MetaFilterPageTv({
     required this.kind,
     required this.initial,
     required this.showStatus,
   });
 
+  /// Anime, movie or TV catalogue.
   final ZKind kind;
+
+  /// Filters already applied when the page opens.
   final MetaFilters initial;
+
+  /// Whether the Status row applies to this catalogue.
   final bool showStatus;
 
   @override
-  State<_MetaFilterDialogTv> createState() => _MetaFilterDialogTvState();
+  State<_MetaFilterPageTv> createState() => _MetaFilterPageTvState();
 }
 
-class _MetaFilterDialogTvState extends State<_MetaFilterDialogTv> {
+/// Holds the filters being edited until Show results.
+class _MetaFilterPageTvState extends State<_MetaFilterPageTv> {
   late MetaFilters _f = widget.initial;
 
-  bool get _isVideo => widget.kind == ZKind.movie || widget.kind == ZKind.tv;
+  /// Genre names for this catalogue, computed once.
+  late final List<String> _genres = metaGenresFor(
+    widget.kind,
+    adult: widget.initial.adult,
+  );
 
-  /// Sort is excluded unless moved off its default — every search is sorted,
-  /// so counting it would say "1 filter" on an untouched dialog.
+  /// Years offered in the Year row, newest first.
+  late final List<int> _years = metaFilterYears();
+
+  bool get _isVideo => metaKindIsVideo(widget.kind);
+
+  /// Filters switched on. Sort counts only when moved off its default.
   int get _count =>
-      (_f.genres.isNotEmpty ? 1 : 0) +
+      _f.genres.length +
+      _f.tags.length +
       (_f.year != null ? 1 : 0) +
       (_f.season != null ? 1 : 0) +
       (_f.format != null ? 1 : 0) +
@@ -66,581 +92,405 @@ class _MetaFilterDialogTvState extends State<_MetaFilterDialogTv> {
       (_f.minScore != null ? 1 : 0) +
       (_f.sort != MetaSort.popularity ? 1 : 0);
 
-  List<MetaFormat> get _formats {
-    if (_isVideo) return const [MetaFormat.tv, MetaFormat.movie];
-    if (widget.kind == ZKind.anime) {
-      return const [
-        MetaFormat.tv,
-        MetaFormat.movie,
-        MetaFormat.ova,
-        MetaFormat.special,
-      ];
-    }
-    return const [];
+  /// Formats this catalogue can filter by.
+  List<MetaFormat> get _formats => metaFormatsFor(widget.kind);
+
+  /// Adds or removes [genre].
+  void _toggleGenre(String genre) {
+    final next = [..._f.genres];
+    next.contains(genre) ? next.remove(genre) : next.add(genre);
+    setState(() => _f = _f.copyWith(genres: next));
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final height = MediaQuery.sizeOf(context).height;
-    return Dialog(
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 56, vertical: 16),
-      child: FocusScope(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: 640,
-            maxWidth: 760,
-            maxHeight: height * 0.88,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.filters,
-                        style: AppText.largeTitle.copyWith(fontSize: 26),
-                      ),
-                    ),
-                    if (_count > 0)
-                      TvFocusable(
-                        key: const ValueKey('tv-meta-filter-reset'),
-                        variant: TvFocusVariant.pill,
-                        scale: 1.0,
-                        semanticLabel: l10n.reset,
-                        onTap: () =>
-                            setState(() => _f = MetaFilters(adult: _f.adult)),
-                        builder: (focused) => Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 10,
-                          ),
-                          child: Text(
-                            l10n.reset,
-                            style: AppText.headline.copyWith(
-                              fontSize: 17,
-                              color: focused ? Colors.black : AppColors.accent,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Flexible(
-                  child: SingleChildScrollView(
-                    key: const ValueKey('tv-meta-filter-dialog'),
-                    child: Column(
-                      children: [
-                        _row(
-                          key: const ValueKey('tv-meta-filter-sort'),
-                          title: l10n.sortBy,
-                          value: metaSortLabel(context, _f.sort),
-                          on: _f.sort != MetaSort.popularity,
-                          autofocus: true,
-                          onTap: () => _pick<MetaSort>(
-                            title: l10n.sortBy,
-                            values: MetaSort.values,
-                            current: _f.sort,
-                            label: (v) => metaSortLabel(context, v),
-                            allowClear: false,
-                            onPicked: (v) =>
-                                setState(() => _f = _f.copyWith(sort: v)),
-                          ),
-                        ),
-                        _row(
-                          key: const ValueKey('tv-meta-filter-genres'),
-                          title: l10n.genres,
-                          value: _f.genres.isEmpty
-                              ? l10n.any
-                              : _f.genres.join(', '),
-                          on: _f.genres.isNotEmpty,
-                          onTap: _pickGenres,
-                        ),
-                        _row(
-                          key: const ValueKey('tv-meta-filter-year'),
-                          title: l10n.year,
-                          value: _f.year?.toString() ?? l10n.any,
-                          on: _f.year != null,
-                          onTap: () => _pick<int>(
-                            title: l10n.year,
-                            values: [
-                              for (
-                                var y = DateTime.now().year;
-                                y > DateTime.now().year - 25;
-                                y--
-                              )
-                                y,
-                            ],
-                            current: _f.year,
-                            label: (y) => '$y',
-                            onPicked: (v) => setState(
-                              () => _f = v == null
-                                  ? _f.copyWith(clearYear: true)
-                                  : _f.copyWith(year: v),
-                            ),
-                          ),
-                        ),
-                        if (widget.showStatus)
-                          _row(
-                            key: const ValueKey('tv-meta-filter-status'),
-                            title: l10n.status,
-                            value: _f.status == null
-                                ? l10n.any
-                                : metaStatusLabel(_f.status!),
-                            on: _f.status != null,
-                            onTap: () => _pick<MetaStatus>(
-                              title: l10n.status,
-                              values: MetaStatus.values,
-                              current: _f.status,
-                              label: metaStatusLabel,
-                              onPicked: (v) => setState(
-                                () => _f = v == null
-                                    ? _f.copyWith(clearStatus: true)
-                                    : _f.copyWith(status: v),
-                              ),
-                            ),
-                          ),
-                        _row(
-                          key: const ValueKey('tv-meta-filter-score'),
-                          title: l10n.minimumScore,
-                          value: _f.minScore == null
-                              ? l10n.any
-                              : '${_f.minScore}+',
-                          on: _f.minScore != null,
-                          onTap: () => _pick<int>(
-                            title: l10n.minimumScore,
-                            values: const [50, 60, 70, 80, 90],
-                            current: _f.minScore,
-                            label: (v) => '$v+',
-                            onPicked: (v) => setState(
-                              () => _f = v == null
-                                  ? _f.copyWith(clearScore: true)
-                                  : _f.copyWith(minScore: v),
-                            ),
-                          ),
-                        ),
-                        if (!_isVideo)
-                          _row(
-                            key: const ValueKey('tv-meta-filter-season'),
-                            title: l10n.season,
-                            value: _f.season == null
-                                ? l10n.any
-                                : metaSeasonLabel(_f.season!),
-                            on: _f.season != null,
-                            onTap: () => _pick<MetaSeason>(
-                              title: l10n.season,
-                              values: MetaSeason.values,
-                              current: _f.season,
-                              label: metaSeasonLabel,
-                              onPicked: (v) => setState(
-                                () => _f = v == null
-                                    ? _f.copyWith(clearSeason: true)
-                                    : _f.copyWith(season: v),
-                              ),
-                            ),
-                          ),
-                        if (_formats.isNotEmpty)
-                          _row(
-                            key: const ValueKey('tv-meta-filter-format'),
-                            title: l10n.format,
-                            value: _f.format == null
-                                ? l10n.any
-                                : metaFormatLabel(_f.format!),
-                            on: _f.format != null,
-                            onTap: () => _pick<MetaFormat>(
-                              title: l10n.format,
-                              values: _formats,
-                              current: _f.format,
-                              label: metaFormatLabel,
-                              onPicked: (v) => setState(
-                                () => _f = v == null
-                                    ? _f.copyWith(clearFormat: true)
-                                    : _f.copyWith(format: v),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TvFocusable(
-                  key: const ValueKey('tv-meta-filter-apply'),
-                  variant: TvFocusVariant.none,
-                  semanticLabel: l10n.apply,
-                  onTap: () => Navigator.of(context).pop(_f),
-                  builder: (focused) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: focused ? Colors.white : Colors.transparent,
-                        width: 2.5,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: Text(
-                          _count == 0 ? l10n.apply : '${l10n.apply} ($_count)',
-                          style: AppText.headline.copyWith(
-                            fontSize: 18,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _row({
-    required Key key,
-    required String title,
-    required String value,
-    required bool on,
-    required VoidCallback onTap,
-    bool autofocus = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: TvListFocusable(
-        key: key,
-        autofocus: autofocus,
-        waitForKeyUp: true,
-        semanticLabel: '$title, $value',
-        onTap: onTap,
-        builder: (focused) => Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: on
-                  ? AppColors.accent.withValues(alpha: 0.7)
-                  : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title.toUpperCase(),
-                      style: AppText.overline.copyWith(
-                        fontSize: 12,
-                        letterSpacing: 1,
-                        color: focused
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.headline.copyWith(
-                        fontSize: 18,
-                        color: on ? AppColors.accent : AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 28,
-                color: AppColors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _pick<T>({
-    required String title,
-    required List<T> values,
-    required T? current,
-    required String Function(T) label,
-    required void Function(T? value) onPicked,
-    bool allowClear = true,
-  }) async {
-    final picked = await showDialog<Object>(
-      context: context,
-      useRootNavigator: true,
-      requestFocus: true,
-      barrierColor: Colors.black.withValues(alpha: 0.7),
-      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      builder: (ctx) {
-        final l10n = ctx.l10n;
-        final items = <(Object?, String, bool)>[
-          if (allowClear) (null, l10n.any, current == null),
-          for (final v in values) (v, label(v), v == current),
-        ];
-        var autofocusIdx = items.indexWhere((e) => e.$3);
-        if (autofocusIdx < 0) autofocusIdx = 0;
-        return _TvPickerScaffold(
-          title: title,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: items.length,
-            itemBuilder: (_, i) {
-              final (value, text, selected) = items[i];
-              return TvListFocusable(
-                autofocus: i == autofocusIdx,
-                semanticLabel: text,
-                onTap: () =>
-                    Navigator.of(ctx).pop(value ?? _TvPickerClear.instance),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 16,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          text,
-                          style: AppText.headline.copyWith(fontSize: 18),
-                        ),
-                      ),
-                      if (selected)
-                        Icon(
-                          Icons.check_rounded,
-                          color: AppColors.accent,
-                          size: 24,
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-    if (!mounted || picked == null) return;
-    if (identical(picked, _TvPickerClear.instance)) {
-      onPicked(null);
-      return;
-    }
-    onPicked(picked as T);
-  }
-
-  Future<void> _pickGenres() async {
-    final picked = await showDialog<List<String>>(
-      context: context,
-      useRootNavigator: true,
-      requestFocus: true,
-      barrierColor: Colors.black.withValues(alpha: 0.7),
-      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      builder: (ctx) => _TvGenrePicker(
-        kind: widget.kind,
-        adult: _f.adult,
-        selected: _f.genres,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _f = _f.copyWith(genres: picked));
-  }
-}
-
-/// Sentinel so a null "Any" pick is distinct from dismissing the dialog.
-class _TvPickerClear {
-  const _TvPickerClear._();
-  static const instance = _TvPickerClear._();
-}
-
-class _TvPickerScaffold extends StatelessWidget {
-  const _TvPickerScaffold({
-    required this.title,
-    required this.child,
-    this.footer,
-  });
-
-  final String title;
-  final Widget child;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
-    return Dialog(
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 96, vertical: 36),
-      child: FocusScope(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: 520,
-            maxWidth: 640,
-            maxHeight: height * 0.82,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 24, 8, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                  child: Text(
-                    title,
-                    style: AppText.largeTitle.copyWith(fontSize: 24),
-                  ),
-                ),
-                Flexible(child: child),
-                ?footer,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Multi-select genre picker. First genre is autofocused so D-pad does not
-/// land on Done the way the phone [GestureDetector] wrap did.
-class _TvGenrePicker extends StatefulWidget {
-  const _TvGenrePicker({
-    required this.kind,
-    required this.adult,
-    required this.selected,
-  });
-
-  final ZKind kind;
-  final bool adult;
-  final List<String> selected;
-
-  @override
-  State<_TvGenrePicker> createState() => _TvGenrePickerState();
-}
-
-class _TvGenrePickerState extends State<_TvGenrePicker> {
-  late final List<String> _sel = [...widget.selected];
-
-  @override
-  Widget build(BuildContext context) {
-    final genres = metaGenresFor(widget.kind, adult: widget.adult);
-    final l10n = context.l10n;
-    return _TvPickerScaffold(
-      title: l10n.genres,
-      footer: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: TvFocusable(
-          key: const ValueKey('tv-genre-done'),
-          variant: TvFocusVariant.none,
-          semanticLabel: l10n.done,
-          onTap: () => Navigator.of(context).pop(List<String>.from(_sel)),
-          builder: (focused) => DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: focused ? Colors.white : Colors.transparent,
-                width: 2.5,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  l10n.done,
-                  style: AppText.headline.copyWith(
-                    fontSize: 18,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      child: SingleChildScrollView(
-        key: const ValueKey('tv-genre-picker'),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Column(
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
+        // The tint below paints the page colour; no second full-screen fill.
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          fit: StackFit.expand,
           children: [
-            for (var i = 0; i < genres.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
-                child: TvListFocusable(
-                  key: ValueKey('tv-genre-${genres[i]}'),
-                  autofocus: i == 0,
-                  semanticLabel: genres[i],
-                  onTap: () => setState(() {
-                    _sel.contains(genres[i])
-                        ? _sel.remove(genres[i])
-                        : _sel.add(genres[i]);
-                  }),
-                  builder: (_) {
-                    final g = genres[i];
-                    final on = _sel.contains(g);
-                    return Container(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: on
-                            ? AppColors.accent.withValues(alpha: 0.16)
-                            : AppColors.surface2,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: on ? AppColors.accent : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
+            const Positioned.fill(child: TvSearchBackdropTint(dimmed: true)),
+            FocusScope(
+              autofocus: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(40, 28, 40, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _header(context),
+                    const SizedBox(height: 20),
+                    Expanded(
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            on
-                                ? Icons.check_box_rounded
-                                : Icons.check_box_outline_blank_rounded,
-                            color: on
-                                ? AppColors.accent
-                                : AppColors.textSecondary,
-                            size: 26,
-                          ),
-                          const SizedBox(width: 14),
+                          Expanded(flex: 11, child: _genreGrid(context)),
+                          const SizedBox(width: 32),
                           Expanded(
-                            child: Text(
-                              g,
-                              style: AppText.headline.copyWith(
-                                fontSize: 18,
-                                color: on
-                                    ? AppColors.accent
-                                    : AppColors.textPrimary,
-                              ),
+                            flex: 10,
+                            child: ListView(
+                              key: const ValueKey('tv-meta-filter-dialog'),
+                              clipBehavior: Clip.none,
+                              padding: const EdgeInsets.only(bottom: 32),
+                              children: _optionRows(context),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Title, picked count, Reset and Show results.
+  Widget _header(BuildContext context) {
+    final l10n = context.l10n;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${l10n.filters} & ${l10n.genres}',
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 32,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _count == 0 ? l10n.any : '$_count picked',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 15,
+                  height: 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Always built: hiding Reset when it empties the filters would drop
+        // the D-pad focus that was on it.
+        TvGlassPill(
+          key: const ValueKey('tv-meta-filter-reset'),
+          label: l10n.reset,
+          height: 36,
+          fontSize: 15,
+          horizontalPadding: 16,
+          onTap: () => setState(() => _f = MetaFilters(adult: _f.adult)),
+        ),
+        const SizedBox(width: 10),
+        TvGlassPill(
+          key: const ValueKey('tv-meta-filter-apply'),
+          label: _count == 0 ? l10n.apply : '${l10n.apply} · $_count',
+          height: 36,
+          fontSize: 15,
+          horizontalPadding: 16,
+          onTap: () => Navigator.of(context).pop(_f),
+        ),
+      ],
+    );
+  }
+
+  /// Genres as a lazy 4-column grid of colour tiles.
+  Widget _genreGrid(BuildContext context) {
+    final picked = _f.genres.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionLabel(
+          picked == 0
+              ? context.l10n.genres
+              : '${context.l10n.genres} · $picked picked',
+        ),
+        Expanded(
+          child: GridView.builder(
+            key: const ValueKey('tv-meta-filter-genres'),
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(bottom: 32, top: 2),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisExtent: 62,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+            ),
+            itemCount: _genres.length,
+            itemBuilder: (context, i) => _GenreTile(
+              key: ValueKey('tv-genre-${_genres[i]}'),
+              genre: _genres[i],
+              colour: _tileColours[i % _tileColours.length],
+              picked: _f.genres.contains(_genres[i]),
+              autofocus: i == 0,
+              onTap: () => _toggleGenre(_genres[i]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Sort, Format, Status, Season, Year and Minimum score chip rows.
+  List<Widget> _optionRows(BuildContext context) {
+    final l10n = context.l10n;
+    return [
+      _chipRow<MetaSort>(
+        key: 'sort',
+        title: l10n.sortBy,
+        values: MetaSort.values,
+        current: _f.sort,
+        label: (v) => metaSortLabel(context, v),
+        onPick: (v) => _f.copyWith(sort: v ?? MetaSort.popularity),
+        clearable: false,
+      ),
+      if (_formats.isNotEmpty)
+        _chipRow<MetaFormat>(
+          key: 'format',
+          title: l10n.format,
+          values: _formats,
+          current: _f.format,
+          label: metaFormatLabel,
+          onPick: (v) => v == null
+              ? _f.copyWith(clearFormat: true)
+              : _f.copyWith(format: v),
+        ),
+      if (widget.showStatus)
+        _chipRow<MetaStatus>(
+          key: 'status',
+          title: l10n.status,
+          values: MetaStatus.values,
+          current: _f.status,
+          label: metaStatusLabel,
+          onPick: (v) => v == null
+              ? _f.copyWith(clearStatus: true)
+              : _f.copyWith(status: v),
+        ),
+      if (!_isVideo)
+        _chipRow<MetaSeason>(
+          key: 'season',
+          title: l10n.season,
+          values: MetaSeason.values,
+          current: _f.season,
+          label: metaSeasonLabel,
+          onPick: (v) => v == null
+              ? _f.copyWith(clearSeason: true)
+              : _f.copyWith(season: v),
+        ),
+      _chipRow<int>(
+        key: 'year',
+        title: l10n.year,
+        values: _years,
+        current: _f.year,
+        label: (y) => '$y',
+        onPick: (v) =>
+            v == null ? _f.copyWith(clearYear: true) : _f.copyWith(year: v),
+        scrolls: true,
+      ),
+      _chipRow<int>(
+        key: 'score',
+        title: l10n.minimumScore,
+        values: metaFilterScores,
+        current: _f.minScore,
+        label: (v) => '$v+',
+        onPick: (v) => v == null
+            ? _f.copyWith(clearScore: true)
+            : _f.copyWith(minScore: v),
+      ),
+    ];
+  }
+
+  /// One titled row of chips. Picking the chip that is already on turns it
+  /// off (back to Any), unless the row is not [clearable]. [scrolls] lays
+  /// a long row (years) out lazily in one sideways line.
+  Widget _chipRow<T>({
+    required String key,
+    required String title,
+    required List<T> values,
+    required T? current,
+    required String Function(T) label,
+    required MetaFilters Function(T? value) onPick,
+    bool clearable = true,
+    bool scrolls = false,
+  }) {
+    final l10n = context.l10n;
+    final entries = <(T?, String)>[
+      if (clearable) (null, l10n.any),
+      for (final v in values) (v, label(v)),
+    ];
+    Widget chip((T?, String) e) {
+      final (value, text) = e;
+      final on = value == current;
+      return TvGlassPill(
+        key: ValueKey('tv-meta-filter-$key-$text'),
+        label: text,
+        icon: on ? Icons.check_rounded : null,
+        selected: on,
+        height: 32,
+        fontSize: 13.5,
+        onTap: () =>
+            setState(() => _f = onPick(on && clearable ? null : value)),
+      );
+    }
+
+    return Padding(
+      key: ValueKey('tv-meta-filter-$key'),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _sectionLabel(title),
+          if (scrolls)
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                itemCount: entries.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 7),
+                itemBuilder: (_, i) => chip(entries[i]),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [for (final e in entries) chip(e)],
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Small grey heading above a section.
+  Widget _sectionLabel(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: AppColors.textSecondary,
+        fontSize: 14,
+        height: 1,
+      ),
+    ),
+  );
+}
+
+/// Base colours of the genre tiles, cycled through the grid.
+const _tileColours = [
+  Color(0xFF7A2F3A),
+  Color(0xFF2F5A7A),
+  Color(0xFF7A6A2F),
+  Color(0xFF4A2F7A),
+  Color(0xFF2F7A55),
+  Color(0xFF5A2F2F),
+  Color(0xFF2F4A5A),
+  Color(0xFF7A2F6A),
+];
+
+/// One genre tile: a rounded colour gradient with the name at the bottom
+/// left and a white tick when picked; solid white with black text while
+/// focused.
+class _GenreTile extends StatelessWidget {
+  /// Builds the tile for [genre].
+  const _GenreTile({
+    super.key,
+    required this.genre,
+    required this.colour,
+    required this.picked,
+    required this.onTap,
+    this.autofocus = false,
+  });
+
+  /// Genre name.
+  final String genre;
+
+  /// Base colour of the gradient.
+  final Color colour;
+
+  /// Whether the genre is switched on.
+  final bool picked;
+
+  /// Toggles the genre.
+  final VoidCallback onTap;
+
+  /// Whether the tile takes focus when the page opens.
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusable(
+      autofocus: autofocus,
+      waitForKeyUp: true,
+      requireKeyDown: true,
+      scale: 1.05,
+      variant: TvFocusVariant.none,
+      borderRadius: 18,
+      semanticLabel: genre,
+      onTap: onTap,
+      builder: (focused) => Container(
+        padding: const EdgeInsets.fromLTRB(13, 0, 10, 11),
+        alignment: Alignment.bottomLeft,
+        decoration: BoxDecoration(
+          color: focused ? Colors.white : null,
+          gradient: focused
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    picked ? colour : colour.withValues(alpha: 0.6),
+                    const Color(0x8C14141A),
+                  ],
+                ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: focused ? 1 : 0.07),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Text(
+                genre,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: focused
+                      ? Colors.black
+                      : (picked ? Colors.white : const Color(0xFFD5D5DD)),
+                  fontSize: 14.5,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (picked)
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: focused ? Colors.black : Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: focused ? Colors.white : Colors.black,
                 ),
               ),
           ],
@@ -650,6 +500,7 @@ class _TvGenrePickerState extends State<_TvGenrePicker> {
   }
 }
 
+/// Label for a sort order.
 String metaSortLabel(BuildContext c, MetaSort s) => switch (s) {
   MetaSort.popularity => c.l10n.sortPopularity,
   MetaSort.score => c.l10n.sortScore,
@@ -658,6 +509,7 @@ String metaSortLabel(BuildContext c, MetaSort s) => switch (s) {
   MetaSort.title => c.l10n.sortTitle,
 };
 
+/// Label for an anime season.
 String metaSeasonLabel(MetaSeason s) => switch (s) {
   MetaSeason.winter => 'Winter',
   MetaSeason.spring => 'Spring',
@@ -665,6 +517,7 @@ String metaSeasonLabel(MetaSeason s) => switch (s) {
   MetaSeason.fall => 'Fall',
 };
 
+/// Label for a format.
 String metaFormatLabel(MetaFormat f) => switch (f) {
   MetaFormat.tv => 'TV',
   MetaFormat.movie => 'Movie',
@@ -675,6 +528,7 @@ String metaFormatLabel(MetaFormat f) => switch (f) {
   MetaFormat.oneShot => 'One shot',
 };
 
+/// Label for a release status.
 String metaStatusLabel(MetaStatus s) => switch (s) {
   MetaStatus.releasing => 'Airing',
   MetaStatus.finished => 'Finished',

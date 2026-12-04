@@ -5381,7 +5381,13 @@ class _ScreenRemotePlayer implements TvRemotePlayer {
       'qualitySelection': st.qualities.isNotEmpty,
       'sources': [
         for (final (i, src) in st.sources.indexed)
-          {'index': i, 'label': src.label ?? 'Source ${i + 1}'},
+          {
+            'index': i,
+            'label': src.label ?? 'Source ${i + 1}',
+            // Optional extras: older phones ignore them.
+            'selected': st.active != null && src.url == st.active!.url,
+            if (src.kind != AudioKind.unknown) 'kind': src.kind.name,
+          },
       ],
       'tracks': [
         for (final (i, t) in audio.indexed)

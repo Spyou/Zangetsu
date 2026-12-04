@@ -7,6 +7,7 @@ import '../../core/di/injector.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/discord/discord_rpc.dart';
 import '../../core/metadata/episode_metadata_service.dart';
+import '../../core/metadata/synopsis.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart';
 import '../../core/models/provider_info.dart';
@@ -21,6 +22,7 @@ import '../../core/playback/subtitle_encode_skew.dart';
 import '../../core/playback/subtitle_font_stage.dart';
 import '../../core/playback/subtitle_search_service.dart';
 import '../../core/repository/catalogue_repository.dart';
+import '../../core/repository/source_repository.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/tv/tv_playback_failure.dart';
 import '../../core/zmode/playback_resolver.dart';
@@ -225,7 +227,7 @@ class TvNativePlayer {
       'resolveOnOpen': true,
       'title': _showTitle,
       // Pause-sheet metadata (shown after a few seconds paused).
-      'synopsis': ?synopsis,
+      'synopsis': ?cleanSynopsis(synopsis),
       'year': ?year,
       'cast': cast.take(6).toList(),
       'loadingArtwork': startupArtwork,
@@ -359,6 +361,8 @@ class TvNativePlayer {
           ..._streamPayload(src, mark?.position.inMilliseconds ?? 0),
           'url': playUrl,
           'episodeLabel': _episodeLabel(ep),
+          // The provider that served this episode, for the native Info panel.
+          'providerName': _providerName(epIndex, category),
         };
       case 'saveProgress':
         final args = (call.arguments as Map).cast<String, dynamic>();
@@ -562,7 +566,7 @@ class TvNativePlayer {
           if (stale()) return const <Map>[];
           return [
             for (var i = 0; i < prepared.length; i++)
-              {..._srcMap(prepared[i]), 'label': _srcLabel(prepared[i], i)},
+              {..._srcMap(prepared[i]), 'label': serverLabel(prepared[i], i)},
           ];
         } catch (_) {
           return const <Map>[];
@@ -579,7 +583,7 @@ class TvNativePlayer {
             sourceId: _sourceId,
           );
           return <String, dynamic>{
-            'synopsis': d.description,
+            'synopsis': cleanSynopsis(d.description),
             'year': d.year,
             'cast': d.cast.take(6).toList(),
           };
@@ -758,14 +762,53 @@ class TvNativePlayer {
       // and each skewed mirror may download several subtitle files.
       Future.wait([for (final source in sources) _withSkewedSubtitles(source)]);
 
-  /// Human label for a mirror in the Server picker: the provider's own name,
-  /// else the quality, else "Server N".
-  static String _srcLabel(VideoSource src, int i) {
-    final l = src.label?.trim();
-    if (l != null && l.isNotEmpty) return l;
-    final q = src.quality?.trim();
-    if (q != null && q.isNotEmpty) return q;
-    return 'Server ${i + 1}';
+  /// Human label for a mirror in the Server picker, built like the phone and
+  /// PC Sources sheet: the provider's own name (else "Server N"), then Sub /
+  /// Dub / Raw with the audio language when known, then the resolution. Two
+  /// servers with the same name ("Vidstream") then read "Vidstream · Sub" and
+  /// "Vidstream · Dub". Parts the name already contains are not repeated.
+  @visibleForTesting
+  static String serverLabel(VideoSource src, int i) {
+    final name = src.label?.trim();
+    final base = (name != null && name.isNotEmpty) ? name : 'Server ${i + 1}';
+    final lower = base.toLowerCase();
+    final parts = <String>[base];
+    final audio = audioTag(src);
+    if (audio != null && !_containsWord(lower, audio.toLowerCase())) {
+      parts.add(audio);
+    }
+    final q = src.quality?.trim() ?? '';
+    if (q.isNotEmpty &&
+        q.toLowerCase() != 'auto' &&
+        !lower.contains(q.toLowerCase())) {
+      parts.add(q);
+    }
+    return parts.join(' · ');
+  }
+
+  /// "Sub", "Dub" or "Raw" for [src], with its audio language in brackets
+  /// when the provider gave one ("Dub (English)", "Dub (EN)"). Null when the
+  /// source says nothing about its audio.
+  @visibleForTesting
+  static String? audioTag(VideoSource src) {
+    final kind = switch (src.kind) {
+      AudioKind.sub => 'Sub',
+      AudioKind.dub => 'Dub',
+      AudioKind.raw => 'Raw',
+      AudioKind.unknown => null,
+    };
+    final rawLang = src.audioLang?.trim() ?? '';
+    final lang = rawLang.length <= 3 ? rawLang.toUpperCase() : rawLang;
+    if (kind == null) return lang.isEmpty ? null : lang;
+    return lang.isEmpty ? kind : '$kind ($lang)';
+  }
+
+  /// Whether [word] (lower case) appears in [text] (lower case) as a whole
+  /// word, so "Dub" is found in "HD-1 (Dub)" but not in "Dubai".
+  static bool _containsWord(String text, String word) {
+    // Only the first word of the tag ("dub" of "dub (english)") matters.
+    final head = word.split(' ').first;
+    return RegExp('\\b${RegExp.escape(head)}\\b').hasMatch(text);
   }
 
   static Map<String, dynamic> _srcMap(VideoSource src) => {
@@ -775,6 +818,12 @@ class TvNativePlayer {
     // The mobile Quality menu keys off per-source quality; carry it through so
     // the native Quality menu can list distinct resolutions.
     'quality': src.quality ?? '',
+    // Shown by the native Info panel: the server's own name and its audio
+    // ("Sub", "Dub (English)"); empty when the source doesn't say.
+    'serverName': src.label?.trim() ?? '',
+    'audioTag': audioTag(src) ?? '',
+    // Sub/Dub of this mirror, for the phone remote's Sources list.
+    if (src.kind != AudioKind.unknown) 'kind': src.kind.name,
     'subtitleSkewSeconds': src.subtitleSkewSeconds ?? 0.0,
     'subtitleSkewAfterSeconds': src.subtitleSkewAfterSeconds ?? 0.0,
     // ClearKey DRM (base64url kid/key) for encrypted CENC/DASH channels; the
@@ -993,6 +1042,29 @@ class TvNativePlayer {
   static void _announceBrowsing() {
     if (!sl.isRegistered<DiscordRpc>()) return;
     sl<DiscordRpc>().clear(delay: DiscordRpc.playerExitClearDelay);
+  }
+
+  /// Display name of the provider that actually serves episode [index] in
+  /// [category]: under Z Mode that is the resolver's winner, not 'zm'. Same
+  /// lookup the phone player's info overlay uses. Falls back to the raw id.
+  static String _providerName(int index, String category) {
+    var id = _sourceId;
+    try {
+      if (sl.isRegistered<PlaybackResolver>() &&
+          index >= 0 &&
+          index < _episodes.length) {
+        final winner = sl<PlaybackResolver>().resolvedSourceId(
+          tvEpisodeUrl(_episodes[index].url, category),
+          category: category,
+        );
+        if (winner != null && winner.isNotEmpty) id = winner;
+      }
+      if (sl.isRegistered<SourceRepository>()) {
+        final name = sl<SourceRepository>().displayName(id);
+        if (name.isNotEmpty) return name;
+      }
+    } catch (_) {}
+    return id;
   }
 
   /// Top-left label under the show title, e.g. "Episode 3 · Real Name".

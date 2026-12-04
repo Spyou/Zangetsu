@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import 'glass_pad.dart';
+import 'remote_filters_sheet.dart';
 import 'remote_prefs.dart';
 
 /// Responsive presentation of receiver capabilities; transport decisions belong to RemoteSession.
@@ -31,6 +33,7 @@ class RemotePanel extends StatelessWidget {
     this.systemControls = true,
     this.onKeyboard,
     this.onSearchSource,
+    this.onSearchFilters,
     this.onRetry,
     this.prefs,
   });
@@ -81,6 +84,10 @@ class RemotePanel extends StatelessWidget {
   /// TV reports a `searchSource` (its Search page is on a Home Source
   /// Catalogue source).
   final VoidCallback? onSearchSource;
+
+  /// Opens the TV Search page's Filters & Genres; shown only while the TV
+  /// reports filters for its Search page.
+  final VoidCallback? onSearchFilters;
 
   /// Look-and-feel store; defaults to [RemotePrefs.instance].
   final RemotePrefs? prefs;
@@ -279,6 +286,17 @@ class RemotePanel extends StatelessWidget {
           tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
           fit: navFit,
         ),
+      if (onSearchFilters != null &&
+          browsing &&
+          remoteSearchFilters(state) != null)
+        pill(
+          Icons.tune_rounded,
+          'Filters',
+          onSearchFilters!,
+          tooltip: 'Filters & Genres',
+          dot: (remoteSearchFilters(state)!['count'] as num? ?? 0) > 0,
+          fit: navFit,
+        ),
     ]);
 
     final idleBottom = Row(
@@ -372,7 +390,7 @@ class RemotePanel extends StatelessWidget {
       ('quality', 'Quality', 'Quality', Icons.high_quality_outlined),
       ('audio', 'Audio', 'Audio', Icons.audiotrack_rounded),
       ('subtitles', 'Subtitles', 'Subtitles', Icons.subtitles_outlined),
-      ('tvSettings', 'TV settings', 'TV player settings', Icons.tune_rounded),
+      ('info', 'Info', 'What the TV is playing', Icons.info_outline_rounded),
     ];
     final chips = SizedBox(
       height: 40,
@@ -383,7 +401,9 @@ class RemotePanel extends StatelessWidget {
             for (final item in shortcutItems)
               if ((item.$1 != 'quality' ||
                       state['qualitySelection'] != false) &&
-                  (item.$1 != 'tvSettings' || state['settingsVersion'] == 1))
+                  (item.$1 != 'tvSettings' || state['settingsVersion'] == 1) &&
+                  // Only TVs that send their Info rows get the Info pill.
+                  (item.$1 != 'info' || state['info'] is List))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _Pill(
@@ -429,7 +449,17 @@ class RemotePanel extends StatelessWidget {
       ),
       if (systemControls)
         pill(Icons.home_outlined, 'Home', () => command('home', {})),
-      volume,
+      // TV volume lives on the pad's slider while playing, so this corner
+      // opens the TV player settings instead.
+      if (state['settingsVersion'] == 1)
+        pill(
+          Icons.tune_rounded,
+          'TV settings',
+          () => onShortcut('tvSettings'),
+          tooltip: 'TV player settings',
+        )
+      else
+        volume,
     ]);
 
     final pad = LayoutBuilder(
@@ -448,7 +478,15 @@ class RemotePanel extends StatelessWidget {
           onLongPress: playing && navigation
               ? () => command('key', {'value': 'ok'})
               : null,
-          caption: box.maxHeight >= 110
+          // While playing, a slider for the TV's own volume replaces the
+          // "Now playing" line, when the TV reports its level.
+          footer: playing && state['tvVolume'] is num
+              ? _TvVolumeSlider(
+                  level: (state['tvVolume'] as num).toDouble(),
+                  onSet: (v) => command('systemVolumeTo', {'value': v}),
+                )
+              : null,
+          caption: box.maxHeight >= 110 && !playing
               ? Text(
                   connected
                       ? (playing
@@ -1415,6 +1453,91 @@ class _PadPainter extends CustomPainter {
       old.accent != accent ||
       old.surface != surface ||
       old.enabled != enabled;
+}
+
+/// The TV volume slider on the touch pad: shows the TV's own level (0-100)
+/// and sets it while dragging, a few times a second, then once where the
+/// finger lifts.
+class _TvVolumeSlider extends StatefulWidget {
+  const _TvVolumeSlider({required this.level, required this.onSet});
+
+  /// The TV's level from its latest state.
+  final double level;
+
+  /// Sends a new level (0-100) to the TV.
+  final ValueChanged<int> onSet;
+
+  @override
+  State<_TvVolumeSlider> createState() => _TvVolumeSliderState();
+}
+
+class _TvVolumeSliderState extends State<_TvVolumeSlider> {
+  /// Level under the finger, or the one just set until the TV's state
+  /// catches up; null shows [_TvVolumeSlider.level].
+  double? _local;
+  DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _settle;
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  void _drag(double v) {
+    _settle?.cancel();
+    setState(() => _local = v);
+    final now = DateTime.now();
+    if (now.difference(_lastSent) >= const Duration(milliseconds: 120)) {
+      _lastSent = now;
+      widget.onSet(v.round());
+    }
+  }
+
+  void _end(double v) {
+    widget.onSet(v.round());
+    // Keep showing the new level until the TV reports it back.
+    _settle = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _local = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = (_local ?? widget.level).clamp(0.0, 100.0);
+    return Row(
+      children: [
+        Icon(
+          value == 0 ? Icons.volume_off_rounded : Icons.volume_down_rounded,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+        Expanded(
+          child: Semantics(
+            label: 'TV volume',
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: Slider(
+                value: value,
+                max: 100,
+                onChanged: _drag,
+                onChangeEnd: _end,
+              ),
+            ),
+          ),
+        ),
+        const Icon(
+          Icons.volume_up_rounded,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+      ],
+    );
+  }
 }
 
 /// Keeps drag feedback local while publishing the final seek or volume change.

@@ -57,11 +57,18 @@ class RemoteCompanionBridge(activity: Activity) {
     /** True while a background state poll is in flight, so polls never pile up. */
     private var backgroundPoll = false
     /**
+     * True while the app has paused the remote after a long time in the background: the
+     * maintenance loop does nothing and no link or Bluetooth service is kept open until the
+     * app calls `resume`. The saved TV and settings are untouched.
+     */
+    @Volatile private var paused = false
+    /**
      * Maintenance loop, every 2 s on the main thread, only while auto-connect or the Bluetooth remote is enabled: every 15 s it
      * restores Bluetooth / Wi-Fi links and reconnects, and while idle it polls the TV for state.
      */
     init {
         scheduler.scheduleWithFixedDelay({ main.post {
+            if (paused) return@post
             if (!prefs.getBoolean("autoConnect", false) && !prefs.getBoolean("hidEnabled", false)) return@post
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - lastMaintenance >= 15000) {
@@ -189,6 +196,8 @@ class RemoteCompanionBridge(activity: Activity) {
                 }
                 "discover" -> discover(result)
                 "connect" -> connect(call, result)
+                "pause" -> { pause(); result.success(null) }
+                "resume" -> { resume(); result.success(null) }
                 "disconnect" -> { disconnectAll(); result.success(null) }
                 "forget" -> { disconnectAll(); prefs.edit().clear().apply(); result.success(null) }
                 "command" -> sendCompanion(JSONObject(call.arguments as String), result)
@@ -443,6 +452,28 @@ class RemoteCompanionBridge(activity: Activity) {
         prefs.edit().putBoolean("autoConnect", false).putBoolean("hidEnabled", false).putBoolean("remoteMode", false).apply()
         disconnect()
         context.stopService(Intent(context, RemoteConnectionService::class.java))
+    }
+    /**
+     * Puts the remote to sleep while the app sits in the background: closes the companion links
+     * and stops the Bluetooth remote service, so nothing keeps the app awake or holds it in
+     * memory. Unlike [disconnectAll] the saved TV and auto-connect settings stay as they are.
+     */
+    private fun pause() {
+        if (paused) return
+        paused = true
+        controls.release()
+        disconnect()
+        context.stopService(Intent(context, RemoteConnectionService::class.java))
+    }
+    /**
+     * Wakes the remote when the app comes back: the next maintenance tick reconnects the saved
+     * TV, and the Bluetooth remote service starts again if it was set up.
+     */
+    private fun resume() {
+        if (!paused) return
+        paused = false
+        lastMaintenance = 0
+        ensureBluetooth()
     }
     /** Starts the Android foreground owner before enabling persistent remote controls. */
     private fun startService() {

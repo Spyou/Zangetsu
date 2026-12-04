@@ -71,6 +71,7 @@
                     <ImageView android:id="@+id/btn_quality" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_quality" android:src="@drawable/ic_tv_quality" tools:ignore="HardcodedText" />
                     <ImageView android:id="@+id/btn_audio_subs" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_audio_subs" android:src="@drawable/ic_tv_captions" tools:ignore="HardcodedText" />
                     <ImageView android:id="@+id/btn_speed" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_speed" android:src="@drawable/ic_tv_speed" tools:ignore="HardcodedText" />
+                    <ImageView android:id="@+id/btn_info" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_info" android:src="@drawable/ic_tv_info" />
                     <ImageView android:id="@+id/btn_more" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_settings" android:src="@drawable/ic_tv_more" tools:ignore="HardcodedText" />
                 </LinearLayout>
             </LinearLayout>

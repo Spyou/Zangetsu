@@ -521,6 +521,8 @@ class SearchState extends Equatable {
     // Decorate with the original (arrival) index so equal scores stay put.
     final indexed = [for (var i = 0; i < raw.length; i++) (g: raw[i], i: i)];
     indexed.sort((a, b) {
+      final first = _catalogueFirst(a.g, b.g);
+      if (first != 0) return first;
       final c = score[b.g.sourceId]!.compareTo(score[a.g.sourceId]!);
       return c != 0 ? c : a.i.compareTo(b.i);
     });
@@ -559,15 +561,28 @@ class SearchState extends Equatable {
         for (final g in out) g.sourceId: _bestScore(g.items, m),
       };
       out.sort((a, b) {
+        final c = _catalogueFirst(a, b);
+        if (c != 0) return c;
         final ra = score[a.sourceId]!;
         final rb = score[b.sourceId]!;
         if (ra != rb) return rb.compareTo(ra); // better-matching source first
         return a.arrivalIndex.compareTo(b.arrivalIndex); // else fastest first
       });
     } else {
-      out.sort((a, b) => a.arrivalIndex.compareTo(b.arrivalIndex));
+      out.sort((a, b) {
+        final c = _catalogueFirst(a, b);
+        return c != 0 ? c : a.arrivalIndex.compareTo(b.arrivalIndex);
+      });
     }
     return out;
+  }
+
+  /// Catalogue providers' rows (TV all-sources search, ids `meta:…`) lead,
+  /// above every source's row.
+  static int _catalogueFirst(SourceResultGroup a, SourceResultGroup b) {
+    final ca = a.sourceId.startsWith('meta:');
+    final cb = b.sourceId.startsWith('meta:');
+    return ca == cb ? 0 : (ca ? -1 : 1);
   }
 
   /// A section's relevance = the best [_scoreItem] among its items.

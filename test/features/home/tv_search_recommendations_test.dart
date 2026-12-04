@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
+import 'package:watch_app/features/home/tv_search/tv_search_tint.dart';
 import 'package:watch_app/features/home/tv_search_input_screen.dart';
 import 'package:watch_app/core/tv/tv_focusable.dart';
 
@@ -39,6 +41,10 @@ const alternative = MediaItem(
 );
 
 void main() {
+  // The first result tints the page through a static; start each test clean.
+  tearDown(() {
+    TvSearchTint.reset();
+  });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets('OK opening Search cannot type A on its release on $platform', (
       tester,
@@ -130,13 +136,14 @@ void main() {
       FocusManager.instance.primaryFocus!.debugLabel,
       'tv-new-search-first-key',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    // One-row keyboard: Right moves along the letters, a to b.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
-      'H',
+      'B',
     );
   });
   testWidgets(
@@ -203,10 +210,6 @@ void main() {
       expect(queries, ['tanya']);
       expect(find.text('The Saga of Tanya the Evil'), findsNWidgets(2));
       expect(find.text('Youjo Senki Movie'), findsNWidgets(2));
-      expect(
-        tester.getSize(find.byKey(const ValueKey('tv-search-keyboard'))).width,
-        300,
-      );
       final longArt = tester.getSize(
         find.byKey(const ValueKey('tv-recommendation-art-metadata-tanya')),
       );
@@ -215,44 +218,51 @@ void main() {
       );
       expect(longArt, shortArt);
       expect(longArt.width / longArt.height, closeTo(2 / 3, 0.001));
-      final image = tester.widget<Image>(
+      // The art is disk-cached and decoded at card size.
+      final image = tester.widget<CachedNetworkImage>(
         find.descendant(
           of: find.byKey(
             const ValueKey('tv-recommendation-art-metadata-tanya'),
           ),
-          matching: find.byType(Image),
+          matching: find.byType(CachedNetworkImage),
         ),
       );
-      expect(
-        ((image.image as ResizeImage).imageProvider as NetworkImage).url,
-        tanya.cover,
-      );
+      expect(image.imageUrl, tanya.cover);
+      expect(image.memCacheWidth, isNotNull);
+      // Top to bottom: the one-row keyboard, the pills row, the suggestion
+      // chips, then the result cards, all inside a 500 px tall screen.
       final keyboard = tester.getRect(
         find.byKey(const ValueKey('tv-search-keyboard')),
       );
       final controls = tester.getRect(
         find.byKey(const ValueKey('tv-search-keyboard-controls')),
       );
-      final history = tester.getRect(
-        find.byKey(const ValueKey('tv-search-history-column')),
+      final firstKey = tester.getRect(find.byKey(const ValueKey('tv-key-a')));
+      final lastKey = tester.getRect(find.byKey(const ValueKey('tv-key-z')));
+      final delete = tester.getRect(
+        find.byKey(const ValueKey('tv-key-delete')),
       );
-      expect(history.width, lessThanOrEqualTo(360));
-      expect(keyboard.left - history.right, closeTo(24, 0.01));
-      expect(controls.left, keyboard.left);
-      expect(controls.right, keyboard.right);
+      expect(lastKey.center.dy, closeTo(firstKey.center.dy, 0.01));
+      expect(delete.center.dy, closeTo(firstKey.center.dy, 0.01));
+      expect(lastKey.left, greaterThan(firstKey.right));
+      expect(delete.right, lessThanOrEqualTo(keyboard.right + 0.01));
+      expect(controls.left, closeTo(keyboard.left, 0.01));
       expect(controls.top, greaterThanOrEqualTo(keyboard.bottom));
-      expect(
-        tester
-            .getBottomRight(
-              find.byKey(const ValueKey('tv-recommendation-metadata-tanya')),
-            )
-            .dy,
-        lessThan(500),
+      final chip = tester.getRect(
+        find.byKey(
+          const ValueKey('tv-search-suggestion-The Saga of Tanya the Evil'),
+        ),
       );
+      expect(chip.top, greaterThan(controls.bottom));
+      final card = tester.getRect(
+        find.byKey(const ValueKey('tv-recommendation-metadata-tanya')),
+      );
+      expect(card.top, greaterThan(chip.bottom));
+      expect(card.bottom, lessThan(500));
       await tester.tap(find.byKey(const ValueKey('tv-key-done')));
       await tester.pumpAndSettle();
       expect(submitted, ['tanya']);
-      expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
       expect(find.text('Results'), findsOneWidget);
       update(() => revision++);
       await tester.pumpAndSettle();

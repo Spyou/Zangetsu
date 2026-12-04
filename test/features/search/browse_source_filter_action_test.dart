@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/di/injector.dart' show sl;
 import 'package:watch_app/core/models/home_section.dart';
+import 'package:watch_app/core/provider/provider_manager.dart';
 import 'package:watch_app/core/repository/source_repository.dart';
 import 'package:watch_app/core/state/active_source_cubit.dart';
 import 'package:watch_app/features/search/browse_source_screen.dart';
@@ -39,6 +40,16 @@ class _FakeRepo implements SourceRepository {
   String? languageFor(String sourceId) => null;
 }
 
+/// [ProviderManager] with no Zangetsu (JS) providers loaded: the source
+/// settings check asks it about any id that is not an extension's.
+class _NoJsProviders implements ProviderManager {
+  @override
+  noSuchMethod(Invocation i) => super.noSuchMethod(i);
+
+  @override
+  JsProvider? get(String id) => null;
+}
+
 void main() {
   const mihonChannel = MethodChannel('zangetsu/mihon');
   const aniChannel = MethodChannel('zangetsu/aniyomi');
@@ -50,6 +61,7 @@ void main() {
       ActiveSourceCubit(fallback: 'ani:1'),
     );
     sl.registerSingleton<SourceRepository>(_FakeRepo());
+    sl.registerSingleton<ProviderManager>(_NoJsProviders());
     for (final c in const [mihonChannel, aniChannel]) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(c, (call) async {

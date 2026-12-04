@@ -872,7 +872,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
+        expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
         expect(find.byType(TextField), findsNothing);
         expect(find.text('Naruto'), findsNWidgets(3));
         final card = find.byKey(

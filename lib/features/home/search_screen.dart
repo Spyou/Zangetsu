@@ -226,6 +226,11 @@ class _SearchScreenState extends State<SearchScreen> {
           forceMode: widget.forceMode,
           fixedSourceId: sourceId,
           metadataPrefer: scope == SearchScope.library ? prefer : null,
+          // The TV Sources page can turn catalogues on with the sources.
+          searchCatalogues:
+              sl<AppMode>().isTv &&
+              scope == SearchScope.sources &&
+              sourceId == null,
         );
         // SearchStarted only fetches the idle "Top picks" strip, which the
         // metadata search no longer shows — Home already carries Trending,
@@ -291,7 +296,8 @@ class _SearchScreenState extends State<SearchScreen> {
       final picked = _tvTarget;
       if (picked != null &&
           !tvSearchTargets(
-            includeAllSources: !ZModePrefs.enabled,
+            includeAllSources: true,
+            everyKind: true,
           ).contains(picked)) {
         _tvTarget = null;
         _carryQuery = null;

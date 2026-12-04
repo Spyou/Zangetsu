@@ -10,6 +10,13 @@ import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/playback/search_prefs.dart';
 import 'package:watch_app/features/home/tv_search_input_screen.dart';
 
+/// Lets real time pass beyond [TvFocusable]'s 250 ms wall-clock guard, so
+/// the next press of the same key counts as a new press. That guard reads
+/// `DateTime.now()`, which a widget test's fake clock does not advance.
+Future<void> waitOutPressGuard(WidgetTester tester) => tester.runAsync(
+  () => Future<void>.delayed(const Duration(milliseconds: 300)),
+);
+
 void main() {
   test(
     'TV keyboard preference survives reopening the settings store',
@@ -39,7 +46,7 @@ void main() {
   );
 
   testWidgets(
-    'alphabetical keyboard switches symbols, case and retains input',
+    'one-row alphabetical keyboard switches to symbols and retains input',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -51,7 +58,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('tv-key-q')), findsNothing);
+      // a to z in order on a single row, not a QWERTY grid.
+      final a = tester.getRect(find.byKey(const ValueKey('tv-key-a')));
+      final b = tester.getRect(find.byKey(const ValueKey('tv-key-b')));
+      final q = tester.getRect(find.byKey(const ValueKey('tv-key-q')));
+      final z = tester.getRect(find.byKey(const ValueKey('tv-key-z')));
+      expect(b.left, greaterThan(a.left));
+      expect(q.left, greaterThan(b.left));
+      expect(z.left, greaterThan(q.left));
+      expect(z.center.dy, closeTo(a.center.dy, 0.01));
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump();
       expect(
@@ -60,19 +75,25 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('tv-key-symbols')));
       await tester.pump();
+      expect(find.byKey(const ValueKey('tv-key-a')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('tv-key-1')));
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
         'A1',
       );
-      await tester.tap(find.byKey(const ValueKey('tv-key-case')));
+      // abc brings the letters back; after the first letter they are lower
+      // case.
+      await waitOutPressGuard(tester);
+      await tester.tap(find.byKey(const ValueKey('tv-key-symbols')));
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('tv-key-B')));
+      await tester.tap(find.byKey(const ValueKey('tv-key-b')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tv-key-space')));
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
-        'A1B',
+        'A1b ',
       );
       expect(tester.testTextInput.isVisible, isFalse);
       await tester.binding.handlePopRoute();
@@ -81,7 +102,7 @@ void main() {
     },
   );
 
-  testWidgets('New capitalizes only the first letter and allows manual case', (
+  testWidgets('New capitalizes only the first letter, again once emptied', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -94,7 +115,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final key in ['S', 'O', 'L']) {
+    for (final key in ['s', 'o', 'l']) {
       await tester.tap(find.byKey(ValueKey('tv-key-$key')));
       await tester.pumpAndSettle();
     }
@@ -102,23 +123,23 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
       'Sol',
     );
-    await tester.tap(find.byKey(const ValueKey('tv-key-clear')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tv-key-T')));
-    await tester.pumpAndSettle();
+    // The one-row keyboard has no Clear key: backspace down to empty.
+    for (var i = 0; i < 3; i++) {
+      await waitOutPressGuard(tester);
+      await tester.tap(find.byKey(const ValueKey('tv-key-delete')));
+      await tester.pumpAndSettle();
+    }
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
-      'T',
+      'Search',
     );
-    await tester.tap(find.byKey(const ValueKey('tv-key-case')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tv-key-A')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tv-key-N')));
-    await tester.pumpAndSettle();
+    for (final key in ['t', 'a', 'n']) {
+      await tester.tap(find.byKey(ValueKey('tv-key-$key')));
+      await tester.pumpAndSettle();
+    }
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('tv-search-draft'))).data,
-      'TAN',
+      'Tan',
     );
   });
 
@@ -194,7 +215,9 @@ void main() {
       image.dispose();
     });
   });
-  testWidgets('number switch stays on one line on a 960dp TV', (tester) async {
+  testWidgets('one-row keyboard fits on one line on a 960dp TV', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(960, 540);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -209,13 +232,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final paragraph = tester.renderObject<RenderParagraph>(find.text('&123'));
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('123'));
     expect(
       paragraph.getBoxesForSelection(
-        const TextSelection(baseOffset: 0, extentOffset: 4),
+        const TextSelection(baseOffset: 0, extentOffset: 3),
       ),
       hasLength(1),
     );
+    // 123, SPACE, every letter and backspace share one row inside the screen.
+    final symbols = tester.getRect(
+      find.byKey(const ValueKey('tv-key-symbols')),
+    );
+    final delete = tester.getRect(find.byKey(const ValueKey('tv-key-delete')));
+    for (final key in ['space', 'a', 'm', 'z']) {
+      final rect = tester.getRect(find.byKey(ValueKey('tv-key-$key')));
+      expect(rect.center.dy, closeTo(symbols.center.dy, 0.01), reason: key);
+    }
+    expect(delete.center.dy, closeTo(symbols.center.dy, 0.01));
+    expect(symbols.left, greaterThanOrEqualTo(0));
+    expect(delete.right, lessThanOrEqualTo(960));
     expect(tester.takeException(), isNull);
   });
 }

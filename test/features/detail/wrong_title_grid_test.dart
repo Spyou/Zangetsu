@@ -129,6 +129,12 @@ void main() {
   }
 
   testWidgets('results are a 3-up poster grid, not one row each', (t) async {
+    // A phone: the default 800x600 surface counts as a tablet, which fits
+    // more phone-sized posters per row instead of 3.
+    t.view.physicalSize = const Size(400, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
     src.results = [_hit('a'), _hit('b')];
     await open(t);
 

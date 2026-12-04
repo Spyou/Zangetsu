@@ -85,13 +85,23 @@ String searchTargetName(SearchTarget target, {required String allSources}) {
 /// providers for the current browse kind (saved one first), Stremio when an
 /// addon is enabled, all sources, then each installed source for the mode.
 ///
-/// [includeAllSources] adds the all-sources entry (used when Z Mode is off,
-/// where a plain search covers every source).
-List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
+/// [everyKind] lists the anime and the movie catalogues whatever Home shows
+/// (the TV Sources page), Home's own first. [includeAllSources] adds the
+/// all-sources entry (the TV search always asks
+/// for it: the Sources page turns several sources on through it). [mode]
+/// overrides the Home content mode, like the search's own forced mode.
+List<SearchTarget> tvSearchTargets({
+  bool includeAllSources = false,
+  bool everyKind = false,
+  ContentMode? mode,
+}) {
   final providers = <PreferredProvider>[];
   if (sl.isRegistered<MetadataRepository>()) {
     try {
-      providers.addAll(sl<MetadataRepository>().searchProviders());
+      final repo = sl<MetadataRepository>();
+      providers.addAll(
+        everyKind ? repo.allSearchProviders() : repo.searchProviders(),
+      );
     } catch (_) {
       // A catalogue that cannot say (test fakes) offers no providers.
     }
@@ -99,9 +109,11 @@ List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
   final stremio =
       sl.isRegistered<StremioManager>() &&
       sl<StremioManager>().enabled.isNotEmpty;
-  final mode = sl.isRegistered<ContentModeCubit>()
-      ? sl<ContentModeCubit>().state
-      : null;
+  final contentMode =
+      mode ??
+      (sl.isRegistered<ContentModeCubit>()
+          ? sl<ContentModeCubit>().state
+          : null);
   final sources = sl.isRegistered<SourceRepository>()
       ? sl<SourceRepository>().loadedSources
       : const <({String id, String name})>[];
@@ -111,7 +123,18 @@ List<SearchTarget> tvSearchTargets({bool includeAllSources = false}) {
     if (includeAllSources) const SearchTarget.allSources(),
     for (final s in sources)
       if (s.id != stremioSourceId &&
-          (mode == null || sourceIdMatchesContentMode(s.id, mode)))
+          (contentMode == null ||
+              sourceIdMatchesContentMode(s.id, contentMode)))
         SearchTarget.source(s.id),
   ];
 }
+
+/// Id of a catalogue provider's result group in a TV all-sources search;
+/// the same as its [SearchTarget.metadata] id, so the Sources page and the
+/// result rows agree.
+String catalogueGroupId(PreferredProvider p) => 'meta:${p.name}';
+
+/// The catalogue provider a result group id from [catalogueGroupId] names,
+/// or null for a source's group.
+PreferredProvider? catalogueOfGroupId(String id) =>
+    SearchTarget.fromId(id)?.provider;

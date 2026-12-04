@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/core/mode/content_mode.dart';
+import 'package:watch_app/core/mode/content_mode_cubit.dart';
 import 'package:watch_app/core/models/home_section.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/playback/search_history.dart';
 import 'package:watch_app/core/playback/search_prefs.dart';
 import 'package:watch_app/core/playback/search_scope.dart';
+import 'package:watch_app/core/playback/search_source_prefs.dart';
 import 'package:watch_app/core/repository/source_repository.dart';
 import 'package:watch_app/core/search/title_suggestion_service.dart';
 import 'package:get_it/get_it.dart';
@@ -25,6 +28,7 @@ import 'package:watch_app/features/home/tv_search_input_screen.dart';
 import 'package:watch_app/features/search/bloc/search_bloc.dart';
 import 'package:watch_app/features/search/bloc/search_event.dart';
 import 'package:watch_app/features/search/bloc/search_state.dart';
+import 'package:watch_app/features/search/search_target.dart';
 
 // ── Minimal stubs ─────────────────────────────────────────────────────────────
 
@@ -88,6 +92,48 @@ class _NewSearchPrefs extends _StubSearchPrefs {
     style = value;
     notifyListeners();
   }
+
+  /// Every value the Sources page saved as "current source only".
+  final currentSourceOnlyWrites = <bool>[];
+
+  @override
+  Future<void> setCurrentSourceOnly(bool value) async {
+    currentSourceOnlyWrites.add(value);
+  }
+}
+
+/// [SearchSourcePrefs] kept in memory instead of Hive.
+class _MemorySearchSourcePrefs extends SearchSourcePrefs {
+  final _excluded = <String>{};
+  final _catalogues = <String>{};
+
+  @override
+  Set<String> get excluded => {..._excluded};
+
+  @override
+  Future<void> setManyIncluded(Iterable<String> ids, bool included) async {
+    final list = ids.toList();
+    included ? _excluded.removeAll(list) : _excluded.addAll(list);
+  }
+
+  @override
+  Set<String> get catalogues => {..._catalogues};
+
+  @override
+  Future<void> setCatalogues(Set<String> names) async {
+    _catalogues
+      ..clear()
+      ..addAll(names);
+  }
+}
+
+/// Content mode fixed on anime, for the Filters & Genres page.
+class _FakeContentModeCubit extends Cubit<ContentMode>
+    implements ContentModeCubit {
+  _FakeContentModeCubit() : super(ContentMode.anime);
+
+  @override
+  noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 class _StubSuggestions extends TitleSuggestionService {
@@ -127,6 +173,21 @@ class _StubSourceRepository implements SourceRepository {
     String category = 'sub',
     String? sourceId,
   }) async => const [];
+}
+
+/// Two installed sources, First and Second, for the Sources page.
+class _TwoSourcesRepository extends _StubSourceRepository {
+  @override
+  List<({String id, String name})> get loadedSources => const [
+    (id: 'first', name: 'First'),
+    (id: 'second', name: 'Second'),
+  ];
+
+  @override
+  String displayName(String id) => id == 'first' ? 'First' : 'Second';
+
+  @override
+  String? languageFor(String sourceId) => null;
 }
 
 /// Fake [SearchBloc] that extends the real class (so it satisfies
@@ -326,7 +387,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bloc.submittedQueries, ['tanya']);
     expect(find.byType(TextField), findsOneWidget);
-    expect(find.byKey(const ValueKey('tv-key-A')), findsNothing);
+    expect(find.byKey(const ValueKey('tv-key-a')), findsNothing);
   });
   testWidgets('Classic tap opens the original system keyboard', (tester) async {
     final bloc = _FakeSearchBloc(SearchState());
@@ -353,13 +414,13 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
-      expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-key-q')), findsNothing);
+      expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-key-symbols')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('tv-key-done')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(bloc.submittedQueries, ['A']);
       expect(shellBackIntercepted.value, isFalse);
@@ -482,7 +543,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tv-search-filters')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tv-search-genres')), findsOneWidget);
+    // Genres live on the one Filters & Genres pill now.
+    expect(find.text('Filters & Genres'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
     await tester.binding.handlePopRoute();
@@ -526,7 +588,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('tv-search-filters')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tv-search-genres')), findsOneWidget);
+      expect(find.text('Filters & Genres'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -562,47 +624,263 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(tester.testTextInput.isVisible, isFalse);
-    expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
   });
 
-  testWidgets('New applies a genre and clears it without opening Classic', (
-    tester,
-  ) async {
-    GetIt.I.registerSingleton<SearchPrefs>(_NewSearchPrefs());
-    addTearDown(() => GetIt.I.unregister<SearchPrefs>());
-    final repo = _FiltersRepo();
-    GetIt.I.registerSingleton<MetadataRepository>(repo);
-    addTearDown(() => GetIt.I.unregister<MetadataRepository>());
-    final bloc = _FakeSearchBloc(SearchState());
-    addTearDown(bloc.close);
-    await tester.pumpWidget(_buildUnderTest(bloc, scope: SearchScope.library));
-    await tester.pumpAndSettle();
-    final space = tester.getRect(find.byKey(const ValueKey('tv-key-space')));
-    final clear = tester.getRect(find.byKey(const ValueKey('tv-key-clear')));
-    final filters = tester.getRect(
-      find.byKey(const ValueKey('tv-search-filters')),
+  group('New Filters & Genres', () {
+    late _FiltersRepo repo;
+
+    setUp(() {
+      GetIt.I.registerSingleton<SearchPrefs>(_NewSearchPrefs());
+      repo = _FiltersRepo();
+      GetIt.I.registerSingleton<MetadataRepository>(repo);
+      // The Filters & Genres page needs a content mode to pick its genres.
+      GetIt.I.registerSingleton<ContentModeCubit>(_FakeContentModeCubit());
+    });
+
+    tearDown(() {
+      GetIt.I.unregister<SearchPrefs>();
+      GetIt.I.unregister<MetadataRepository>();
+      GetIt.I.unregister<ContentModeCubit>();
+    });
+
+    /// Opens the Filters & Genres page from the pill, turns [genres] on and
+    /// applies them.
+    Future<void> pickGenres(WidgetTester tester, List<String> genres) async {
+      await tester.tap(find.byKey(const ValueKey('tv-search-filters')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('tv-meta-filter-genres')),
+        findsOneWidget,
+      );
+      for (final genre in genres) {
+        await tester.tap(find.byKey(ValueKey('tv-genre-$genre')));
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const ValueKey('tv-meta-filter-apply')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('applies a genre from the page and its chip removes it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bloc = _FakeSearchBloc(SearchState());
+      addTearDown(bloc.close);
+      await tester.pumpWidget(
+        _buildUnderTest(bloc, scope: SearchScope.library),
+      );
+      await tester.pumpAndSettle();
+      // The Filters & Genres pill sits under the keyboard, before Search.
+      final keyboard = tester.getRect(
+        find.byKey(const ValueKey('tv-search-keyboard')),
+      );
+      final filters = tester.getRect(
+        find.byKey(const ValueKey('tv-search-filters')),
+      );
+      final search = tester.getRect(find.byKey(const ValueKey('tv-key-done')));
+      expect(filters.top, greaterThanOrEqualTo(keyboard.bottom));
+      expect(search.center.dy, closeTo(filters.center.dy, 0.01));
+      expect(search.left, greaterThan(filters.right));
+      expect(find.text('Filters & Genres'), findsOneWidget);
+
+      await pickGenres(tester, ['Action']);
+      expect(repo.requests.single.query, '');
+      expect(repo.requests.single.filters!.genres, ['Action']);
+      expect(find.byKey(const ValueKey('tv-key-a')), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      final chip = find.byKey(const ValueKey('tv-search-filter-chip-Action'));
+      expect(chip, findsOneWidget);
+      // Clear all only shows with two or more filters.
+      expect(
+        find.byKey(const ValueKey('tv-search-clear-filters')),
+        findsNothing,
+      );
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(repo.requests.last.filters!.genres, isEmpty);
+      expect(chip, findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('Clear all removes every filter chip at once', (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bloc = _FakeSearchBloc(SearchState());
+      addTearDown(bloc.close);
+      await tester.pumpWidget(
+        _buildUnderTest(bloc, scope: SearchScope.library),
+      );
+      await tester.pumpAndSettle();
+
+      await pickGenres(tester, ['Action', 'Comedy']);
+      expect(repo.requests.last.filters!.genres, ['Action', 'Comedy']);
+      expect(
+        find.byKey(const ValueKey('tv-search-filter-chip-Action')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('tv-search-filter-chip-Comedy')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('tv-search-clear-filters')));
+      await tester.pumpAndSettle();
+      expect(repo.requests.last.filters!.genres, isEmpty);
+      expect(
+        find.byKey(const ValueKey('tv-search-filter-chip-Action')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('tv-search-clear-filters')),
+        findsNothing,
+      );
+    });
+  });
+
+  group('New Sources page', () {
+    late _NewSearchPrefs prefs;
+    late _MemorySearchSourcePrefs sourcePrefs;
+
+    setUp(() {
+      prefs = _NewSearchPrefs();
+      sourcePrefs = _MemorySearchSourcePrefs();
+      GetIt.I.registerSingleton<SearchPrefs>(prefs);
+      GetIt.I.registerSingleton<SearchSourcePrefs>(sourcePrefs);
+      GetIt.I.registerSingleton<SourceRepository>(_TwoSourcesRepository());
+    });
+
+    tearDown(() {
+      GetIt.I.unregister<SearchPrefs>();
+      GetIt.I.unregister<SearchSourcePrefs>();
+      GetIt.I.unregister<SourceRepository>();
+    });
+
+    /// Gives the test a 1280x720 TV-shaped screen: the Sources page lays its
+    /// find box and filter pills out in one row sized for a TV, which the
+    /// default 800x600 test surface is too narrow for.
+    void tvScreen(WidgetTester tester) {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    /// New search on [target]; every target the page switches to lands in
+    /// [picked].
+    Widget page(
+      _FakeSearchBloc bloc,
+      SearchTarget target,
+      List<SearchTarget> picked,
+    ) => BlocProvider<SearchBloc>.value(
+      value: bloc,
+      child: MaterialApp(
+        home: SearchScreenTv(
+          scope: SearchScope.sources,
+          target: target,
+          onTargetPicked: (t, _, _) => picked.add(t),
+        ),
+      ),
     );
-    final genres = tester.getRect(
-      find.byKey(const ValueKey('tv-search-genres')),
-    );
-    expect(filters.left, closeTo(space.left, 0.01));
-    expect(filters.width, closeTo(space.width, 0.01));
-    expect(filters.height, space.height);
-    expect(genres.left, closeTo(clear.left, 0.01));
-    expect(genres.width, closeTo(clear.width, 0.01));
-    expect(genres.height, clear.height);
-    await tester.tap(find.byKey(const ValueKey('tv-search-genres')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Action'));
-    await tester.pumpAndSettle();
-    expect(repo.requests.single.query, '');
-    expect(repo.requests.single.filters!.genres, ['Action']);
-    expect(find.byKey(const ValueKey('tv-key-A')), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('tv-search-clear-filters')));
-    await tester.pumpAndSettle();
-    expect(repo.requests.last.filters!.genres, isEmpty);
-    expect(find.byType(TextField), findsNothing);
+
+    testWidgets('Sources pill opens the page; one source left on switches '
+        'to it', (tester) async {
+      tvScreen(tester);
+      final bloc = _FakeSearchBloc(SearchState());
+      addTearDown(bloc.close);
+      final picked = <SearchTarget>[];
+      await tester.pumpWidget(
+        page(bloc, const SearchTarget.source('first'), picked),
+      );
+      await tester.pumpAndSettle();
+      final pill = find.byKey(const ValueKey('tv-search-target'));
+      expect(pill, findsOneWidget);
+      expect(
+        find.descendant(of: pill, matching: find.text('First')),
+        findsOneWidget,
+      );
+
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tv-sources-done')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-source-first')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tv-source-second')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('tv-source-first')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tv-source-second')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tv-sources-done')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tv-sources-done')), findsNothing);
+      expect(picked, [const SearchTarget.source('second')]);
+      expect(prefs.currentSourceOnlyWrites, isEmpty);
+    });
+
+    testWidgets('several sources on run one all-sources search over them', (
+      tester,
+    ) async {
+      tvScreen(tester);
+      await sourcePrefs.setManyIncluded(['second'], false);
+      final bloc = _FakeSearchBloc(SearchState());
+      addTearDown(bloc.close);
+      final picked = <SearchTarget>[];
+      await tester.pumpWidget(
+        page(bloc, const SearchTarget.source('first'), picked),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tv-search-target')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tv-source-second')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tv-sources-done')));
+      await tester.pumpAndSettle();
+      expect(picked, [const SearchTarget.allSources()]);
+      expect(sourcePrefs.excluded, isEmpty);
+      expect(prefs.currentSourceOnlyWrites, [false]);
+    });
+
+    testWidgets('all-sources pill counts the sources it covers', (
+      tester,
+    ) async {
+      tvScreen(tester);
+      final bloc = _FakeSearchBloc(SearchState(currentSourceOnly: false));
+      addTearDown(bloc.close);
+      final picked = <SearchTarget>[];
+      await tester.pumpWidget(
+        page(bloc, const SearchTarget.allSources(), picked),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 sources'), findsOneWidget);
+
+      // Leaving the page unchanged keeps the search as it is.
+      await tester.tap(find.byKey(const ValueKey('tv-search-target')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tv-sources-done')));
+      await tester.pumpAndSettle();
+      expect(picked, isEmpty);
+
+      // Turning one of the two off leaves a single-source search. The pill
+      // drops a second press within 250 ms of real time (a wall-clock guard
+      // the test's fake clock does not move), so let that pass first.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.tap(find.byKey(const ValueKey('tv-search-target')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tv-source-second')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tv-sources-done')));
+      await tester.pumpAndSettle();
+      expect(picked, [const SearchTarget.source('first')]);
+    });
   });
   testWidgets('SearchScreenTv shows idle state when bloc is idle', (
     tester,
