@@ -3,7 +3,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
+import '../../core/mode/content_mode.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/media_detail.dart';
 import '../../core/models/episode.dart';
@@ -91,6 +93,12 @@ class CompanionCatalogue {
     });
   }
 
+  /// Whether the phone may search [sourceId]: on the TV only video sources,
+  /// since the TV has no manga or novel reader.
+  static bool _videoSourceOrNotTv(String sourceId) =>
+      !(sl.isRegistered<AppMode>() && sl<AppMode>().isTv) ||
+      sourceIdMatchesContentMode(sourceId, ContentMode.anime);
+
   /// Resolves allowlisted catalogue actions on the TV; replies expose IDs and display metadata.
   ///
   /// [request] must hold an `action` key; unknown actions throw a [StateError],
@@ -138,13 +146,17 @@ class CompanionCatalogue {
         return {
           'items': [
             for (final source in repo.loadedSources)
-              {'id': source.id, 'name': source.name},
+              if (_videoSourceOrNotTv(source.id))
+                {'id': source.id, 'name': source.name},
           ],
         };
       case 'search':
         final query = (request['query'] as String).trim();
         final source = request['sourceId'] as String;
-        if (query.isEmpty || query.length > 200 || !repo.hasSource(source)) {
+        if (query.isEmpty ||
+            query.length > 200 ||
+            !repo.hasSource(source) ||
+            !_videoSourceOrNotTv(source)) {
           throw StateError('Choose an installed source and enter a search');
         }
         _results = (await repo.search(
