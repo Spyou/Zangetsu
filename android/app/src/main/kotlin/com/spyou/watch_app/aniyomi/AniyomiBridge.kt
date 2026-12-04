@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.animesource.model.SEpisodeImpl
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.interceptor.CloudflareRequiredException
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,24 @@ class AniyomiBridge(
      */
     fun attach(channel: MethodChannel) {
         channel.setMethodCallHandler { call, result ->
+            // Every handler below looks its source up on the main thread. For a
+            // dormant extension that lookup loads the APK (about 0.4 s on a TV),
+            // so wake it on IO first and hand the call back to the same handler.
+            val dormantId = (runCatching { call.argument<Any>("sourceId") }.getOrNull() as? Number)?.toLong()
+            if (dormantId != null && AniyomiSourceManager.isDormant(dormantId)) {
+                scope.launch(Dispatchers.IO) {
+                    AniyomiSourceManager.get(dormantId)
+                    withContext(Dispatchers.Main) { handle(call, result) }
+                }
+                return@setMethodCallHandler
+            }
+            handle(call, result)
+        }
+    }
+
+    /** Runs one method call from Dart; its source, if any, is already loaded. */
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        run {
             when (call.method) {
 
                 // Load a single extension APK and register it. DexClassLoad +
@@ -74,7 +93,7 @@ class AniyomiBridge(
                     val apkPath = call.argument<String>("apkPath")
                     if (apkPath.isNullOrBlank()) {
                         result.error("BAD_ARGS", "apkPath is required", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         val r = AniyomiExtensionLoader.load(context, File(apkPath))
@@ -108,7 +127,7 @@ class AniyomiBridge(
                     val dir = call.argument<String>("dir")
                     if (dir.isNullOrBlank()) {
                         result.error("BAD_ARGS", "dir is required", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         // Crash-loop guard for #196: a device idling on power (any
@@ -195,12 +214,12 @@ class AniyomiBridge(
 
                 "getPopular" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val page = call.argument<Int>("page") ?: 1
                     val src = AniyomiSourceManager.get(sourceId) as? AnimeCatalogueSource ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found or not a catalogue source", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -215,12 +234,12 @@ class AniyomiBridge(
 
                 "getLatest" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val page = call.argument<Int>("page") ?: 1
                     val src = AniyomiSourceManager.get(sourceId) as? AnimeCatalogueSource ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found or not a catalogue source", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -235,11 +254,11 @@ class AniyomiBridge(
 
                 "getFilterList" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val src = AniyomiSourceManager.get(sourceId) as? AnimeCatalogueSource ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found or not a catalogue source", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -253,14 +272,14 @@ class AniyomiBridge(
 
                 "search" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val query = call.argument<String>("query") ?: ""
                     val page = call.argument<Int>("page") ?: 1
                     val filtersJson = call.argument<String>("filters")
                     val src = AniyomiSourceManager.get(sourceId) as? AnimeCatalogueSource ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found or not a catalogue source", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -284,14 +303,14 @@ class AniyomiBridge(
 
                 "getDetails" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val url = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val src = AniyomiSourceManager.get(sourceId) ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -310,14 +329,14 @@ class AniyomiBridge(
 
                 "getEpisodes" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val url = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val src = AniyomiSourceManager.get(sourceId) ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -339,16 +358,16 @@ class AniyomiBridge(
                 // list fetch on top of whatever the source does internally.
                 "getAnimeEpisodeUpdate" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val url = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val fetchDetails = call.argument<Boolean>("fetchDetails") ?: true
                     val fetchEpisodes = call.argument<Boolean>("fetchEpisodes") ?: true
                     val src = AniyomiSourceManager.get(sourceId) ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -379,16 +398,16 @@ class AniyomiBridge(
                 // extensions-lib 17: the season-list counterpart of the above.
                 "getAnimeSeasonUpdate" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val url = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val fetchDetails = call.argument<Boolean>("fetchDetails") ?: true
                     val fetchSeasons = call.argument<Boolean>("fetchSeasons") ?: true
                     val src = AniyomiSourceManager.get(sourceId) ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -413,15 +432,15 @@ class AniyomiBridge(
 
                 "getVideoList" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     // Dart sends this under the key "url" (see AniyomiProvider.getVideoSources).
                     val episodeUrl = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val src = AniyomiSourceManager.get(sourceId) ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -484,14 +503,14 @@ class AniyomiBridge(
                 // Flutter receives a Uint8List; on failure result.error is called.
                 "getImage" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
-                        result.error("BAD_ARGS", "sourceId required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "sourceId required", null); return
                     }).toLong()
                     val url = call.argument<String>("url") ?: run {
-                        result.error("BAD_ARGS", "url required", null); return@setMethodCallHandler
+                        result.error("BAD_ARGS", "url required", null); return
                     }
                     val src = AniyomiSourceManager.get(sourceId) as? AnimeHttpSource ?: run {
                         result.error("NO_SOURCE", "Source $sourceId not found or not an HTTP source", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     scope.launch(Dispatchers.IO) {
                         runCatching {
@@ -515,7 +534,7 @@ class AniyomiBridge(
                 "hasSourceSettings" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
                         result.error("BAD_ARGS", "sourceId required", null)
-                        return@setMethodCallHandler
+                        return
                     }).toLong()
                     result.success(AniyomiSourceManager.get(sourceId) is ConfigurableAnimeSource)
                 }
@@ -523,16 +542,16 @@ class AniyomiBridge(
                 "openSourceSettings" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
                         result.error("BAD_ARGS", "sourceId required", null)
-                        return@setMethodCallHandler
+                        return
                     }).toLong()
                     val src = AniyomiSourceManager.get(sourceId)
                     if (src == null) {
                         result.error("NO_SOURCE", "Source $sourceId not found", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     if (src !is ConfigurableAnimeSource) {
                         result.error("NO_SETTINGS", "Source $sourceId is not configurable", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     val intent = Intent(context, AniyomiSettingsActivity::class.java)
                         .putExtra(AniyomiSettingsActivity.EXTRA_SOURCE_ID, sourceId)
@@ -547,12 +566,12 @@ class AniyomiBridge(
                 "readSourceSettings" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
                         result.error("BAD_ARGS", "sourceId required", null)
-                        return@setMethodCallHandler
+                        return
                     }).toLong()
                     val src = AniyomiSourceManager.get(sourceId)
                     if (src !is ConfigurableAnimeSource) {
                         result.success(emptyList<Map<String, Any?>>())
-                        return@setMethodCallHandler
+                        return
                     }
                     try {
                         val screen = SourcePrefsCodec.buildScreen(context, sourceId) {
@@ -570,16 +589,16 @@ class AniyomiBridge(
                 "writeSourceSetting" -> {
                     val sourceId = (call.argument<Number>("sourceId") ?: run {
                         result.error("BAD_ARGS", "sourceId required", null)
-                        return@setMethodCallHandler
+                        return
                     }).toLong()
                     val key = call.argument<String>("key") ?: run {
                         result.error("BAD_ARGS", "key required", null)
-                        return@setMethodCallHandler
+                        return
                     }
                     val src = AniyomiSourceManager.get(sourceId)
                     if (src !is ConfigurableAnimeSource) {
                         result.success(false)
-                        return@setMethodCallHandler
+                        return
                     }
                     try {
                         val screen = SourcePrefsCodec.buildScreen(context, sourceId) {

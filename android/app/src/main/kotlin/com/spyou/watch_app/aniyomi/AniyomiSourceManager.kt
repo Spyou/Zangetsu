@@ -152,6 +152,10 @@ object AniyomiSourceManager {
         return wake(id)
     }
 
+    /** Whether source [id] belongs to an extension that is not loaded yet. */
+    @Synchronized
+    fun isDormant(id: Long): Boolean = !sources.containsKey(id) && dormant.containsKey(id)
+
     /**
      * Returns a snapshot of all currently installed [LoadedExtension]s.
      */
