@@ -315,7 +315,9 @@ class StremioProvider implements BaseProvider {
             catalog,
             search: query,
             skip: 0,
-          ).timeout(const Duration(seconds: 8), onTimeout: () => <MediaItem>[]);
+            // The client itself gives up at 12s. Cutting in earlier turned a slow
+            // addon (some take 6-9s) into a silent "no results".
+          ).timeout(const Duration(seconds: 12), onTimeout: () => <MediaItem>[]);
           return (
             id: addon.id,
             name: addon.name,
