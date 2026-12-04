@@ -225,6 +225,7 @@ internal object PhonePlaybackCache {
         task: PrecacheTask,
         httpFactory: DefaultHttpDataSource.Factory,
         uri: Uri,
+        headers: Map<String, String>,
         maxBytes: Int,
         requestRange: Boolean,
     ): PrecachedChunk? {
@@ -294,7 +295,7 @@ internal object PhonePlaybackCache {
         headers: Map<String, String>,
         capBytes: Int,
     ) {
-        val chunk = readBounded(task, httpFactory, uri, capBytes, requestRange = true) ?: return
+        val chunk = readBounded(task, httpFactory, uri, headers, capBytes, requestRange = true) ?: return
         if (!chunk.complete && !chunk.acceptsRanges) return
         if (task.cancelled.get()) return
         storePrecacheChunk(chunk)
@@ -308,7 +309,7 @@ internal object PhonePlaybackCache {
         headers: Map<String, String>,
         capBytes: Int,
     ) {
-        val playlistChunk = readBounded(task, httpFactory, uri, 512 * 1024, requestRange = false) ?: return
+        val playlistChunk = readBounded(task, httpFactory, uri, headers, 512 * 1024, requestRange = false) ?: return
         if (!playlistChunk.complete || task.cancelled.get()) return
         storePrecacheChunk(playlistChunk)
         val body = playlistChunk.bytes.toString(Charsets.UTF_8)
@@ -323,6 +324,7 @@ internal object PhonePlaybackCache {
                 task,
                 httpFactory,
                 Uri.parse(firstVariant),
+                headers,
                 minOf(512 * 1024, remaining),
                 requestRange = false,
             ) ?: return
@@ -341,6 +343,7 @@ internal object PhonePlaybackCache {
                 task,
                 httpFactory,
                 Uri.parse(segUrl),
+                headers,
                 remaining,
                 requestRange = false,
             ) ?: break
