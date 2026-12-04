@@ -7,13 +7,14 @@ import 'package:flutter/rendering.dart'
     show PaintingContext, PaintingContextCallback;
 
 /// Paints a curved paper fold over the two pages already laid out by PageView.
-class MangaPaperTurn extends StatefulWidget {
-  const MangaPaperTurn({
+class PaperTurnPager extends StatefulWidget {
+  const PaperTurnPager({
     super.key,
     required this.controller,
     required this.enabled,
-    required this.reverse,
-    required this.physics,
+    this.reverse = false,
+    this.physics,
+    this.pageViewKey,
     required this.pageCount,
     required this.itemCount,
     required this.onPageChanged,
@@ -24,16 +25,17 @@ class MangaPaperTurn extends StatefulWidget {
   final bool enabled;
   final bool reverse;
   final ScrollPhysics? physics;
+  final Key? pageViewKey;
   final int pageCount;
   final int itemCount;
   final ValueChanged<int> onPageChanged;
   final IndexedWidgetBuilder itemBuilder;
 
   @override
-  State<MangaPaperTurn> createState() => _MangaPaperTurnState();
+  State<PaperTurnPager> createState() => _PaperTurnPagerState();
 }
 
-class _MangaPaperTurnState extends State<MangaPaperTurn> {
+class _PaperTurnPagerState extends State<PaperTurnPager> {
   int? _origin;
   int? _pointer;
   final _fingerY = ValueNotifier(0.5);
@@ -86,7 +88,7 @@ class _MangaPaperTurnState extends State<MangaPaperTurn> {
         child: NotificationListener<ScrollNotification>(
           onNotification: widget.enabled ? _onScroll : (_) => false,
           child: PageView.custom(
-            key: const ValueKey('manga-pageview'),
+            key: widget.pageViewKey,
             controller: widget.controller,
             reverse: widget.reverse,
             physics: widget.physics,

@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_app/features/reader/manga_paper_turn.dart';
+import 'package:watch_app/features/reader/paper_turn_pager.dart';
 
 void main() {
   testWidgets('paper curl shows shaded page artwork and the next page', (
@@ -21,7 +21,7 @@ void main() {
             child: SizedBox(
               width: 400,
               height: 500,
-              child: MangaPaperTurn(
+              child: PaperTurnPager(
                 controller: controller,
                 enabled: true,
                 reverse: false,

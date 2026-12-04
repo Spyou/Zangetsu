@@ -23,6 +23,7 @@ import '../tts/system_tts.dart';
 import '../tts/tts_cubit.dart';
 import '../tts/tts_view.dart';
 import 'novel_paginator.dart';
+import 'paper_turn_pager.dart';
 import 'reader_chrome.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_auto_scroll_ui.dart';
@@ -896,16 +897,21 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
             );
             _ensurePaginated(text.html, base, pageSize);
             final pages = _pages;
+            final paperTurn =
+                prefs.novelPaperPageTurn &&
+                !MediaQuery.disableAnimationsOf(context);
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) => _dispatchTap(d.globalPosition),
-              child: PageView.builder(
+              child: PaperTurnPager(
                 controller: _pageController,
+                enabled: paperTurn,
+                pageCount: pages.length,
                 itemCount: pages.isEmpty ? 1 : pages.length,
                 onPageChanged: _onPageChanged,
                 itemBuilder: (context, index) {
                   if (pages.isEmpty) return const SizedBox.shrink();
-                  return Padding(
+                  final page = Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: prefs.marginWidth,
                       vertical: 32,
@@ -920,6 +926,12 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                       ),
                     ),
                   );
+                  return paperTurn
+                      ? ColoredBox(
+                          color: _dimmedBg(theme, prefs.novelBgOpacity),
+                          child: page,
+                        )
+                      : page;
                 },
               ),
             );
@@ -1679,6 +1691,17 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                               }),
                             ),
                           ),
+                          if (prefs.novelPaginated)
+                            readerSheetRow(
+                              icon: Icons.auto_stories_outlined,
+                              label: context.l10n.paperPageTurn,
+                              trailing: Switch(
+                                value: prefs.novelPaperPageTurn,
+                                activeThumbColor: AppColors.accent,
+                                onChanged: (v) =>
+                                    apply(() => prefs.setNovelPaperPageTurn(v)),
+                              ),
+                            ),
                         ]),
                         readerSheetSection(context.l10n.theme),
                         readerSheetGroup([

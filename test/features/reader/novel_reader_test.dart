@@ -812,6 +812,51 @@ void main() {
       expect(fake.scrobbleCalls, 1);
     });
 
+    testWidgets('novel paper turn defaults on in paginated mode', (
+      tester,
+    ) async {
+      final longText = List.generate(
+        120,
+        (i) => '<p>Paragraph number $i with enough words to take space.</p>',
+      ).join();
+      ani.register(_FakeReadingProvider('ani:n', {'u1': longText}));
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+      expect(find.byType(PageView), findsNothing);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        await sl<ReaderPrefs>().setNovelPaginated(true);
+      });
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+
+      final pager = find.byType(PageView);
+      final controller = tester.widget<PageView>(pager).controller!;
+      final center = tester.getCenter(pager);
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(-230, 0));
+      await tester.pump();
+      final curl = find.descendant(
+        of: pager,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SnapshotWidget && widget.controller.allowSnapshotting,
+        ),
+      );
+      expect(curl, findsOneWidget);
+      await finger.moveBy(const Offset(-270, 0));
+      await finger.up();
+      await tester.pumpAndSettle();
+
+      expect(curl, findsNothing);
+      expect(controller.page, closeTo(1, 0.01));
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+    });
+
     testWidgets('paged mode resumes on the page matching the saved permille', (
       tester,
     ) async {

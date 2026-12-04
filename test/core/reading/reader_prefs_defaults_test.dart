@@ -59,6 +59,10 @@ void main() {
       expect(p.textAlignJustify, isFalse);
       expect(p.paragraphSpacing, 8);
       expect(p.novelPaginated, isFalse);
+      expect(p.novelPaperPageTurn, isTrue);
+      await p.setNovelPaperPageTurn(false);
+      expect(ReaderPrefs().novelPaperPageTurn, isFalse);
+      expect(p.paperPageTurn, isFalse);
     });
   });
 

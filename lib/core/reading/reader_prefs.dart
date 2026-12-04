@@ -428,6 +428,11 @@ class ReaderPrefs {
   Future<void> setNovelPaginated(bool value) =>
       _box.put('novelPaginated', value);
 
+  bool get novelPaperPageTurn =>
+      _box.get('novelPaperPageTurn', defaultValue: true) == true;
+  Future<void> setNovelPaperPageTurn(bool value) =>
+      _box.put('novelPaperPageTurn', value);
+
   /// Novel text direction: 'auto' | 'ltr' | 'rtl'. 'auto' detects RTL scripts
   /// (Arabic, Hebrew, ...) from the chapter text itself so Arabic novels read
   /// right-to-left without the user having to flip a setting per source.
