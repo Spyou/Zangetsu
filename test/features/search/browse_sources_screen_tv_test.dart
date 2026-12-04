@@ -95,6 +95,9 @@ void main() {
 
     expect(find.byType(BrowseSourcesScreenTv), findsOneWidget);
     expect(find.byKey(const ValueKey('browse-sources-tab-0')), findsOneWidget);
+    // Video-only: the Manga and Novel tabs are not on the TV.
+    expect(find.byKey(const ValueKey('browse-sources-tab-1')), findsNothing);
+    expect(find.byKey(const ValueKey('browse-sources-tab-2')), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
 }

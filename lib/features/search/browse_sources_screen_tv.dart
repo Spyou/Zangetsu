@@ -27,7 +27,9 @@ class _BrowseSourcesScreenTvState extends State<BrowseSourcesScreenTv> {
   String _query = '';
   int _tabIndex = 0;
 
-  static const _kinds = SourceListKind.values;
+  // The TV is video-only: no Manga or Novel tab, so their sources and a
+  // manga/novel search can't be reached from here.
+  static const _kinds = [SourceListKind.streaming];
 
   ContentMode _modeOf(SourceListKind kind) => switch (kind) {
     SourceListKind.streaming => ContentMode.anime,
@@ -55,7 +57,7 @@ class _BrowseSourcesScreenTvState extends State<BrowseSourcesScreenTv> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final tabLabels = [l10n.modeStreaming, l10n.modeManga, l10n.modeNovel];
+    final tabLabels = [l10n.modeStreaming];
 
     return Scaffold(
       backgroundColor: AppColors.bg,
