@@ -6023,4 +6023,26 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cacheNextEpisodeEarly => '次のエピソードを早めにキャッシュ (4–10秒)';
   @override
   String get cacheNextEpisodeEarlyDescription => '次のエピソードが始まる前に4–10秒分を先行バッファします';
+  @override
+  String get showNextEpisodePopup => '次のエピソードポップアップを表示';
+  @override
+  String get showNextEpisodePopupDescription => 'エピソード終了付近や「次へ」タップ時にコンパクトなカウントダウンを表示（オフでも事前取得は継続）';
+  @override
+  String get nextEpisodeCountdown => '次のエピソードのカウントダウン';
+  @override
+  String get nextEpisodeCountdownDescription => '再生を続けながら次のエピソードへ切り替わるまでの秒数';
+  @override
+  String nextUpHeader(int seconds) => '次は · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => 'リンクを検索中...';
+  @override
+  String nextUpBufferingSource(String source) => 'バッファ中 · ${source}';
+  @override
+  String get nextUpBuffering => 'バッファ中...';
+  @override
+  String nextUpReadySource(String source) => '準備完了 · ${source}';
+  @override
+  String get nextUpReady => '準備完了';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}話';
 }

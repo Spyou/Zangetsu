@@ -2871,5 +2871,16 @@
 	"prefetchNextEpisode": "预读取并缓冲下一集",
 	"prefetchNextEpisodeDescription": "接近播放结束时优先使用当前服务器或连播组解析下一集",
 	"cacheNextEpisodeEarly": "提前缓存下一集 (4–10秒)",
-	"cacheNextEpisodeEarlyDescription": "在下一集开始前主动缓冲 4–10 秒内容"
+	"cacheNextEpisodeEarlyDescription": "在下一集开始前主动缓冲 4–10 秒内容",
+	"showNextEpisodePopup": "显示下一集弹窗",
+	"showNextEpisodePopupDescription": "在片尾或点击下一集时显示紧凑倒计时胶囊（关闭时仍继续预加载）",
+	"nextEpisodeCountdown": "下一集倒计时",
+	"nextEpisodeCountdownDescription": "当前剧集继续播放时切换到下一集前的秒数",
+	"nextUpHeader": "即将播放 · {seconds}秒",
+	"nextUpFindingLink": "正在查找链接...",
+	"nextUpBufferingSource": "正在缓冲 · {source}",
+	"nextUpBuffering": "正在缓冲...",
+	"nextUpReadySource": "就绪 · {source}",
+	"nextUpReady": "就绪",
+	"nextUpEpisodePrefix": "第{number}集"
 }

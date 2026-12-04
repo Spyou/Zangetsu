@@ -280,6 +280,33 @@ class PlaybackPrefs {
   bool get autoplayNext => _box.get('autoplayNext', defaultValue: true) as bool;
   Future<void> setAutoplayNext(bool value) => _box.put('autoplayNext', value);
 
+  /// Whether to show the compact Next Episode countdown pill (at outro/end and
+  /// on manual Next Episode taps). Off hides the popup completely while link
+  /// prefetching & pre-caching continue running in the background.
+  bool get showNextEpisodePopup => Hive.isBoxOpen(boxName)
+      ? _box.get('showNextEpisodePopup', defaultValue: true) == true
+      : true;
+  Future<void> setShowNextEpisodePopup(bool value) =>
+      _box.put('showNextEpisodePopup', value);
+
+  static const int nextEpisodeCountdownMin = 3;
+  static const int nextEpisodeCountdownMax = 30;
+  static const int nextEpisodeCountdownDefault = 6;
+
+  /// Countdown duration (seconds, 3–30, default 6s) for the Next Episode popup.
+  int get nextEpisodeCountdownSeconds {
+    if (!Hive.isBoxOpen(boxName)) return nextEpisodeCountdownDefault;
+    final v = _box.get('nextEpisodeCountdownSeconds');
+    return v is num && v.isFinite
+        ? v.toInt().clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax)
+        : nextEpisodeCountdownDefault;
+  }
+
+  Future<void> setNextEpisodeCountdownSeconds(int value) => _box.put(
+    'nextEpisodeCountdownSeconds',
+    value.clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax),
+  );
+
   /// Whether the detail-screen hero trailer autoplays once it resolves
   /// (Netflix-style). On by default; off opens it paused with a play button.
   bool get autoplayTrailer =>

@@ -6168,4 +6168,26 @@ class AppLocalizationsFr extends AppLocalizations {
   String get cacheNextEpisodeEarly => 'Mettre en cache l’épisode suivant tôt (4–10 s)';
   @override
   String get cacheNextEpisodeEarlyDescription => 'Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage';
+  @override
+  String get showNextEpisodePopup => 'Afficher la fenêtre Épisode suivant';
+  @override
+  String get showNextEpisodePopupDescription => 'Affiche la pilule de compte à rebours compacte en fin d\'épisode ou sur Suivant (le préchargement reste actif)';
+  @override
+  String get nextEpisodeCountdown => 'Compte à rebours de l\'épisode suivant';
+  @override
+  String get nextEpisodeCountdownDescription => 'Secondes avant de passer à l\'épisode suivant pendant la lecture en cours';
+  @override
+  String nextUpHeader(int seconds) => 'À SUIVRE · ${seconds}s';
+  @override
+  String get nextUpFindingLink => 'Recherche du lien...';
+  @override
+  String nextUpBufferingSource(String source) => 'Mise en tampon · ${source}';
+  @override
+  String get nextUpBuffering => 'Mise en tampon...';
+  @override
+  String nextUpReadySource(String source) => 'Prêt · ${source}';
+  @override
+  String get nextUpReady => 'Prêt';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ép ${number}';
 }

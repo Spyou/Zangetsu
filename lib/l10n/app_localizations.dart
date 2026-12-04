@@ -89,6 +89,17 @@ abstract class AppLocalizations {
   String get prefetchNextEpisodeDescription;
   String get cacheNextEpisodeEarly;
   String get cacheNextEpisodeEarlyDescription;
+  String get showNextEpisodePopup;
+  String get showNextEpisodePopupDescription;
+  String get nextEpisodeCountdown;
+  String get nextEpisodeCountdownDescription;
+  String nextUpHeader(int seconds);
+  String get nextUpFindingLink;
+  String nextUpBufferingSource(String source);
+  String get nextUpBuffering;
+  String nextUpReadySource(String source);
+  String get nextUpReady;
+  String nextUpEpisodePrefix(String number);
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();

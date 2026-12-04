@@ -2871,5 +2871,16 @@
 	"prefetchNextEpisode": "Nächste Episode vorabrufen & puffern",
 	"prefetchNextEpisodeDescription": "Nächste Episode gegen Ende der Wiedergabe zuerst über den aktiven Server oder die Binge-Gruppe auflösen",
 	"cacheNextEpisodeEarly": "Nächste Episode früh puffern (4–10 s)",
-	"cacheNextEpisodeEarlyDescription": "4–10 Sekunden der nächsten Episode vorab im Hintergrund puffern"
+	"cacheNextEpisodeEarlyDescription": "4–10 Sekunden der nächsten Episode vorab im Hintergrund puffern",
+	"showNextEpisodePopup": "„Nächste Folge“-Popup anzeigen",
+	"showNextEpisodePopupDescription": "Kompakte Countdown-Leiste am Ende einer Folge oder beim Tippen auf Weiter anzeigen (Vorabladen bleibt aktiv)",
+	"nextEpisodeCountdown": "Countdown für nächste Folge",
+	"nextEpisodeCountdownDescription": "Sekunden bis zum Wechsel zur nächsten Folge während der aktuellen Wiedergabe",
+	"nextUpHeader": "ALS NÄCHSTES · {seconds}s",
+	"nextUpFindingLink": "Link wird gesucht...",
+	"nextUpBufferingSource": "Puffert · {source}",
+	"nextUpBuffering": "Puffert...",
+	"nextUpReadySource": "Bereit · {source}",
+	"nextUpReady": "Bereit",
+	"nextUpEpisodePrefix": "Ep {number}"
 }

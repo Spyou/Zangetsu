@@ -6203,4 +6203,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cacheNextEpisodeEarly => 'تخزين الحلقة التالية مبكرًا (4–10 ثوانٍ)';
   @override
   String get cacheNextEpisodeEarlyDescription => 'تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها';
+  @override
+  String get showNextEpisodePopup => 'إظهار نافذة الحلقة التالية';
+  @override
+  String get showNextEpisodePopupDescription => 'عرض بطاقة العدّ التنازلي المدمجة قرب نهاية الحلقة أو عند النقر على التالي (يستمر الجلب المسبق عند الإيقاف)';
+  @override
+  String get nextEpisodeCountdown => 'عدّاد الحلقة التالية';
+  @override
+  String get nextEpisodeCountdownDescription => 'عدد الثواني قبل الانتقال إلى الحلقة التالية مع استمرار التشغيل الحالي';
+  @override
+  String nextUpHeader(int seconds) => 'التالي · ${seconds}ث';
+  @override
+  String get nextUpFindingLink => 'جارٍ البحث عن رابط...';
+  @override
+  String nextUpBufferingSource(String source) => 'جارٍ التخزين المؤقت · ${source}';
+  @override
+  String get nextUpBuffering => 'جارٍ التخزين المؤقت...';
+  @override
+  String nextUpReadySource(String source) => 'جاهز · ${source}';
+  @override
+  String get nextUpReady => 'جاهز';
+  @override
+  String nextUpEpisodePrefix(String number) => 'ح ${number}';
 }

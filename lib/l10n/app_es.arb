@@ -2871,5 +2871,16 @@
 	"prefetchNextEpisode": "Precargar y almacenar el siguiente episodio",
 	"prefetchNextEpisodeDescription": "Resuelve el siguiente episodio cerca del final usando primero el servidor activo o el grupo de maratón",
 	"cacheNextEpisodeEarly": "Almacenar antes el siguiente episodio (4–10 s)",
-	"cacheNextEpisodeEarlyDescription": "Almacena en búfer de 4 a 10 segundos del siguiente episodio antes de que comience"
+	"cacheNextEpisodeEarlyDescription": "Almacena en búfer de 4 a 10 segundos del siguiente episodio antes de que comience",
+	"showNextEpisodePopup": "Mostrar aviso de siguiente episodio",
+	"showNextEpisodePopupDescription": "Muestra la píldora compacta de cuenta regresiva al final del episodio o al tocar Siguiente (la precarga sigue activa)",
+	"nextEpisodeCountdown": "Cuenta regresiva del siguiente episodio",
+	"nextEpisodeCountdownDescription": "Segundos antes de cambiar al siguiente episodio mientras continúa la reproducción actual",
+	"nextUpHeader": "A CONTINUACIÓN · {seconds}s",
+	"nextUpFindingLink": "Buscando enlace...",
+	"nextUpBufferingSource": "Almacenando en búfer · {source}",
+	"nextUpBuffering": "Almacenando en búfer...",
+	"nextUpReadySource": "Listo · {source}",
+	"nextUpReady": "Listo",
+	"nextUpEpisodePrefix": "Ep {number}"
 }

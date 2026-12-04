@@ -2871,5 +2871,16 @@
 	"prefetchNextEpisode": "Précharger et tamponner l’épisode suivant",
 	"prefetchNextEpisodeDescription": "Résoudre l’épisode suivant en fin de lecture en priorisant le serveur actif ou le groupe de visionnage",
 	"cacheNextEpisodeEarly": "Mettre en cache l’épisode suivant tôt (4–10 s)",
-	"cacheNextEpisodeEarlyDescription": "Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage"
+	"cacheNextEpisodeEarlyDescription": "Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage",
+	"showNextEpisodePopup": "Afficher la fenêtre Épisode suivant",
+	"showNextEpisodePopupDescription": "Affiche la pilule de compte à rebours compacte en fin d'épisode ou sur Suivant (le préchargement reste actif)",
+	"nextEpisodeCountdown": "Compte à rebours de l'épisode suivant",
+	"nextEpisodeCountdownDescription": "Secondes avant de passer à l'épisode suivant pendant la lecture en cours",
+	"nextUpHeader": "À SUIVRE · {seconds}s",
+	"nextUpFindingLink": "Recherche du lien...",
+	"nextUpBufferingSource": "Mise en tampon · {source}",
+	"nextUpBuffering": "Mise en tampon...",
+	"nextUpReadySource": "Prêt · {source}",
+	"nextUpReady": "Prêt",
+	"nextUpEpisodePrefix": "Ép {number}"
 }

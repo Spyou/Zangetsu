@@ -6167,4 +6167,26 @@ class AppLocalizationsDe extends AppLocalizations {
   String get cacheNextEpisodeEarly => 'Nächste Episode früh puffern (4–10 s)';
   @override
   String get cacheNextEpisodeEarlyDescription => '4–10 Sekunden der nächsten Episode vorab im Hintergrund puffern';
+  @override
+  String get showNextEpisodePopup => '„Nächste Folge“-Popup anzeigen';
+  @override
+  String get showNextEpisodePopupDescription => 'Kompakte Countdown-Leiste am Ende einer Folge oder beim Tippen auf Weiter anzeigen (Vorabladen bleibt aktiv)';
+  @override
+  String get nextEpisodeCountdown => 'Countdown für nächste Folge';
+  @override
+  String get nextEpisodeCountdownDescription => 'Sekunden bis zum Wechsel zur nächsten Folge während der aktuellen Wiedergabe';
+  @override
+  String nextUpHeader(int seconds) => 'ALS NÄCHSTES · ${seconds}s';
+  @override
+  String get nextUpFindingLink => 'Link wird gesucht...';
+  @override
+  String nextUpBufferingSource(String source) => 'Puffert · ${source}';
+  @override
+  String get nextUpBuffering => 'Puffert...';
+  @override
+  String nextUpReadySource(String source) => 'Bereit · ${source}';
+  @override
+  String get nextUpReady => 'Bereit';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ep ${number}';
 }

@@ -29,6 +29,17 @@ void main() {
     'prefetchNextEpisodeDescription',
     'cacheNextEpisodeEarly',
     'cacheNextEpisodeEarlyDescription',
+    'showNextEpisodePopup',
+    'showNextEpisodePopupDescription',
+    'nextEpisodeCountdown',
+    'nextEpisodeCountdownDescription',
+    'nextUpHeader',
+    'nextUpFindingLink',
+    'nextUpBufferingSource',
+    'nextUpBuffering',
+    'nextUpReadySource',
+    'nextUpReady',
+    'nextUpEpisodePrefix',
   ];
 
   test('all 12 supported locales contain non-empty prefetch l10n keys', () {

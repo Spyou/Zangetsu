@@ -5981,9 +5981,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cacheNextEpisodeEarly => '提前缓存下一集 (4–10秒)';
   @override
   String get cacheNextEpisodeEarlyDescription => '在下一集开始前主动缓冲 4–10 秒内容';
+  @override
+  String get showNextEpisodePopup => '显示下一集弹窗';
+  @override
+  String get showNextEpisodePopupDescription => '在片尾或点击下一集时显示紧凑倒计时胶囊（关闭时仍继续预加载）';
+  @override
+  String get nextEpisodeCountdown => '下一集倒计时';
+  @override
+  String get nextEpisodeCountdownDescription => '当前剧集继续播放时切换到下一集前的秒数';
+  @override
+  String nextUpHeader(int seconds) => '即将播放 · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => '正在查找链接...';
+  @override
+  String nextUpBufferingSource(String source) => '正在缓冲 · ${source}';
+  @override
+  String get nextUpBuffering => '正在缓冲...';
+  @override
+  String nextUpReadySource(String source) => '就绪 · ${source}';
+  @override
+  String get nextUpReady => '就绪';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}集';
 }
 
-/// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
 
@@ -10745,4 +10766,26 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get cacheNextEpisodeEarly => '提前快取下一集 (4–10秒)';
   @override
   String get cacheNextEpisodeEarlyDescription => '在下一集開始前主動緩衝 4–10 秒內容';
+  @override
+  String get showNextEpisodePopup => '顯示下一集彈窗';
+  @override
+  String get showNextEpisodePopupDescription => '在片尾或點擊下一集時顯示緊湊倒數膠囊（關閉時仍繼續預載）';
+  @override
+  String get nextEpisodeCountdown => '下一集倒數時間';
+  @override
+  String get nextEpisodeCountdownDescription => '目前劇集繼續播放時切換到下一集前的秒數';
+  @override
+  String nextUpHeader(int seconds) => '即將播放 · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => '正在尋找連結...';
+  @override
+  String nextUpBufferingSource(String source) => '正在緩衝 · ${source}';
+  @override
+  String get nextUpBuffering => '正在緩衝...';
+  @override
+  String nextUpReadySource(String source) => '就緒 · ${source}';
+  @override
+  String get nextUpReady => '就緒';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}集';
 }

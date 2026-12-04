@@ -151,7 +151,13 @@
 	"pinAsHomeRow": "تثبيت كصف في الرئيسية",
 	"unpinHomeRow": "إلغاء التثبيت",
 	"pinLimitReached": "يمكنك تثبيت {count} خدمة كحد أقصى",
-	"@pinLimitReached": { "placeholders": { "count": { "type": "int" } } },
+	"@pinLimitReached": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"streamingRegion": "منطقة البث",
 	"streamingRegionSubtitle": "كتالوج أي بلد تريد عرضه",
 	"sourceHealth": "حالة المصادر",
@@ -202,7 +208,9 @@
 	"reportSentBody": "شكرًا لك. إن أخبرتنا بما حدث، فاذكر هذا الرمز: {ref}",
 	"@reportSentBody": {
 		"placeholders": {
-			"ref": { "type": "String" }
+			"ref": {
+				"type": "String"
+			}
 		}
 	},
 	"about": "حول التطبيق",
@@ -1120,7 +1128,6 @@
 			}
 		}
 	},
-	"openInBrowser": "فتح في المتصفّح",
 	"openInBrowserSubtitle": "اقرأ هذا الفصل على موقع المصدر نفسه",
 	"readingSettings": "إعدادات القراءة",
 	"markedAsRead": "وُضعت علامة «مقروء»",
@@ -2948,22 +2955,52 @@
 	"modeAnime": "أنمي",
 	"modeMovieTv": "فيلم/تلفاز",
 	"sourceLabel": "المصدر: {name}",
-	"@sourceLabel": {"placeholders": {"name": {"type": "String"}}},
+	"@sourceLabel": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"wrongTitle": "عنوان خاطئ؟",
 	"noSourceHasThisYet": "لا يوجد مصدر يملك هذا بعد",
-  "checkedTopSources": "فحصنا أفضل مصادرك — ولم يكن أي منها يملكه",
+	"checkedTopSources": "فحصنا أفضل مصادرك — ولم يكن أي منها يملكه",
 	"pickTheRightTitle": "اختر العنوان الصحيح",
 	"searchThisSource": "ابحث في هذا المصدر",
 	"matchSaved": "حُفظ. تمت المطابقة مع {name} الآن.",
-	"@matchSaved": {"placeholders": {"name": {"type": "String"}}},
+	"@matchSaved": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"chooseSource": "اختر مصدرًا",
 	"whichOneIsIt": "أيّها هو؟",
 	"searchingSourceShort": "جارٍ البحث في {name}",
-	"@searchingSourceShort": {"placeholders": {"name": {"type": "String"}}},
+	"@searchingSourceShort": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"matchResultCount": "{count, plural, zero{{count} نتيجة} one{{count} نتيجة} two{نتيجتان} few{{count} نتائج} many{{count} نتيجة} other{{count} نتيجة}}",
-	"@matchResultCount": {"placeholders": {"count": {"type": "int"}}},
+	"@matchResultCount": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"nothingOnSource": "لا شيء في {name}",
-	"@nothingOnSource": {"placeholders": {"name": {"type": "String"}}},
+	"@nothingOnSource": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"sourceMayNotCarryIt": "قد لا يحتوي هذا المصدر عليه. جرّب مصدرًا آخر.",
 	"currentMatchBadge": "الحالي",
 	"scheduleAndLists": "جدول البث والقوائم",
@@ -2980,7 +3017,13 @@
 	"sortNewest": "الأحدث",
 	"sortTitle": "أ-ي",
 	"filtersNeedProvider": "تحتاج عوامل التصفية إلى {provider}. بدّله في الإعدادات.",
-	"@filtersNeedProvider": {"placeholders": {"provider": {"type": "String"}}},
+	"@filtersNeedProvider": {
+		"placeholders": {
+			"provider": {
+				"type": "String"
+			}
+		}
+	},
 	"format": "الصيغة",
 	"minimumScore": "الحد الأدنى للتقييم",
 	"searchAnime": "ابحث في الأنمي",
@@ -2998,7 +3041,16 @@
 	"epub": "EPUB",
 	"exportAsEpub": "تصدير بصيغة EPUB",
 	"chaptersDownloadedCount": "{done} من {total} فصلًا منزّلًا",
-	"@chaptersDownloadedCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@chaptersDownloadedCount": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"noChaptersDownloadedToExport": "لم تُنزَّل فصول بعد — نزّل بعضها أولًا.",
 	"allChapters": "كل الفصول",
 	"startChapter": "البداية",
@@ -3008,9 +3060,24 @@
 	"fileNameLabel": "اسم الملف",
 	"folderLabel": "المجلد",
 	"exportingChapterProgress": "الفصل {done} من {total}",
-	"@exportingChapterProgress": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@exportingChapterProgress": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"exportedToFolder": "صُدِّر إلى {folder}",
-	"@exportedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+	"@exportedToFolder": {
+		"placeholders": {
+			"folder": {
+				"type": "String"
+			}
+		}
+	},
 	"epubExportFailed": "تعذّر حفظ ملف EPUB",
 	"export": "تصدير",
 	"keepDownloadsPrivate": "إبقاء التنزيلات خاصة",
@@ -3023,5 +3090,16 @@
 	"prefetchNextEpisode": "جلب وتخزين الحلقة التالية مسبقًا",
 	"prefetchNextEpisodeDescription": "تجهيز الحلقة التالية قرب نهاية التشغيل عبر الخادم النشط أو مجموعة المشاهدة المتتابعة أولًا",
 	"cacheNextEpisodeEarly": "تخزين الحلقة التالية مبكرًا (4–10 ثوانٍ)",
-	"cacheNextEpisodeEarlyDescription": "تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها"
+	"cacheNextEpisodeEarlyDescription": "تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها",
+	"showNextEpisodePopup": "إظهار نافذة الحلقة التالية",
+	"showNextEpisodePopupDescription": "عرض بطاقة العدّ التنازلي المدمجة قرب نهاية الحلقة أو عند النقر على التالي (يستمر الجلب المسبق عند الإيقاف)",
+	"nextEpisodeCountdown": "عدّاد الحلقة التالية",
+	"nextEpisodeCountdownDescription": "عدد الثواني قبل الانتقال إلى الحلقة التالية مع استمرار التشغيل الحالي",
+	"nextUpHeader": "التالي · {seconds}ث",
+	"nextUpFindingLink": "جارٍ البحث عن رابط...",
+	"nextUpBufferingSource": "جارٍ التخزين المؤقت · {source}",
+	"nextUpBuffering": "جارٍ التخزين المؤقت...",
+	"nextUpReadySource": "جاهز · {source}",
+	"nextUpReady": "جاهز",
+	"nextUpEpisodePrefix": "ح {number}"
 }

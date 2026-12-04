@@ -6138,4 +6138,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get cacheNextEpisodeEarly => 'Sonraki bölümü erken önbellekle (4–10 sn)';
   @override
   String get cacheNextEpisodeEarlyDescription => 'Sonraki bölüm başlamadan önce 4–10 saniyelik kısmını önceden tamponlar';
+  @override
+  String get showNextEpisodePopup => 'Sonraki Bölüm açılır penceresini göster';
+  @override
+  String get showNextEpisodePopupDescription => 'Bölüm sonuna doğru veya Sonraki dokunuşunda kompakt geri sayım hapını gösterir (kapalıyken ön yükleme sürer)';
+  @override
+  String get nextEpisodeCountdown => 'Sonraki Bölüm geri sayımı';
+  @override
+  String get nextEpisodeCountdownDescription => 'Mevcut oynatma sürerken sonraki bölüme geçmeden önceki saniye';
+  @override
+  String nextUpHeader(int seconds) => 'SIRADAKİ · ${seconds}sn';
+  @override
+  String get nextUpFindingLink => 'Bağlantı aranıyor...';
+  @override
+  String nextUpBufferingSource(String source) => 'Önbelleğe alınıyor · ${source}';
+  @override
+  String get nextUpBuffering => 'Önbelleğe alınıyor...';
+  @override
+  String nextUpReadySource(String source) => 'Hazır · ${source}';
+  @override
+  String get nextUpReady => 'Hazır';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Bölüm ${number}';
 }

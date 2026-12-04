@@ -41,6 +41,7 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -261,9 +262,60 @@ class PhonePlayerActivity : Activity() {
     }
     private var activeSegment: SkipSegment? = null
     private var skipSegments = emptyList<SkipSegment>()
+    private var rawEndingStartsMs = emptyList<Long>()
+    private var skipsLoaded = false
     private var showSegmentButton = false
     private var skipsRequested = false
     private val autoSkipped = mutableSetOf<Long>()
+
+    // ── Next Episode Pill + Standby ExoPlayer Pre-Buffer ───────────────────
+    private var showNextPopup = true
+    private var nextCountdownSecs = 6
+    private var episodeThumbs = emptyArray<String>()
+    private var episodeNumbers = IntArray(0)
+    private var episodeCleanTitles = emptyArray<String>()
+    private lateinit var nextUpTheme: PhoneNextUpTheme
+    private lateinit var nextUpStrings: PhoneNextUpStrings
+    private lateinit var nextUpImages: PhoneWatchImages
+    private lateinit var nextUpCard: ViewGroup
+    private lateinit var nextUpThumb: android.widget.ImageView
+    private lateinit var nextUpHeaderText: TextView
+    private lateinit var nextUpTitleText: TextView
+    private lateinit var nextUpStatusText: TextView
+    private lateinit var nextUpPlayBtn: android.widget.ImageButton
+    private lateinit var nextUpCancelBtn: android.widget.ImageButton
+    private lateinit var nextUpProgressBar: View
+    private var nextUpVisible = false
+    private var nextUpManual = false
+    private var nextUpTargetIndex = -1
+    private var nextUpDismissedForEpisode = false
+    private var nextUpCountdownTotalMs = 6_000L
+    private var nextUpCountdownEndAtMs = 0L
+    private val nextUpTick = object : Runnable {
+        override fun run() {
+            tickNextUpCountdown()
+        }
+    }
+    private var standbyIndex = -1
+    private var standbyGeneration = 0
+    private var standbyPlayer: ExoPlayer? = null
+    private var standbySourceFactory: DefaultMediaSourceFactory? = null
+    private var standbyPayload: Map<String, Any?>? = null
+    private var standbySourceLabel = ""
+    private var standbyIsTorrent = false
+    private var standbyReady = false
+    private var standbyResolving = false
+    private var standbyPendingSwap = false
+    private var retiredPlayer: ExoPlayer? = null
+    private val forceReleaseRetired = Runnable { releaseRetiredPlayer() }
+    private val standbySwapFallbackTimeout = Runnable {
+        if (uiAlive() && standbyPendingSwap && standbyIndex >= 0) {
+            val target = standbyIndex
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(target)
+        }
+    }
 
     private var currentIndex = 0
     // The selected episode can change while the previous stream is still loaded.
@@ -638,6 +690,7 @@ class PhonePlayerActivity : Activity() {
             marginEnd = dp(16)
             bottomMargin = dp(56)
         })
+        initNextUpCard(stage)
         loading = findViewById(R.id.loading)
         loadingOverlay = findViewById(R.id.loading_overlay)
         loadingBackdrop = findViewById(R.id.loading_backdrop)
@@ -702,6 +755,21 @@ class PhonePlayerActivity : Activity() {
         episodeCount = intent.getIntExtra(PhonePlayerIntent.EXTRA_EP_COUNT, 1)
         episodeLabels = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_LABELS) ?: emptyArray()
         autoplayNext = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AUTOPLAY_NEXT, true)
+        showNextPopup = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SHOW_NEXT_POPUP, true)
+        nextCountdownSecs = intent.getIntExtra(PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS, 6).coerceIn(3, 30)
+        episodeThumbs = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_THUMBS) ?: emptyArray()
+        episodeNumbers = intent.getIntArrayExtra(PhonePlayerIntent.EXTRA_EP_NUMBERS) ?: IntArray(0)
+        episodeCleanTitles = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_CLEAN_TITLES) ?: emptyArray()
+        nextUpTheme = PhoneNextUpTheme.fromIntent(
+            intent,
+            intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT, getColor(R.color.phone_player_accent)),
+        )
+        nextUpStrings = PhoneNextUpStrings.fromIntent(intent)
+        nextUpImages = PhoneWatchImages(
+            this,
+            PhonePlayerIntent.headersFromArray(intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_COVER_HEADERS)),
+        )
+        styleNextUpCard()
         ambientEnabled = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
@@ -731,7 +799,7 @@ class PhonePlayerActivity : Activity() {
         }
         findViewById<View>(R.id.btn_next).setOnClickListener {
             bumpControls()
-            loadEpisode(currentIndex + 1)
+            onManualNextEpisode()
         }
         findViewById<View>(R.id.btn_more).setOnClickListener {
             bumpControls()
@@ -774,8 +842,13 @@ class PhonePlayerActivity : Activity() {
             override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
                 scrubbing = false
                 seekPreview.hide()
-                val d = player?.duration ?: 0L
-                if (d > 0) player?.seekTo(d * sb.progress / 1000)
+                val p = player
+                val d = p?.duration ?: 0L
+                if (p != null && d > 0) {
+                    val target = d * sb.progress / 1000
+                    p.seekTo(target)
+                    onPlayerPositionChangedBySeek(target, d)
+                }
                 bumpControls()
             }
         })
@@ -885,8 +958,15 @@ class PhonePlayerActivity : Activity() {
                 ),
             )
             .build()
+        attachMainPlayerListener(exo, mode)
+        return exo
+    }
+
+    private fun attachMainPlayerListener(exo: ExoPlayer, mode: String) {
         exo.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
+                if (player !== exo) return
+                releaseRetiredPlayer()
                 playbackStarted = true
                 sendDiscordPresence()
                 PhonePlayerBridge.channel?.invokeMethod(
@@ -913,6 +993,7 @@ class PhonePlayerActivity : Activity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                if (player !== exo) return
                 // Natural end: report it so the episode counts as watched even
                 // when the stream never told us its length.
                 if (state == Player.STATE_ENDED) sendProgress()
@@ -932,22 +1013,32 @@ class PhonePlayerActivity : Activity() {
                 } else if (state == Player.STATE_ENDED &&
                     autoplayNext &&
                     !switching &&
-                    currentIndex + 1 < episodeCount
+                    currentIndex + 1 < episodeCount &&
+                    !isMovie
                 ) {
-                    loadEpisode(currentIndex + 1)
+                    if (showNextPopup) {
+                        if (!nextUpVisible && !nextUpDismissedForEpisode) {
+                            startNextUpCountdown(currentIndex + 1, manual = false)
+                        }
+                    } else {
+                        advanceToNextEpisode(currentIndex + 1)
+                    }
                 }
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (player !== exo) return
                 syncPlayIcon()
                 sendDiscordPresence()
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (player !== exo) return
                 sendDiscordPresence()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                if (player !== exo) return
                 val pending = pendingAddonSubtitleId
                 if (pending != null) {
                     for (group in tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }) {
@@ -994,6 +1085,7 @@ class PhonePlayerActivity : Activity() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (player !== exo) return
                 sendDiscordPresence()
                 updateKeepScreenOn()
                 syncPlayIcon()
@@ -1006,12 +1098,11 @@ class PhonePlayerActivity : Activity() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (player !== exo) return
                 updateDockPip()
                 pip.setState(player?.isPlaying == true, videoSize.width, videoSize.height)
             }
         })
-
-        return exo
     }
 
     private fun setLoadingStatus(text: String) {
@@ -1264,6 +1355,9 @@ class PhonePlayerActivity : Activity() {
         if (locked) {
             restoreSpeedAfterHold()
             updateSegmentButton(null)
+            if (::nextUpCard.isInitialized) nextUpCard.visibility = View.GONE
+        } else if (::nextUpCard.isInitialized && nextUpVisible) {
+            nextUpCard.visibility = View.VISIBLE
         }
         controlsLocked = locked
         if (unlockControl == null) {
@@ -1632,6 +1726,9 @@ class PhonePlayerActivity : Activity() {
             applyGuideMargins()
             syncGuidePlacement(animate = false)
         }
+        if (::nextUpCard.isInitialized) {
+            updateNextUpPlacement(animate = false)
+        }
     }
 
     /** Late enrichment from Dart; session-checked in [PhonePlayerBridge]. */
@@ -1985,6 +2082,62 @@ class PhonePlayerActivity : Activity() {
             .showForPlayer()
     }
 
+    private fun buildMediaItem(
+        url: String,
+        subs: List<MediaItem.SubtitleConfiguration>,
+        mime: String?,
+    ): MediaItem {
+        val builder = MediaItem.Builder().setUri(url)
+        if (!mime.isNullOrEmpty()) builder.setMimeType(mime)
+        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
+        return builder.build()
+    }
+
+    private fun buildMediaSourceFactory(
+        url: String,
+        headers: Map<String, String>,
+        mime: String?,
+        drmKid: String?,
+        drmKey: String?,
+        useDiskAndNativeCache: Boolean = true,
+    ): DefaultMediaSourceFactory {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+        if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
+        // DefaultDataSource picks the reader off the scheme, so a downloaded
+        // file:// or content:// plays through the local readers while streams
+        // keep the headers and redirect handling above.
+        val upstream = DefaultDataSource.Factory(this, httpFactory)
+        var dataSource: androidx.media3.datasource.DataSource.Factory = upstream
+        if (useDiskAndNativeCache && PhonePlaybackCache.supports(url, mime)) {
+            if (playbackDiskCache == null && intent.getBooleanExtra(PhonePlayerIntent.EXTRA_DISK_CACHE, false)) {
+                playbackDiskCache = try {
+                    val bytes = intent.getIntExtra(PhonePlayerIntent.EXTRA_DISK_CACHE_GB, 2)
+                        .coerceIn(1, 20) * 1024L * 1024 * 1024
+                    PhonePlaybackCache.acquire(this, bytes)
+                } catch (_: Exception) { null }
+            }
+            val nativeMb = if (intent.getBooleanExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE, false)) {
+                val limit = PhonePlaybackCache.nativeLimitMb(this)
+                val asked = intent.getIntExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE_MB, 0)
+                if (asked > 0) minOf(asked.coerceIn(32, 2000), limit) else limit / 2
+            } else 0
+            dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
+        }
+        dataSource = PhonePlaybackCache.precacheWrap(dataSource, headers)
+        val sourceFactory = DefaultMediaSourceFactory(dataSource)
+        if (!drmKid.isNullOrEmpty() && !drmKey.isNullOrEmpty()) {
+            val json = "{\"keys\":[{\"kty\":\"oct\",\"k\":\"$drmKey\",\"kid\":\"$drmKid\"}]," +
+                "\"type\":\"temporary\"}"
+            val drmManager = androidx.media3.exoplayer.drm.DefaultDrmSessionManager.Builder()
+                .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, androidx.media3.exoplayer.drm.FrameworkMediaDrm.DEFAULT_PROVIDER)
+                .setMultiSession(false)
+                .build(androidx.media3.exoplayer.drm.LocalMediaDrmCallback(json.toByteArray(Charsets.UTF_8)))
+            sourceFactory.setDrmSessionManagerProvider { drmManager }
+        }
+        return sourceFactory
+    }
+
     private fun loadStream(
         url: String,
         headers: Map<String, String>,
@@ -1996,6 +2149,7 @@ class PhonePlayerActivity : Activity() {
     ) {
         if (loadedEpisodeIndex != currentIndex) {
             autoSkipped.clear()
+            nextUpDismissedForEpisode = false
             if (decoderOverride != null) {
                 if (decoderOverride != defaultDecoderMode) replaceDecoderPlayer(defaultDecoderMode)
                 decoderOverride = null
@@ -2003,7 +2157,11 @@ class PhonePlayerActivity : Activity() {
         }
         val p = player ?: return
         p.pause()
+        hideNextUpCard()
+        if (standbyIndex != currentIndex) releaseStandbyPlayer()
         skipsRequested = false
+        skipsLoaded = false
+        rawEndingStartsMs = emptyList()
         parentalGuide.hideNow()
         resetSubtitleDelay()
         skipSegments = emptyList()
@@ -2014,49 +2172,9 @@ class PhonePlayerActivity : Activity() {
         currentUrl = url
         seekPreview.setSource(url, headers)
         attemptedUrls.add(url)
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-        if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
-        val builder = MediaItem.Builder().setUri(url)
-        if (!mime.isNullOrEmpty()) builder.setMimeType(mime)
-        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
-        // DefaultDataSource picks the reader off the scheme, so a downloaded
-        // file:// or content:// plays through the local readers while streams
-        // keep the headers and redirect handling above.
-        val upstream = DefaultDataSource.Factory(this, httpFactory)
-        var dataSource: androidx.media3.datasource.DataSource.Factory = upstream
-        if (PhonePlaybackCache.supports(url, mime)) {
-            if (playbackDiskCache == null && intent.getBooleanExtra(PhonePlayerIntent.EXTRA_DISK_CACHE, false)) {
-                playbackDiskCache = try {
-                    val bytes = intent.getIntExtra(PhonePlayerIntent.EXTRA_DISK_CACHE_GB, 2)
-                        .coerceIn(1, 20) * 1024L * 1024 * 1024
-                    PhonePlaybackCache.acquire(this, bytes)
-                } catch (_: Exception) { null }
-            }
-            val nativeMb = if (intent.getBooleanExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE, false)) {
-                // 0 means automatic: half of the safe limit. Custom buffer sends
-                // its own target, which still never goes past that limit.
-                val limit = PhonePlaybackCache.nativeLimitMb(this)
-                val asked = intent.getIntExtra(PhonePlayerIntent.EXTRA_NATIVE_CACHE_MB, 0)
-                if (asked > 0) minOf(asked.coerceIn(32, 2000), limit) else limit / 2
-            } else 0
-            dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
-        }
-        dataSource = PhonePlaybackCache.precacheWrap(dataSource, headers)
-        val sourceFactory = DefaultMediaSourceFactory(dataSource)
-        // ClearKey DRM (CENC/DASH live channels). Same setup the TV player uses;
-        // streams without keys skip this and play exactly as before.
-        if (!drmKid.isNullOrEmpty() && !drmKey.isNullOrEmpty()) {
-            val json = "{\"keys\":[{\"kty\":\"oct\",\"k\":\"$drmKey\",\"kid\":\"$drmKid\"}]," +
-                "\"type\":\"temporary\"}"
-            val drmManager = androidx.media3.exoplayer.drm.DefaultDrmSessionManager.Builder()
-                .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, androidx.media3.exoplayer.drm.FrameworkMediaDrm.DEFAULT_PROVIDER)
-                .setMultiSession(false)
-                .build(androidx.media3.exoplayer.drm.LocalMediaDrmCallback(json.toByteArray(Charsets.UTF_8)))
-            sourceFactory.setDrmSessionManagerProvider { drmManager }
-        }
+        val sourceFactory = buildMediaSourceFactory(url, headers, mime, drmKid, drmKey)
         currentSourceFactory = sourceFactory
-        p.setMediaSource(sourceFactory.createMediaSource(builder.build()))
+        p.setMediaSource(sourceFactory.createMediaSource(buildMediaItem(url, subs, mime)))
         loadedEpisodeIndex = currentIndex
         if (positionMs > 0) p.seekTo(positionMs)
         p.prepare()
@@ -2097,6 +2215,8 @@ class PhonePlayerActivity : Activity() {
     /** Ask Dart for [index]'s stream, then play it. */
     private fun loadEpisode(index: Int) {
         if (index < 0 || index >= episodeCount || switching) return
+        hideNextUpCard()
+        releaseStandbyPlayer()
         resetZoom()
         val generation = ++mediaGeneration
         attemptedUrls.clear()
@@ -3409,7 +3529,9 @@ class PhonePlayerActivity : Activity() {
 
     private fun seekBy(deltaMs: Long) {
         val p = player ?: return
-        p.seekTo((p.currentPosition + deltaMs).coerceAtLeast(0L))
+        val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
+        p.seekTo(target)
+        onPlayerPositionChangedBySeek(target, p.duration)
         bumpControls()
     }
 
@@ -4030,9 +4152,11 @@ class PhonePlayerActivity : Activity() {
     }
 
     private fun commitHSeek() {
-        player?.seekTo(hSeekTarget)
+        val p = player ?: return
+        p.seekTo(hSeekTarget)
         seekBubble.visibility = View.GONE
         bumpControls()
+        onPlayerPositionChangedBySeek(hSeekTarget, p.duration)
     }
 
     // ── Vertical slide: left = brightness, right = volume (MX-style) ───────
@@ -4341,23 +4465,39 @@ class PhonePlayerActivity : Activity() {
                     override fun success(result: Any?) {
                         if (!uiAlive() || player !== p || currentSourceFactory !== sourceFactory ||
                             index != currentIndex || generation != mediaGeneration) return
+                        skipsLoaded = true
                         val response = result as? Map<*, *> ?: return
                         showSegmentButton = response["manual"] == true
+                        val endingStarts = ArrayList<Long>(2)
                         skipSegments = (response["segments"] as? List<*>).orEmpty().mapNotNull {
                             val row = it as? Map<*, *> ?: return@mapNotNull null
                             val start = (row["start"] as? Number)?.toLong() ?: return@mapNotNull null
                             val end = (row["end"] as? Number)?.toLong() ?: return@mapNotNull null
-                            if (start < 0 || end <= start || end > duration) return@mapNotNull null
-                            val label = when (row["type"]) {
+                            if (start < 0 || start >= duration || end <= start) return@mapNotNull null
+                            val clampedEnd = end.coerceAtMost(duration)
+                            val type = row["type"] as? String ?: "op"
+                            if (type.endsWith("ed") || type == "outro") {
+                                endingStarts.add(start)
+                            }
+                            val label = when (type) {
                                 "recap" -> R.string.phone_player_skip_recap
-                                "ed", "mixed-ed" -> R.string.phone_player_skip_ending
+                                "ed", "mixed-ed", "outro" -> R.string.phone_player_skip_ending
                                 else -> R.string.phone_player_skip_opening
                             }
-                            SkipSegment(start, end, label, row["auto"] == true)
+                            SkipSegment(start, clampedEnd, label, row["auto"] == true)
+                        }
+                        rawEndingStartsMs = endingStarts
+                    }
+                    override fun error(code: String, message: String?, details: Any?) {
+                        if (uiAlive() && player === p && index == currentIndex && generation == mediaGeneration) {
+                            skipsLoaded = true
                         }
                     }
-                    override fun error(code: String, message: String?, details: Any?) {}
-                    override fun notImplemented() {}
+                    override fun notImplemented() {
+                        if (uiAlive() && player === p && index == currentIndex && generation == mediaGeneration) {
+                            skipsLoaded = true
+                        }
+                    }
                 },
             )
         }
@@ -4395,6 +4535,8 @@ class PhonePlayerActivity : Activity() {
         if (d > 0) {
             val pos = p.currentPosition
             syncSkipSegments(p, pos, d)
+            checkStandbyBuffered()
+            syncNextUpTrigger(p, pos, d)
             // The lighter section of the bar: how far ahead of you is already
             // downloaded, like the mpv player's buffered line.
             seek.secondaryProgress = (p.bufferedPosition * 1000 / d).toInt().coerceIn(0, 1000)
@@ -4460,6 +4602,7 @@ class PhonePlayerActivity : Activity() {
         controls.scaleX = 1f
         controls.scaleY = 1f
         syncGuidePlacement()
+        updateNextUpPlacement(animate = true)
         animateControlParts(show = true, durationMs = 260L)
         controls.animate()
             .alpha(1f)
@@ -4485,6 +4628,7 @@ class PhonePlayerActivity : Activity() {
             controls.pivotY = controls.height / 2f
         }
         syncGuidePlacement()
+        updateNextUpPlacement(animate = true)
         animateControlParts(show = false, durationMs = 200L)
         controls.animate()
             .alpha(0f)
@@ -4691,10 +4835,12 @@ class PhonePlayerActivity : Activity() {
             pip.applyParams()
             // Only the system window chrome should be visible in PiP.
             updateSegmentButton(null)
+            hideNextUpCard()
             parentalGuide.hideNow()
             controls.visibility = View.GONE
         } else {
             bumpControls()
+            updateNextUpPlacement(animate = false)
         }
     }
 
@@ -4713,6 +4859,12 @@ class PhonePlayerActivity : Activity() {
         sleepRunnable?.let(handler::removeCallbacks)
         guideShift?.cancel()
         handler.removeCallbacks(speedTick)
+        handler.removeCallbacks(nextUpTick)
+        handler.removeCallbacks(forceReleaseRetired)
+        handler.removeCallbacks(standbySwapFallbackTimeout)
+        releaseStandbyPlayer()
+        releaseRetiredPlayer()
+        if (::nextUpImages.isInitialized) nextUpImages.close()
         cancelDockHandoff()
         if (::seekPreview.isInitialized) seekPreview.close()
         segmentTimer.cancel()
@@ -4753,6 +4905,615 @@ class PhonePlayerActivity : Activity() {
         }
         PhonePlaybackCache.cancelPrecache("next")
         super.onDestroy()
+    }
+
+    // ── Dock-Sized Material 3 Next Episode Pill & Standby Zero-Cut Swap ────
+
+    private fun dpF(value: Float): Float = value * resources.displayMetrics.density
+
+    private fun initNextUpCard(stage: FrameLayout) {
+        val view = layoutInflater.inflate(R.layout.phone_next_up_popup, stage, false) as ViewGroup
+        nextUpCard = view
+        nextUpThumb = view.findViewById(R.id.next_up_thumb)
+        nextUpHeaderText = view.findViewById(R.id.next_up_header)
+        nextUpTitleText = view.findViewById(R.id.next_up_title)
+        nextUpStatusText = view.findViewById(R.id.next_up_status)
+        nextUpPlayBtn = view.findViewById(R.id.next_up_play)
+        nextUpCancelBtn = view.findViewById(R.id.next_up_cancel)
+        nextUpProgressBar = view.findViewById(R.id.next_up_progress)
+
+        nextUpCard.clipToOutline = true
+        nextUpCard.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                val r = v.height / 2f
+                outline.setRoundRect(0, 0, v.width, v.height, r)
+            }
+        }
+        nextUpCard.elevation = dpF(6f)
+
+        nextUpThumb.clipToOutline = true
+        nextUpThumb.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setOval(0, 0, v.width, v.height)
+            }
+        }
+        nextUpProgressBar.pivotX = 0f
+
+        nextUpPlayBtn.setOnClickListener {
+            if (!uiAlive() || !nextUpVisible) return@setOnClickListener
+            val target = nextUpTargetIndex
+            if (target >= 0) {
+                advanceToNextEpisode(target)
+            }
+        }
+        nextUpCancelBtn.setOnClickListener {
+            if (!uiAlive()) return@setOnClickListener
+            dismissNextUp(keepDismissed = true)
+        }
+        nextUpCard.setOnClickListener {
+            if (!uiAlive() || !nextUpVisible) return@setOnClickListener
+            val target = nextUpTargetIndex
+            if (target >= 0) {
+                advanceToNextEpisode(target)
+            }
+        }
+
+        stage.addView(
+            nextUpCard,
+            stage.indexOfChild(findViewById<View>(R.id.loading)),
+            FrameLayout.LayoutParams(dp(212), dp(44), Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = dp(44)
+                bottomMargin = dp(24)
+            },
+        )
+    }
+
+    private fun styleNextUpCard() {
+        if (!::nextUpCard.isInitialized) return
+        nextUpCard.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dpF(999f)
+            setColor(nextUpTheme.surfaceContainerHigh)
+            setStroke(dp(1), nextUpTheme.outlineVariant)
+        }
+        nextUpThumb.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.surfaceContainerHighest)
+        }
+        nextUpHeaderText.setTextColor(nextUpTheme.primary)
+        nextUpTitleText.setTextColor(nextUpTheme.onSurface)
+        nextUpStatusText.setTextColor(nextUpTheme.onSurfaceVariant)
+        nextUpProgressBar.setBackgroundColor(nextUpTheme.primary)
+
+        nextUpPlayBtn.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.primary)
+        }
+        nextUpPlayBtn.imageTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
+
+        nextUpCancelBtn.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.surfaceContainerHighest)
+            setStroke(dp(1), nextUpTheme.outlineVariant)
+        }
+        nextUpCancelBtn.imageTintList = ColorStateList.valueOf(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(nextUpTheme.onSurface, 210),
+        )
+    }
+
+    private fun updateNextUpPlacement(animate: Boolean) {
+        if (!::nextUpCard.isInitialized) return
+        val stage = findViewById<View>(R.id.player_root) ?: return
+        val mini = isPortraitCard()
+        val controlsUp = controls.visibility == View.VISIBLE && !controlsHiding
+        val targetWidth = if (mini) {
+            minOf(dp(212), (stage.width - dp(24)).coerceAtLeast(dp(168)))
+        } else {
+            dp(212)
+        }
+        val targetStart = dp(if (mini) 12 else 44)
+        var targetBottom = dp(if (mini) (if (controlsUp) 48 else 12) else (if (controlsUp) 120 else 24))
+        if (!mini && controlsUp && ::timeText.isInitialized && timeText.height > 0 && stage.height > 0) {
+            val timeLoc = IntArray(2)
+            val stageLoc = IntArray(2)
+            timeText.getLocationInWindow(timeLoc)
+            stage.getLocationInWindow(stageLoc)
+            val stageBottom = stageLoc[1] + stage.height
+            val measured = stageBottom - timeLoc[1] + dp(8)
+            if (measured >= dp(88)) targetBottom = measured
+        }
+        val lp = nextUpCard.layoutParams as FrameLayout.LayoutParams
+        val changed = lp.width != targetWidth || lp.marginStart != targetStart || lp.bottomMargin != targetBottom
+        if (changed) {
+            lp.width = targetWidth
+            lp.height = dp(44)
+            lp.marginStart = targetStart
+            lp.bottomMargin = targetBottom
+            nextUpCard.layoutParams = lp
+        }
+        if (animate && nextUpVisible) {
+            nextUpCard.animate().cancel()
+            nextUpCard.translationY = 0f
+        }
+    }
+
+    private fun onManualNextEpisode() {
+        if (isMovie || currentIndex + 1 >= episodeCount || switching) return
+        val target = currentIndex + 1
+        if (!showNextPopup) {
+            advanceToNextEpisode(target)
+            return
+        }
+        if (nextUpVisible && nextUpTargetIndex == target) {
+            advanceToNextEpisode(target)
+            return
+        }
+        startNextUpCountdown(target, manual = true)
+    }
+
+    private fun startNextUpCountdown(targetIndex: Int, manual: Boolean) {
+        if (targetIndex < 0 || targetIndex >= episodeCount || isMovie || switching) return
+        if (!showNextPopup) {
+            advanceToNextEpisode(targetIndex)
+            return
+        }
+        if (isInPictureInPictureMode || docked) return
+
+        nextUpTargetIndex = targetIndex
+        nextUpManual = manual
+        nextUpVisible = true
+        nextUpCountdownTotalMs = nextCountdownSecs.coerceIn(3, 30) * 1000L
+        nextUpCountdownEndAtMs = android.os.SystemClock.elapsedRealtime() + nextUpCountdownTotalMs
+
+        val epNum = episodeNumbers.getOrNull(targetIndex) ?: (targetIndex + 1)
+        val epPrefix = nextUpStrings.epPrefix(epNum)
+        val formattedTitle = PhoneNextUpHelpers.formatTitle(
+            epNumber = epNum,
+            cleanTitle = episodeCleanTitles.getOrNull(targetIndex),
+            fallbackLabel = episodeLabels.getOrNull(targetIndex),
+            showTitle = titleText.text?.toString(),
+            epPrefix = epPrefix,
+        )
+        nextUpTitleText.text = formattedTitle
+        val thumbUrl = episodeThumbs.getOrNull(targetIndex).orEmpty()
+        if (thumbUrl.isNotEmpty()) {
+            nextUpImages.load(nextUpThumb, thumbUrl)
+        } else {
+            nextUpImages.clear(nextUpThumb)
+        }
+
+        updateNextUpStatus()
+        updateNextUpPlacement(animate = false)
+        nextUpProgressBar.scaleX = 1f
+        nextUpCard.visibility = View.VISIBLE
+        nextUpCard.alpha = 0f
+        nextUpCard.animate().alpha(1f).setDuration(180L).start()
+
+        if (standbyIndex != targetIndex) {
+            startStandbyPrebuffer(targetIndex)
+        }
+        handler.removeCallbacks(nextUpTick)
+        handler.post(nextUpTick)
+    }
+
+    private fun tickNextUpCountdown() {
+        if (!uiAlive() || !nextUpVisible) return
+        val remainingMs = (nextUpCountdownEndAtMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val secsLeft = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+        nextUpHeaderText.text = nextUpStrings.header(secsLeft)
+        val frac = (remainingMs.toFloat() / nextUpCountdownTotalMs.toFloat()).coerceIn(0f, 1f)
+        nextUpProgressBar.scaleX = frac
+        if (remainingMs <= 0L) {
+            advanceToNextEpisode(nextUpTargetIndex)
+            return
+        }
+        handler.postDelayed(nextUpTick, 50L)
+    }
+
+    private fun updateNextUpStatus() {
+        if (!::nextUpStatusText.isInitialized) return
+        nextUpStatusText.text = when {
+            standbyReady -> nextUpStrings.statusReady(standbySourceLabel)
+            standbyResolving || standbyIndex < 0 -> nextUpStrings.statusFinding()
+            else -> nextUpStrings.statusBuffering(standbySourceLabel)
+        }
+    }
+
+    private fun dismissNextUp(keepDismissed: Boolean) {
+        if (keepDismissed) nextUpDismissedForEpisode = true
+        hideNextUpCard()
+        releaseStandbyPlayer()
+    }
+
+    private fun hideNextUpCard() {
+        handler.removeCallbacks(nextUpTick)
+        handler.removeCallbacks(standbySwapFallbackTimeout)
+        nextUpVisible = false
+        nextUpManual = false
+        nextUpTargetIndex = -1
+        standbyPendingSwap = false
+        if (::nextUpCard.isInitialized) {
+            nextUpCard.animate().cancel()
+            nextUpCard.visibility = View.GONE
+        }
+    }
+
+    private fun onPlayerPositionChangedBySeek(newPosMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        if (nextUpVisible && !nextUpManual) {
+            val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
+                rawEndingStartsMs,
+                durationMs,
+                nextCountdownSecs,
+            )
+            if (triggerMs != null && newPosMs + 3_000L < triggerMs) {
+                dismissNextUp(keepDismissed = false)
+            }
+        }
+    }
+
+    private fun syncNextUpTrigger(p: ExoPlayer, posMs: Long, durationMs: Long) {
+        if (isMovie || switching || !playbackStarted || p.playbackState != Player.STATE_READY ||
+            loadedEpisodeIndex != currentIndex || currentIndex + 1 >= episodeCount
+        ) {
+            return
+        }
+        val nextIdx = currentIndex + 1
+        if (posMs >= (durationMs * 0.85).toLong() && standbyIndex != nextIdx) {
+            startStandbyPrebuffer(nextIdx)
+        }
+        if (nextUpVisible) {
+            if (!nextUpManual) {
+                val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
+                    rawEndingStartsMs,
+                    durationMs,
+                    nextCountdownSecs,
+                )
+                if (triggerMs != null && posMs + 3_000L < triggerMs) {
+                    dismissNextUp(keepDismissed = false)
+                }
+            }
+            return
+        }
+        if (!autoplayNext || !showNextPopup || sleepEndOfEpisode || nextUpDismissedForEpisode ||
+            !skipsLoaded || isInPictureInPictureMode || docked || !p.isPlaying
+        ) {
+            return
+        }
+        val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
+            rawEndingStartsMs,
+            durationMs,
+            nextCountdownSecs,
+        ) ?: return
+        if (posMs >= triggerMs) {
+            startNextUpCountdown(nextIdx, manual = false)
+        }
+    }
+
+    private fun startStandbyPrebuffer(targetIndex: Int) {
+        if (targetIndex < 0 || targetIndex >= episodeCount || isMovie) return
+        if (standbyIndex == targetIndex && (standbyResolving || standbyPlayer != null || standbyReady)) {
+            return
+        }
+        val ch = PhonePlayerBridge.channel ?: return
+        releaseStandbyPlayer()
+        standbyIndex = targetIndex
+        val gen = ++standbyGeneration
+        standbyResolving = true
+        standbyReady = false
+        standbyIsTorrent = false
+        standbySourceLabel = ""
+        standbyPayload = null
+        updateNextUpStatus()
+
+        ch.invokeMethod(
+            "resolveNextEpisode",
+            mapOf("sessionId" to sessionId, "index" to targetIndex),
+            object : io.flutter.plugin.common.MethodChannel.Result {
+                override fun success(result: Any?) {
+                    handler.post {
+                        if (!uiAlive() || gen != standbyGeneration || standbyIndex != targetIndex) return@post
+                        standbyResolving = false
+                        @Suppress("UNCHECKED_CAST")
+                        val m = result as? Map<String, Any?>
+                        if (m == null) {
+                            standbyIndex = -1
+                            updateNextUpStatus()
+                            if (standbyPendingSwap) {
+                                hideNextUpCard()
+                                loadEpisode(targetIndex)
+                            }
+                            return@post
+                        }
+                        if (m["torrent"] == true) {
+                            standbyIsTorrent = true
+                            standbyReady = true
+                            standbySourceLabel = m["sourceLabel"] as? String ?: ""
+                            updateNextUpStatus()
+                            if (standbyPendingSwap) {
+                                hideNextUpCard()
+                                loadEpisode(targetIndex)
+                            }
+                            return@post
+                        }
+                        standbyPayload = m
+                        standbySourceLabel = m["sourceLabel"] as? String ?: ""
+                        updateNextUpStatus()
+                        prepareStandbyPlayer(targetIndex, m, gen)
+                    }
+                }
+
+                override fun error(code: String, message: String?, details: Any?) {
+                    handler.post {
+                        if (!uiAlive() || gen != standbyGeneration) return@post
+                        standbyResolving = false
+                        standbyIndex = -1
+                        if (standbyPendingSwap) {
+                            hideNextUpCard()
+                            loadEpisode(targetIndex)
+                        }
+                    }
+                }
+
+                override fun notImplemented() {
+                    handler.post {
+                        if (!uiAlive() || gen != standbyGeneration) return@post
+                        standbyResolving = false
+                        standbyIndex = -1
+                        if (standbyPendingSwap) {
+                            hideNextUpCard()
+                            loadEpisode(targetIndex)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun prepareStandbyPlayer(targetIndex: Int, m: Map<String, Any?>, gen: Int) {
+        val url = m["url"] as? String
+        if (url.isNullOrEmpty() || !uiAlive() || gen != standbyGeneration || standbyIndex != targetIndex) {
+            if (standbyPendingSwap) {
+                releaseStandbyPlayer()
+                hideNextUpCard()
+                loadEpisode(targetIndex)
+            }
+            return
+        }
+        val mode = defaultDecoderMode
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(6_000, 12_000, 4_000, 4_000)
+            .setBackBuffer(0, false)
+            .setTargetBufferBytes(12 * 1024 * 1024)
+            .build()
+        val exo = ExoPlayer.Builder(this, renderersFactory(mode))
+            .setLoadControl(loadControl)
+            .build()
+        exo.volume = 0f
+        exo.playWhenReady = false
+        standbyPlayer = exo
+
+        val headers = headersFrom(m["headers"])
+        val subs = subtitlesFrom(
+            (m["subUrls"] as? List<String>) ?: emptyList(),
+            (m["subLangs"] as? List<String>) ?: emptyList(),
+            (m["subLabels"] as? List<String>) ?: emptyList(),
+            (m["subFormats"] as? List<String>) ?: emptyList(),
+            (m["subDefaults"] as? List<Boolean>) ?: emptyList(),
+        )
+        val mime = m["mimeType"] as? String
+        val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
+        val factory = buildMediaSourceFactory(
+            url = url,
+            headers = headers,
+            mime = mime,
+            drmKid = m["drmKid"] as? String,
+            drmKey = m["drmKey"] as? String,
+            useDiskAndNativeCache = false,
+        )
+        standbySourceFactory = factory
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
+                if (state == Player.STATE_READY) {
+                    checkStandbyBuffered()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
+                val pending = standbyPendingSwap
+                releaseStandbyPlayer()
+                if (pending) {
+                    hideNextUpCard()
+                    loadEpisode(targetIndex)
+                } else {
+                    updateNextUpStatus()
+                }
+            }
+        })
+        exo.setMediaSource(factory.createMediaSource(buildMediaItem(url, subs, mime)))
+        if (positionMs > 0L) exo.seekTo(positionMs)
+        exo.prepare()
+    }
+
+    private fun checkStandbyBuffered() {
+        val sp = standbyPlayer ?: return
+        if (standbyReady) return
+        if (sp.playbackState != Player.STATE_READY) return
+        val bufferedAhead = (sp.bufferedPosition - sp.currentPosition).coerceAtLeast(0L)
+        val dur = sp.duration
+        val enough = bufferedAhead >= 4_000L || (dur > 0L && dur <= 5_000L) || standbyPendingSwap
+        if (!enough) return
+        standbyReady = true
+        updateNextUpStatus()
+        if (standbyPendingSwap && standbyIndex >= 0) {
+            performZeroCutSwap(standbyIndex)
+        }
+    }
+
+    private fun advanceToNextEpisode(targetIndex: Int) {
+        if (targetIndex < 0 || targetIndex >= episodeCount || switching) return
+        if (standbyIsTorrent) {
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(targetIndex)
+            return
+        }
+        if (standbyIndex == targetIndex && standbyReady && standbyPlayer != null && standbyPayload != null) {
+            performZeroCutSwap(targetIndex)
+            return
+        }
+        if (standbyIndex == targetIndex && (standbyResolving || standbyPlayer != null)) {
+            standbyPendingSwap = true
+            handler.removeCallbacks(nextUpTick)
+            nextUpHeaderText.text = nextUpStrings.header(0)
+            nextUpProgressBar.scaleX = 0f
+            updateNextUpStatus()
+            checkStandbyBuffered()
+            handler.removeCallbacks(standbySwapFallbackTimeout)
+            handler.postDelayed(standbySwapFallbackTimeout, 15_000L)
+            return
+        }
+        releaseStandbyPlayer()
+        hideNextUpCard()
+        loadEpisode(targetIndex)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun performZeroCutSwap(targetIndex: Int) {
+        val newPlayer = standbyPlayer ?: run {
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(targetIndex)
+            return
+        }
+        val m = standbyPayload ?: run {
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(targetIndex)
+            return
+        }
+        val url = m["url"] as? String
+        if (url.isNullOrEmpty()) {
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(targetIndex)
+            return
+        }
+
+        // Claim standby ownership before any cleanup.
+        val newFactory = standbySourceFactory
+        standbyPlayer = null
+        standbySourceFactory = null
+        standbyPayload = null
+        standbyIndex = -1
+        standbyReady = false
+        standbyResolving = false
+        standbyPendingSwap = false
+        standbyGeneration++
+
+        val oldPlayer = player
+        sendProgress()
+        hideNextUpCard()
+        resetZoom()
+
+        mediaGeneration++
+        switching = false
+        playbackError = false
+        currentSourceFactory = newFactory
+        skipsRequested = false
+        skipsLoaded = false
+        rawEndingStartsMs = emptyList()
+        skipSegments = emptyList()
+        autoSkipped.clear()
+        nextUpDismissedForEpisode = false
+        guideShownFor = -1
+        parentalGuide.hideNow()
+        resetSubtitleDelay()
+        updateSegmentButton(null)
+        playbackStarted = false
+        everPlayed = true
+        subtitlePreferenceApplied = false
+        pendingAddonSubtitleId = null
+        attemptedUrls.clear()
+        attemptedUrls.add(url)
+        refreshedForbiddenLinks = false
+
+        currentIndex = targetIndex
+        loadedEpisodeIndex = targetIndex
+        currentUrl = url
+        val headers = headersFrom(m["headers"])
+        seekPreview.setSource(url, headers)
+        episodeText.text = m["episodeLabel"] as? String ?: episodeLabels.getOrNull(targetIndex) ?: ""
+        loadingEpisode.text = episodeText.text
+        updateEpisodeNavigation()
+        refreshWatchInfo()
+
+        val targetVolume = oldPlayer?.volume ?: 1f
+        if (oldPlayer != null) {
+            newPlayer.playbackParameters = oldPlayer.playbackParameters
+            newPlayer.trackSelectionParameters = oldPlayer.trackSelectionParameters
+            oldPlayer.volume = 0f
+            oldPlayer.pause()
+        }
+        newPlayer.volume = targetVolume
+        attachMainPlayerListener(newPlayer, defaultDecoderMode)
+
+        val targetView = dockView ?: playerView
+        targetView.setKeepContentOnPlayerReset(true)
+        targetView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+        player = newPlayer
+        targetView.player = newPlayer
+        newPlayer.playWhenReady = true
+        applySubtitlePreference(newPlayer.currentTracks)
+        syncPlayIcon()
+        updateKeepScreenOn()
+        sendDiscordPresence()
+
+        releaseRetiredPlayer()
+        if (oldPlayer != null) {
+            retiredPlayer = oldPlayer
+            handler.removeCallbacks(forceReleaseRetired)
+            handler.postDelayed(forceReleaseRetired, 250L)
+        }
+
+        PhonePlayerBridge.channel?.invokeMethod(
+            "commitNextEpisode",
+            mapOf("sessionId" to sessionId, "index" to targetIndex, "url" to url),
+        )
+    }
+
+    private fun releaseStandbyPlayer() {
+        standbyGeneration++
+        standbyIndex = -1
+        standbyPayload = null
+        standbySourceLabel = ""
+        standbyIsTorrent = false
+        standbyReady = false
+        standbyResolving = false
+        standbyPendingSwap = false
+        handler.removeCallbacks(standbySwapFallbackTimeout)
+        val sp = standbyPlayer ?: return
+        standbyPlayer = null
+        standbySourceFactory = null
+        runCatching {
+            sp.volume = 0f
+            sp.stop()
+            sp.release()
+        }
+    }
+
+    private fun releaseRetiredPlayer() {
+        handler.removeCallbacks(forceReleaseRetired)
+        val rp = retiredPlayer ?: return
+        retiredPlayer = null
+        runCatching {
+            rp.volume = 0f
+            rp.stop()
+            rp.release()
+        }
     }
 
     @Deprecated("Deprecated in Java")

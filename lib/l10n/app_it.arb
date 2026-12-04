@@ -2871,5 +2871,16 @@
 	"prefetchNextEpisode": "Precarica e bufferizza episodio successivo",
 	"prefetchNextEpisodeDescription": "Risolvi l’episodio successivo vicino alla fine usando prima il server attivo o il gruppo binge",
 	"cacheNextEpisodeEarly": "Metti in cache prima l’episodio successivo (4–10 s)",
-	"cacheNextEpisodeEarlyDescription": "Bufferizza in anticipo 4–10 secondi dell’episodio successivo prima che inizi"
+	"cacheNextEpisodeEarlyDescription": "Bufferizza in anticipo 4–10 secondi dell’episodio successivo prima che inizi",
+	"showNextEpisodePopup": "Mostra popup Episodio successivo",
+	"showNextEpisodePopupDescription": "Mostra la pillola compatta del conto alla rovescia a fine episodio o toccando Successivo (il precaricamento resta attivo)",
+	"nextEpisodeCountdown": "Conto alla rovescia episodio successivo",
+	"nextEpisodeCountdownDescription": "Secondi prima di passare all'episodio successivo mentre la riproduzione continua",
+	"nextUpHeader": "PROSSIMO · {seconds}s",
+	"nextUpFindingLink": "Ricerca collegamento...",
+	"nextUpBufferingSource": "Buffering · {source}",
+	"nextUpBuffering": "Buffering...",
+	"nextUpReadySource": "Pronto · {source}",
+	"nextUpReady": "Pronto",
+	"nextUpEpisodePrefix": "Ep {number}"
 }

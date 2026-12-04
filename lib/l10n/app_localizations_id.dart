@@ -6143,4 +6143,26 @@ class AppLocalizationsId extends AppLocalizations {
   String get cacheNextEpisodeEarly => 'Cache episode berikutnya lebih awal (4–10 dtk)';
   @override
   String get cacheNextEpisodeEarlyDescription => 'Buffer 4–10 detik episode berikutnya secara proaktif sebelum dimulai';
+  @override
+  String get showNextEpisodePopup => 'Tampilkan popup Episode Berikutnya';
+  @override
+  String get showNextEpisodePopupDescription => 'Tampilkan kapsul hitung mundur ringkas di akhir episode atau saat mengetuk Berikutnya (pra-ambil tetap berjalan)';
+  @override
+  String get nextEpisodeCountdown => 'Hitung mundur Episode Berikutnya';
+  @override
+  String get nextEpisodeCountdownDescription => 'Detik sebelum beralih ke episode berikutnya saat pemutaran berlangsung';
+  @override
+  String nextUpHeader(int seconds) => 'BERIKUTNYA · ${seconds}d';
+  @override
+  String get nextUpFindingLink => 'Mencari tautan...';
+  @override
+  String nextUpBufferingSource(String source) => 'Memuat buffer · ${source}';
+  @override
+  String get nextUpBuffering => 'Memuat buffer...';
+  @override
+  String nextUpReadySource(String source) => 'Siap · ${source}';
+  @override
+  String get nextUpReady => 'Siap';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ep ${number}';
 }
