@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
+
+/// Whether this is the TV build; false when no [AppMode] is set up.
+bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
 /// "45 s", "150 s", "1200 s": the buffer sliders always read in seconds.
 String formatBufferSeconds(int secs) => '$secs s';
@@ -184,22 +188,33 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
                 _valueBadge(format(value), enabled: enabled),
               ],
             ),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: AppColors.accent,
-                thumbColor: AppColors.accent,
-                inactiveTrackColor: AppColors.hairline,
-                overlayColor: AppColors.accentSoft,
-                trackHeight: 4,
+            // On the TV a remote has no touch: Up/Down must move between rows
+            // and only Left/Right change the value. Flutter's slider does that
+            // in directional navigation mode; otherwise Up/Down adjust it and
+            // focus can never leave the slider.
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                navigationMode: _isTv
+                    ? NavigationMode.directional
+                    : MediaQuery.navigationModeOf(context),
               ),
-              child: Slider(
-                value: value.clamp(min, max),
-                min: min,
-                max: max,
-                divisions: divisions,
-                label: format(value),
-                onChanged: enabled ? onChanged : null,
-                onChangeEnd: enabled ? onChangeEnd : null,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: AppColors.accent,
+                  thumbColor: AppColors.accent,
+                  inactiveTrackColor: AppColors.hairline,
+                  overlayColor: AppColors.accentSoft,
+                  trackHeight: 4,
+                ),
+                child: Slider(
+                  value: value.clamp(min, max),
+                  min: min,
+                  max: max,
+                  divisions: divisions,
+                  label: format(value),
+                  onChanged: enabled ? onChanged : null,
+                  onChangeEnd: enabled ? onChangeEnd : null,
+                ),
               ),
             ),
           ],
