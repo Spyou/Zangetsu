@@ -1288,10 +1288,15 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // init() is guarded: if the native side is absent (non-Android, test) the
   // controller stays in CastState.unavailable and never throws.
   sl.registerSingleton<CastController>(CastController());
-  try {
-    await sl<CastController>().init();
-  } catch (_) {
-    // Native side missing or init failed — state already defaults to unavailable.
+  // The TV plays in its own native player, which has no cast button, so it
+  // skips starting Google Cast: that start ran on the main thread and cost
+  // about half a second of every TV launch.
+  if (!sl<AppMode>().isTv) {
+    try {
+      await sl<CastController>().init();
+    } catch (_) {
+      // Native side missing or init failed — state already defaults to unavailable.
+    }
   }
 
   // On-device HTTP proxy that lets the Chromecast play header-locked streams
