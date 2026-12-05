@@ -98,7 +98,7 @@ class StremioProvider implements BaseProvider {
     }
     final active = _inFlight[key];
     if (active != null) {
-      await active;
+      await awaitOrEmpty(active);
       return;
     }
     final future = _fetchSources(
@@ -565,7 +565,8 @@ class StremioProvider implements BaseProvider {
     if (fast) {
       final active = _inFlight[key];
       if (active != null) {
-        final joined = await active;
+        // A failed shared lookup falls through to a fresh one, not to Play.
+        final joined = await awaitOrEmpty(active);
         if (manager.revision == rev && joined.isNotEmpty) {
           return joined;
         }

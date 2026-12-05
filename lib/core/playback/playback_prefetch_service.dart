@@ -15,7 +15,7 @@ import '../zmode/playback_resolver.dart';
 import '../zmode/zmode_ids.dart';
 import 'playback_prefs.dart';
 import 'source_selection.dart' as source_sel show matchesNormalizedServer, normalizeServerName;
-import 'source_selection.dart' show pickDefault;
+import 'source_selection.dart' show awaitOrEmpty, pickDefault;
 import 'title_prefs.dart';
 
 /// Slot for bounded stream pre-caching. Each slot owns at most one active task.
@@ -257,7 +257,8 @@ class PlaybackPrefetchService {
     );
     final active = _inFlight[key];
     if (active != null) {
-      final joined = await active;
+      // A failed in-flight lookup counts as empty so the caller resolves fresh.
+      final joined = await awaitOrEmpty(active);
       if (joined.isNotEmpty) return joined;
     }
     final hit = _cache[key];
@@ -297,7 +298,8 @@ class PlaybackPrefetchService {
     );
     final active = _inFlight[key];
     if (active != null) {
-      final joined = await active;
+      // A failed in-flight lookup counts as empty so the caller resolves fresh.
+      final joined = await awaitOrEmpty(active);
       if (joined.isNotEmpty) return joined;
     }
     final future = freshResolve();

@@ -21,6 +21,7 @@ import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/page_content.dart';
 import '../models/video_source.dart';
+import '../playback/source_selection.dart' show awaitOrEmpty;
 import '../playback/playback_prefs.dart';
 import '../playback/source_health_store.dart';
 import '../provider/base_provider.dart';
@@ -1038,7 +1039,9 @@ class SourceRepository implements CatalogueRepository {
       //    so tapping Play never cancels or duplicates ongoing work.
       final active = _inFlightFast[key];
       if (active != null) {
-        final joined = await active;
+        // A shared lookup that failed must not fail Play: join it as empty and
+        // fall through to a fresh resolve, as a failed prefetch always did.
+        final joined = await awaitOrEmpty(active);
         if (joined.isNotEmpty) {
           _resolved[key] ??= (at: DateTime.now(), sources: joined);
           return joined;

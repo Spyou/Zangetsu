@@ -211,3 +211,13 @@ bool matchesNormalizedServer(
   }
   return false;
 }
+
+/// Awaits a lookup other callers may share. A failure counts as "no links",
+/// so the caller resolves fresh instead of inheriting someone else's error.
+Future<List<VideoSource>> awaitOrEmpty(Future<List<VideoSource>> lookup) async {
+  try {
+    return await lookup;
+  } catch (_) {
+    return const [];
+  }
+}

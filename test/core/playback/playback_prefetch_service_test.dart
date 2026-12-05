@@ -666,4 +666,46 @@ void main() {
       );
     },
   );
+
+  test('a failed in-flight lookup does not fail Play; it resolves fresh', () async {
+    final service = PlaybackPrefetchService(
+      prefs: PlaybackPrefs(),
+      titlePrefs: TitlePrefsStore(),
+      runInBackground: <T>(fn) => fn(),
+    );
+    final gate = Completer<void>();
+    // First caller's lookup fails once the gate opens.
+    Object? firstOutcome;
+    final first = () async {
+      try {
+        await service.resolveOrJoin(
+          sourceId: 'src',
+          episodeUrl: 'ep1',
+          freshResolve: () async {
+            await gate.future;
+            throw StateError('source down');
+          },
+        );
+      } catch (e) {
+        firstOutcome = e;
+      }
+    }();
+    await Future<void>.delayed(Duration.zero);
+    // Play joins that running lookup, then must fall back to its own.
+    var fresh = 0;
+    final play = service.resolveOrJoin(
+      sourceId: 'src',
+      episodeUrl: 'ep1',
+      freshResolve: () async {
+        fresh++;
+        return [const VideoSource(url: 'https://cdn.example/a.mp4', label: 'a')];
+      },
+    );
+    gate.complete();
+    final resolved = await play;
+    await first;
+    expect(firstOutcome, isA<StateError>()); // the original caller still sees it
+    expect(fresh, 1);
+    expect(resolved.single.url, 'https://cdn.example/a.mp4');
+  });
 }
