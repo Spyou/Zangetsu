@@ -55,6 +55,8 @@ object PhonePlayerIntent {
     const val EXTRA_AUTOPLAY_NEXT = "autoplayNext"
     const val EXTRA_SHOW_NEXT_POPUP = "showNextEpisodePopup"
     const val EXTRA_NEXT_COUNTDOWN_SECS = "nextEpisodeCountdownSeconds"
+    const val EXTRA_PREFETCH_NEXT = "prefetchNextEpisode"
+    const val EXTRA_CACHE_NEXT_EARLY = "cacheNextEpisodeEarly"
     const val EXTRA_EP_THUMBS = "episodeThumbs"
     const val EXTRA_EP_NUMBERS = "episodeNumbers"
     const val EXTRA_EP_CLEAN_TITLES = "episodeCleanTitles"

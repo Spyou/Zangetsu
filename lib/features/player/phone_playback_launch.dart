@@ -43,6 +43,8 @@ import '../../core/playback/tv_track_helpers.dart';
 import '../../core/ui/subtitle_language_picker.dart';
 import '../../core/playback/watch_history.dart';
 import '../../core/playback/tv_playback_helpers.dart' show shouldScrobble;
+import '../../core/zmode/playback_resolver.dart';
+import '../../core/zmode/zmode_ids.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/tracker/tracker_hub.dart';
 import '../../core/tracker/simkl_playback_session.dart';
@@ -293,6 +295,8 @@ Map<String, dynamic> phonePlayerArgs({
   required bool autoplayNext,
   bool showNextEpisodePopup = true,
   int nextEpisodeCountdownSeconds = PlaybackPrefs.nextEpisodeCountdownDefault,
+  bool prefetchNextEpisode = true,
+  bool cacheNextEpisodeEarly = false,
   required int seekSeconds,
   bool isMovie = false,
   bool stremioSubtitles = false,
@@ -360,6 +364,8 @@ Map<String, dynamic> phonePlayerArgs({
       PlaybackPrefs.nextEpisodeCountdownMin,
       PlaybackPrefs.nextEpisodeCountdownMax,
     ),
+    'prefetchNextEpisode': prefetchNextEpisode,
+    'cacheNextEpisodeEarly': cacheNextEpisodeEarly,
     'seekSeconds': seekSeconds,
     'megaSkip': megaSkip,
     'megaSkipSeconds': megaSkipSeconds.clamp(
@@ -653,8 +659,10 @@ class PhoneNativePlayer {
   static bool _forceInitialResume = false;
   static final _engineSources = <int, List<VideoSource>>{};
   static final _activeSources = <int, VideoSource>{};
+  static final _activeSourceIds = <int, String>{};
   static final _pendingNextSources = <int, List<VideoSource>>{};
   static final _pendingNextPick = <int, VideoSource>{};
+  static int _lastPlayingIndex = -1;
   static (int, int, String, Episode)? _mirrorPollScope;
 
   static List<VideoSource> _rememberEngineSources(
@@ -750,8 +758,10 @@ class PhoneNativePlayer {
     _pendingEngineFailure = null;
     _engineSources.clear();
     _activeSources.clear();
+    _activeSourceIds.clear();
     _pendingNextSources.clear();
     _pendingNextPick.clear();
+    _lastPlayingIndex = startIndex;
     _mirrorPollScope = null;
     _resolve = resolveSources;
     _resolveDownloaded = resolveDownloadedSources;
@@ -846,6 +856,8 @@ class PhoneNativePlayer {
       autoplayNext: prefs.autoplayNext,
       showNextEpisodePopup: prefs.showNextEpisodePopup,
       nextEpisodeCountdownSeconds: prefs.nextEpisodeCountdownSeconds,
+      prefetchNextEpisode: prefs.prefetchNextEpisode,
+      cacheNextEpisodeEarly: prefs.cacheNextEpisodeEarly,
       seekSeconds: prefs.seekSeconds,
       megaSkip: prefs.megaSkip,
       megaSkipSeconds: prefs.megaSkipSeconds,
@@ -1538,6 +1550,33 @@ class PhoneNativePlayer {
         }
         _commitNextEpisode(index, cArgs?['url'] as String?);
         return true;
+      case 'activeMirrorSelected':
+        final mArgs = _callArgs(call);
+        final index = (mArgs?['index'] as num?)?.toInt() ?? -1;
+        final url = mArgs?['url'] as String?;
+        if (_closed?.isCompleted != false ||
+            mArgs?['sessionId'] != _sessionId ||
+            index < 0 ||
+            index >= _episodes.length ||
+            url == null ||
+            url.isEmpty) {
+          return null;
+        }
+        for (final source in _engineSources[index] ?? const <VideoSource>[]) {
+          if (source.url == url) {
+            _activeSources[index] = source;
+            break;
+          }
+        }
+        _prefetchedEpisodes.remove((index, _category));
+        if (index + 1 < _episodes.length) {
+          _pendingNextSources.remove(index + 1);
+          _pendingNextPick.remove(index + 1);
+          if (sl.isRegistered<PlaybackPrefetchService>()) {
+            unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
+          }
+        }
+        return null;
       case 'playbackStarted':
         final args = _callArgs(call);
         if (args?['sessionId'] == _sessionId) {
@@ -1921,8 +1960,20 @@ class PhoneNativePlayer {
                 index == _startIndex &&
                 cached.length == 1 &&
                 cached.single.url == _seedSource?.url)) {
-          arrivals = await _resolveSources(ep, preferPolled: cached == null);
-        } else if (_pollSources case final poll?) {
+          final canPoll = _canPollZmodeUrl(
+            tvEpisodeUrl(ep.url, requestCategory),
+            requestCategory,
+          );
+          arrivals = await _resolveSources(
+            ep,
+            preferPolled: cached == null && canPoll,
+          );
+        } else if (_pollSources != null &&
+            _canPollZmodeUrl(
+              tvEpisodeUrl(ep.url, requestCategory),
+              requestCategory,
+            )) {
+          final poll = _pollSources!;
           // Read the running resolve's snapshot without queuing another scrape.
           try {
             arrivals = (await poll(
@@ -2061,8 +2112,10 @@ class PhoneNativePlayer {
         _pendingEngineFailure = null;
         _engineSources.clear();
         _activeSources.clear();
+        _activeSourceIds.clear();
         _pendingNextSources.clear();
         _pendingNextPick.clear();
+        _lastPlayingIndex = -1;
         _onEngineFallback = null;
         _engineFallback = null;
         if (_closed?.isCompleted == false) _closed!.complete(args);
@@ -2165,39 +2218,179 @@ class PhoneNativePlayer {
     return raw is Map ? raw.cast<String, dynamic>() : null;
   }
 
+  static bool _canPollZmodeUrl(String url, String category) {
+    if (!ZmodeIds.isZ(url)) return true;
+    if (!sl.isRegistered<PlaybackResolver>()) return false;
+    return sl<PlaybackResolver>().resolvedSourceId(url, category: category) !=
+        null;
+  }
+
+  static void _recordActiveEpisodeSourceId(int index, String epUrl) {
+    if (index < 0) return;
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      final winner = sl<PlaybackPrefetchService>().resolvedSourceIdFor(
+        sourceId: _sourceId,
+        episodeUrl: epUrl,
+        category: _category,
+        showUrl: _showUrl,
+        allowTorrent: false,
+      );
+      if (winner != null && winner.isNotEmpty) {
+        _activeSourceIds[index] = winner;
+        return;
+      }
+    }
+    if (ZmodeIds.isZ(epUrl) && sl.isRegistered<PlaybackResolver>()) {
+      final winner = sl<PlaybackResolver>().resolvedSourceId(
+        epUrl,
+        category: _category,
+      );
+      if (winner != null && winner.isNotEmpty) {
+        _activeSourceIds[index] = winner;
+      }
+    }
+  }
+
+  static ({String? url, VideoSource? source, String? sourceId})
+  _predecessorFor(int index, String category) {
+    final prevIdx = _lastPlayingIndex >= 0 && _lastPlayingIndex != index
+        ? _lastPlayingIndex
+        : (index > 0 ? index - 1 : -1);
+    if (prevIdx < 0 || prevIdx >= _episodes.length) {
+      return (url: null, source: null, sourceId: null);
+    }
+    final prevUrl = tvEpisodeUrl(_episodes[prevIdx].url, category);
+    final prevSourceId =
+        _activeSourceIds[prevIdx] ??
+        (sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().resolvedSourceIdFor(
+                sourceId: _sourceId,
+                episodeUrl: prevUrl,
+                category: category,
+                showUrl: _showUrl,
+                allowTorrent: false,
+              )
+            : null);
+    return (
+      url: prevUrl,
+      source: _activeSources[prevIdx],
+      sourceId: prevSourceId,
+    );
+  }
+
   static Future<Map<String, dynamic>?> _resolveEpisode(int index) async {
     final session = _sessionId;
     final category = _category;
     final ep = _episodes[index];
+    final epUrl = tvEpisodeUrl(ep.url, category);
     final seed = !_seedUsed && _seedSource != null && index == _startIndex
         ? _seedSource
         : null;
     if (seed != null) _seedUsed = true;
-    final sources = seed == null
-        ? await _resolveSources(ep)
-        : <VideoSource>[seed];
-    final prepared = _rememberEngineSources(
-      index,
-      await _prepareSources(sources),
-      session: session,
-      category: category,
-    );
+
+    List<VideoSource>? pendingSources;
+    VideoSource? pendingPick;
+    if (seed == null) {
+      final pending = _pendingNextSources.remove(index);
+      final pick = _pendingNextPick.remove(index);
+      if (pending != null && pending.isNotEmpty) {
+        pendingSources = pending;
+        pendingPick = pick;
+      }
+    }
+
+    late final List<VideoSource> prepared;
+    if (pendingSources != null) {
+      prepared = _rememberEngineSources(
+        index,
+        pendingSources,
+        session: session,
+        category: category,
+      );
+    } else {
+      List<VideoSource> sources;
+      if (seed != null) {
+        sources = <VideoSource>[seed];
+      } else {
+        final downloaded = _resolveDownloaded != null
+            ? await _resolveDownloaded!(ep.url)
+            : null;
+        if (session != _sessionId || category != _category) return null;
+        if (downloaded != null && downloaded.isNotEmpty) {
+          sources = downloaded;
+        } else if (index != _lastPlayingIndex &&
+            _lastPlayingIndex >= 0 &&
+            sl.isRegistered<PlaybackPrefetchService>()) {
+          final svc = sl<PlaybackPrefetchService>();
+          final prev = _predecessorFor(index, category);
+          sources =
+              await svc.joinOrCached(
+                sourceId: _sourceId,
+                episodeUrl: epUrl,
+                category: category,
+                allowTorrent: false,
+              ) ??
+              await svc.prefetchNextEpisode(
+                sourceId: _sourceId,
+                nextEpisodeUrl: epUrl,
+                currentEpisodeUrl: prev.url,
+                showUrl: _showUrl,
+                category: category,
+                availableCategories: _availableCategories,
+                activeSource: prev.source,
+                activeSourceId: prev.sourceId,
+                allowTorrent: false,
+                allowEarlyCache: false,
+                force: true,
+              );
+          if (sources.isEmpty) {
+            sources = await _resolveSources(ep);
+          }
+        } else {
+          sources = await _resolveSources(ep);
+        }
+      }
+      prepared = _rememberEngineSources(
+        index,
+        await _prepareSources(sources),
+        session: session,
+        category: category,
+      );
+    }
     if (session != _sessionId || category != _category || prepared.isEmpty) {
       return null;
     }
     if (_sourceId == stremioSourceId) _stremioSources[index] = prepared;
-    final src0 = seed == null ? _pickSource(prepared, ep) : prepared.first;
+    final src0 = seed != null
+        ? prepared.first
+        : pendingPick ??
+              (sl.isRegistered<PlaybackPrefetchService>()
+                  ? sl<PlaybackPrefetchService>().pickPredictedSource(
+                      sources: prepared,
+                      sourceId: _sourceId,
+                      episodeUrl: epUrl,
+                      showUrl: _showUrl,
+                      category: category,
+                      availableCategories: _availableCategories,
+                      activeSource: _predecessorFor(index, category).source,
+                    )
+                  : null) ??
+              _pickSource(prepared, ep);
     if (src0 == null) return null;
     var src = src0;
     _activeSources[index] = src;
-    final enriched = await _attachAutoDownloadedSubtitle(
-      src,
-      ep,
-      session: session,
-      category: category,
-    );
-    if (enriched == null) return null;
-    src = enriched;
+    _lastPlayingIndex = index;
+    _recordActiveEpisodeSourceId(index, epUrl);
+    if (pendingPick == null) {
+      final enriched = await _attachAutoDownloadedSubtitle(
+        src,
+        ep,
+        session: session,
+        category: category,
+      );
+      if (enriched == null) return null;
+      src = enriched;
+    }
     final position = index == _startIndex && _forceInitialResume
         ? _resumeOverride
         : index == _startIndex
@@ -2268,6 +2461,7 @@ class PhoneNativePlayer {
     } else if (sl.isRegistered<PlaybackPrefetchService>()) {
       final svc = sl<PlaybackPrefetchService>();
       final nextUrl = tvEpisodeUrl(ep.url, category);
+      final prev = _predecessorFor(index, category);
       raw =
           await svc.joinOrCached(
             sourceId: _sourceId,
@@ -2278,13 +2472,12 @@ class PhoneNativePlayer {
           await svc.prefetchNextEpisode(
             sourceId: _sourceId,
             nextEpisodeUrl: nextUrl,
-            currentEpisodeUrl: index > 0
-                ? tvEpisodeUrl(_episodes[index - 1].url, category)
-                : null,
+            currentEpisodeUrl: prev.url,
             showUrl: _showUrl,
             category: category,
             availableCategories: _availableCategories,
-            activeSource: index > 0 ? _activeSources[index - 1] : null,
+            activeSource: prev.source,
+            activeSourceId: prev.sourceId,
             allowTorrent: false,
             allowEarlyCache: false,
             force: true,
@@ -2354,6 +2547,8 @@ class PhoneNativePlayer {
         );
     if (active != null) {
       _activeSources[index] = active;
+      _lastPlayingIndex = index;
+      _recordActiveEpisodeSourceId(index, tvEpisodeUrl(_episodes[index].url, _category));
       if (_sourceId == stremioSourceId &&
           !_peek &&
           !IncognitoMode.on &&
@@ -2412,24 +2607,32 @@ class PhoneNativePlayer {
     final index = (args['index'] as num?)?.toInt() ?? -1;
     final position = (args['positionMs'] as num?)?.toInt() ?? 0;
     final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
-    if (index < 0 ||
-        index + 1 >= _episodes.length ||
-        duration <= 0 ||
-        position < duration * 0.85) {
-      return;
-    }
+    if (index < 0 || index + 1 >= _episodes.length) return;
+    final svc = sl.isRegistered<PlaybackPrefetchService>()
+        ? sl<PlaybackPrefetchService>()
+        : null;
+    final ready = svc != null
+        ? svc.shouldPreheatNextEpisode(
+            positionMs: position,
+            durationMs: duration,
+          )
+        : (duration > 0 && position >= duration * 0.85);
+    if (!ready) return;
     if (!_prefetchedEpisodes.add((index, _category))) return;
-    if (sl.isRegistered<PlaybackPrefetchService>()) {
+    if (svc != null) {
+      final currentUrl = tvEpisodeUrl(_episodes[index].url, _category);
+      _recordActiveEpisodeSourceId(index, currentUrl);
       unawaited(
-        sl<PlaybackPrefetchService>()
+        svc
             .prefetchNextEpisode(
               sourceId: _sourceId,
               nextEpisodeUrl: tvEpisodeUrl(_episodes[index + 1].url, _category),
-              currentEpisodeUrl: tvEpisodeUrl(_episodes[index].url, _category),
+              currentEpisodeUrl: currentUrl,
               showUrl: _showUrl,
               category: _category,
               availableCategories: _availableCategories,
               activeSource: _activeSources[index],
+              activeSourceId: _activeSourceIds[index],
               allowTorrent: false,
               allowEarlyCache: true,
             )
@@ -2456,6 +2659,7 @@ class PhoneNativePlayer {
     final poll = _pollSources;
     if (poll == null) return;
     final url = tvEpisodeUrl(episode.url, category);
+    if (!_canPollZmodeUrl(url, category)) return;
     bool current() =>
         _mirrorPollScope == scope &&
         _sessionId == session &&
@@ -2524,7 +2728,7 @@ class PhoneNativePlayer {
       if (session != _sessionId || category != _category) return const [];
       if (downloaded != null && downloaded.isNotEmpty) return downloaded;
     }
-    if (preferPolled && _pollSources != null) {
+    if (preferPolled && _pollSources != null && _canPollZmodeUrl(url, _category)) {
       try {
         final deadline = DateTime.now().add(const Duration(seconds: 3));
         var latest = const <VideoSource>[];

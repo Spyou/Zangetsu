@@ -524,6 +524,8 @@ class PhonePlayerActivity : Activity() {
     private val attemptedUrls = mutableSetOf<String>()
     private var refreshedForbiddenLinks = false
     private var autoplayNext = true
+    private var prefetchNextEpisode = true
+    private var cacheNextEpisodeEarly = false
     private var ambientEnabled = true
     private var seekMs = 10_000L
     private var megaSkipEnabled = true
@@ -755,6 +757,8 @@ class PhonePlayerActivity : Activity() {
         episodeCount = intent.getIntExtra(PhonePlayerIntent.EXTRA_EP_COUNT, 1)
         episodeLabels = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_LABELS) ?: emptyArray()
         autoplayNext = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AUTOPLAY_NEXT, true)
+        prefetchNextEpisode = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_PREFETCH_NEXT, true)
+        cacheNextEpisodeEarly = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_CACHE_NEXT_EARLY, false)
         showNextPopup = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SHOW_NEXT_POPUP, true)
         nextCountdownSecs = intent.getIntExtra(PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS, 6).coerceIn(3, 30)
         episodeThumbs = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_THUMBS) ?: emptyArray()
@@ -2215,8 +2219,10 @@ class PhonePlayerActivity : Activity() {
     /** Ask Dart for [index]'s stream, then play it. */
     private fun loadEpisode(index: Int) {
         if (index < 0 || index >= episodeCount || switching) return
+        val jumpingAway = standbyIndex >= 0 && standbyIndex != index
         hideNextUpCard()
         releaseStandbyPlayer()
+        if (jumpingAway) PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
         resetZoom()
         val generation = ++mediaGeneration
         attemptedUrls.clear()
@@ -2514,7 +2520,15 @@ class PhonePlayerActivity : Activity() {
         generation: Int? = null,
     ) {
         val url = m["url"] as? String ?: return
-        if (generation == null) mediaGeneration++
+        if (generation == null) {
+            mediaGeneration++
+            releaseStandbyPlayer()
+            PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
+            PhonePlayerBridge.channel?.invokeMethod(
+                "activeMirrorSelected",
+                mapOf("sessionId" to sessionId, "index" to currentIndex, "url" to url),
+            )
+        }
         val keep = positionMs ?: (player?.currentPosition ?: 0L)
         loadStream(
             url = url,
@@ -4863,6 +4877,7 @@ class PhonePlayerActivity : Activity() {
         handler.removeCallbacks(forceReleaseRetired)
         handler.removeCallbacks(standbySwapFallbackTimeout)
         releaseStandbyPlayer()
+        PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
         releaseRetiredPlayer()
         if (::nextUpImages.isInitialized) nextUpImages.close()
         cancelDockHandoff()
@@ -5159,7 +5174,11 @@ class PhonePlayerActivity : Activity() {
             return
         }
         val nextIdx = currentIndex + 1
-        if (posMs >= (durationMs * 0.85).toLong() && standbyIndex != nextIdx) {
+        val shouldEarlyPrebuffer =
+            prefetchNextEpisode &&
+                ((cacheNextEpisodeEarly && posMs >= 10_000L) ||
+                    posMs >= (durationMs * 0.85).toLong())
+        if (shouldEarlyPrebuffer && standbyIndex != nextIdx) {
             startStandbyPrebuffer(nextIdx)
         }
         if (nextUpVisible) {

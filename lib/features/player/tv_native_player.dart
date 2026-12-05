@@ -106,6 +106,8 @@ class TvNativePlayer {
   static String _category = 'sub';
   static ResumeStore? _resume;
   static String? _torrentId; // active torrent stream (stopped on switch/close)
+  static final Map<String, VideoSource> _activeSourceByEpUrl = {};
+  static final Set<(int, String)> _tvPrefetchedFor = {};
 
   /// Returns `false` when the episode could not be resolved or started (no
   /// sources, torrent blocked, etc.). Callers should surface that to the user;
@@ -141,6 +143,8 @@ class TvNativePlayer {
     lastPlaybackErrorIndex = null;
 
     final session = ++_session;
+    _activeSourceByEpUrl.clear();
+    _tvPrefetchedFor.clear();
     _stopProgressiveSources();
     _resolve = resolveSources;
     _episodes = episodes;
@@ -170,8 +174,13 @@ class TvNativePlayer {
         (url, cut) => resolver
             .resolveProgressive(url, category: cut, stopAfterFirstWave: true)
             .map((event) => event.streams),
-        poll: (url, cut) async =>
-            (await resolver.polledSources(url, category: cut)).sources,
+        poll: (url, cut) async {
+          if (ZmodeIds.isZ(url) &&
+              resolver.resolvedSourceId(url, category: cut) == null) {
+            return const [];
+          }
+          return (await resolver.polledSources(url, category: cut)).sources;
+        },
       );
     } else if (pollSources != null) {
       _progressiveSources = TvProgressiveSources(
@@ -398,31 +407,45 @@ class TvNativePlayer {
         final position = (args['positionMs'] as num?)?.toInt() ?? 0;
         final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
         final progressive = _progressiveSources;
-        final canPrefetchNext =
-            !sl.isRegistered<PlaybackPrefs>() ||
-            sl<PlaybackPrefs>().prefetchNextEpisode;
+        final svc = sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>()
+            : null;
+        final canPrefetchNext = svc != null
+            ? svc.shouldPreheatNextEpisode(
+                positionMs: position,
+                durationMs: duration,
+              )
+            : ((!sl.isRegistered<PlaybackPrefs>() ||
+                      sl<PlaybackPrefs>().prefetchNextEpisode) &&
+                  duration > 0 &&
+                  position >= duration * .85);
         if (canPrefetchNext &&
-            duration > 0 &&
-            position >= duration * .85 &&
             index + 1 < _episodes.length &&
-            args['playing'] == true) {
-          if (sl.isRegistered<PlaybackPrefetchService>()) {
+            args['playing'] == true &&
+            _tvPrefetchedFor.add((index, _category))) {
+          if (svc != null) {
+            final currentUrl = tvEpisodeUrl(_episodes[index].url, _category);
             unawaited(
-              sl<PlaybackPrefetchService>()
+              svc
                   .prefetchNextEpisode(
                     sourceId: _sourceId,
                     nextEpisodeUrl: tvEpisodeUrl(
                       _episodes[index + 1].url,
                       _category,
                     ),
-                    currentEpisodeUrl: tvEpisodeUrl(
-                      _episodes[index].url,
-                      _category,
-                    ),
+                    currentEpisodeUrl: currentUrl,
                     showUrl: _showUrl,
                     category: _category,
+                    activeSource: _activeSourceByEpUrl[currentUrl],
+                    activeSourceId: svc.resolvedSourceIdFor(
+                      sourceId: _sourceId,
+                      episodeUrl: currentUrl,
+                      category: _category,
+                      showUrl: _showUrl,
+                      allowTorrent: true,
+                    ),
                     allowTorrent: true,
-                    allowEarlyCache: false,
+                    allowEarlyCache: true,
                   )
                   .catchError((_) => const <VideoSource>[]),
             );
@@ -757,13 +780,20 @@ class TvNativePlayer {
   /// still arriving). Falls back to a resolve only when the snapshot is empty.
   static Future<List<VideoSource>> _snapshotOrResolve(String url) async {
     if (sl.isRegistered<CatalogueRepository>()) {
-      try {
-        final polled = await sl<CatalogueRepository>()
-            .polledSources(url, sourceId: _sourceId)
-            .timeout(pollSnapshotTimeout);
-        if (polled.sources.isNotEmpty) return polled.sources;
-      } catch (_) {
-        // Resolve below.
+      final canPoll =
+          !ZmodeIds.isZ(url) ||
+          (sl.isRegistered<PlaybackResolver>() &&
+              sl<PlaybackResolver>().resolvedSourceId(url, category: _category) !=
+                  null);
+      if (canPoll) {
+        try {
+          final polled = await sl<CatalogueRepository>()
+              .polledSources(url, sourceId: _sourceId)
+              .timeout(pollSnapshotTimeout);
+          if (polled.sources.isNotEmpty) return polled.sources;
+        } catch (_) {
+          // Resolve below.
+        }
       }
     }
     return _resolve!(url);
@@ -897,7 +927,42 @@ class TvNativePlayer {
     try {
       final url = tvEpisodeUrl(ep.url, cat);
       final progressive = _progressiveSources;
-      final sources = progressive != null
+      List<VideoSource>? prefetched;
+      if (sl.isRegistered<PlaybackPrefetchService>()) {
+        final svc = sl<PlaybackPrefetchService>();
+        prefetched = await svc.joinOrCached(
+          sourceId: _sourceId,
+          episodeUrl: url,
+          category: cat,
+          allowTorrent: true,
+        );
+        if ((prefetched == null || prefetched.isEmpty) &&
+            _activeSourceByEpUrl.isNotEmpty) {
+          final prevUrl = _activeSourceByEpUrl.keys.last;
+          final sameFirst = await svc.prefetchNextEpisode(
+            sourceId: _sourceId,
+            nextEpisodeUrl: url,
+            currentEpisodeUrl: prevUrl,
+            showUrl: _showUrl,
+            category: cat,
+            activeSource: _activeSourceByEpUrl[prevUrl],
+            activeSourceId: svc.resolvedSourceIdFor(
+              sourceId: _sourceId,
+              episodeUrl: prevUrl,
+              category: cat,
+              showUrl: _showUrl,
+              allowTorrent: true,
+            ),
+            allowTorrent: true,
+            allowEarlyCache: false,
+            force: true,
+          );
+          if (sameFirst.isNotEmpty) prefetched = sameFirst;
+        }
+      }
+      final sources = (prefetched != null && prefetched.isNotEmpty)
+          ? prefetched
+          : progressive != null
           ? await progressive.first(url, cat)
           : await _resolve!(url);
       if (_session != session) return null;
@@ -921,7 +986,9 @@ class TvNativePlayer {
                     : null) ??
                 sl<PlaybackPrefs>().defaultQuality,
           );
-      if (picked == null && sources.isEmpty) {
+      if (picked != null) {
+        _activeSourceByEpUrl[url] = picked;
+      } else if (sources.isEmpty) {
         lastFailure ??= const TvPlaybackLoadFailure(
           TvPlaybackLoadFailureKind.episodeNotAvailable,
         );

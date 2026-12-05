@@ -402,6 +402,14 @@ object PhonePlayerBridge {
                 PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS,
                 (call.argument<Number>("nextEpisodeCountdownSeconds")?.toInt() ?: 6).coerceIn(3, 30),
             )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_PREFETCH_NEXT,
+                call.argument<Boolean>("prefetchNextEpisode") ?: true,
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_CACHE_NEXT_EARLY,
+                call.argument<Boolean>("cacheNextEpisodeEarly") ?: false,
+            )
             call.argument<List<String>>("episodeThumbs")
                 ?.let { i.putExtra(PhonePlayerIntent.EXTRA_EP_THUMBS, it.toTypedArray()) }
             call.argument<List<Number>>("episodeNumbers")

@@ -13,6 +13,9 @@ import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/core/stremio/stremio_manager.dart';
 import 'package:watch_app/core/stremio/stremio_provider.dart';
 import 'package:watch_app/core/stremio/stremio_ref.dart';
+import 'package:watch_app/core/zmode/match_store.dart';
+import 'package:watch_app/core/zmode/playback_resolver.dart';
+import 'package:watch_app/core/zmode/zmode_ids.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 class _MemSecrets implements StremioSecretStore {
@@ -58,6 +61,64 @@ class _FakeBackend implements StreamPrecacheBackend {
   Future<void> cancelAll() async {
     cancelAllCount++;
   }
+}
+
+class _FakePlaybackResolver implements PlaybackResolver {
+  final Map<String, String> winners = {};
+  final List<(String epUrl, String sourceId, bool fast)> sourcesFromCalls = [];
+  final List<(String epUrl, bool fast)> sweepCalls = [];
+  bool ep2SameServerEmpty = false;
+
+  @override
+  String? resolvedSourceId(String zmEpisodeUrl, {String category = 'sub'}) =>
+      winners[zmEpisodeUrl];
+
+  @override
+  Future<List<VideoSource>> sourcesFrom(
+    String zmEpisodeUrl,
+    String sourceId, {
+    bool fast = false,
+    String category = 'sub',
+  }) async {
+    sourcesFromCalls.add((zmEpisodeUrl, sourceId, fast));
+    if (ep2SameServerEmpty && zmEpisodeUrl.endsWith('/ep/2')) {
+      return const [];
+    }
+    return [
+      VideoSource(
+        url: 'https://same.cdn/$sourceId${Uri.parse(zmEpisodeUrl).path}.mp4',
+        label: 'Vidstream-1',
+      ),
+    ];
+  }
+
+  @override
+  Future<ResolvedPlayback> resolveForPlayback(
+    String zmEpisodeUrl, {
+    bool fast = false,
+    String category = 'sub',
+    bool Function(List<VideoSource> streams)? accept,
+  }) async {
+    sweepCalls.add((zmEpisodeUrl, fast));
+    return ResolvedPlayback(
+      match: const SourceMatch(
+        sourceId: 'fallback_src',
+        showUrl: 'https://fallback/show',
+        showId: 'show',
+        showTitle: 'Bleach',
+        pinned: false,
+      ),
+      episodeUrl: zmEpisodeUrl,
+      streams: const [
+        VideoSource(url: 'https://fallback.cdn/ep.mp4', label: 'FallbackServer'),
+      ],
+      show: const ZCanonical(ZKind.anime, 'mal:269'),
+      episode: 2,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -343,6 +404,78 @@ void main() {
       expect(ep2Fallback, hasLength(1));
       expect(ep2Fallback.single.url, 'https://cdn.b/ep2.mp4');
       expect(addonBRequests, isNotEmpty);
+    },
+  );
+
+  test(
+    'Z-Mode same-server chaining uses sourcesFrom(fast: true) without sweep and supports early trigger',
+    () async {
+      final prefs = PlaybackPrefs();
+      final resolver = _FakePlaybackResolver();
+      resolver.winners['zm://anime/mal:269/ep/1'] = 'cs:AniKoto';
+      final backend = _FakeBackend();
+      final service = PlaybackPrefetchService(
+        prefs: prefs,
+        playbackResolver: resolver,
+        runInBackground: <T>(fn) => fn(),
+      )..registerBackend(backend);
+
+      expect(
+        service.shouldPreheatNextEpisode(positionMs: 12000, durationMs: 1440000),
+        isFalse,
+      );
+      await prefs.setCacheNextEpisodeEarly(true);
+      expect(
+        service.shouldPreheatNextEpisode(positionMs: 12000, durationMs: 1440000),
+        isTrue,
+      );
+
+      // Ep 1 -> Ep 2: must call sourcesFrom('cs:AniKoto', fast: true) and ZERO sweep.
+      final ep2 = await service.prefetchNextEpisode(
+        sourceId: ZmodeIds.sourceId,
+        nextEpisodeUrl: 'zm://anime/mal:269/ep/2',
+        currentEpisodeUrl: 'zm://anime/mal:269/ep/1',
+        showUrl: 'zm://anime/mal:269',
+      );
+      expect(ep2.single.url, contains('/ep/2.mp4'));
+      expect(resolver.sourcesFromCalls.last, (
+        'zm://anime/mal:269/ep/2',
+        'cs:AniKoto',
+        true,
+      ));
+      expect(resolver.sweepCalls, isEmpty);
+
+      // Ep 2 -> Ep 3: PlaybackResolver.resolvedSourceId(ep2) is still null
+      // (read-only sourcesFrom), yet service remembers 'cs:AniKoto' for chaining!
+      expect(resolver.resolvedSourceId('zm://anime/mal:269/ep/2'), isNull);
+      final ep3 = await service.prefetchNextEpisode(
+        sourceId: ZmodeIds.sourceId,
+        nextEpisodeUrl: 'zm://anime/mal:269/ep/3',
+        currentEpisodeUrl: 'zm://anime/mal:269/ep/2',
+        showUrl: 'zm://anime/mal:269',
+      );
+      expect(ep3.single.url, contains('/ep/3.mp4'));
+      expect(resolver.sourcesFromCalls.last, (
+        'zm://anime/mal:269/ep/3',
+        'cs:AniKoto',
+        true,
+      ));
+      expect(resolver.sweepCalls, isEmpty);
+
+      // Fallback ONLY when active server returns empty for Ep 2.
+      service.invalidate(
+        sourceId: ZmodeIds.sourceId,
+        episodeUrl: 'zm://anime/mal:269/ep/2',
+      );
+      resolver.ep2SameServerEmpty = true;
+      final fallback = await service.prefetchNextEpisode(
+        sourceId: ZmodeIds.sourceId,
+        nextEpisodeUrl: 'zm://anime/mal:269/ep/2',
+        currentEpisodeUrl: 'zm://anime/mal:269/ep/1',
+        showUrl: 'zm://anime/mal:269',
+      );
+      expect(fallback.single.url, 'https://fallback.cdn/ep.mp4');
+      expect(resolver.sweepCalls, [('zm://anime/mal:269/ep/2', true)]);
     },
   );
 }

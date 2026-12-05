@@ -95,10 +95,72 @@ class PlaybackPrefetchService {
   final Map<String, Future<List<VideoSource>>> _inFlight = {};
   final LinkedHashMap<String, ({DateTime at, List<VideoSource> sources})>
   _cache = LinkedHashMap();
+  final Map<String, String> _resolvedWinnerByKey = {};
 
   int _titleScopeId = 0;
   int _nextScopeId = 0;
   String? _activeTitleKey;
+
+  /// Whether [positionMs] / [durationMs] satisfies next-episode pre-fetch timing.
+  bool shouldPreheatNextEpisode({
+    required int positionMs,
+    required int durationMs,
+  }) {
+    if (!_prefs.prefetchNextEpisode) return false;
+    if (_prefs.cacheNextEpisodeEarly && positionMs >= 10000) return true;
+    return durationMs > 0 && positionMs >= durationMs * 0.85;
+  }
+
+  /// Tracks the resolved underlying provider sourceId (e.g. `cs:AniKoto`) for
+  /// [episodeUrl], including `sourcesFrom` next-episode resolutions where
+  /// read-only [PlaybackResolver.resolvedSourceId] was not populated.
+  String? resolvedSourceIdFor({
+    required String sourceId,
+    required String episodeUrl,
+    String category = 'sub',
+    String? showUrl,
+    bool allowTorrent = false,
+  }) {
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    final tracked = _resolvedWinnerByKey[key];
+    if (tracked != null && tracked.isNotEmpty) return tracked;
+    if (sourceId == ZmodeIds.sourceId || ZmodeIds.isZ(episodeUrl)) {
+      final resolved = _playbackResolver?.resolvedSourceId(
+        episodeUrl,
+        category: category,
+      );
+      if (resolved != null && resolved.isNotEmpty) return resolved;
+      final canonical = ZmodeIds.parseShow(showUrl ?? '');
+      if (canonical != null) {
+        return _matchStore?.bestFor(canonical)?.sourceId;
+      }
+    }
+    return sourceId.isNotEmpty && sourceId != ZmodeIds.sourceId
+        ? sourceId
+        : null;
+  }
+
+  void recordResolvedSourceId({
+    required String sourceId,
+    required String episodeUrl,
+    required String winnerSourceId,
+    String category = 'sub',
+    bool allowTorrent = false,
+  }) {
+    if (winnerSourceId.isEmpty || winnerSourceId == ZmodeIds.sourceId) return;
+    final key = cacheKey(
+      sourceId: sourceId,
+      episodeUrl: episodeUrl,
+      category: category,
+      allowTorrent: allowTorrent,
+    );
+    _resolvedWinnerByKey[key] = winnerSourceId;
+  }
 
   /// Canonical cache key shared by title-open prefetch, pre-cache, and Play.
   static String cacheKey({
@@ -213,6 +275,7 @@ class PlaybackPrefetchService {
     );
     _cache.remove(key);
     _inFlight.remove(key);
+    _resolvedWinnerByKey.remove(key);
     if (sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) {
       _stremioProvider?.invalidatePrefetch(episodeUrl);
     }
@@ -352,7 +415,18 @@ class PlaybackPrefetchService {
         return _background(
           () => resolver
               .resolveForPlayback(episodeUrl, fast: true, category: category)
-              .then((r) => r.streams)
+              .then((r) {
+                if (r.streams.isNotEmpty) {
+                  recordResolvedSourceId(
+                    sourceId: sourceId,
+                    episodeUrl: episodeUrl,
+                    winnerSourceId: r.match.sourceId,
+                    category: category,
+                    allowTorrent: allowTorrent,
+                  );
+                }
+                return r.streams;
+              })
               .catchError((_) => <VideoSource>[]),
         );
       }
@@ -395,6 +469,7 @@ class PlaybackPrefetchService {
     String category = 'sub',
     List<String> availableCategories = const [],
     VideoSource? activeSource,
+    String? activeSourceId,
     bool allowTorrent = false,
     bool allowEarlyCache = true,
     bool force = false,
@@ -426,6 +501,7 @@ class PlaybackPrefetchService {
         showUrl: showUrl,
         category: category,
         activeSource: activeSource,
+        activeSourceId: activeSourceId,
         allowTorrent: allowTorrent,
       );
       _inFlight[key] = future;
@@ -484,6 +560,7 @@ class PlaybackPrefetchService {
     String? showUrl,
     required String category,
     VideoSource? activeSource,
+    String? activeSourceId,
     required bool allowTorrent,
   }) async {
     final isStremio =
@@ -520,8 +597,24 @@ class PlaybackPrefetchService {
     if (sourceId == ZmodeIds.sourceId || ZmodeIds.isZ(nextEpisodeUrl)) {
       final resolver = _playbackResolver;
       if (resolver != null) {
+        final explicitActive =
+            activeSourceId != null &&
+                activeSourceId.isNotEmpty &&
+                activeSourceId != ZmodeIds.sourceId
+            ? activeSourceId
+            : null;
+        final trackedCurrent = currentEpisodeUrl != null
+            ? _resolvedWinnerByKey[cacheKey(
+                sourceId: sourceId,
+                episodeUrl: currentEpisodeUrl,
+                category: category,
+                allowTorrent: allowTorrent,
+              )]
+            : null;
         final canonical = ZmodeIds.parseShow(showUrl ?? '');
         final activeWinnerId =
+            explicitActive ??
+            trackedCurrent ??
             (currentEpisodeUrl != null
                 ? resolver.resolvedSourceId(
                     currentEpisodeUrl,
@@ -539,12 +632,32 @@ class PlaybackPrefetchService {
                 category: category,
               )
               .catchError((_) => <VideoSource>[]);
-          if (sameProvider.isNotEmpty) return sameProvider;
+          if (sameProvider.isNotEmpty) {
+            recordResolvedSourceId(
+              sourceId: sourceId,
+              episodeUrl: nextEpisodeUrl,
+              winnerSourceId: activeWinnerId,
+              category: category,
+              allowTorrent: allowTorrent,
+            );
+            return sameProvider;
+          }
         }
         // 2. Fallback to Auto Resolve sweep only if current provider lacked it.
         return resolver
             .resolveForPlayback(nextEpisodeUrl, fast: true, category: category)
-            .then((r) => r.streams)
+            .then((r) {
+              if (r.streams.isNotEmpty) {
+                recordResolvedSourceId(
+                  sourceId: sourceId,
+                  episodeUrl: nextEpisodeUrl,
+                  winnerSourceId: r.match.sourceId,
+                  category: category,
+                  allowTorrent: allowTorrent,
+                );
+              }
+              return r.streams;
+            })
             .catchError((_) => <VideoSource>[]);
       }
       final cat = _catalogueRepository;
