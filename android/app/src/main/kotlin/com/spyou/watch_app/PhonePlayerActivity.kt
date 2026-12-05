@@ -2222,7 +2222,7 @@ class PhonePlayerActivity : Activity() {
         val jumpingAway = standbyIndex >= 0 && standbyIndex != index
         hideNextUpCard()
         releaseStandbyPlayer()
-        if (jumpingAway) PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
+        if (jumpingAway) PhonePlaybackCache.cancelPrecache("next")
         resetZoom()
         val generation = ++mediaGeneration
         attemptedUrls.clear()
@@ -2523,7 +2523,7 @@ class PhonePlayerActivity : Activity() {
         if (generation == null) {
             mediaGeneration++
             releaseStandbyPlayer()
-            PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
+            PhonePlaybackCache.cancelPrecache("next")
             PhonePlayerBridge.channel?.invokeMethod(
                 "activeMirrorSelected",
                 mapOf("sessionId" to sessionId, "index" to currentIndex, "url" to url),
@@ -4877,7 +4877,7 @@ class PhonePlayerActivity : Activity() {
         handler.removeCallbacks(forceReleaseRetired)
         handler.removeCallbacks(standbySwapFallbackTimeout)
         releaseStandbyPlayer()
-        PhonePlaybackCache.cancel(PhonePlaybackCache.SLOT_NEXT)
+        PhonePlaybackCache.cancelPrecache("next")
         releaseRetiredPlayer()
         if (::nextUpImages.isInitialized) nextUpImages.close()
         cancelDockHandoff()
