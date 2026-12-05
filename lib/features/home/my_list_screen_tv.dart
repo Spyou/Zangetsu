@@ -156,6 +156,14 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     super.dispose();
   }
 
+  /// [entries] without manga and novels, which the TV cannot open.
+  static List<MyListEntry> _videoOnly(List<MyListEntry> entries) => [
+    for (final e in entries)
+      if (e.item.type != ProviderType.manga &&
+          e.item.type != ProviderType.novel)
+        e,
+  ];
+
   /// Identity of an entry across list reloads.
   static String _key(MyListEntry e) => '${e.item.sourceId}:${e.item.id}';
 
@@ -361,12 +369,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
         builder: (context, all) {
           // The TV has no reader: saved manga or novels (from a restored
           // backup, say) are left out.
-          final entries = [
-            for (final e in all)
-              if (e.item.type != ProviderType.manga &&
-                  e.item.type != ProviderType.novel)
-                e,
-          ];
+          final entries = _videoOnly(all);
           if (entries.isEmpty) {
             _publishShown(const []);
             return EmptyState(
@@ -404,10 +407,13 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     BuildContext context,
     TrackerListState tlState,
   ) {
+    // AniList and MAL hand back the manga side of the account too; the TV
+    // has no reader, so those rows stay off this page like the own list's.
+    final trackerEntries = _videoOnly(tlState.entries);
     // Loading, error and empty states leave the backdrop on the last title.
     if (tlState.status == TrackerListStatus.loading ||
         tlState.status == TrackerListStatus.error ||
-        tlState.entries.isEmpty) {
+        trackerEntries.isEmpty) {
       _publishShown(const []);
     }
     switch (tlState.status) {
@@ -432,7 +438,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
         );
       case TrackerListStatus.idle:
       case TrackerListStatus.ready:
-        if (tlState.entries.isEmpty) {
+        if (trackerEntries.isEmpty) {
           return (
             null,
             EmptyState(
@@ -446,7 +452,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           null,
           _filteredGrid(
             context,
-            entries: tlState.entries,
+            entries: trackerEntries,
             isMyList: false,
             customListNames: tlState.customListNames,
             autofocusFirst: true,
