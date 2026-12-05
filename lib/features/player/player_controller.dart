@@ -901,11 +901,11 @@ class PlayerCubit extends Cubit<PlayerState> {
         await p.setProperty('demuxer-readahead-secs', '$cacheSecs');
         await p.setProperty(
           'demuxer-max-bytes',
-          cacheSecsOverride != null ? '32MiB' : bufPrefs.bufferMaxBytes,
+          cacheSecsOverride != null ? '8MiB' : bufPrefs.bufferMaxBytes,
         );
         await p.setProperty(
           'demuxer-max-back-bytes',
-          cacheSecsOverride != null ? '8MiB' : bufPrefs.bufferMaxBackBytes,
+          cacheSecsOverride != null ? '2MiB' : bufPrefs.bufferMaxBackBytes,
         );
         await p.setProperty('hwdec', sl<PlaybackPrefs>().hwdecValue);
         await p.setProperty('vd-lavc-threads', '4');
@@ -1172,18 +1172,25 @@ class PlayerCubit extends Cubit<PlayerState> {
           _persist();
         }
 
-        // Seamless binge: once we pass ~85% of the episode, resolve + pre-buffer
-        // the NEXT episode (using standby Player + VideoController for zero-cut).
+        // Seamless binge: wait until active playback is smooth & buffered ahead
+        // before resolving + pre-buffering Ep N+1 so active playback is never starved.
         final idx = state.currentIndex;
         final svc = sl.isRegistered<PlaybackPrefetchService>()
             ? sl<PlaybackPrefetchService>()
             : null;
+        final bufferedAheadMs = (_player.state.buffer - p).inMilliseconds;
         final triggerNext = svc != null
             ? svc.shouldPreheatNextEpisode(
                 positionMs: p.inMilliseconds,
                 durationMs: _lastDur.inMilliseconds,
+                bufferedAheadMs: bufferedAheadMs,
+                isPlaying: _playing,
+                isBuffering: _player.state.buffering,
               )
-            : (_lastDur > Duration.zero && p >= _lastDur * 0.85);
+            : (_playing &&
+                  !_player.state.buffering &&
+                  _lastDur > Duration.zero &&
+                  p >= _lastDur * 0.85);
         if (_prefetchedNextForIndex != idx &&
             idx + 1 < episodes.length &&
             triggerNext) {
@@ -1200,6 +1207,7 @@ class PlayerCubit extends Cubit<PlayerState> {
           if (canPrefetchNext) {
             final curUrl = _episodeUrl(currentEpisode);
             final nextUrl = _episodeUrl(episodes[idx + 1]);
+            _recordActiveSourceId(idx, curUrl);
             if (svc != null) {
               if (svc.backend is! DartStreamPrecache) {
                 svc.registerBackend(DartStreamPrecache.instance);
@@ -1214,13 +1222,16 @@ class PlayerCubit extends Cubit<PlayerState> {
                       category: _activeCategory,
                       availableCategories: availableCategories,
                       activeSource: state.active,
-                      activeSourceId: svc.resolvedSourceIdFor(
-                        sourceId: sourceId,
-                        episodeUrl: curUrl,
-                        category: _activeCategory,
-                        showUrl: showUrl,
-                        allowTorrent: true,
-                      ),
+                      activeSourceId: _activeSourceIds[idx] ??
+                          svc.resolvedSourceIdFor(
+                            sourceId: sourceId,
+                            episodeUrl: curUrl,
+                            category: _activeCategory,
+                            showUrl: showUrl,
+                            allowTorrent: true,
+                          ),
+                      serverName: state.active?.label,
+                      bingeGroup: state.active?.bingeGroup,
                       allowTorrent: true,
                       allowEarlyCache: true,
                     )
@@ -1298,6 +1309,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       targetPlayer.stream.buffering.listen((buffering) {
         if (targetPlayer != _player) return;
         _syncSimkl(buffering: buffering);
+        _setStandbyPausedForActiveBuffering(buffering);
       }),
     );
   }
@@ -2206,6 +2218,35 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// [resetSourceCooldowns] is true for episode taps / Retry (try every source
   /// again). Auto next-episode leaves it false so a source that just timed out
   /// is not paid for again mid-binge.
+  final Map<int, String> _activeSourceIds = {};
+  VideoSource? _switchPrevSource;
+
+  void _recordActiveSourceId(int index, String epUrl) {
+    if (index < 0) return;
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      final winner = sl<PlaybackPrefetchService>().resolvedSourceIdFor(
+        sourceId: sourceId,
+        episodeUrl: epUrl,
+        category: _activeCategory,
+        showUrl: showUrl,
+        allowTorrent: true,
+      );
+      if (winner != null && winner.isNotEmpty) {
+        _activeSourceIds[index] = winner;
+        return;
+      }
+    }
+    if (ZmodeIds.isZ(epUrl) && sl.isRegistered<PlaybackResolver>()) {
+      final winner = sl<PlaybackResolver>().resolvedSourceId(
+        epUrl,
+        category: _activeCategory,
+      );
+      if (winner != null && winner.isNotEmpty) {
+        _activeSourceIds[index] = winner;
+      }
+    }
+  }
+
   Future<void> openEpisode(
     int index, {
     bool fromRoom = false,
@@ -2214,6 +2255,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   }) async {
     final switchingEpisode = index != state.currentIndex;
     final prevActive = switchingEpisode ? state.active : null;
+    _switchPrevSource = prevActive;
     final prevEpUrl =
         switchingEpisode &&
             state.currentIndex >= 0 &&
@@ -2221,15 +2263,19 @@ class PlayerCubit extends Cubit<PlayerState> {
         ? _episodeUrl(episodes[state.currentIndex])
         : null;
     final prevSourceId =
-        prevEpUrl != null && sl.isRegistered<PlaybackPrefetchService>()
-        ? sl<PlaybackPrefetchService>().resolvedSourceIdFor(
-            sourceId: sourceId,
-            episodeUrl: prevEpUrl,
-            category: _activeCategory,
-            showUrl: showUrl,
-            allowTorrent: true,
-          )
-        : null;
+        switchingEpisode &&
+            state.currentIndex >= 0 &&
+            _activeSourceIds[state.currentIndex] != null
+        ? _activeSourceIds[state.currentIndex]
+        : (prevEpUrl != null && sl.isRegistered<PlaybackPrefetchService>()
+              ? sl<PlaybackPrefetchService>().resolvedSourceIdFor(
+                  sourceId: sourceId,
+                  episodeUrl: prevEpUrl,
+                  category: _activeCategory,
+                  showUrl: showUrl,
+                  allowTorrent: true,
+                )
+              : null);
     final jumpingAway = _standbyIndex >= 0 && _standbyIndex != index;
     if (_isRoomViewer && !fromRoom) return;
     disposeStandby();
@@ -2326,6 +2372,8 @@ class PlayerCubit extends Cubit<PlayerState> {
             availableCategories: availableCategories,
             activeSource: prevActive,
             activeSourceId: prevSourceId,
+            serverName: prevActive?.label,
+            bingeGroup: prevActive?.bingeGroup,
             allowTorrent: true,
             allowEarlyCache: false,
             force: true,
@@ -2568,8 +2616,33 @@ class PlayerCubit extends Cubit<PlayerState> {
     final narrowTo = availableCategories.length > 1
         ? (_activeCategory == 'dub' ? AudioKind.dub : AudioKind.sub)
         : AudioKind.unknown;
+    final prevForSwitch = _switchPrevSource;
+    _switchPrevSource = null;
+    final autoFirst =
+        sl.isRegistered<PlaybackPrefs>() &&
+        sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink;
     final pick =
         fromPick ??
+        (prevForSwitch != null && sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().pickPredictedSource(
+                sources: resolved,
+                sourceId: sourceId,
+                episodeUrl: _episodeUrl(currentEpisode),
+                showUrl: showUrl,
+                category: _activeCategory,
+                availableCategories: availableCategories,
+                activeSource: prevForSwitch,
+                serverName: prevForSwitch.label,
+                bingeGroup: prevForSwitch.bingeGroup,
+                allowTorrent: true,
+              )
+            : null) ??
+        (prevForSwitch == null && autoFirst
+            ? PlaybackPrefetchService.pickFirstPlayableSource(
+                resolved,
+                allowTorrent: true,
+              )
+            : null) ??
         _preferredSource(resolved) ??
         pickDefault(
           resolved,
@@ -2582,6 +2655,10 @@ class PlayerCubit extends Cubit<PlayerState> {
       );
       return false;
     }
+    _recordActiveSourceId(
+      state.currentIndex,
+      _episodeUrl(currentEpisode),
+    );
     await _open(pick, gen: gen);
     _applyDefaultQuality();
     // Playback is running — collect the mirrors that resolved after the fast
@@ -2732,6 +2809,9 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (saved == null) return null;
     for (final s in sources) {
       if ((s.label ?? '').trim() == saved) return s; // exact
+    }
+    for (final s in sources) {
+      if (matchesNormalizedServer(s.label, saved)) return s; // normalized
     }
     final lang = _langOf(saved);
     if (lang != null) {
@@ -3934,6 +4014,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       } else if (sl.isRegistered<PlaybackPrefetchService>()) {
         final svc = sl<PlaybackPrefetchService>();
         final curUrl = _episodeUrl(currentEpisode);
+        _recordActiveSourceId(state.currentIndex, curUrl);
         resolved =
             await svc.joinOrCached(
               sourceId: sourceId,
@@ -3949,13 +4030,16 @@ class PlayerCubit extends Cubit<PlayerState> {
               category: _activeCategory,
               availableCategories: availableCategories,
               activeSource: state.active,
-              activeSourceId: svc.resolvedSourceIdFor(
-                sourceId: sourceId,
-                episodeUrl: curUrl,
-                category: _activeCategory,
-                showUrl: showUrl,
-                allowTorrent: true,
-              ),
+              activeSourceId: _activeSourceIds[state.currentIndex] ??
+                  svc.resolvedSourceIdFor(
+                    sourceId: sourceId,
+                    episodeUrl: curUrl,
+                    category: _activeCategory,
+                    showUrl: showUrl,
+                    allowTorrent: true,
+                  ),
+              serverName: state.active?.label,
+              bingeGroup: state.active?.bingeGroup,
               allowTorrent: true,
               allowEarlyCache: false,
               force: true,
@@ -3997,6 +4081,9 @@ class PlayerCubit extends Cubit<PlayerState> {
                 category: _activeCategory,
                 availableCategories: availableCategories,
                 activeSource: state.active,
+                serverName: state.active?.label,
+                bingeGroup: state.active?.bingeGroup,
+                allowTorrent: true,
               )
             : null) ??
         _preferredSource(resolved) ??
@@ -4049,8 +4136,11 @@ class PlayerCubit extends Cubit<PlayerState> {
     _standbyController = _buildVideoController(standby);
 
     try {
-      await _configureMpvPlayer(standby, muted: true, cacheSecsOverride: 10);
+      await _configureMpvPlayer(standby, muted: true, cacheSecsOverride: 6);
       if (isClosed || sGen != _standbyGen) return;
+      if (_player.state.buffering && !_standbySwapPending) {
+        _setStandbyPausedForActiveBuffering(true);
+      }
 
       final autoResume =
           sl<PlaybackPrefs>().autoResume && roomRole == RoomRole.none;
@@ -4151,7 +4241,32 @@ class PlayerCubit extends Cubit<PlayerState> {
     }
   }
 
-  Future<void> swapToStandbyOrPlayNext({bool auto = true}) async {
+  bool isStandbyReadyFor(int targetIndex) =>
+      _standbyIndex == targetIndex && _standbyReady;
+
+  bool isStandbyWaitingFor(int targetIndex) =>
+      _standbyIndex == targetIndex &&
+      (_standbySwapPending || _standbyResolving || _standbyPlayer != null);
+
+  void _setStandbyPausedForActiveBuffering(bool activeBuffering) {
+    final yieldStandby = activeBuffering && !_standbySwapPending && !_standbyReady;
+    DartStreamPrecache.instance.setYieldNextSlot(yieldStandby);
+    final sp = _standbyPlayer;
+    if (sp == null || _standbyReady) return;
+    final plat = sp.platform;
+    if (plat is NativePlayer) {
+      final secs = yieldStandby ? '0' : '6';
+      unawaited(plat.setProperty('cache-secs', secs).catchError((_) {}));
+      unawaited(
+        plat.setProperty('demuxer-readahead-secs', secs).catchError((_) {}),
+      );
+    }
+  }
+
+  Future<void> swapToStandbyOrPlayNext({
+    bool auto = true,
+    bool immediateIfNotReady = false,
+  }) async {
     final target = nextAutoplayIndex(
       currentIndex: state.currentIndex,
       episodes: episodes,
@@ -4171,11 +4286,17 @@ class PlayerCubit extends Cubit<PlayerState> {
       await _commitStandbySwap(target);
       return;
     }
+    if (immediateIfNotReady) {
+      disposeStandby();
+      await openEpisode(target, resetSourceCooldowns: false);
+      return;
+    }
     if (_standbyIndex == target &&
         (_standbyResolving || _standbyPlayer != null)) {
       _standbySwapPending = true;
+      _setStandbyPausedForActiveBuffering(false);
       _standbySwapTimeout?.cancel();
-      _standbySwapTimeout = Timer(const Duration(seconds: 15), () {
+      _standbySwapTimeout = Timer(const Duration(seconds: 45), () {
         if (!isClosed && _standbySwapPending) {
           _standbySwapPending = false;
           disposeStandby();
@@ -4272,6 +4393,26 @@ class PlayerCubit extends Cubit<PlayerState> {
     _player = newPlayer;
     _videoController = newController;
     _bindPlayerStreams(newPlayer);
+    _recordActiveSourceId(
+      targetIndex,
+      _episodeUrl(episodes[targetIndex]),
+    );
+    DartStreamPrecache.instance.setYieldNextSlot(false);
+    final newPlat = newPlayer.platform;
+    if (newPlat is NativePlayer) {
+      final bufPrefs = sl<PlaybackPrefs>();
+      final activeSecs = bufPrefs.bufferSecs;
+      unawaited(newPlat.setProperty('cache-secs', '$activeSecs').catchError((_) {}));
+      unawaited(
+        newPlat.setProperty('demuxer-readahead-secs', '$activeSecs').catchError((_) {}),
+      );
+      unawaited(
+        newPlat.setProperty('demuxer-max-bytes', bufPrefs.bufferMaxBytes).catchError((_) {}),
+      );
+      unawaited(
+        newPlat.setProperty('demuxer-max-back-bytes', bufPrefs.bufferMaxBackBytes).catchError((_) {}),
+      );
+    }
 
     await newPlayer.setVolume(sl<PlaybackPrefs>().volumeBoost.toDouble());
     await newPlayer.play();
@@ -4371,6 +4512,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     _standbySources = const [];
     _standbySwapTimeout?.cancel();
     _standbySwapTimeout = null;
+    DartStreamPrecache.instance.setYieldNextSlot(false);
     for (final s in _standbySubs) {
       s.cancel();
     }

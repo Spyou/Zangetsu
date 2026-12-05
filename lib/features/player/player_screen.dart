@@ -2937,7 +2937,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (_upNext && _upNextTargetIndex == target) {
-      _playUpNext();
+      _playUpNext(immediate: true);
       return;
     }
     _startUpNextCountdown(target, manual: true);
@@ -2978,19 +2978,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       if (rem <= 0) {
         t.cancel();
-        _playUpNext();
+        if (_c.isStandbyReadyFor(targetIndex) ||
+            !_c.isStandbyWaitingFor(targetIndex)) {
+          _playUpNext(immediate: false);
+        } else {
+          setState(() {
+            _upNextRemainingMs = 0;
+            _upNextLeft = 0;
+          });
+          unawaited(
+            _c.swapToStandbyOrPlayNext(
+              auto: !_upNextManual,
+              immediateIfNotReady: false,
+            ),
+          );
+        }
       }
     });
   }
 
-  void _playUpNext() {
+  void _playUpNext({bool immediate = true}) {
     _upNextTimer?.cancel();
     final manual = _upNextManual;
     setState(() {
       _upNext = false;
       _upNextManual = false;
     });
-    unawaited(_c.swapToStandbyOrPlayNext(auto: !manual));
+    unawaited(
+      _c.swapToStandbyOrPlayNext(
+        auto: !manual,
+        immediateIfNotReady: immediate,
+      ),
+    );
   }
 
   void _dismissUpNext() {
@@ -3377,7 +3396,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         coverFallback: widget.cover,
         coverHeaders: widget.coverHeaders,
         maxWidth: maxWidth,
-        onPlayNow: _playUpNext,
+        onPlayNow: () => _playUpNext(immediate: true),
         onDismiss: _dismissUpNext,
       ),
     );

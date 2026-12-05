@@ -73,6 +73,12 @@ class DartStreamPrecache implements StreamPrecacheBackend {
 
   HttpServer? _server;
   int _tokenSeq = 0;
+  bool _yieldNextSlot = false;
+
+  /// Pauses background `PrecacheSlot.next` HTTP reads while active playback buffers.
+  void setYieldNextSlot(bool yieldSlot) {
+    _yieldNextSlot = yieldSlot;
+  }
 
   static String entryKey(String url, Map<String, String>? headers) {
     final sorted = (headers ?? const <String, String>{}).entries.toList()
@@ -348,6 +354,12 @@ class DartStreamPrecache implements StreamPrecacheBackend {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     job.client = client;
     try {
+      while (!job.cancelled &&
+          job.slot == PrecacheSlot.next &&
+          _yieldNextSlot) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (job.cancelled) return null;
       final req = await client.getUrl(uri);
       headers.forEach(req.headers.set);
       if (requestRange) {
@@ -368,6 +380,11 @@ class DartStreamPrecache implements StreamPrecacheBackend {
       final builder = BytesBuilder(copy: false);
       var hitEof = true;
       await for (final chunk in resp) {
+        while (!job.cancelled &&
+            job.slot == PrecacheSlot.next &&
+            _yieldNextSlot) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
         if (job.cancelled) return null;
         if (builder.length + chunk.length > maxBytes) {
           final take = maxBytes - builder.length;

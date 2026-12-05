@@ -70,6 +70,7 @@ class NextUpPopup extends StatelessWidget {
       epPrefix: l10n.nextUpEpisodePrefix,
       showTitle: showTitle,
     );
+    final headerText = _headerText(l10n, preloadState);
     final statusText = _statusText(context, preloadState);
 
     return Directionality(
@@ -118,7 +119,7 @@ class NextUpPopup extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              l10n.nextUpHeader(secondsLeft),
+                              headerText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -230,12 +231,24 @@ class NextUpPopup extends StatelessWidget {
     );
   }
 
+  String _headerText(AppLocalizations l10n, NextUpPreloadState? state) {
+    if (secondsLeft <= 0 &&
+        (state == null || state.status != NextUpPreloadStatus.ready)) {
+      return l10n.nextUpHeaderWaiting;
+    }
+    return l10n.nextUpHeader(secondsLeft);
+  }
+
   String _statusText(BuildContext context, NextUpPreloadState? state) {
     final l10n = context.l10n;
+    final src = state?.sourceLabel.trim() ?? '';
+    if (secondsLeft <= 0 &&
+        (state == null || state.status != NextUpPreloadStatus.ready)) {
+      return '● ${src.isNotEmpty ? l10n.nextUpStillBufferingSource(src) : l10n.nextUpStillBuffering}';
+    }
     if (state == null || state.status == NextUpPreloadStatus.finding) {
       return '● ${l10n.nextUpFindingLink}';
     }
-    final src = state.sourceLabel.trim();
     return switch (state.status) {
       NextUpPreloadStatus.finding => '● ${l10n.nextUpFindingLink}',
       NextUpPreloadStatus.buffering =>
