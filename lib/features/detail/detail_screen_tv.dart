@@ -306,7 +306,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   int? _historyEpisode(List<Episode> eps, HistoryEntry h) {
     if (h.sourceId == widget.item.sourceId) {
       final i = eps.indexWhere((e) => e.id == h.episodeId);
-      if (i >= 0) return i;
+      if (i >= 0) return _historySameEntry ? null : i;
     }
     final n = h.episodeNumber;
     if (n == null) return null;
