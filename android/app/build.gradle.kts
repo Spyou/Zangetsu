@@ -181,7 +181,6 @@ android {
                 signingConfigs.getByName("release")
             else
                 signingConfigs.getByName("debug")
-            if (isNightly) applicationIdSuffix = ".nightly"
 
             // Minification stays OFF: CloudStream `.cs3` plugins are external
             // DEX loaded at runtime that link BY NAME against the bundled
