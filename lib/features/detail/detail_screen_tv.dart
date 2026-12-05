@@ -258,34 +258,102 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     super.dispose();
   }
 
+  /// The newest watch-history entry for this show, set each build. Resume
+  /// marks are keyed by this exact entry and episode id, so a show watched
+  /// from another My List entry, another source or the other audio version
+  /// has none here; the history still knows where the viewer stopped.
+  HistoryEntry? _history;
+
+  /// Finds the newest history entry for this show: same entry first, else
+  /// the same MAL id, else the same title — the way My List matches it.
+  HistoryEntry? _findHistory(int? malId) {
+    if (!sl.isRegistered<WatchHistory>()) return null;
+    final item = widget.item;
+    final title = item.title.trim().toLowerCase();
+    for (final h in sl<WatchHistory>().all()) {
+      final sameEntry =
+          h.sourceId == item.sourceId &&
+          (h.showId == item.url ||
+              h.showId == item.id ||
+              h.showUrl == item.url);
+      if (sameEntry ||
+          (malId != null && h.malId == malId) ||
+          (title.isNotEmpty && h.showTitle.trim().toLowerCase() == title)) {
+        return h;
+      }
+    }
+    return null;
+  }
+
+  /// Index in [eps] of the episode [h] was on: by id on the same source,
+  /// else by episode number (only when that number is unique, so a repeated
+  /// number across seasons can't pick the wrong season). Null if not found.
+  int? _historyEpisode(List<Episode> eps, HistoryEntry h) {
+    if (h.sourceId == widget.item.sourceId) {
+      final i = eps.indexWhere((e) => e.id == h.episodeId);
+      if (i >= 0) return i;
+    }
+    final n = h.episodeNumber;
+    if (n == null) return null;
+    final hits = [
+      for (var j = 0; j < eps.length; j++)
+        if (eps[j].number == n) j,
+    ];
+    return hits.length == 1 ? hits.first : null;
+  }
+
+  /// Where the history says to resume: the episode it was on, or the next
+  /// one when that episode was finished. Null with no matching history.
+  int? _historyResumeIndex(List<Episode> eps) {
+    final h = _history;
+    if (h == null) return null;
+    final i = _historyEpisode(eps, h);
+    if (i == null) return null;
+    if (h.finished && i + 1 < eps.length) return i + 1;
+    return i;
+  }
+
   // ── Resume index (identical to _DetailViewState._resumeIndex) ─────────────
   int _resumeIndex(List<Episode> eps) {
     final store = sl<ResumeStore>();
+    final fromHistory = _historyResumeIndex(eps);
     int? highestMarked;
     for (int j = 0; j < eps.length; j++) {
       final mark = store.get(widget.item.sourceId, widget.item.url, eps[j].id);
       if (mark != null) highestMarked = j;
     }
-    if (highestMarked == null) return 0;
+    if (highestMarked == null) return fromHistory ?? 0;
     final mark = store.get(
       widget.item.sourceId,
       widget.item.url,
       eps[highestMarked].id,
     )!;
-    if (!mark.finished) return highestMarked;
-    if (highestMarked + 1 < eps.length) return highestMarked + 1;
-    return highestMarked;
+    var local = highestMarked;
+    if (mark.finished && highestMarked + 1 < eps.length) {
+      local = highestMarked + 1;
+    }
+    // Watched further somewhere else (another source or entry) — go there.
+    if (fromHistory != null && fromHistory > local) return fromHistory;
+    return local;
+  }
+
+  /// Whether this show has anything to resume: a mark on this entry or a
+  /// matching watch-history entry.
+  bool _hasResumePoint(List<Episode> eps) {
+    final store = sl<ResumeStore>();
+    return eps.any(
+          (e) => store.get(widget.item.sourceId, widget.item.url, e.id) != null,
+        ) ||
+        _historyResumeIndex(eps) != null;
   }
 
   /// Resume target for Play (mirrors _DetailViewState._resumeTarget): local
   /// playback first, else the connected tracker's watched count (single-season).
   ({int index, bool hasResume}) _resumeTarget(List<Episode> eps) {
     if (eps.isEmpty) return (index: 0, hasResume: false);
-    final store = sl<ResumeStore>();
-    final hasLocal = eps.any(
-      (e) => store.get(widget.item.sourceId, widget.item.url, e.id) != null,
-    );
-    if (hasLocal) return (index: _resumeIndex(eps), hasResume: true);
+    if (_hasResumePoint(eps)) {
+      return (index: _resumeIndex(eps), hasResume: true);
+    }
     final p = _trackerProgress;
     if (p != null && p > 0 && seasonsOf(eps).length <= 1) {
       for (var j = 0; j < eps.length; j++) {
@@ -449,7 +517,19 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       synopsis: detail.description,
       year: detail.year,
       cast: detail.cast,
+      // The episode the history says the viewer stopped in: start at that
+      // spot when this entry has no resume mark of its own for it.
+      startPosition: _historyStart(episodes, index),
+      startDuration: _history?.duration,
     );
+  }
+
+  /// The history position for episode [index], when the newest history entry
+  /// for this show stopped part-way through that same episode; else null.
+  Duration? _historyStart(List<Episode> episodes, int index) {
+    final h = _history;
+    if (h == null || h.finished) return null;
+    return _historyEpisode(episodes, h) == index ? h.position : null;
   }
 
   Future<void> _openListSheet(MediaDetail detail) async {
@@ -805,12 +885,12 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     final item = widget.item;
     final category = state.category;
     final eps = detail.episodes;
-    final store = sl<ResumeStore>();
     // Kick the (cached, once-per-malId) filler lookup for the FILLER badge.
     _ensureFiller(detail.malId ?? item.malId);
     // Once-per-detail tracker-progress lookup for episode grey-out.
     _maybeFetchTrackerProgress(detail);
 
+    _history = _findHistory(detail.malId ?? item.malId);
     // Resume / play label (mirrors _DetailViewState._buildBody).
     final resume = _resumeTarget(eps);
     final resumeIdx = resume.index;
@@ -819,9 +899,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         detail.type != ProviderType.novel) {
       widget.onPrefetchEpisode?.call(eps[resumeIdx].url);
     }
-    final hasAnyMark = eps.any(
-      (e) => store.get(item.sourceId, item.url, e.id) != null,
-    );
+    final hasAnyMark = _hasResumePoint(eps);
     final episodeNum = eps.isNotEmpty
         ? (eps[resumeIdx].number?.toInt() ?? resumeIdx + 1)
         : 1;
