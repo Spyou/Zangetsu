@@ -6149,4 +6149,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Préchargement & pré-mise en cache';
+
+  @override
+  String get precachePrefetchedLink => 'Pré-cacher le lien préchargé (2–5 s)';
+
+  @override
+  String get precachePrefetchedLinkDescription =>
+      'Mettre en mémoire tampon les premières secondes du flux préchargé pour démarrer quasi instantanément';
+
+  @override
+  String get cacheNextEpisodeEarly =>
+      'Mettre en cache l’épisode suivant tôt (4–10 s)';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage';
 }

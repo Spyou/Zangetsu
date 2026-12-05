@@ -6184,4 +6184,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'الجلب المسبق والتخزين المؤقت';
+
+  @override
+  String get precachePrefetchedLink =>
+      'تخزين مؤقت مسبق للرابط المجلوب (2–5 ثوانٍ)';
+
+  @override
+  String get precachePrefetchedLinkDescription =>
+      'تخزين الثواني الأولى من البث المجلوب مسبقًا ليبدأ التشغيل فور النقر';
+
+  @override
+  String get cacheNextEpisodeEarly =>
+      'تخزين الحلقة التالية مبكرًا (4–10 ثوانٍ)';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      'تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها';
 }

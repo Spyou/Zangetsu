@@ -6148,4 +6148,22 @@ class AppLocalizationsDe extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Vorabruf & Pre-Caching';
+
+  @override
+  String get precachePrefetchedLink =>
+      'Vorabgerufenen Link zwischenspeichern (2–5 s)';
+
+  @override
+  String get precachePrefetchedLinkDescription =>
+      'Die ersten Sekunden eines vorabgerufenen Streams puffern, damit die Wiedergabe sofort startet';
+
+  @override
+  String get cacheNextEpisodeEarly => 'Nächste Episode früh puffern (4–10 s)';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription =>
+      '4–10 Sekunden der nächsten Episode vorab im Hintergrund puffern';
 }

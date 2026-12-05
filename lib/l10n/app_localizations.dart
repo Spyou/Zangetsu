@@ -10629,6 +10629,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloading {percent}%'**
   String ttsDownloadingPercent(int percent);
+
+  /// No description provided for @bufferSectionPrefetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefetch & pre-caching'**
+  String get bufferSectionPrefetch;
+
+  /// No description provided for @precachePrefetchedLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-cache prefetched link (2–5s)'**
+  String get precachePrefetchedLink;
+
+  /// No description provided for @precachePrefetchedLinkDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffer the first few seconds of a prefetched stream so tapping Play starts near-instantly'**
+  String get precachePrefetchedLinkDescription;
+
+  /// No description provided for @cacheNextEpisodeEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache next episode early (4–10s)'**
+  String get cacheNextEpisodeEarly;
+
+  /// No description provided for @cacheNextEpisodeEarlyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Proactively buffer 4–10 seconds of the next episode before it begins'**
+  String get cacheNextEpisodeEarlyDescription;
 }
 
 class _AppLocalizationsDelegate

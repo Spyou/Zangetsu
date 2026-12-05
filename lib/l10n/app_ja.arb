@@ -2862,5 +2862,10 @@
 	"shaderTierHighHeavy": "ハイエンドGPU - より重く、よりシャープ",
 	"closeConfirmDoubleBackLabel": "戻る — 戻るボタンを2回押して終了します",
 	"closeConfirmAskLabel": "最終確認 - 出発前に必ず確認してください",
-	"closeConfirmExitImmediatelyLabel": "すぐに閉じて、すぐに退出してください。"
+	"closeConfirmExitImmediatelyLabel": "すぐに閉じて、すぐに退出してください。",
+	"bufferSectionPrefetch": "先読みと事前キャッシュ",
+	"precachePrefetchedLink": "先読みリンクを事前キャッシュ (2–5秒)",
+	"precachePrefetchedLinkDescription": "先読みしたストリームの最初の数秒をバッファし、再生タップ直後に開始します",
+	"cacheNextEpisodeEarly": "次のエピソードを早めにキャッシュ (4–10秒)",
+	"cacheNextEpisodeEarlyDescription": "次のエピソードが始まる前に4–10秒分を先行バッファします"
 }

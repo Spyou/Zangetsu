@@ -1291,4 +1291,22 @@ class PlaybackPrefs {
       _box.get('autoDownloadSubtitles', defaultValue: true) as bool;
   Future<void> setAutoDownloadSubtitles(bool value) =>
       _box.put('autoDownloadSubtitles', value);
+
+  // ── Link prefetching & pre-caching (all off by default) ───────────────────
+
+
+  /// Buffer a few seconds of the prefetched stream so Play starts faster.
+  bool get precachePrefetchedLink => Hive.isBoxOpen(boxName)
+      ? _box.get('precachePrefetchedLink', defaultValue: false) == true
+      : false;
+  Future<void> setPrecachePrefetchedLink(bool value) =>
+      _box.put('precachePrefetchedLink', value);
+
+
+  /// Also buffer a few seconds of the next episode before it starts.
+  bool get cacheNextEpisodeEarly => Hive.isBoxOpen(boxName)
+      ? _box.get('cacheNextEpisodeEarly', defaultValue: false) == true
+      : false;
+  Future<void> setCacheNextEpisodeEarly(bool value) =>
+      _box.put('cacheNextEpisodeEarly', value);
 }

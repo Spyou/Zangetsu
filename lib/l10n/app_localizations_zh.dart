@@ -5962,6 +5962,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => '预读取与预缓存';
+
+  @override
+  String get precachePrefetchedLink => '预缓存已预读的链接 (2–5秒)';
+
+  @override
+  String get precachePrefetchedLinkDescription => '在后台缓冲已预读流的前几秒，点击播放时几乎立即开始';
+
+  @override
+  String get cacheNextEpisodeEarly => '提前缓存下一集 (4–10秒)';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription => '在下一集开始前主动缓冲 4–10 秒内容';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -10707,4 +10722,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get closeConfirmExitImmediatelyLabel => '直接關閉－立即出口';
+
+  @override
+  String get bufferSectionPrefetch => '預讀取與預快取';
+
+  @override
+  String get precachePrefetchedLink => '預快取已預讀的連結 (2–5秒)';
+
+  @override
+  String get precachePrefetchedLinkDescription => '在背景緩衝已預讀串流的前幾秒，點擊播放時幾乎立即開始';
+
+  @override
+  String get cacheNextEpisodeEarly => '提前快取下一集 (4–10秒)';
+
+  @override
+  String get cacheNextEpisodeEarlyDescription => '在下一集開始前主動緩衝 4–10 秒內容';
 }
