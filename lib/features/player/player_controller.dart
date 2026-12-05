@@ -2331,6 +2331,30 @@ class PlayerCubit extends Cubit<PlayerState> {
             force: true,
           );
           if (sameFirst.isNotEmpty) prefetched = sameFirst;
+        } else if ((prefetched == null || prefetched.isEmpty) &&
+            !switchingEpisode &&
+            ZmodeIds.isZ(epUrl)) {
+          final matchedId = svc.resolvedSourceIdFor(
+            sourceId: sourceId,
+            episodeUrl: epUrl,
+            category: _activeCategory,
+            showUrl: showUrl,
+            allowTorrent: true,
+          );
+          if (matchedId != null && matchedId.isNotEmpty) {
+            final pinnedFirst = await svc.prefetchNextEpisode(
+              sourceId: sourceId,
+              nextEpisodeUrl: epUrl,
+              showUrl: showUrl,
+              category: _activeCategory,
+              availableCategories: availableCategories,
+              activeSourceId: matchedId,
+              allowTorrent: true,
+              allowEarlyCache: false,
+              force: true,
+            );
+            if (pinnedFirst.isNotEmpty) prefetched = pinnedFirst;
+          }
         }
         if (gen != _gen || isClosed) return;
         if (prefetched != null && prefetched.isNotEmpty) {
