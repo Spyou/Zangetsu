@@ -5564,6 +5564,14 @@ class PhonePlayerActivity : Activity() {
         val targetView = dockView ?: playerView
         targetView.setKeepContentOnPlayerReset(true)
         targetView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+        // The FFmpeg video renderer can't connect to a surface the old player
+        // still holds ("already connected"), so with software decode the old
+        // player must let go first. Hardware decode keeps the overlapping swap.
+        val releaseOldFirst = oldPlayer != null && (decoderOverride ?: defaultDecoderMode) == "sw"
+        if (releaseOldFirst) {
+            targetView.player = null
+            runCatching { oldPlayer?.stop(); oldPlayer?.release() }
+        }
         player = newPlayer
         targetView.player = newPlayer
         newPlayer.playWhenReady = true
@@ -5573,7 +5581,7 @@ class PhonePlayerActivity : Activity() {
         sendDiscordPresence()
 
         releaseRetiredPlayer()
-        if (oldPlayer != null) {
+        if (oldPlayer != null && !releaseOldFirst) {
             retiredPlayer = oldPlayer
             handler.removeCallbacks(forceReleaseRetired)
             handler.postDelayed(forceReleaseRetired, 250L)
