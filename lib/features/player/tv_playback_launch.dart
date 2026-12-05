@@ -102,10 +102,10 @@ Future<void> launchTvPlayback({
   List<String> cast = const [],
   bool skipOverlay = false,
 
-  /// Where to start the [startIndex] episode when this source has no resume
-  /// mark for it yet — e.g. the episode was watched under another audio
-  /// category or another entry of the same show, so only the watch history
-  /// knows the position. An existing resume mark always wins.
+  /// Where the watch history says the [startIndex] episode was left. It is
+  /// written as this device's resume mark when there is none (another audio
+  /// version or entry) or when it differs (the episode was played on another
+  /// device since). A mark the viewer set to "watched" by hand is kept.
   Duration? startPosition,
   Duration? startDuration,
 
@@ -471,9 +471,19 @@ Future<void> _seedResumeMark(
   required Duration position,
   required Duration duration,
 }) async {
-  if (resume.get(sourceId, showId, episodeId) != null) return;
+  final mark = resume.get(sourceId, showId, episodeId);
+  if (mark != null) {
+    // A hand-set "watched" stays as the viewer left it.
+    if (mark.markedWatched) return;
+    // Resume marks live on this device only; the watch history syncs. The
+    // TV players write both at the same moment, so the history is never
+    // older than this mark: when they differ, the episode was played on
+    // another device (the phone) since, and the history has the newer spot.
+    if ((mark.position - position).abs() < const Duration(seconds: 5)) return;
+  }
   debugPrint(
-    '[tv-playback] seeding resume mark · $episodeId @ ${position.inSeconds}s',
+    '[tv-playback] seeding resume mark · $episodeId @ ${position.inSeconds}s '
+    '(was ${mark?.position.inSeconds}s)',
   );
   await resume.save(sourceId, showId, episodeId, position, duration);
 }
