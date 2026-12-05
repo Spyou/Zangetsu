@@ -1,8 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/skip_service.dart';
 import 'package:watch_app/features/player/next_up_helpers.dart';
+import 'package:watch_app/l10n/app_localizations.dart';
 import 'package:watch_app/features/player/phone_playback_launch.dart';
 
 void main() {
@@ -168,4 +170,45 @@ void main() {
       );
     });
   });
+
+  testWidgets('palette and strings resolve from initState without throwing',
+      (tester) async {
+    NextUpThemePalette? palette;
+    AppLocalizations? l10n;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: _InitStateProbe(
+          onInit: (context) {
+            palette = nextUpPaletteFor(context);
+            l10n = nextUpL10nFor(context);
+          },
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(palette, isNotNull);
+    expect(l10n, isNotNull);
+    expect(nextUpStringsMap(l10n!), isNotEmpty);
+  });
+}
+
+class _InitStateProbe extends StatefulWidget {
+  const _InitStateProbe({required this.onInit});
+  final void Function(BuildContext context) onInit;
+
+  @override
+  State<_InitStateProbe> createState() => _InitStateProbeState();
+}
+
+class _InitStateProbeState extends State<_InitStateProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
 }

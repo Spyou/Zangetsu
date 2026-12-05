@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/episode.dart';
+import '../../core/locale/locale_controller.dart';
 import '../../core/models/episode_title.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/app_localizations_en.dart';
+import '../../l10n/l10n.dart';
 
 /// Material 3 color palette for the dock-sized Next Episode pill, matching
 /// Zangetsu's active profile / AMOLED / Material You theme.
@@ -179,3 +182,35 @@ Map<String, String> nextUpStringsMap(AppLocalizations l10n) => <String, String>{
   'ready': l10n.nextUpReady,
   'epPrefixTemplate': l10n.nextUpEpisodePrefix('__NUM__'),
 };
+
+// launchPhonePlayback can run from a State.initState (PlayerScreen), where
+// reading Theme or Localizations from the context is an error in debug builds
+// and used to stop the player from opening. These two resolve what the context
+// offers and fall back to the app's own colours and locale.
+
+/// [NextUpThemePalette.resolve], or the app's default palette when the context
+/// can't be read yet.
+NextUpThemePalette nextUpPaletteFor(BuildContext context) {
+  try {
+    return NextUpThemePalette.resolve(context);
+  } catch (_) {
+    return NextUpThemePalette.defaults();
+  }
+}
+
+/// The context's translations, or the app's chosen (else the device's) locale
+/// when the context can't be read yet, else English.
+AppLocalizations nextUpL10nFor(BuildContext context) {
+  try {
+    return context.l10n;
+  } catch (_) {
+    try {
+      return lookupAppLocalizations(
+        LocaleController.locale ??
+            WidgetsBinding.instance.platformDispatcher.locale,
+      );
+    } catch (_) {
+      return AppLocalizationsEn();
+    }
+  }
+}

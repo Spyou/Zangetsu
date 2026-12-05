@@ -553,8 +553,8 @@ Future<bool> launchPhonePlayback({
     forceInitialResume: forceInitialResume,
     onDocked: onDocked,
     onMinimizing: onMinimizing,
-    nextUpPalette: NextUpThemePalette.resolve(context),
-    nextUpStrings: nextUpStringsMap(context.l10n),
+    nextUpPalette: nextUpPaletteFor(context),
+    nextUpStrings: nextUpStringsMap(nextUpL10nFor(context)),
   );
 }
 
