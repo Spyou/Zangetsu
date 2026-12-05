@@ -284,26 +284,49 @@ class RemotePanel extends StatelessWidget {
           dot: state['keyboard'] is Map,
           fit: navFit,
         ),
-      if (onSearchSource != null && browsing && state['searchSource'] is Map)
-        pill(
-          Icons.swap_horiz_rounded,
-          'Source',
-          onSearchSource!,
-          tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
-          fit: navFit,
-        ),
-      if (onSearchFilters != null &&
-          browsing &&
-          remoteSearchFilters(state) != null)
-        pill(
-          Icons.tune_rounded,
-          'Filters',
-          onSearchFilters!,
-          tooltip: 'Filters & Genres',
-          dot: (remoteSearchFilters(state)!['count'] as num? ?? 0) > 0,
-          fit: navFit,
-        ),
     ]);
+
+    // TV Search's own options sit in a chip row above the nav row, styled
+    // like the playback options row, so the nav pills never shift.
+    final searchFilters = browsing ? remoteSearchFilters(state) : null;
+    final searchChipItems = [
+      if (onSearchSource != null && browsing && state['searchSource'] is Map)
+        _Pill(
+          icon: Icons.swap_horiz_rounded,
+          label: 'Source',
+          tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
+          showLabel: labels,
+          height: 40,
+          onTap: onSearchSource,
+        ),
+      if (onSearchFilters != null && searchFilters != null)
+        _Pill(
+          icon: Icons.tune_rounded,
+          label: 'Filters',
+          tooltip: 'Filters & Genres',
+          showLabel: labels,
+          height: 40,
+          dot: (searchFilters['count'] as num? ?? 0) > 0,
+          onTap: onSearchFilters,
+        ),
+    ];
+    final searchChips = searchChipItems.isEmpty
+        ? null
+        : SizedBox(
+            height: 40,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final chip in searchChipItems)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: chip,
+                    ),
+                ],
+              ),
+            ),
+          );
 
     final idleBottom = Row(
       children: [
@@ -559,6 +582,10 @@ class RemotePanel extends StatelessWidget {
                             playingBottom,
                           ]
                         : [
+                            if (searchChips != null) ...[
+                              searchChips,
+                              const SizedBox(height: 8),
+                            ],
                             navPills,
                             const SizedBox(height: 8),
                             idleBottom,
@@ -606,6 +633,7 @@ class RemotePanel extends StatelessWidget {
                     const SizedBox(height: 8),
                     playingBottom,
                   ] else ...[
+                    if (searchChips != null) ...[searchChips, gap],
                     navPills,
                     gap,
                     idleBottom,
