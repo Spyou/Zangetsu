@@ -19,12 +19,11 @@ void main() {
     dir = await Directory.systemTemp.createTemp('ensure-runtime');
     Hive.init(dir.path);
     await Hive.openBox<Map>(ProviderRegistry.boxName);
-    await Hive.box<Map>(
-      ProviderRegistry.boxName,
-    ).put('repo::src', {
+    await Hive.box<Map>(ProviderRegistry.boxName).put('repo::src', {
       'name': 'src',
       'url': 'https://repo.test/src.js',
       'enabled': true,
+      'originRepoUrl': 'repo',
     });
     fetcher = _CountingFetcher();
     loader = _CountingLoader();
@@ -79,10 +78,40 @@ void main() {
     // overlap, so a fresh attempt must still be allowed to run.
     expect(loader.loads, 2);
   });
+
+  test(
+    'startup prioritizes the chosen source and shares its in-flight load',
+    () async {
+      await Hive.box<Map>(ProviderRegistry.boxName).put('repo::other', {
+        'name': 'other',
+        'url': 'https://repo.test/other.js',
+        'originRepoUrl': 'repo',
+      });
+      final r = registry();
+      final home = r.ensureRuntimeLoaded('src');
+      final startup = r.loadAll(preferredSourceId: 'src');
+      expect(await startup, ['repo::src', 'repo::other']);
+      await home;
+      expect(fetcher.requested, ['src', 'other']);
+    },
+  );
+
+  test(
+    'disabling a source during its startup fetch prevents registration',
+    () async {
+      final r = registry();
+      final startup = r.loadAll(preferredSourceId: 'src');
+      expect(fetcher.requested, ['src']);
+      await r.setEnabled('repo::src', false);
+      expect(await startup, isEmpty);
+      expect(loader.loads, 0);
+    },
+  );
 }
 
 class _CountingFetcher implements ProviderJsFetcher {
-  int fetches = 0;
+  final requested = <String>[];
+  int get fetches => requested.length;
 
   @override
   Future<CachedProvider> fetch({
@@ -90,7 +119,7 @@ class _CountingFetcher implements ProviderJsFetcher {
     required String url,
     bool force = false,
   }) async {
-    fetches++;
+    requested.add(name);
     await Future<void>.delayed(const Duration(milliseconds: 10));
     return CachedProvider(
       name: name,

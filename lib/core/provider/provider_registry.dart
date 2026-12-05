@@ -515,6 +515,7 @@ class ProviderRegistry {
   Future<List<String>> loadAll({
     bool force = false,
     Duration? perEntryTimeout,
+    String? preferredSourceId,
   }) async {
     final allEntries = getAllInstalled();
     final enabledEntries = allEntries.where((e) => e.enabled).toList();
@@ -524,15 +525,26 @@ class ProviderRegistry {
     );
     final loaded = <String>[];
     final skipped = <String>[];
-    for (final entry in enabledEntries) {
+    final orderedEntries = preferredSourceId == null
+        ? enabledEntries
+        : [
+            ...enabledEntries.where((e) => e.name == preferredSourceId),
+            ...enabledEntries.where((e) => e.name != preferredSourceId),
+          ];
+    for (final entry in orderedEntries) {
       try {
-        final load = _loadEntryIntoRuntime(entry, force: force);
+        final alreadyLoaded =
+            preferredSourceId != null &&
+            _manager.get(entry.name)?.originRepoUrl == entry.originRepoUrl;
+        final load = force
+            ? _loadEntryIntoRuntime(entry, force: true)
+            : alreadyLoaded
+            ? Future<void>.value()
+            : _loadRegisteredEntry(entry);
         await (perEntryTimeout == null ? load : load.timeout(perEntryTimeout));
         loaded.add(providerKey(entry.originRepoUrl, entry.name));
       } catch (e) {
-        // Includes TimeoutException: a provider whose JS load HANGS (an infinite
-        // loop / flutter_js stall) is skipped rather than trapping the loop — and,
-        // upstream, the splash. A provider that just throws was already skipped.
+        // A stalled provider must not delay the rest of the warmup.
         skipped.add(entry.name);
         debugPrint('[ProviderRegistry] failed to load ${entry.name}: $e');
       }
@@ -573,7 +585,7 @@ class ProviderRegistry {
     final entry = entryFor(sourceId);
     if (entry == null || !entry.enabled) return false;
     try {
-      await _loadEntryIntoRuntime(entry).timeout(timeout);
+      await _loadRegisteredEntry(entry).timeout(timeout);
       return _manager.get(sourceId) != null;
     } catch (e) {
       debugPrint(
@@ -583,9 +595,29 @@ class ProviderRegistry {
     }
   }
 
+  final Map<String, Future<void>> _entryLoads = {};
+
+  Future<void> _loadRegisteredEntry(ProviderRegistryEntry entry) {
+    final key = providerKey(entry.originRepoUrl, entry.name);
+    return _entryLoads[key] ??=
+        _loadEntryIntoRuntime(
+          entry,
+          stillEnabled: () {
+            final current = _box.get(key);
+            return current != null &&
+                current['enabled'] != false &&
+                current['url'] == entry.url &&
+                (current['version'] ?? '1.0.0') == entry.version;
+          },
+        ).whenComplete(() {
+          _entryLoads.remove(key);
+        });
+  }
+
   Future<void> _loadEntryIntoRuntime(
     ProviderRegistryEntry entry, {
     bool force = false,
+    bool Function()? stillEnabled,
   }) async {
     if (entry.isBundled) {
       final js = _bundledJs[entry.name];
@@ -608,11 +640,22 @@ class ProviderRegistry {
       url: entry.url,
       force: force,
     );
+    if (stillEnabled?.call() == false) {
+      throw StateError('Source changed while loading: ${entry.name}');
+    }
     await _manager.load(
       sourceId: entry.name,
       jsSource: cached.jsCode,
       originRepoUrl: entry.originRepoUrl,
       displayName: entry.displayName,
     );
+    if (stillEnabled != null) {
+      final current = _box.get(providerKey(entry.originRepoUrl, entry.name));
+      if ((current == null || current['enabled'] == false) &&
+          _manager.get(entry.name)?.originRepoUrl == entry.originRepoUrl) {
+        _manager.remove(entry.name);
+        throw StateError('Source changed while loading: ${entry.name}');
+      }
+    }
   }
 }

@@ -48,8 +48,10 @@ import 'core/playback/my_list.dart';
 import 'core/playback/history_merge.dart';
 import 'core/playback/resume_store.dart';
 import 'core/playback/watch_history.dart';
+import 'core/provider/provider_registry.dart';
 import 'core/profiles/viewer_profile.dart';
 import 'core/reading/read_history.dart';
+import 'core/repository/source_repository.dart';
 import 'core/state/active_source_cubit.dart';
 import 'core/locale/locale_controller.dart';
 import 'core/zmode/match_store.dart';
@@ -1012,6 +1014,32 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       ),
     );
     _shellRoutePushed = true;
+    if (sl.isRegistered<AppMode>() && !sl<AppMode>().isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !sl.isRegistered<ProviderRegistry>()) return;
+        final registry = sl<ProviderRegistry>();
+        final selected = sl<ActiveSourceCubit>().state;
+        final repo = sl<SourceRepository>();
+        final readyAtStart = repo.hasSource(selected);
+        unawaited(() async {
+          try {
+            await registry.loadAll(
+              preferredSourceId: selected,
+              perEntryTimeout: const Duration(seconds: 6),
+            );
+          } catch (error, stack) {
+            AppLogger.instance.logError(error, stack);
+          }
+          // Screens opened during the warm-up saw a short source list; give
+          // them the full one. Home only reloads if its source wasn't ready.
+          if (!mounted) return;
+          sl<ActiveSourceCubit>().reapplySaved(repo.hasSource);
+          if (!readyAtStart && repo.hasSource(sl<ActiveSourceCubit>().state)) {
+            sl<HomeCubit>().load();
+          }
+        }());
+      });
+    }
     // The shell is up, so a link held since boot can finally navigate without
     // the pushReplacement above throwing its route away.
     markAppShellReady();

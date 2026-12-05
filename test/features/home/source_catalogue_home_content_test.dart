@@ -13,6 +13,8 @@ import 'package:watch_app/core/models/home_section.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/mode/content_mode.dart';
+import 'package:watch_app/core/provider/cloudstream_provider.dart';
+import 'package:watch_app/core/provider/provider_registry.dart';
 import 'package:watch_app/core/repository/source_repository.dart';
 import 'package:watch_app/core/state/active_source_cubit.dart';
 import 'package:watch_app/core/ui/row_skeleton.dart';
@@ -80,6 +82,21 @@ class _StubSourceRepository implements SourceRepository {
 
   @override
   bool hasSource(String id) => loadedSources.any((s) => s.id == id);
+}
+
+class _CatalogueRegistry extends Fake implements ProviderRegistry {
+  @override
+  Set<String> nsfwSourceIds() => {};
+
+  @override
+  List<ProviderRegistryEntry> getAll() => [
+    ProviderRegistryEntry(name: 'source-b', url: '', displayName: 'Source B'),
+    ProviderRegistryEntry(name: 'disabled', url: '', enabled: false),
+  ];
+}
+
+class _CatalogueCloudStreamManager extends CloudStreamManager {
+  void sourcesLoaded() => notifyListeners();
 }
 
 class _NotifyingStremioManager extends StremioManager {
@@ -1002,6 +1019,71 @@ void main() {
     expect(repository.homeCalls.last.sourceId, 'source-b');
     expect(find.text('source-b catalogue'), findsOneWidget);
     expect(activeSource.state, activeBefore);
+  });
+
+  testWidgets('restores a saved catalogue before its provider runtime loads', (
+    tester,
+  ) async {
+    sl.registerSingleton<ProviderRegistry>(_CatalogueRegistry());
+    final repository = _StubSourceRepository(const [
+      (id: 'source-a', name: 'Source A'),
+    ]);
+    final selected = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SourceCatalogueHomeContent(
+              repository: repository,
+              initialSourceId: 'source-b',
+              onSourceSelected: selected.add,
+              sectionBuilder: (section) => Text(section.title),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(selected, ['source-b']);
+    expect(repository.homeCalls.single.sourceId, 'source-b');
+    final picker = tester.widget<DropdownButton<String>>(
+      find.byKey(const ValueKey('source-catalogue-source-picker')),
+    );
+    expect(picker.items!.map((item) => item.value), ['source-a', 'source-b']);
+  });
+
+  testWidgets('restores the saved CloudStream catalogue when it registers', (
+    tester,
+  ) async {
+    final manager = _CatalogueCloudStreamManager();
+    sl.registerSingleton<CloudStreamManager>(manager);
+    addTearDown(manager.dispose);
+    final sources = [(id: 'source-a', name: 'Source A')];
+    final repository = _StubSourceRepository(sources);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SourceCatalogueHomeContent(
+              repository: repository,
+              initialSourceId: 'cs:MovieBox',
+              showSourcePicker: false,
+              sectionBuilder: (section) => Text(section.title),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.homeCalls.single.sourceId, 'source-a');
+
+    sources.add((id: 'cs:MovieBox', name: 'MovieBox'));
+    manager.sourcesLoaded();
+    await tester.pumpAndSettle();
+
+    expect(repository.homeCalls.last.sourceId, 'cs:MovieBox');
+    expect(find.text('cs:MovieBox catalogue'), findsOneWidget);
   });
 
   testWidgets('reports only the selected source and uses Home row rendering', (

@@ -577,10 +577,8 @@ class SourceRepository implements CatalogueRepository {
     return false;
   }
 
-  /// Ensures a JS provider is loaded into the QuickJS runtime so it can be
-  /// searched/resolved. On phone, providers are loaded at boot; on TV, loadAll
-  /// is skipped and providers load on demand. Non-JS sources (CS/Aniyomi/etc.)
-  /// are always available through their native managers.
+  /// Loads an installed JS provider on demand when its runtime isn't ready.
+  /// Non-JS sources (CS/Aniyomi/etc.) use their native managers.
   ///
   /// Returns true if the provider is now available (was already loaded or
   /// loaded successfully). Returns false on timeout or failure — callers
@@ -641,13 +639,9 @@ class SourceRepository implements CatalogueRepository {
   /// [_providerFor], but gives a JS provider that is not in the runtime yet a
   /// chance to load before we give up on it.
   ///
-  /// On phone every provider is loaded at boot, so this costs nothing —
-  /// [ensureSourceLoaded] returns straight away for a provider already in the
-  /// runtime and for every non-JS ecosystem. On TV `loadAll` is skipped and
-  /// providers load on demand, so opening a title before anything else had
-  /// touched its source (straight into a show from Continue Watching, rather
-  /// than via the home rail) threw `Provider not loaded` for a source that was
-  /// installed the whole time.
+  /// [ensureSourceLoaded] returns straight away for loaded providers and
+  /// native sources. Home and title opening also work while the phone warms
+  /// the remaining JS providers in the background.
   ///
   /// A source that still will not load falls through to [_providerFor] and
   /// throws exactly as it did before.

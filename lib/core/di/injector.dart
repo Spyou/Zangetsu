@@ -905,65 +905,6 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // legacy `bundled://` entries left by older installs, then load the
   // repo-installed providers persisted from previous launches.
   await registry.purgeBundled();
-  // Load repo-installed JS providers into the runtime. Bounded so a provider
-  // whose JS HANGS (flutter_js can deadlock) can't trap the splash — the
-  // reported "stuck on the splash for minutes":
-  //   • per-entry cap → one bad source is skipped, never fatal to the rest;
-  //   • total cap → if the whole step is still running (e.g. a runtime
-  //     deadlock), boot NOW and let the rest finish in the BACKGROUND, then
-  //     restore the saved active source + refresh Home so their content shows
-  //     without a relaunch.
-  // Normal boots load in ~1-2s, well under both caps, so this is a no-op there.
-  void onProviderLoadFinished() {
-    void apply() {
-      if (sl.isRegistered<ActiveSourceCubit>()) {
-        sl<ActiveSourceCubit>().reapplySaved(
-          (id) => manager.installedIds.contains(id),
-        );
-      }
-      // Metadata home on TV loads from AniList/TMDB — no JS providers needed.
-      // Reloading here after a slow background loadAll only blocks toggles.
-      if (!isTv &&
-          sl.isRegistered<HomeCubit>() &&
-          sl.isRegistered<SourceRepository>() &&
-          sl<SourceRepository>().hasSource(sl<ActiveSourceCubit>().state)) {
-        sl<HomeCubit>().load();
-      }
-    }
-
-    apply();
-  }
-
-  Future<void> loadProviders() async {
-    final providerLoad = registry.loadAll(
-      perEntryTimeout: const Duration(seconds: 6),
-    );
-    providerLoad.whenComplete(onProviderLoadFinished);
-    await providerLoad.timeout(
-      const Duration(seconds: 8),
-      onTimeout: () {
-        debugPrint(
-          '[boot] provider load exceeded 8s — booting now; '
-          'remaining providers finish in the background',
-        );
-        return const <String>[];
-      },
-    );
-  }
-
-  // Phone: load every enabled provider during splash (same as always). TV:
-  // skip loadAll — metadata Home/search never touch JS, and hanging sources
-  // (miruro, uhdmovies, …) freeze the isolate for their timeout each.
-  // Playback still loads a source on demand via ensureRuntimeLoaded.
-  if (!isTv) {
-    await loadProviders();
-  } else {
-    debugPrint(
-      '[boot] TV detected — skipping loadAll; '
-      'providers load on demand via ensureRuntimeLoaded',
-    );
-  }
-
   // Push every saved per-provider settings row into the runtime so the
   // first provider call sees the user's choices. Strip the repoUrl prefix
   // off the composite key → sourceId.
@@ -1110,20 +1051,18 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
 
   // Global cubit so any widget can read/write the active source id and
   // descendants can react via BlocBuilder/BlocListener. Persists the pick to a
-  // Hive box and restores it on launch, validated against the providers that
-  // actually loaded (so a removed/disabled source falls back to allanime).
+  // Hive box and restores it on launch. On phones, installed JS sources
+  // can be selected before their runtime has loaded.
   await ActiveSourceCubit.init();
   sl.registerSingleton<ActiveSourceCubit>(
     ActiveSourceCubit(
       box: Hive.box(ActiveSourceCubit.boxName),
-      // Valid ids = JS providers + LNReader novel sources (both load on the
-      // boot path — lnrManager.installedSources is synchronous). CloudStream,
-      // Aniyomi and Mihon load off the boot path, so a saved `cs:`/`ani:`/
-      // `mihon:` active source is restored a moment later via reapplySaved
-      // rather than being in this initial set. lnr had neither, so a saved
-      // novel source fell back to allanime on every restart — include it here.
+      // CloudStream, Aniyomi and Mihon can restore the saved pick later via
+      // reapplySaved as their extensions register.
       valid: {
-        ...manager.installedIds,
+        if (!isTv)
+          for (final entry in registry.getAllInstalled())
+            if (entry.enabled) entry.name,
         ...csManager.all.map((p) => p.sourceId),
         ...lnrManager.installedSources.map((s) => s.id),
         ...mangayomiManager.all.map((p) => p.sourceId),
@@ -1203,11 +1142,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // registering it costs nothing but makes the toggle instant.
   await registerZangetsuMode(sl);
 
-  // TV never started loadAll above. Reapply the saved active source once the
-  // shell is up (CloudStream/Aniyomi may still land later via their microtasks).
+  // TV loads JS providers on demand. Reapply any source already available
+  // when its shell opens.
   if (isTv) {
     _deferredAppleTvBoot = () async {
-      onProviderLoadFinished();
+      sl<ActiveSourceCubit>().reapplySaved(
+        (id) => manager.installedIds.contains(id),
+      );
     };
     tvosProvidersReady = true;
   }

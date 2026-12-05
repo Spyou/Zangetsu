@@ -246,14 +246,16 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   }
 
   void _selectHomeCatalogueSource(String sourceId) {
-    if (sourceId == _sourceCatalogueSourceId) return;
+    final mode = sl<ContentModeCubit>().state;
+    if (sourceId == _sourceCatalogueSourceId &&
+        sourceId == HomeCataloguePrefs.sourceIdFor(mode)) {
+      return;
+    }
     setState(() {
       _sourceCatalogueSourceId = sourceId;
       _sourceCatalogueSections = const [];
     });
-    unawaited(
-      HomeCataloguePrefs.setSourceIdFor(sl<ContentModeCubit>().state, sourceId),
-    );
+    unawaited(HomeCataloguePrefs.setSourceIdFor(mode, sourceId));
   }
 
   void _setSourceCatalogueSections(List<HomeSection> sections) {
@@ -1119,7 +1121,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
           mode: contentMode,
           onSourceSelected: (sourceId) {
             _sourceCatalogueSourceId = sourceId;
-            if (HomeCataloguePrefs.sourceIdFor(contentMode) != sourceId) {
+            if (HomeCataloguePrefs.sourceIdFor(contentMode) == null) {
               unawaited(
                 HomeCataloguePrefs.setSourceIdFor(contentMode, sourceId),
               );
