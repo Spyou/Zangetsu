@@ -65,6 +65,10 @@ class DartStreamPrecache implements StreamPrecacheBackend {
   static const int maxNextBytes = 8 * 1024 * 1024;
   static const int maxTotalBytes = 12 * 1024 * 1024;
   static const Duration entryTtl = Duration(minutes: 2);
+  static const Duration nextEntryTtl = Duration(minutes: 45);
+
+  static Duration ttlForSlot(PrecacheSlot slot) =>
+      slot == PrecacheSlot.next ? nextEntryTtl : entryTtl;
 
   final Map<PrecacheSlot, _PrecacheJob> _jobs = {};
   final LinkedHashMap<String, _CachedStreamEntry> _entriesByKey =
@@ -104,7 +108,7 @@ class DartStreamPrecache implements StreamPrecacheBackend {
     final key = entryKey(source.url, source.headers);
     final entry = _entriesByKey[key];
     if (entry == null) return null;
-    if (DateTime.now().difference(entry.createdAt) > entryTtl) {
+    if (DateTime.now().difference(entry.createdAt) > ttlForSlot(entry.slot)) {
       _removeEntry(key);
       return null;
     }
@@ -427,7 +431,8 @@ class DartStreamPrecache implements StreamPrecacheBackend {
           : rawToken;
       final entry = _entriesByToken[token];
       if (entry == null ||
-          DateTime.now().difference(entry.createdAt) > entryTtl) {
+          DateTime.now().difference(entry.createdAt) >
+              ttlForSlot(entry.slot)) {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
         return;
@@ -556,7 +561,10 @@ class DartStreamPrecache implements StreamPrecacheBackend {
   }) {
     final now = DateTime.now();
     final expired = _entriesByKey.entries
-        .where((e) => now.difference(e.value.createdAt) > entryTtl)
+        .where(
+          (e) =>
+              now.difference(e.value.createdAt) > ttlForSlot(e.value.slot),
+        )
         .map((e) => e.key)
         .toList();
     for (final k in expired) {

@@ -879,6 +879,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     Player targetPlayer, {
     bool muted = false,
     int? cacheSecsOverride,
+    bool isStandby = false,
   }) async {
     final p = targetPlayer.platform;
     if (p is NativePlayer) {
@@ -920,10 +921,14 @@ class PlayerCubit extends Cubit<PlayerState> {
         );
         await p.setProperty('af', _audioFilterChain());
         await p.setProperty('audio-pitch-correction', 'yes');
-        await _applyShader(p);
-        await _applyColorProfile(p);
+        if (!isStandby) {
+          await _applyShader(p);
+          await _applyColorProfile(p);
+        }
       } catch (_) {}
-      unawaited(_setupSubtitleFonts(p));
+      if (!isStandby) {
+        unawaited(_setupSubtitleFonts(p));
+      }
     }
   }
 
@@ -1195,12 +1200,6 @@ class PlayerCubit extends Cubit<PlayerState> {
             idx + 1 < episodes.length &&
             triggerNext) {
           _prefetchedNextForIndex = idx;
-          final nextTarget = nextAutoplayIndex(
-            currentIndex: idx,
-            episodes: episodes,
-            fillerEps: _fillerEps,
-            autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
-          );
           final canPrefetchNext =
               !sl.isRegistered<PlaybackPrefs>() ||
               sl<PlaybackPrefs>().prefetchNextEpisode;
@@ -1254,14 +1253,41 @@ class PlayerCubit extends Cubit<PlayerState> {
               sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
             }
           }
-          if (nextTarget != null &&
-              !localOnly &&
+        }
+        // Stage 2: spin up the standby MPV decoder only near outro / last 45s
+        // so active playback never suffers early codec/GPU/RAM contention.
+        if (_standbyPreparedForIndex != idx &&
+            idx + 1 < episodes.length &&
+            triggerNext) {
+          final durMs = _lastDur.inMilliseconds;
+          final countdownSecs = sl.isRegistered<PlaybackPrefs>()
+              ? sl<PlaybackPrefs>().nextEpisodeCountdownSeconds
+              : 10;
+          final triggerMs = resolveOutroTriggerMs(
+            skips: _skips,
+            durationMs: durMs,
+            countdownSeconds: countdownSecs,
+          );
+          final nearOutro = (triggerMs != null &&
+                  p.inMilliseconds + 15000 >= triggerMs) ||
+              (durMs > 0 && p.inMilliseconds + 45000 >= durMs);
+          final canPrepareStandby = !localOnly &&
               roomRole == RoomRole.none &&
               (!sl.isRegistered<PlaybackPrefs>() ||
                   sl<PlaybackPrefs>().autoplayNext ||
                   sl<PlaybackPrefs>().showNextEpisodePopup ||
-                  sl<PlaybackPrefs>().cacheNextEpisodeEarly)) {
-            unawaited(prepareNextEpisodeForSwap(nextTarget));
+                  sl<PlaybackPrefs>().cacheNextEpisodeEarly);
+          if (nearOutro && canPrepareStandby) {
+            _standbyPreparedForIndex = idx;
+            final nextTarget = nextAutoplayIndex(
+              currentIndex: idx,
+              episodes: episodes,
+              fillerEps: _fillerEps,
+              autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
+            );
+            if (nextTarget != null) {
+              unawaited(prepareNextEpisodeForSwap(nextTarget));
+            }
           }
         }
       }),
@@ -2299,6 +2325,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     skipsRevision.value++;
     _autoSkipped.clear(); // new episode → its OP/ED may auto-skip again
     _prefetchedNextForIndex = -1; // re-arm next-episode prefetch for the new ep
+    _standbyPreparedForIndex = -1;
     _subApplied = false; // restore the remembered subtitle for the new episode
     _manualSubtitleSelection = false;
     _autoSubDlTried = false; // re-arm keyless auto-download for the new episode
@@ -2747,6 +2774,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<void> switchSource(VideoSource s) {
     if (s.url != state.active?.url) {
       _prefetchedNextForIndex = -1;
+      _standbyPreparedForIndex = -1;
       disposeStandby();
       if (sl.isRegistered<PlaybackPrefetchService>()) {
         unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
@@ -3964,6 +3992,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   // following episode's stream is already resolved when binge-advancing. Tracks
   // the index it fired for so it re-arms whenever the episode/index changes.
   int _prefetchedNextForIndex = -1;
+  int _standbyPreparedForIndex = -1;
   List<SkipInterval> get currentSkips => _skips;
 
   // ── Standby MPV Player + VideoController for 4–10s Zero-Cut Swap ─────────
@@ -4129,14 +4158,18 @@ class PlayerCubit extends Cubit<PlayerState> {
       sourceLabel: label,
     );
 
-    final standby = sl<MpvPlayerPool>().acquire(
-      libass: sl<PlaybackPrefs>().styledSubtitles,
-    );
-    _standbyPlayer = standby;
-    _standbyController = _buildVideoController(standby);
-
     try {
-      await _configureMpvPlayer(standby, muted: true, cacheSecsOverride: 6);
+      final standby = sl<MpvPlayerPool>().acquire(
+        libass: sl<PlaybackPrefs>().styledSubtitles,
+      );
+      _standbyPlayer = standby;
+      _standbyController = _buildVideoController(standby);
+      await _configureMpvPlayer(
+        standby,
+        muted: true,
+        cacheSecsOverride: 6,
+        isStandby: true,
+      );
       if (isClosed || sGen != _standbyGen) return;
       if (_player.state.buffering && !_standbySwapPending) {
         _setStandbyPausedForActiveBuffering(true);
@@ -4367,6 +4400,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     skipsRevision.value++;
     _autoSkipped.clear();
     _prefetchedNextForIndex = -1;
+    _standbyPreparedForIndex = -1;
     _subApplied = false;
     _manualSubtitleSelection = false;
     _autoSubDlTried = false;
@@ -4412,6 +4446,9 @@ class PlayerCubit extends Cubit<PlayerState> {
       unawaited(
         newPlat.setProperty('demuxer-max-back-bytes', bufPrefs.bufferMaxBackBytes).catchError((_) {}),
       );
+      unawaited(_applyShader(newPlat).catchError((_) {}));
+      unawaited(_applyColorProfile(newPlat).catchError((_) {}));
+      unawaited(_setupSubtitleFonts(newPlat).catchError((_) {}));
     }
 
     await newPlayer.setVolume(sl<PlaybackPrefs>().volumeBoost.toDouble());
@@ -4488,7 +4525,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     }
   }
 
-  void _disposeOutgoingPlayerNow() {
+  void _disposeOutgoingPlayerNow({bool immediate = false}) {
     _outgoingDisposeTimer?.cancel();
     _outgoingDisposeTimer = null;
     final p = _outgoingPlayer;
@@ -4496,8 +4533,16 @@ class PlayerCubit extends Cubit<PlayerState> {
     _outgoingVideoController = null;
     if (!isClosed) outgoingRevision.value++;
     if (p != null) {
-      unawaited(p.stop().catchError((_) {}));
-      unawaited(p.dispose().catchError((_) {}));
+      void teardown() {
+        unawaited(p.stop().catchError((_) {}));
+        unawaited(p.dispose().catchError((_) {}));
+      }
+
+      if (immediate || isClosed) {
+        teardown();
+      } else {
+        Future<void>.delayed(const Duration(milliseconds: 64), teardown);
+      }
     }
   }
 
@@ -5116,7 +5161,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     _toastTimer?.cancel();
     _discordPauseTimer?.cancel();
     disposeStandby();
-    _disposeOutgoingPlayerNow();
+    _disposeOutgoingPlayerNow(immediate: true);
     // Stop any active torrent stream + delete its buffered pieces.
     unawaited(_stopTorrent().catchError((_) {}));
     if (sl.isRegistered<PlaybackPrefetchService>()) {

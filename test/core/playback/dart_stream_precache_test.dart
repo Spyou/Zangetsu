@@ -84,6 +84,15 @@ void main() {
       // Cancel drops entry immediately.
       await DartStreamPrecache.instance.cancel(PrecacheSlot.title);
       expect(DartStreamPrecache.instance.playbackUrlFor(source), isNull);
+
+      expect(
+        DartStreamPrecache.ttlForSlot(PrecacheSlot.next),
+        greaterThan(DartStreamPrecache.ttlForSlot(PrecacheSlot.title)),
+      );
+      expect(
+        DartStreamPrecache.ttlForSlot(PrecacheSlot.next),
+        const Duration(minutes: 45),
+      );
     },
   );
 }
