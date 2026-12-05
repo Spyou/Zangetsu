@@ -277,6 +277,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   /// entry first, else the same MAL id. Titles are not trusted: a remake or
   /// a live-action version shares the name but not the episodes.
   void _loadHistory(int? malId) {
+    if (!_historyStale && malId == _historyMalId) return;
     _historyStale = false;
     _historyMalId = malId;
     _history = null;
@@ -537,6 +538,9 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       startPosition: _historyStart(episodes, index),
       startDuration: _history?.duration,
     );
+    // The play just written new history: read it again on the next build.
+    _historyStale = true;
+    if (mounted) setState(() {});
   }
 
   /// The history position for episode [index], when the newest history entry
