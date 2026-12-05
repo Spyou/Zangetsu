@@ -25,9 +25,9 @@ class NextUpPreloadState {
 /// Dock-sized Material 3 Full-Pill Next Episode countdown card.
 ///
 /// Solid matte [NextUpThemePalette.surfaceContainerHigh], `1dp` `outlineVariant`
-/// border, `999dp` pill radius, `2dp` bottom countdown progress line, `28dp`
-/// circular thumbnail, 3-line deduplicated metadata stack, and `24dp` Play +
-/// `22dp` tonal Cancel buttons. Strictly no blur and no background poster art.
+/// `2dp` bottom countdown progress line, `36dp` circular thumbnail, 3-line
+/// deduplicated metadata stack, and `28dp` Play + `26dp` tonal Cancel buttons.
+/// Strictly no blur and no background poster art.
 class NextUpPopup extends StatelessWidget {
   const NextUpPopup({
     super.key,
@@ -41,7 +41,7 @@ class NextUpPopup extends StatelessWidget {
     this.showTitle,
     this.coverFallback,
     this.coverHeaders,
-    this.maxWidth = 212,
+    this.maxWidth = 256,
   });
 
   final Episode? episode;
@@ -60,7 +60,7 @@ class NextUpPopup extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = NextUpThemePalette.resolve(context);
-    final width = math.min(212.0, math.max(168.0, maxWidth));
+    final width = math.min(256.0, math.max(180.0, maxWidth));
     final thumbUrl = (episode?.thumbnail?.trim().isNotEmpty ?? false)
         ? episode!.thumbnail!.trim()
         : (coverFallback?.trim() ?? '');
@@ -76,7 +76,7 @@ class NextUpPopup extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: SizedBox(
         width: width,
-        height: 52,
+        height: 60,
         child: Material(
           color: palette.surfaceContainerHigh,
           elevation: 6,
@@ -92,13 +92,13 @@ class NextUpPopup extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 5, 8, 7),
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
                   child: Row(
                     children: [
                       ClipOval(
                         child: Container(
-                          width: 28,
-                          height: 28,
+                          width: 36,
+                          height: 36,
                           color: palette.surfaceContainerHighest,
                           child: thumbUrl.isNotEmpty
                               ? CachedNetworkImage(
@@ -122,7 +122,7 @@ class NextUpPopup extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: palette.primary,
                                 height: 1.15,
@@ -131,25 +131,25 @@ class NextUpPopup extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 0.5),
+                            const SizedBox(height: 1),
                             Text(
                               titleText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: palette.onSurface,
                                 height: 1.15,
                               ),
                             ),
-                            const SizedBox(height: 0.5),
+                            const SizedBox(height: 1),
                             Text(
                               statusText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w400,
                                 color: palette.onSurfaceVariant,
                                 height: 1.15,
@@ -166,8 +166,8 @@ class NextUpPopup extends StatelessWidget {
                           behavior: HitTestBehavior.opaque,
                           onTap: onPlayNow,
                           child: Container(
-                            width: 24,
-                            height: 24,
+                            width: 28,
+                            height: 28,
                             decoration: BoxDecoration(
                               color: palette.primary,
                               shape: BoxShape.circle,
@@ -176,7 +176,7 @@ class NextUpPopup extends StatelessWidget {
                             child: const Icon(
                               Icons.play_arrow_rounded,
                               color: Colors.white,
-                              size: 16,
+                              size: 18,
                             ),
                           ),
                         ),
@@ -189,8 +189,8 @@ class NextUpPopup extends StatelessWidget {
                           behavior: HitTestBehavior.opaque,
                           onTap: onDismiss,
                           child: Container(
-                            width: 22,
-                            height: 22,
+                            width: 26,
+                            height: 26,
                             decoration: BoxDecoration(
                               color: palette.surfaceContainerHighest,
                               shape: BoxShape.circle,
@@ -203,7 +203,7 @@ class NextUpPopup extends StatelessWidget {
                             child: Icon(
                               Icons.close_rounded,
                               color: palette.onSurface.withValues(alpha: 0.82),
-                              size: 13,
+                              size: 15,
                             ),
                           ),
                         ),

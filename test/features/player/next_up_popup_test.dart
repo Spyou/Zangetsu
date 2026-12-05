@@ -51,8 +51,8 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
 
     final size = tester.getSize(find.byType(NextUpPopup));
-    expect(size.width, 212.0);
-    expect(size.height, 44.0);
+    expect(size.width, 256.0);
+    expect(size.height, 60.0);
 
     await tester.tap(find.byIcon(Icons.play_arrow_rounded));
     await tester.pump();

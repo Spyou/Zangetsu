@@ -3355,7 +3355,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildNextUpPill({double maxWidth = 212}) {
+  Widget _buildNextUpPill({double maxWidth = 256}) {
     final targetIdx = _upNextTargetIndex >= 0
         ? _upNextTargetIndex
         : (_upNextIndex() ?? (_c.state.currentIndex + 1));
@@ -3791,8 +3791,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               !widget.isMovie
           ? (_) => _buildNextUpPill(
               maxWidth: (MediaQuery.sizeOf(context).width - 24).clamp(
-                168.0,
-                212.0,
+                180.0,
+                256.0,
               ),
             )
           : null,
@@ -5260,10 +5260,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       child: _buildNextUpPill(
                         maxWidth: _portraitMode
                             ? (MediaQuery.sizeOf(context).width - 32.0).clamp(
-                                168.0,
-                                212.0,
+                                180.0,
+                                256.0,
                               )
-                            : 212.0,
+                            : 256.0,
                       ),
                     ),
 
