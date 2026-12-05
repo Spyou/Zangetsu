@@ -562,6 +562,19 @@ Future<bool> launchPhonePlayback({
 ///
 /// Resolution and persistence stay in Dart; the Activity is only a player.
 /// Only one player is on screen at a time, so plain statics hold the session.
+/// Same-server next-episode resolving and picking is for Stremio only (its
+/// bingeGroup means the same release at the same quality), and only while
+/// next-episode prefetch is on. Every other source resolves and picks exactly
+/// as it did before: `_resolveSources` and `_pickSource`.
+@visibleForTesting
+bool useSameServerNext({
+  required String sourceId,
+  required String episodeUrl,
+  required bool prefetchOn,
+}) =>
+    prefetchOn &&
+    (sourceId == stremioSourceId || StremioRef.isRef(episodeUrl));
+
 class PhoneNativePlayer {
   static const _ch = MethodChannel('zangetsu/phone_player');
   static ({Widget content, VoidCallback restore})? Function()? _onDocked;
@@ -2218,6 +2231,15 @@ class PhoneNativePlayer {
     return raw is Map ? raw.cast<String, dynamic>() : null;
   }
 
+  static bool _sameServerNext(String epUrl) =>
+      sl.isRegistered<PlaybackPrefetchService>() &&
+      sl.isRegistered<PlaybackPrefs>() &&
+      useSameServerNext(
+        sourceId: _sourceId,
+        episodeUrl: epUrl,
+        prefetchOn: sl<PlaybackPrefs>().prefetchNextEpisode,
+      );
+
   static bool _canPollZmodeUrl(String url, String category) {
     if (!ZmodeIds.isZ(url)) return true;
     if (!sl.isRegistered<PlaybackResolver>()) return false;
@@ -2335,7 +2357,7 @@ class PhoneNativePlayer {
           sources = downloaded;
         } else if (index != _lastPlayingIndex &&
             _lastPlayingIndex >= 0 &&
-            sl.isRegistered<PlaybackPrefetchService>()) {
+            _sameServerNext(epUrl)) {
           final svc = sl<PlaybackPrefetchService>();
           final prev = _predecessorFor(index, category);
           sources =
@@ -2382,7 +2404,7 @@ class PhoneNativePlayer {
     final src0 = seed != null
         ? prepared.first
         : pendingPick ??
-              (sl.isRegistered<PlaybackPrefetchService>()
+              (_sameServerNext(epUrl)
                   ? sl<PlaybackPrefetchService>().pickPredictedSource(
                       sources: prepared,
                       sourceId: _sourceId,
@@ -2480,7 +2502,7 @@ class PhoneNativePlayer {
     if (session != _sessionId || category != _category) return null;
     if (downloaded != null && downloaded.isNotEmpty) {
       raw = downloaded;
-    } else if (sl.isRegistered<PlaybackPrefetchService>()) {
+    } else if (_sameServerNext(tvEpisodeUrl(ep.url, category))) {
       final svc = sl<PlaybackPrefetchService>();
       final nextUrl = tvEpisodeUrl(ep.url, category);
       raw =
@@ -2517,7 +2539,7 @@ class PhoneNativePlayer {
     }
     final predecessor = prev.source;
     final picked =
-        (sl.isRegistered<PlaybackPrefetchService>()
+        (_sameServerNext(tvEpisodeUrl(ep.url, category))
             ? sl<PlaybackPrefetchService>().pickPredictedSource(
                 sources: prepared,
                 sourceId: _sourceId,

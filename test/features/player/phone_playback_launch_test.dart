@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
+import 'package:watch_app/core/stremio/stremio_provider.dart' show stremioSourceId;
+import 'package:watch_app/core/stremio/stremio_ref.dart';
 import 'package:watch_app/core/tracker/tracker.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
 import 'package:watch_app/features/player/phone_playback_launch.dart';
@@ -865,6 +867,57 @@ void main() {
           fetch: () async => [(lang: '', url: '  ')],
         ),
         isNull,
+      );
+    });
+  });
+
+  group('useSameServerNext', () {
+    test('Stremio follows the same server while prefetch is on', () {
+      expect(
+        useSameServerNext(
+          sourceId: stremioSourceId,
+          episodeUrl: 'x',
+          prefetchOn: true,
+        ),
+        isTrue,
+      );
+      expect(
+        useSameServerNext(
+          sourceId: 'other',
+          episodeUrl: StremioRef(
+            installationId: 'a',
+            type: 'series',
+            itemId: 'tt1',
+            videoId: 'tt1:1:2',
+          ).encode(),
+          prefetchOn: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('every other source keeps the normal pick', () {
+      for (final id in ['allanime', 'zm', 'cs:Some', 'ani:12', 'mihon:x']) {
+        expect(
+          useSameServerNext(
+            sourceId: id,
+            episodeUrl: 'https://x/ep/2',
+            prefetchOn: true,
+          ),
+          isFalse,
+          reason: id,
+        );
+      }
+    });
+
+    test('with prefetch off nothing uses it, Stremio included', () {
+      expect(
+        useSameServerNext(
+          sourceId: stremioSourceId,
+          episodeUrl: 'x',
+          prefetchOn: false,
+        ),
+        isFalse,
       );
     });
   });
