@@ -8,6 +8,9 @@ abstract final class TvShellTab {
   static const int home = 0;
   static const int search = 1;
 
+  /// The My List tab.
+  static const int myList = 2;
+
   /// How far the shell insets its pages from the left so they clear the
   /// collapsed dock (its icon strip plus a small gap). Pages that draw a
   /// full-screen backdrop reach back this far to run under the dock.

@@ -230,8 +230,60 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
     _refresh(kind);
   }
 
+  /// The words under the TV list, saying what pinning does.
+  Widget _footnote() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+    child: Text(
+      'Move a source to keep it where you put it. Everything else is '
+      'sorted by what has actually worked for you. A title pinned from '
+      'its own Detail screen ignores this list.',
+      style: AppText.caption.copyWith(color: AppColors.textTertiary),
+    ),
+  );
+
+  /// The "Unpin all" button, lined up under the list.
+  Widget _unpinRow() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 6, 0, 0),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: _resetButton(ZKind.anime),
+    ),
+  );
+
+  /// TV: one lazy list, so only the rows on screen are built. With a few
+  /// hundred sources the old column built every row before the page could
+  /// show, which held the screen for about a second.
+  Widget _tvBody() {
+    final list = _sources;
+    final rows = list.isEmpty ? 1 : list.length;
+    final extra = _hasPins ? 3 : 2; // cap card + footnote (+ unpin)
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 36),
+      itemCount: rows + extra,
+      itemBuilder: (context, i) {
+        if (i == 0) return _capControl(ZKind.anime);
+        final r = i - 1;
+        if (r < rows) {
+          if (list.isEmpty) return _section(ZKind.anime, list);
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, r == 0 ? 14 : 0, 16, 0),
+            child: _tvRow(ZKind.anime, list[r], r, list.length),
+          );
+        }
+        return r == rows ? _footnote() : _unpinRow();
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_isTv) {
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: settingsAppBar('Source Priority'),
+        body: _tvBody(),
+      );
+    }
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: settingsAppBar('Source Priority'),
@@ -544,7 +596,10 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
             // above), and it must not tell anyone to raise a number that is
             // already at its maximum. Dragging one up works at every setting,
             // so that is the action it names.
-            'Auto Resolve stops here · drag one up to use it',
+            // TV has no dragging: rows move with their arrows.
+            _isTv
+                ? 'Auto Resolve stops here · move one up to use it'
+                : 'Auto Resolve stops here · drag one up to use it',
             style: AppText.caption.copyWith(
               color: AppColors.accent.withValues(alpha: 0.9),
               fontSize: 10.5,
@@ -589,7 +644,15 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
         scale: 1.0,
         semanticLabel: semanticLabel,
         onTap: onTap,
-        child: child,
+        // Dark icon on the white focused pill, so the − / + stays visible.
+        builder: (focused) => Padding(
+          padding: const EdgeInsets.all(5),
+          child: Icon(
+            icon,
+            size: 19,
+            color: focused ? Colors.black : AppColors.textTertiary,
+          ),
+        ),
       );
     }
     return Semantics(
@@ -682,12 +745,16 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
       scale: 1.0,
       semanticLabel: semanticLabel,
       onTap: enabled ? onTap : () {},
-      child: Padding(
+      // The focused pill is white, so the arrow goes dark on it; a white
+      // arrow on the white pill left an empty blob.
+      builder: (focused) => Padding(
         padding: const EdgeInsets.all(6),
         child: Icon(
           icon,
           size: 22,
-          color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
+          color: focused
+              ? Colors.black
+              : (enabled ? AppColors.textPrimary : AppColors.textTertiary),
         ),
       ),
     );

@@ -300,7 +300,10 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   final _keyboardFocus = FocusScopeNode(
     debugLabel: 'tv-search-keyboard',
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+    // Arrows stop at the page's edges. Looping made Down on the last row
+    // jump back up to the keyboard, and Up on the keyboard drop to the
+    // bottom of the page.
+    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop,
   );
 
   @override
@@ -671,8 +674,10 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
                   ),
                 ),
                 const SizedBox(height: 5),
-                SizedBox(
+                // Inset so the focus outline never touches the text.
+                Container(
                   height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
                     title,
                     maxLines: 2,
@@ -1275,9 +1280,17 @@ class _TvSearchInputScreenState extends State<TvSearchInputScreen>
   /// soft colour wash from the current title's art.
   Widget _inlineBody(BuildContext context) {
     final hasQuery = _query.isNotEmpty;
+    // Opened on its own route (Schedule searches a title this way) there is
+    // no side menu beside it: keep the same distance from the screen edge.
+    final ownRoute = ModalRoute.canPopOf(context) ?? false;
     final content = SingleChildScrollView(
       // Same gap from the dock as the row titles on Home.
-      padding: const EdgeInsets.fromLTRB(12, 22, 28, 16),
+      padding: EdgeInsets.fromLTRB(
+        ownRoute ? 120 : 12,
+        22,
+        ownRoute ? 44 : 28,
+        16,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

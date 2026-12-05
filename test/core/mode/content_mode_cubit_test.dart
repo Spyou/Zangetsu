@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart' show sl;
 import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/core/mode/content_mode_cubit.dart';
@@ -52,6 +53,18 @@ void main() {
 
     final reloaded = await ContentModeCubit.create(active);
     expect(reloaded.state, ContentMode.manga);
+  });
+
+  test('the TV always starts in anime, even with manga saved', () async {
+    await ActiveSourceCubit.init();
+    final active = ActiveSourceCubit(box: Hive.box(ActiveSourceCubit.boxName));
+    final cubit = await ContentModeCubit.create(active);
+    await cubit.setMode(ContentMode.manga);
+
+    sl.registerSingleton<AppMode>(AppMode(isTv: true));
+    addTearDown(() => sl.unregister<AppMode>());
+    final reloaded = await ContentModeCubit.create(active);
+    expect(reloaded.state, ContentMode.anime);
   });
 
   // Also pins the C.3 ordering trap: the outgoing source must be captured

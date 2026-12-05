@@ -124,73 +124,120 @@ class TvSearchTintArt {
   int get hashCode => url.hashCode;
 }
 
-/// The search pages' backdrop, drawn like Home's: the current
-/// [TvSearchTint] art across the whole page, tinted and fading smoothly into
-/// the page from the left and from below, crossfading when the title changes.
+/// The search pages' backdrop, drawn like Home's.
+///
+/// On the Search page the current [TvSearchTint] art sits in the top-right
+/// of the screen and fades smoothly into the page towards the left and the
+/// bottom, the same shape as Home's backdrop, with no tint over the rest of
+/// the screen. Option pages drawn over it, like Sources and Filters & Genres
+/// ([dimmed]), show the art across the whole screen with a light fake blur
+/// (decoded small and stretched, no blur filter) under a see-through dark
+/// layer, so it still shows through. Crossfades when the title changes.
 ///
 /// Only this widget rebuilds when the art changes.
 class TvSearchBackdropTint extends StatelessWidget {
   /// Creates the backdrop.
   const TvSearchBackdropTint({super.key, this.dimmed = false});
 
-  /// Darkens the picture (still sharp) so option pages drawn over it, like
-  /// Sources and Filters & Genres, stay readable on bright art.
+  /// Draws the softened, darker full-screen version for option pages.
   final bool dimmed;
 
   /// How far the backdrop reaches past the search page into the TV shell's
   /// top and right padding, the same as Home's backdrop.
   static const double bleed = 24;
 
+  /// Share of the screen's width and height the art covers on Search, the
+  /// same as Home's backdrop.
+  static const double _artWidth = 0.72;
+  static const double _artHeight = 0.72;
+
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth;
-          final h = box.maxHeight;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: AppColors.bg),
-              // The art fills the whole page, so it never stops at a hard
-              // edge partway down.
-              _LoadedBackdrop(width: w, height: h),
-              // An even tint over all of it keeps light text readable on
-              // bright art; option pages get a deeper one.
-              ColoredBox(
-                color: AppColors.bg.withValues(alpha: dimmed ? 0.62 : 0.42),
-              ),
-              // Eased fades from the left (behind the keyboard and labels)
-              // and towards the bottom (behind the rows), with no visible
-              // line where they end.
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: _easedFade(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      from: 0.72,
-                      until: 0.62,
-                    ),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: _easedFade(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      from: 0.8,
-                      until: 0.65,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+        builder: (context, box) => dimmed
+            ? _blurred(box.maxWidth, box.maxHeight)
+            : _homeStyle(box.maxWidth, box.maxHeight),
       ),
+    );
+  }
+
+  /// Search: the art top-right, faded into the page like Home.
+  Widget _homeStyle(double w, double h) {
+    final artW = w * _artWidth;
+    final artH = h * _artHeight;
+    // The fade is solid up to just past the art's left edge, so the art
+    // never shows a straight cut where it starts.
+    final edge = 1 - _artWidth + 0.01;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: AppColors.bg),
+        Positioned(
+          top: 0,
+          right: 0,
+          width: artW,
+          height: artH,
+          child: _LoadedBackdrop(width: artW, height: artH),
+        ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  AppColors.bg,
+                  AppColors.bg,
+                  AppColors.bg.withValues(alpha: 0.82),
+                  AppColors.bg.withValues(alpha: 0),
+                ],
+                stops: [0.0, edge, edge + 0.1, 0.66],
+              ),
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppColors.bg.withValues(alpha: 0),
+                  AppColors.bg.withValues(alpha: 0.95),
+                  AppColors.bg,
+                ],
+                stops: const [0.3, 0.62, 0.75],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Option pages: the whole screen, lightly blurred and dimmed.
+  Widget _blurred(double w, double h) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: AppColors.bg),
+        _LoadedBackdrop(width: w, height: h, blur: true),
+        ColoredBox(color: AppColors.bg.withValues(alpha: 0.5)),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: _easedFade(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                from: 0.6,
+                until: 0.55,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -224,10 +271,17 @@ const int _kSoftArtHeight = 28;
 /// has loaded, so the previous backdrop stays up while the next one loads
 /// instead of the page going blank or showing a placeholder.
 class _LoadedBackdrop extends StatefulWidget {
-  const _LoadedBackdrop({required this.width, required this.height});
+  const _LoadedBackdrop({
+    required this.width,
+    required this.height,
+    this.blur = false,
+  });
 
   final double width;
   final double height;
+
+  /// Shows the art lightly blurred (option pages).
+  final bool blur;
 
   @override
   State<_LoadedBackdrop> createState() => _LoadedBackdropState();
@@ -282,6 +336,7 @@ class _LoadedBackdropState extends State<_LoadedBackdrop> {
       widget.width,
       widget.height,
       MediaQuery.devicePixelRatioOf(context),
+      blur: widget.blur,
     ).resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener(
       (_, _) {
@@ -312,6 +367,7 @@ class _LoadedBackdropState extends State<_LoadedBackdrop> {
               art: art,
               width: widget.width,
               height: widget.height,
+              blur: widget.blur,
             ),
     );
   }
@@ -326,11 +382,16 @@ class _BackdropArt extends StatelessWidget {
     required this.art,
     required this.width,
     required this.height,
+    this.blur = false,
   });
 
   final TvSearchTintArt art;
   final double width;
   final double height;
+
+  /// Decodes the art at a quarter of the screen's height and stretches it
+  /// back up: a light blur with no blur filter, cheap on weak TVs.
+  final bool blur;
 
   /// The image for [art] in a [width] x [height] box, the same one the
   /// backdrop draws, so loading it ahead fills the image cache for the draw.
@@ -338,16 +399,19 @@ class _BackdropArt extends StatelessWidget {
     TvSearchTintArt art,
     double width,
     double height,
-    double dpr,
-  ) {
+    double dpr, {
+    bool blur = false,
+  }) {
     final soft = art.coverOnly;
     return ResizeImage(
       // Asked from TMDB at the size the screen needs, not the 4K original.
       nativeCoverProvider(
-        tvArtUrl(art.url, soft ? 100 : width * dpr),
+        tvArtUrl(art.url, soft ? 100 : (blur ? 780 : width * dpr)),
         art.headers,
       ),
-      height: soft ? _kSoftArtHeight : (height * dpr).round(),
+      height: soft
+          ? _kSoftArtHeight
+          : (height * dpr / (blur ? 4 : 1)).round(),
     );
   }
 
@@ -356,7 +420,7 @@ class _BackdropArt extends StatelessWidget {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final soft = art.coverOnly;
     return Image(
-      image: providerFor(art, width, height, dpr),
+      image: providerFor(art, width, height, dpr, blur: blur),
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,

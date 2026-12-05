@@ -145,4 +145,45 @@ void main() {
     expect(await lookup.latest('ep', 'dub'), const [first, later]);
     await lookup.dispose();
   });
+
+  test('waits for dub links when the first batch is only sub', () async {
+    const sub = VideoSource(
+      url: 'https://example.com/sub',
+      quality: '1080p',
+      kind: AudioKind.sub,
+    );
+    const dub = VideoSource(
+      url: 'https://example.com/dub',
+      quality: '1080p',
+      kind: AudioKind.dub,
+    );
+    final lookup = TvProgressiveSources(
+      (url, category) => Stream.value(const [sub]),
+      poll: (url, category) async => const [sub, dub],
+    );
+
+    final picked = await lookup.first('zm://anime/mal:1/ep/1', 'dub');
+    expect(picked.any((s) => s.kind == AudioKind.dub), isTrue);
+    await lookup.dispose();
+  });
+
+  test('stops waiting for dub after the time limit', () async {
+    const sub = VideoSource(
+      url: 'https://example.com/sub',
+      quality: '1080p',
+      kind: AudioKind.sub,
+    );
+    final lookup = TvProgressiveSources(
+      (url, category) => Stream.value(const [sub]),
+      poll: (url, category) async => const [sub],
+    );
+
+    final picked = await lookup.first(
+      'zm://anime/mal:1/ep/1',
+      'dub',
+      dubWait: const Duration(milliseconds: 50),
+    );
+    expect(picked, const [sub]);
+    await lookup.dispose();
+  });
 }

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
+
+/// Whether this is the TV build; false when no [AppMode] is set up.
+bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
 /// "45 s", "150 s", "1200 s": the buffer sliders always read in seconds.
 String formatBufferSeconds(int secs) => '$secs s';
@@ -162,7 +166,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     required ValueChanged<double> onChangeEnd,
   }) {
     final divisions = ((max - min) / step).round().clamp(1, 100000);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Directionality(
         textDirection: TextDirection.ltr,
@@ -184,28 +188,40 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
                 _valueBadge(format(value), enabled: enabled),
               ],
             ),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: AppColors.accent,
-                thumbColor: AppColors.accent,
-                inactiveTrackColor: AppColors.hairline,
-                overlayColor: AppColors.accentSoft,
-                trackHeight: 4,
+            // On the TV a remote has no touch: Up/Down must move between rows
+            // and only Left/Right change the value. Flutter's slider does that
+            // in directional navigation mode; otherwise Up/Down adjust it and
+            // focus can never leave the slider.
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                navigationMode: _isTv
+                    ? NavigationMode.directional
+                    : MediaQuery.navigationModeOf(context),
               ),
-              child: Slider(
-                value: value.clamp(min, max),
-                min: min,
-                max: max,
-                divisions: divisions,
-                label: format(value),
-                onChanged: enabled ? onChanged : null,
-                onChangeEnd: enabled ? onChangeEnd : null,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: AppColors.accent,
+                  thumbColor: AppColors.accent,
+                  inactiveTrackColor: AppColors.hairline,
+                  overlayColor: AppColors.accentSoft,
+                  trackHeight: 4,
+                ),
+                child: Slider(
+                  value: value.clamp(min, max),
+                  min: min,
+                  max: max,
+                  divisions: divisions,
+                  label: format(value),
+                  onChanged: enabled ? onChanged : null,
+                  onChangeEnd: enabled ? onChangeEnd : null,
+                ),
               ),
             ),
           ],
         ),
       ),
     );
+    return _isTv ? _TvSliderFrame(child: row) : row;
   }
 
   Widget _bufferSlider({
@@ -477,4 +493,42 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
       ),
     );
   }
+}
+
+/// TV only: outlines a slider row while its slider has focus, the same way
+/// settings rows show focus. A bare slider shows almost nothing on focus, so
+/// the remote gave no sign of which slider Left/Right would change.
+class _TvSliderFrame extends StatefulWidget {
+  const _TvSliderFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TvSliderFrame> createState() => _TvSliderFrameState();
+}
+
+class _TvSliderFrameState extends State<_TvSliderFrame> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (f) {
+      if (f != _focused) setState(() => _focused = f);
+    },
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: _focused ? AppColors.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _focused ? AppColors.accent : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: widget.child,
+    ),
+  );
 }

@@ -8,6 +8,13 @@ import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/prefs/source_lang_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_action_chip.dart';
+import '../../core/tv/tv_back_button.dart';
+import '../../core/tv/tv_focusable.dart';
+import '../../core/tv/tv_list_focusable.dart';
+import '../../core/tv/tv_row_list_nav.dart';
+import '../../core/tv/tv_text_field.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/states.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
@@ -19,6 +26,8 @@ import 'sources_ui.dart';
 
 import '../../core/models/source_pref.dart';
 import '../../l10n/l10n.dart';
+
+part 'mangayomi_sources_screen_tv.dart';
 
 class MangayomiSourcesScreen extends StatefulWidget {
   const MangayomiSourcesScreen({super.key});
@@ -75,12 +84,17 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     setState(() => _query = query);
   }
 
-  MangayomiContentType? get _typeFilter => switch (_typeIndex) {
-    1 => MangayomiContentType.video,
-    2 => MangayomiContentType.manga,
-    3 => MangayomiContentType.novel,
-    _ => null,
-  };
+  /// Whether this is the TV app, which only lists video extensions.
+  bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+
+  MangayomiContentType? get _typeFilter => _isTv
+      ? MangayomiContentType.video
+      : switch (_typeIndex) {
+          1 => MangayomiContentType.video,
+          2 => MangayomiContentType.manga,
+          3 => MangayomiContentType.novel,
+          _ => null,
+        };
 
   Set<String> _presentLangs() => presentLangCodes([
     for (final item in _manager.installed) item.source,
@@ -96,6 +110,68 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
         : (_langPrefs.enabled ?? defaultSourceLangs());
     if (enabled == null) return true;
     return sourceLangVisible(source.language, enabled, offered: offered);
+  }
+
+  /// Whether [source] passes the type and language filters and the search.
+  bool _sourceMatches(MangayomiSource source, Set<String> offered) =>
+      _sourceVisible(source, offered) &&
+      sourceSearchMatches(_query, source.name, source.language);
+
+  /// Installed sources that match the search, enabled languages and type
+  /// filter, in the manager's order.
+  List<InstalledMangayomiSource> _visibleInstalled() {
+    var installed = _manager.installed
+        .where(
+          (item) => sourceSearchMatches(
+            _query,
+            item.source.name,
+            item.source.language,
+          ),
+        )
+        .toList();
+    if (_langPrefs != null) {
+      installed = visibleInstalledSources(
+        installed,
+        _langPrefs.enabled ?? defaultSourceLangs(),
+        pkgOf: (item) => item.source.name,
+        langOf: (item) => item.source.language,
+      );
+    }
+    final type = _typeFilter;
+    if (type != null) {
+      installed = installed
+          .where((item) => item.source.contentType == type)
+          .toList();
+    }
+    return installed;
+  }
+
+  /// Repositories to list: every one that failed to load, plus (when a
+  /// filter or search is on) only those holding a matching source.
+  List<Uri> _visibleRepositories(Set<String> offered) {
+    final filtered =
+        _query.isNotEmpty || _typeFilter != null || _langPrefs != null;
+    return _manager.repositories.where((repository) {
+      if (_errors.containsKey(repository)) return true;
+      if (!filtered) return true;
+      // Only repos that actually hold matching sources — a Streaming-only
+      // repo otherwise leaks into the Manga/Novel tabs (and the other way
+      // around) with nothing but a "no sources here" card.
+      return _manager
+          .catalogueFor(repository)
+          .any((source) => _sourceMatches(source, offered));
+    }).toList();
+  }
+
+  /// The line under a repository's name: its extension count and types, or
+  /// a load failure.
+  String _repositorySummary(Object? error, List<MangayomiSource> allSources) {
+    if (error != null) return 'Failed to load';
+    final sourceTypes = allSources
+        .map((source) => _contentType(source.contentType))
+        .toSet();
+    return '${allSources.length} extensions'
+        '${sourceTypes.isEmpty ? '' : ' · ${sourceTypes.join(', ')}'}';
   }
 
   void _pickLanguages(bool isTv) {
@@ -138,75 +214,83 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   }
 
   Future<void> _addRepository() async {
-    final typeIndex = await showModalBottomSheet<int>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Add repository')),
-            for (final (index, label, icon) in [
-              (1, 'Anime', Icons.play_circle_outline_rounded),
-              (2, 'Manga', Icons.menu_book_rounded),
-              (3, 'Novel', Icons.auto_stories_rounded),
-            ])
-              ListTile(
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.pop(context, index),
+    // The TV only takes anime repositories, so it skips the type picker.
+    final typeIndex = _isTv
+        ? 1
+        : await showModalBottomSheet<int>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ListTile(title: Text('Add repository')),
+                  for (final (index, label, icon) in [
+                    (1, 'Anime', Icons.play_circle_outline_rounded),
+                    (2, 'Manga', Icons.menu_book_rounded),
+                    (3, 'Novel', Icons.auto_stories_rounded),
+                  ])
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(label),
+                      onTap: () => Navigator.pop(context, index),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
-    );
+            ),
+          );
     if (typeIndex == null || !mounted) return;
     var repositoryUrl = '';
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          'Add ${switch (typeIndex) {
-            1 => 'Anime',
-            2 => 'Manga',
-            _ => 'Novel',
-          }} repository',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Paste the matching index link. Each category is saved separately.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              onChanged: (value) => repositoryUrl = value.trim(),
-              decoration: InputDecoration(
-                labelText: 'HTTPS repository URL',
-                hintText: switch (typeIndex) {
-                  1 => 'https://example.com/anime_index.json',
-                  2 => 'https://example.com/manga_index.json',
-                  _ => 'https://example.com/novel_index.json',
-                },
+    final value = _isTv
+        ? await showDialog<String>(
+            context: context,
+            builder: (_) => const _MangayomiTvAddRepoDialog(),
+          )
+        : await showDialog<String>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(
+                'Add ${switch (typeIndex) {
+                  1 => 'Anime',
+                  2 => 'Manga',
+                  _ => 'Novel',
+                }} repository',
               ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Paste the matching index link. Each category is saved separately.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    onChanged: (value) => repositoryUrl = value.trim(),
+                    decoration: InputDecoration(
+                      labelText: 'HTTPS repository URL',
+                      hintText: switch (typeIndex) {
+                        1 => 'https://example.com/anime_index.json',
+                        2 => 'https://example.com/manga_index.json',
+                        _ => 'https://example.com/novel_index.json',
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, repositoryUrl),
+                  child: const Text('Add'),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, repositoryUrl),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+          );
     if (value == null || value.isEmpty) return;
     try {
       final repository = Uri.parse(value);
@@ -246,25 +330,34 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   }
 
   Future<void> _removeRepository(Uri url) async {
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove repository?'),
-        content: const Text(
-          'Installed sources stay on this device. Only this repository entry is removed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
+    final remove = _isTv
+        ? await AppDialog.confirm(
+            context,
+            title: 'Remove repository?',
+            message:
+                'Installed sources stay on this device. Only this repository entry is removed.',
+            confirmLabel: 'Remove',
+            destructive: true,
+          )
+        : await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Remove repository?'),
+              content: const Text(
+                'Installed sources stay on this device. Only this repository entry is removed.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Remove'),
+                ),
+              ],
+            ),
+          );
     if (remove != true) return;
     try {
       await _manager.removeRepository(url);
@@ -296,7 +389,26 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (sheetContext) => prefs.isEmpty
+        builder: (sheetContext) => prefs.isEmpty && _isTv
+            // TV: a D-pad Back button in place of the app bar's.
+            ? Scaffold(
+                backgroundColor: AppColors.bg,
+                body: SafeArea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TvBackHeader(title: source.name),
+                      Expanded(
+                        child: EmptyState(
+                          icon: Icons.tune,
+                          message: sheetContext.l10n.thisSourceHasNoSettings,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : prefs.isEmpty
             // Same shape as the other providers' settings screen: open the
             // screen, with "no settings" as its body — never a snackbar that
             // looks like a load failure.
@@ -322,25 +434,34 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   }
 
   Future<void> _uninstall(String key) async {
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Uninstall source?'),
-        content: const Text(
-          'This removes its downloaded extension code. Saved list and history entries stay.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Uninstall'),
-          ),
-        ],
-      ),
-    );
+    final remove = _isTv
+        ? await AppDialog.confirm(
+            context,
+            title: 'Uninstall source?',
+            message:
+                'This removes its downloaded extension code. Saved list and history entries stay.',
+            confirmLabel: 'Uninstall',
+            destructive: true,
+          )
+        : await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Uninstall source?'),
+              content: const Text(
+                'This removes its downloaded extension code. Saved list and history entries stay.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Uninstall'),
+                ),
+              ],
+            ),
+          );
     if (remove != true) return;
     await _install(key, () => _manager.uninstall(key));
   }
@@ -352,6 +473,9 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   @override
   Widget build(BuildContext context) {
     final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+    // TV has its own D-pad page. Not const, so every setState here (manager
+    // changes, installs, search) reaches it.
+    if (isTv) return _MangayomiTvView(host: this);
     final offeredLangs = _presentLangs();
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -382,36 +506,40 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
           : sourcesFab(onPressed: _addRepository, label: 'Add repository'),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: TabBar(
-                controller: _typeTabs,
-                onTap: (index) => setState(() => _typeIndex = index),
-                dividerColor: Colors.transparent,
-                dividerHeight: 0,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(
-                  color: AppColors.accentSoft,
-                  borderRadius: BorderRadius.circular(12),
+          // The TV is video-only, so it has no All/Streaming/Manga/Novel row.
+          if (!isTv)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                labelColor: AppColors.accent,
-                unselectedLabelColor: AppColors.textSecondary,
-                labelStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
-                overlayColor: WidgetStateProperty.all(Colors.transparent),
-                tabs: const [
-                  Tab(height: 40, text: 'All'),
-                  Tab(height: 40, text: 'Streaming'),
-                  Tab(height: 40, text: 'Manga'),
-                  Tab(height: 40, text: 'Novel'),
-                ],
+                child: TabBar(
+                  controller: _typeTabs,
+                  onTap: (index) => setState(() => _typeIndex = index),
+                  dividerColor: Colors.transparent,
+                  dividerHeight: 0,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    color: AppColors.accentSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  labelColor: AppColors.accent,
+                  unselectedLabelColor: AppColors.textSecondary,
+                  labelStyle: AppText.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overlayColor: WidgetStateProperty.all(Colors.transparent),
+                  tabs: const [
+                    Tab(height: 40, text: 'All'),
+                    Tab(height: 40, text: 'Streaming'),
+                    Tab(height: 40, text: 'Manga'),
+                    Tab(height: 40, text: 'Novel'),
+                  ],
+                ),
               ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: SourcesSearchField(
@@ -447,12 +575,13 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
       return SourceUpdatesTab(
         items: [
           for (final source in _manager.updates)
-            SourceUpdateItem(
-              id: source.key,
-              name: source.name,
-              detail: 'v${installedVersion[source.key]} → v${source.version}',
-              apply: () => _manager.install(source),
-            ),
+            if (!_isTv || source.contentType == MangayomiContentType.video)
+              SourceUpdateItem(
+                id: source.key,
+                name: source.name,
+                detail: 'v${installedVersion[source.key]} → v${source.version}',
+                apply: () => _manager.install(source),
+              ),
         ],
       );
     },
@@ -830,7 +959,13 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     );
   }
 
-  Widget _sourceTile(MangayomiSource source, {required Widget trailing}) {
+  /// One source's icon, name (with an NSFW badge), type and language, with
+  /// [trailing] actions at the end. The TV page passes a larger [iconSize].
+  Widget _sourceTile(
+    MangayomiSource source, {
+    required Widget trailing,
+    double iconSize = 30,
+  }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       child: Row(
@@ -838,6 +973,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: SourceIconTile(
+              size: iconSize,
               name: source.name,
               icon: source.iconUrl?.toString(),
             ),

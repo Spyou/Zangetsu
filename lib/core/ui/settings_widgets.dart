@@ -21,6 +21,10 @@ PreferredSizeWidget settingsAppBar(
 }) {
   final tvBack = showBack && _isTvDevice();
   return AppBar(
+    // TV settings lists don't clip (the focus outline paints outside a row),
+    // so rows scrolled up would show through a clear bar. Paint it solid.
+    backgroundColor: _isTvDevice() ? AppColors.bg : null,
+    surfaceTintColor: _isTvDevice() ? Colors.transparent : null,
     titleSpacing: tvBack ? 8 : (showBack ? 4 : 16),
     automaticallyImplyLeading: showBack && !tvBack && onBack == null,
     toolbarHeight: tvBack ? 72 : kToolbarHeight,

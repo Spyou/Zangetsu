@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_marquee_text.dart';
 import 'glass_pad.dart';
 import 'remote_filters_sheet.dart';
 import 'remote_prefs.dart';
@@ -118,6 +119,11 @@ class RemotePanel extends StatelessWidget {
       double.infinity,
     );
     final position = ((state['positionMs'] as num?)?.toDouble() ?? 0).clamp(
+      0.0,
+      duration,
+    );
+    // How far the TV has loaded ahead; older TV builds don't send it.
+    final buffered = ((state['bufferedMs'] as num?)?.toDouble() ?? 0).clamp(
       0.0,
       duration,
     );
@@ -278,26 +284,49 @@ class RemotePanel extends StatelessWidget {
           dot: state['keyboard'] is Map,
           fit: navFit,
         ),
-      if (onSearchSource != null && browsing && state['searchSource'] is Map)
-        pill(
-          Icons.swap_horiz_rounded,
-          'Source',
-          onSearchSource!,
-          tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
-          fit: navFit,
-        ),
-      if (onSearchFilters != null &&
-          browsing &&
-          remoteSearchFilters(state) != null)
-        pill(
-          Icons.tune_rounded,
-          'Filters',
-          onSearchFilters!,
-          tooltip: 'Filters & Genres',
-          dot: (remoteSearchFilters(state)!['count'] as num? ?? 0) > 0,
-          fit: navFit,
-        ),
     ]);
+
+    // TV Search's own options sit in a chip row above the nav row, styled
+    // like the playback options row, so the nav pills never shift.
+    final searchFilters = browsing ? remoteSearchFilters(state) : null;
+    final searchChipItems = [
+      if (onSearchSource != null && browsing && state['searchSource'] is Map)
+        _Pill(
+          icon: Icons.swap_horiz_rounded,
+          label: 'Source',
+          tooltip: 'Search source: ${(state['searchSource'] as Map)['name']}',
+          showLabel: labels,
+          height: 40,
+          onTap: onSearchSource,
+        ),
+      if (onSearchFilters != null && searchFilters != null)
+        _Pill(
+          icon: Icons.tune_rounded,
+          label: 'Filters',
+          tooltip: 'Filters & Genres',
+          showLabel: labels,
+          height: 40,
+          dot: (searchFilters['count'] as num? ?? 0) > 0,
+          onTap: onSearchFilters,
+        ),
+    ];
+    final searchChips = searchChipItems.isEmpty
+        ? null
+        : SizedBox(
+            height: 40,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final chip in searchChipItems)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: chip,
+                    ),
+                ],
+              ),
+            ),
+          );
 
     final idleBottom = Row(
       children: [
@@ -330,17 +359,15 @@ class RemotePanel extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    // Long show and episode names scroll sideways instead
+                    // of being cut off.
+                    TvMarqueeText(
                       state['title'] as String? ?? '',
                       style: AppText.title.copyWith(fontSize: 15),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
+                    TvMarqueeText(
                       state['episodeLabel'] as String? ?? '',
                       style: AppText.caption,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -359,6 +386,7 @@ class RemotePanel extends StatelessWidget {
             height: 22,
             child: _ControlSlider(
               value: position,
+              buffered: buffered,
               max: duration > 0 ? duration : 1,
               label: 'Playback position',
               onEnd: (v) => command('seek', {'positionMs': v.round()}),
@@ -554,6 +582,10 @@ class RemotePanel extends StatelessWidget {
                             playingBottom,
                           ]
                         : [
+                            if (searchChips != null) ...[
+                              searchChips,
+                              const SizedBox(height: 8),
+                            ],
                             navPills,
                             const SizedBox(height: 8),
                             idleBottom,
@@ -601,6 +633,7 @@ class RemotePanel extends StatelessWidget {
                     const SizedBox(height: 8),
                     playingBottom,
                   ] else ...[
+                    if (searchChips != null) ...[searchChips, gap],
                     navPills,
                     gap,
                     idleBottom,
@@ -1547,10 +1580,15 @@ class _ControlSlider extends StatefulWidget {
     required this.max,
     required this.label,
     required this.onEnd,
+    this.buffered,
   });
 
   /// Current value from the receiver and the slider's upper bound.
   final double value, max;
+
+  /// How far the TV has loaded, drawn as a lighter band ahead of [value];
+  /// null draws no band (the volume slider).
+  final double? buffered;
 
   /// Accessibility name.
   final String label;
@@ -1570,12 +1608,17 @@ class _ControlSliderState extends State<_ControlSlider> {
     label: widget.label,
     child: SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 2,
+        // Thicker on the seek bar so the buffered band reads at a glance.
+        trackHeight: widget.buffered != null ? 4 : 2,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+        secondaryActiveTrackColor: AppColors.textPrimary.withValues(
+          alpha: 0.6,
+        ),
       ),
       child: Slider(
         value: (drag ?? widget.value).clamp(0, widget.max),
+        secondaryTrackValue: widget.buffered?.clamp(0, widget.max),
         max: widget.max,
         onChanged: (v) => setState(() => drag = v),
         onChangeEnd: (v) {

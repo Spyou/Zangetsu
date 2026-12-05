@@ -73,6 +73,7 @@ enum _AvatarAction { changeProfile, logOut }
 
 const int _kRailItemCount = 6;
 const int _kMyListRailItem = 2;
+const int _kSettingsRailItem = 5;
 
 List<_RailItem> _railItems(BuildContext context) {
   final l = context.l10n;
@@ -335,6 +336,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   /// open reliably wherever focus lands.
   void _openRailOnLeft() {
     final pf = FocusManager.instance.primaryFocus;
+    // A Settings sub-page is not a top-level page: Back leads out of it, and
+    // only the main Settings page reaches the side menu.
+    if (_index == _kSettingsRailItem && shellBackIntercepted.value) {
+      pf?.focusInDirection(TraversalDirection.left);
+      return;
+    }
     final r = pf?.rect;
     if (r == null) {
       _openRail();
@@ -351,7 +358,12 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       }
     }
     if (hasLeftInRow) {
-      pf?.focusInDirection(TraversalDirection.left);
+      // The node found to the left may not be reachable (off screen, or
+      // outside the page's own focus scope). If no move was made, this was
+      // the row's left edge after all. Use the call's result: the focus
+      // change itself only lands a microtask later.
+      final moved = pf?.focusInDirection(TraversalDirection.left) ?? false;
+      if (!moved) _openRail();
     } else {
       _openRail();
     }
@@ -505,6 +517,11 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
       focusNode: _navNodes[i],
       variant: TvFocusVariant.none,
       semanticLabel: item.label,
+      // Open the page on OK's release. Opening on the press moved focus to the
+      // page's first item while OK was still down, and that item (My List
+      // card, Settings row) took the release as its own press: it played the
+      // last show or opened a settings page.
+      waitForKeyUp: true,
       onTap: () => _onItemSelected(i),
       // A soft rounded pill behind the focused entry (and a
       // fainter one behind the current page) while the drawer is open.

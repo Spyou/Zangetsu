@@ -88,6 +88,9 @@ void main() {
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         textScaler: TextScaler.linear(textScale),
+        // Long names scroll in a loop; with animations off they rest, so
+        // pumpAndSettle can finish.
+        disableAnimations: true,
         padding: insets,
         viewPadding: insets,
       ),

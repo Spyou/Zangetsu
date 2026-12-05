@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
 import 'package:hive/hive.dart';
 
 import '../models/episode.dart';
@@ -21,6 +22,7 @@ import 'base_provider.dart';
 import 'cf_solve_needed.dart';
 import 'link_patience.dart';
 import 'cs_repo_url.dart';
+import '../app_mode.dart';
 
 /// Native MethodChannel bridging to the CloudStream plugin host. All methods
 /// are async, Android-only, and return JSON-shaped collections. Every call is
@@ -1812,9 +1814,15 @@ class CloudStreamManager extends ChangeNotifier {
       final n = (m['name'] ?? '').toString();
       if (n.isNotEmpty) nameCounts[n] = (nameCounts[n] ?? 0) + 1;
     }
+    final isTv =
+        GetIt.instance.isRegistered<AppMode>() &&
+        GetIt.instance<AppMode>().isTv;
     for (final m in entries) {
       final name = (m['name'] ?? '').toString();
       if (name.isEmpty) continue;
+      // The TV only plays video. Comic-site plugins that call themselves
+      // Anime would otherwise be tried by Auto Resolve and open a comic page.
+      if (isTv && _isComicSite((m['mainUrl'] ?? '').toString())) continue;
       final types = <String>[];
       final rawTypes = m['types'];
       if (rawTypes is List) {
@@ -1872,4 +1880,13 @@ class CloudStreamManager extends ChangeNotifier {
     }
     return null;
   }
+}
+
+/// Plugins for comic sites that declare a video type (Comix says Anime).
+const _kComicHosts = {'comix.to'};
+
+/// Whether [mainUrl] is one of [_kComicHosts] or a subdomain of one.
+bool _isComicSite(String mainUrl) {
+  final host = Uri.tryParse(mainUrl)?.host.toLowerCase() ?? '';
+  return _kComicHosts.any((h) => host == h || host.endsWith('.$h'));
 }

@@ -31,6 +31,14 @@ class SourcesState extends Equatable {
   final String? notice;
   final int noticeSeq;
 
+  // The maps below are worked out once per state and kept here: every row
+  // of the Sources lists asks for them, and rebuilding them for each row
+  // made a list of a hundred-plus providers crawl on a TV. A state never
+  // changes, so the first answer stays right.
+  static final _installedV = Expando<Map<String, String>>('installedVersions');
+  static final _manifestV = Expando<Map<String, String>>('manifestVersions');
+  static final _manifestLogos = Expando<Map<String, String>>('manifestLogos');
+
   /// Composite keys (`providerKey(repoUrl, sourceId)`) of every installed
   /// entry — drives the Repos tab's Install / Installed pill state.
   Set<String> get installedKeys => installed
@@ -38,14 +46,14 @@ class SourcesState extends Equatable {
       .toSet();
 
   /// Installed version per composite key.
-  Map<String, String> get installedVersions => {
+  Map<String, String> get installedVersions => _installedV[this] ??= {
     for (final e in installed)
       ProviderRegistry.providerKey(e.originRepoUrl, e.name): e.version,
   };
 
   /// The latest manifest version advertised per composite key, across all
   /// tracked repos.
-  Map<String, String> get manifestVersions => {
+  Map<String, String> get manifestVersions => _manifestV[this] ??= {
     for (final repo in repos)
       for (final s in repo.sources)
         ProviderRegistry.providerKey(repo.url, s.id): s.version,
@@ -59,6 +67,8 @@ class SourcesState extends Equatable {
   /// the field existed would otherwise never get an icon. Built the same way
   /// as [manifestVersions], off the repos already parsed into this state.
   Map<String, String> get manifestLogos {
+    final cached = _manifestLogos[this];
+    if (cached != null) return cached;
     final out = <String, String>{};
     for (final repo in repos) {
       for (final s in repo.sources) {
@@ -68,7 +78,7 @@ class SourcesState extends Equatable {
         }
       }
     }
-    return out;
+    return _manifestLogos[this] = out;
   }
 
   /// Whether the installed source at [key] has a newer version available in
@@ -81,8 +91,7 @@ class SourcesState extends Equatable {
   }
 
   /// Composite keys (in any repo) that have an update available.
-  Set<String> get updatableKeys =>
-      installedKeys.where(hasUpdate).toSet();
+  Set<String> get updatableKeys => installedKeys.where(hasUpdate).toSet();
 
   SourcesState copyWith({
     SourcesStatus? status,

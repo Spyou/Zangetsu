@@ -189,8 +189,17 @@ class TitleLogoService {
         : null;
   }
 
+  /// Whether [item]'s TMDB id is a series id.
+  ///
+  /// TMDB numbers movies and series separately. Some saved series carry their
+  /// id with `tmdbIsTv` false while their `zm://tv/...` link says they are
+  /// shows; trusting the flag alone fetched an unrelated movie's art (The
+  /// Mentalist showed Le Mans), so the link's kind counts too.
+  static bool _isTv(MediaItem item) =>
+      item.tmdbIsTv || ZmodeIds.parseShow(item.url)?.kind == ZKind.tv;
+
   static String _key(MediaItem item) => item.tmdbId != null
-      ? 'id:${item.tmdbId}:${item.tmdbIsTv}'
+      ? 'id:${item.tmdbId}:${_isTv(item)}'
       : 'q:${(item.englishTitle ?? item.title).toLowerCase()}';
 
   Future<String?> _tmdbLogoFor(MediaItem item) async {
@@ -272,7 +281,7 @@ class TitleLogoService {
 
   Future<_TmdbImages> _fetchImages(MediaItem item) async {
     int? id = item.tmdbId;
-    var isTv = item.tmdbIsTv;
+    var isTv = _isTv(item);
     if (id == null) {
       final q = (item.englishTitle ?? item.title).trim();
       if (q.isEmpty) return const _TmdbImages();

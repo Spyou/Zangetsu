@@ -115,11 +115,7 @@ class _ZTvViewState extends State<_ZTvView> {
                         ),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.add,
-                              color: AppColors.accent,
-                              size: 18,
-                            ),
+                            Icon(Icons.add, color: AppColors.accent, size: 18),
                             const SizedBox(width: 8),
                             Text(
                               context.l10n.addRepo,
@@ -134,17 +130,9 @@ class _ZTvViewState extends State<_ZTvView> {
                   ),
                 ),
               Expanded(
-                child: ListView(
-                  clipBehavior: Clip.none,
-                  padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
-                  children: [
-                    const LockedSourcesBanner(),
-                    if (_tab == 0)
-                      _ZTvInstalledContent(query: _query)
-                    else
-                      _ZTvReposContent(query: _query),
-                  ],
-                ),
+                child: _tab == 0
+                    ? _ZTvInstalledList(query: _query)
+                    : _ZTvReposList(query: _query),
               ),
             ],
           ),
@@ -212,192 +200,229 @@ class _ZTvTabChip extends StatelessWidget {
 // Lifted verbatim (JS-only slice) from sources_screen_tv.dart — Installed.
 // ---------------------------------------------------------------------------
 
-class _ZTvInstalledContent extends StatelessWidget {
-  const _ZTvInstalledContent({this.query = ''});
+/// One line of the lazy Installed list: a repo's group header, or one of its
+/// provider rows.
+sealed class _ZTvInstalledLine {
+  const _ZTvInstalledLine();
+}
+
+/// A group header: the repo's name and how many of its providers are shown.
+class _ZTvGroupHeaderLine extends _ZTvInstalledLine {
+  const _ZTvGroupHeaderLine(
+    this.key,
+    this.title,
+    this.count, {
+    this.first = false,
+  });
+
+  /// Repo url the group stands for.
+  final String key;
+
+  /// Repo name shown in capitals.
+  final String title;
+
+  /// Number of providers in the group.
+  final int count;
+
+  /// True for the topmost group, which needs no gap above it.
+  final bool first;
+}
+
+/// A provider row, with its place in the group's rounded card.
+class _ZTvProviderLine extends _ZTvInstalledLine {
+  const _ZTvProviderLine(this.entry, {required this.first, required this.last});
+
+  final ProviderRegistryEntry entry;
+
+  /// First and last row of the group's card (rounded corners, divider).
+  final bool first;
+  final bool last;
+}
+
+/// The Installed tab as ONE lazy list: group headers and provider rows are
+/// built only as they scroll into view. With a hundred or more providers the
+/// old nested columns built every row (switch, icons, focus halo) on each
+/// change and every scroll step, which made the page crawl on a TV.
+class _ZTvInstalledList extends StatefulWidget {
+  const _ZTvInstalledList({this.query = ''});
 
   final String query;
+
+  @override
+  State<_ZTvInstalledList> createState() => _ZTvInstalledListState();
+}
+
+class _ZTvInstalledListState extends State<_ZTvInstalledList> {
+  /// Repo urls of the groups folded shut.
+  final Set<String> _collapsed = {};
+
+  /// The rows in order, grouped by origin repo (built-in first, then repos
+  /// by name), each group's providers by name.
+  List<_ZTvInstalledLine> _lines(BuildContext context, SourcesState state) {
+    final query = widget.query;
+    final entries = state.installed
+        .where(
+          (e) => sourceSearchMatches(
+            query,
+            e.displayName.isNotEmpty ? e.displayName : e.name,
+          ),
+        )
+        .toList();
+    final groups = <String, List<ProviderRegistryEntry>>{};
+    for (final e in entries) {
+      final key = e.originRepoUrl.isEmpty ? kBundledRepoUrl : e.originRepoUrl;
+      groups.putIfAbsent(key, () => []).add(e);
+    }
+    final repoByUrl = {for (final r in state.repos) r.url: r};
+    String nameFor(String repoUrl) {
+      if (repoUrl == kBundledRepoUrl) return context.l10n.builtIn;
+      final repo = repoByUrl[repoUrl];
+      if (repo != null) return repo.displayName;
+      return groups[repoUrl]!
+          .map((e) => e.displayName)
+          .firstWhere((n) => n.isNotEmpty, orElse: () => repoUrl);
+    }
+
+    String shown(ProviderRegistryEntry e) =>
+        (e.displayName.isNotEmpty ? e.displayName : e.name).toLowerCase();
+    final keys = groups.keys.toList()
+      ..sort((a, b) {
+        if (a == kBundledRepoUrl) return -1;
+        if (b == kBundledRepoUrl) return 1;
+        return nameFor(a).toLowerCase().compareTo(nameFor(b).toLowerCase());
+      });
+    // A live search keeps every group open so its matches show.
+    final searching = query.trim().isNotEmpty;
+    final lines = <_ZTvInstalledLine>[];
+    for (var g = 0; g < keys.length; g++) {
+      final key = keys[g];
+      final rows = groups[key]!..sort((a, b) => shown(a).compareTo(shown(b)));
+      lines.add(
+        _ZTvGroupHeaderLine(key, nameFor(key), rows.length, first: g == 0),
+      );
+      if (!searching && _collapsed.contains(key)) continue;
+      for (var i = 0; i < rows.length; i++) {
+        lines.add(
+          _ZTvProviderLine(rows[i], first: i == 0, last: i == rows.length - 1),
+        );
+      }
+    }
+    return lines;
+  }
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<SourcesBloc, SourcesState>(
       buildWhen: (a, b) => a.installed != b.installed || a.repos != b.repos,
       builder: (context, state) {
-        final entries = state.installed
-            .where(
-              (e) => sourceSearchMatches(
-                query,
-                e.displayName.isNotEmpty ? e.displayName : e.name,
-              ),
-            )
-            .toList();
-        if (entries.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: EmptyState(
-              icon: Icons.dns_rounded,
-              message: query.trim().isEmpty
-                  ? context.l10n.noProvidersInstalled
-                  : context.l10n.noInstalledProvidersMatchQuery(query.trim()),
-            ),
-          );
-        }
-
-        // Group JS providers by origin repo (same logic as phone).
-        final groups = <String, List<ProviderRegistryEntry>>{};
-        for (final e in entries) {
-          final key = e.originRepoUrl.isEmpty
-              ? kBundledRepoUrl
-              : e.originRepoUrl;
-          groups.putIfAbsent(key, () => []).add(e);
-        }
-        final repoByUrl = {for (final r in state.repos) r.url: r};
-
-        String nameFor(String repoUrl) {
-          if (repoUrl == kBundledRepoUrl) return context.l10n.builtIn;
-          final repo = repoByUrl[repoUrl];
-          if (repo != null) return repo.displayName;
-          final snap = groups[repoUrl]!
-              .map((e) => e.displayName)
-              .firstWhere((n) => n.isNotEmpty, orElse: () => repoUrl);
-          return snap;
-        }
-
-        final keys = groups.keys.toList()
-          ..sort((a, b) {
-            if (a == kBundledRepoUrl) return -1;
-            if (b == kBundledRepoUrl) return 1;
-            return nameFor(a).toLowerCase().compareTo(nameFor(b).toLowerCase());
-          });
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // JS provider groups.
-            for (final key in keys)
-              _ZTvInstalledGroup(
-                title: nameFor(key),
-                searching: query.trim().isNotEmpty,
-                entries: groups[key]!
-                  ..sort((a, b) {
-                    final an = a.displayName.isNotEmpty
-                        ? a.displayName
-                        : a.name;
-                    final bn = b.displayName.isNotEmpty
-                        ? b.displayName
-                        : b.name;
-                    return an.toLowerCase().compareTo(bn.toLowerCase());
-                  }),
-                state: state,
-              ),
-          ],
+        final lines = _lines(context, state);
+        return ListView.builder(
+          // Clipped, so rows scrolled up never cover Back and the title;
+          // the top inset leaves room for the focused row's outline.
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+          // Rows a little past the screen edge are ready before the D-pad
+          // reaches them.
+          cacheExtent: 400,
+          itemCount: lines.length + 1,
+          itemBuilder: (context, i) {
+            if (i == 0) {
+              if (lines.isNotEmpty) return const LockedSourcesBanner();
+              return Column(
+                children: [
+                  const LockedSourcesBanner(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: EmptyState(
+                      icon: Icons.dns_rounded,
+                      message: widget.query.trim().isEmpty
+                          ? context.l10n.noProvidersInstalled
+                          : context.l10n.noInstalledProvidersMatchQuery(
+                              widget.query.trim(),
+                            ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return switch (lines[i - 1]) {
+              final _ZTvGroupHeaderLine h => _header(h),
+              final _ZTvProviderLine p => _row(p, state),
+            };
+          },
         );
       },
     );
   }
-}
 
-class _ZTvInstalledGroup extends StatefulWidget {
-  const _ZTvInstalledGroup({
-    required this.title,
-    required this.entries,
-    required this.state,
-    this.searching = false,
-  });
-
-  final String title;
-  final List<ProviderRegistryEntry> entries;
-  final SourcesState state;
-
-  /// True while a search query is active — the group stays expanded so its
-  /// matches are visible.
-  final bool searching;
-
-  @override
-  State<_ZTvInstalledGroup> createState() => _ZTvInstalledGroupState();
-}
-
-class _ZTvInstalledGroupState extends State<_ZTvInstalledGroup> {
-  bool _expanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = widget.entries;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Group header — OK toggles expand.
-        TvListFocusable(
-          onTap: () => setState(() => _expanded = !_expanded),
-          semanticLabel: '${widget.title}, ${entries.length} installed',
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-              child: Row(
-                children: [
-                  AnimatedRotation(
-                    turns: _expanded ? 0 : -0.25,
-                    duration: const Duration(milliseconds: 200),
-                    child: const Icon(
-                      Icons.expand_more,
-                      color: AppColors.textTertiary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      widget.title.toUpperCase(),
-                      style: AppText.overline.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    '${entries.length}',
+  /// A group header; OK folds or opens the group.
+  Widget _header(_ZTvGroupHeaderLine h) {
+    final open = !_collapsed.contains(h.key) || widget.query.trim().isNotEmpty;
+    return Padding(
+      padding: EdgeInsets.only(top: h.first ? 0 : 18),
+      child: TvListFocusable(
+        onTap: () => setState(() {
+          if (!_collapsed.remove(h.key)) _collapsed.add(h.key);
+        }),
+        semanticLabel: '${h.title}, ${h.count} installed',
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+            child: Row(
+              children: [
+                Icon(
+                  open ? Icons.expand_more : Icons.chevron_right,
+                  color: AppColors.textTertiary,
+                  size: 20,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    h.title.toUpperCase(),
                     style: AppText.overline.copyWith(
                       color: AppColors.textTertiary,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  '${h.count}',
+                  style: AppText.overline.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          alignment: Alignment.topCenter,
-          // A live search forces the group open so matches are visible.
-          child: !(_expanded || widget.searching)
-              ? const SizedBox(width: double.infinity)
-              : Container(
-                  clipBehavior: Clip.none,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < entries.length; i++) ...[
-                        if (i > 0)
-                          const Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            color: AppColors.hairline,
-                          ),
-                        _ZTvInstalledRow(
-                          entry: entries[i],
-                          state: widget.state,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+      ),
+    );
+  }
+
+  /// A provider row drawn as its slice of the group's rounded card.
+  Widget _row(_ZTvProviderLine p, SourcesState state) {
+    const r = Radius.circular(14);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(
+          top: p.first ? r : Radius.zero,
+          bottom: p.last ? r : Radius.zero,
         ),
-        const SizedBox(height: 18),
-      ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!p.first)
+            const Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: AppColors.hairline,
+            ),
+          _ZTvInstalledRow(entry: p.entry, state: state),
+        ],
+      ),
     );
   }
 }
@@ -605,13 +630,26 @@ class _ZRowFocusHaloState extends State<_ZRowFocusHalo> {
 // Lifted verbatim from sources_screen_tv.dart — Repos content.
 // ---------------------------------------------------------------------------
 
-class _ZTvReposContent extends StatelessWidget {
-  const _ZTvReposContent({this.query = ''});
+/// The Repositories tab as ONE lazy list: each repo's header, then its
+/// source rows, built only as they scroll into view. A repo's whole
+/// catalogue used to be one list item, so every row was built at once.
+class _ZTvReposList extends StatefulWidget {
+  const _ZTvReposList({this.query = ''});
 
+  /// Live search query: filters the rows and keeps every repo open.
   final String query;
 
   @override
+  State<_ZTvReposList> createState() => _ZTvReposListState();
+}
+
+class _ZTvReposListState extends State<_ZTvReposList> {
+  /// Urls of the repos folded shut.
+  final Set<String> _collapsed = {};
+
+  @override
   Widget build(BuildContext context) {
+    final query = widget.query;
     final searching = query.trim().isNotEmpty;
     return BlocBuilder<SourcesBloc, SourcesState>(
       buildWhen: (a, b) => a.repos != b.repos || a.installed != b.installed,
@@ -626,66 +664,154 @@ class _ZTvReposContent extends StatelessWidget {
                   ))
                     r,
               ];
-        if (repos.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: EmptyState(
-              icon: Icons.cloud_off_rounded,
-              message: searching
-                  ? context.l10n.noProvidersMatchQuery(query.trim())
-                  : context.l10n.noReposAddedYetPress(context.l10n.addRepo),
+        final installedKeys = state.installedKeys;
+        final updatableKeys = state.updatableKeys;
+        // Read only when an adult source is listed, as before the list
+        // went lazy.
+        bool? nsfwOn;
+        bool nsfw() => nsfwOn ??= sl<PlaybackPrefs>().nsfwSources;
+        final lines = <Widget Function()>[];
+        for (final repo in repos) {
+          final updateCount = repo.sources
+              .where(
+                (s) => updatableKeys.contains(
+                  ProviderRegistry.providerKey(repo.url, s.id),
+                ),
+              )
+              .length;
+          final open = searching || !_collapsed.contains(repo.url);
+          final rows = <Widget Function()>[
+            if (open && repo.sources.isEmpty)
+              () => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  context.l10n.noSourcesInThisRepoYet,
+                  textAlign: TextAlign.center,
+                  style: AppText.caption,
+                ),
+              )
+            else if (open)
+              // A live search also filters by name/lang.
+              for (final source in repo.sources.where(
+                (s) =>
+                    (!s.nsfw || nsfw()) &&
+                    sourceSearchMatches(query, s.name, s.lang),
+              ))
+                () {
+                  final key = ProviderRegistry.providerKey(repo.url, source.id);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        color: AppColors.hairline,
+                      ),
+                      _ZTvRepoSourceRow(
+                        repo: repo,
+                        source: source,
+                        installed: installedKeys.contains(key),
+                        hasUpdate: updatableKeys.contains(key),
+                      ),
+                    ],
+                  );
+                },
+          ];
+          lines.add(
+            () => _slice(
+              _ZTvRepoHeader(
+                repo: repo,
+                updateCount: updateCount,
+                expanded: open,
+                onToggle: () => setState(() {
+                  if (!_collapsed.remove(repo.url)) _collapsed.add(repo.url);
+                }),
+              ),
+              first: true,
+              last: rows.isEmpty,
             ),
           );
+          for (var i = 0; i < rows.length; i++) {
+            lines.add(
+              () => _slice(rows[i](), first: false, last: i == rows.length - 1),
+            );
+          }
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final repo in repos)
-              _ZTvRepoGroup(
-                repo: repo,
-                installedKeys: state.installedKeys,
-                updatableKeys: state.updatableKeys,
-                query: query,
-              ),
-          ],
+        return TvRowListNav(
+          child: ListView.builder(
+            // Clipped, so rows scrolled up never cover Back and the title;
+            // the top inset leaves room for the focused row's outline.
+            clipBehavior: Clip.hardEdge,
+            padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+            cacheExtent: 400,
+            itemCount: lines.length + 1,
+            itemBuilder: (context, i) {
+              if (i > 0) return lines[i - 1]();
+              if (repos.isNotEmpty) return const LockedSourcesBanner();
+              return Column(
+                children: [
+                  const LockedSourcesBanner(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: EmptyState(
+                      icon: Icons.cloud_off_rounded,
+                      message: searching
+                          ? context.l10n.noProvidersMatchQuery(query.trim())
+                          : context.l10n.noReposAddedYetPress(
+                              context.l10n.addRepo,
+                            ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         );
       },
     );
   }
+
+  /// One part of a repo's rounded card: top corners on the header, bottom
+  /// corners and the gap below on the last part.
+  Widget _slice(Widget child, {required bool first, required bool last}) {
+    const r = Radius.circular(14);
+    return Padding(
+      padding: EdgeInsets.only(bottom: last ? 16 : 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(
+            top: first ? r : Radius.zero,
+            bottom: last ? r : Radius.zero,
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
 }
 
-class _ZTvRepoGroup extends StatefulWidget {
-  const _ZTvRepoGroup({
+/// A repo's header on the Repositories tab: its name and source count (OK
+/// folds or opens its rows) over Refresh, Update all and Remove.
+class _ZTvRepoHeader extends StatelessWidget {
+  const _ZTvRepoHeader({
     required this.repo,
-    required this.installedKeys,
-    required this.updatableKeys,
-    this.query = '',
+    required this.updateCount,
+    required this.expanded,
+    required this.onToggle,
   });
 
   final ProviderRepo repo;
-  final Set<String> installedKeys;
-  final Set<String> updatableKeys;
 
-  /// Live search query — filters the source rows; a non-empty query also
-  /// forces the group open so matches are visible.
-  final String query;
+  /// Installed sources of this repo with a newer version available.
+  final int updateCount;
 
-  @override
-  State<_ZTvRepoGroup> createState() => _ZTvRepoGroupState();
-}
+  /// Whether the repo's rows are shown.
+  final bool expanded;
 
-class _ZTvRepoGroupState extends State<_ZTvRepoGroup> {
-  bool _expanded = true;
-
-  ProviderRepo get repo => widget.repo;
-
-  int get _updateCount => repo.sources
-      .where(
-        (s) => widget.updatableKeys.contains(
-          ProviderRegistry.providerKey(repo.url, s.id),
-        ),
-      )
-      .length;
+  /// Folds or opens the repo's rows.
+  final VoidCallback onToggle;
 
   Future<void> _removeRepo(BuildContext context) async {
     final bloc = context.read<SourcesBloc>();
@@ -703,199 +829,123 @@ class _ZTvRepoGroupState extends State<_ZTvRepoGroup> {
 
   @override
   Widget build(BuildContext context) {
-    final updateCount = _updateCount;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      clipBehavior: Clip.none,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Repo header row ─────────────────────────────────────────────
-          // Full-width expand target so D-pad down from search/Add-repo lands
-          // here (a Wrap + mainAxisSize.min focusable is easy to miss
-          // geometrically, which used to skip straight past the list).
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TvListFocusable(
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  semanticLabel:
-                      '${repo.displayName}, ${repo.sources.length} sources',
-                  child: ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                      child: Row(
+          TvListFocusable(
+            onTap: onToggle,
+            semanticLabel:
+                '${repo.displayName}, ${repo.sources.length} sources',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      expanded ? Icons.expand_more : Icons.chevron_right,
+                      color: AppColors.textSecondary,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          AnimatedRotation(
-                            turns: _expanded ? 0 : -0.25,
-                            duration: const Duration(milliseconds: 200),
-                            child: const Icon(
-                              Icons.expand_more,
-                              color: AppColors.textSecondary,
-                              size: 22,
-                            ),
+                          Text(
+                            repo.displayName,
+                            style: AppText.headline,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  repo.displayName,
-                                  style: AppText.headline,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  updateCount > 0
-                                      ? '${repo.sources.length} sources · '
-                                            '$updateCount update${updateCount == 1 ? '' : 's'}'
-                                      : '${repo.sources.length} sources',
-                                  style: AppText.caption.copyWith(
-                                    color: updateCount > 0
-                                        ? AppColors.accent
-                                        : AppColors.textTertiary,
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 2),
+                          Text(
+                            updateCount > 0
+                                ? '${repo.sources.length} sources · '
+                                      '$updateCount update${updateCount == 1 ? '' : 's'}'
+                                : '${repo.sources.length} sources',
+                            style: AppText.caption.copyWith(
+                              color: updateCount > 0
+                                  ? AppColors.accent
+                                  : AppColors.textTertiary,
                             ),
                           ),
                         ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TvListFocusable(
+                  onTap: () =>
+                      context.read<SourcesBloc>().add(RepoRefreshed(repo.url)),
+                  semanticLabel: '${repo.displayName}, refresh',
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        context.l10n.refresh,
+                        style: AppText.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      TvListFocusable(
-                        onTap: () => context.read<SourcesBloc>().add(
-                          RepoRefreshed(repo.url),
+                if (updateCount > 0)
+                  TvListFocusable(
+                    onTap: () =>
+                        context.read<SourcesBloc>().add(RepoUpdated(repo.url)),
+                    semanticLabel:
+                        '${repo.displayName}, update all ($updateCount)',
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
                         ),
-                        semanticLabel: '${repo.displayName}, refresh',
-                        child: ExcludeSemantics(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              context.l10n.refresh,
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
+                        child: Text(
+                          context.l10n.updateAllCount(updateCount),
+                          style: AppText.caption.copyWith(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      if (updateCount > 0)
-                        TvListFocusable(
-                          onTap: () => context.read<SourcesBloc>().add(
-                            RepoUpdated(repo.url),
-                          ),
-                          semanticLabel:
-                              '${repo.displayName}, update all ($updateCount)',
-                          child: ExcludeSemantics(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                context.l10n.updateAllCount(updateCount),
-                                style: AppText.caption.copyWith(
-                                  color: AppColors.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      TvListFocusable(
-                        onTap: () => _removeRepo(context),
-                        semanticLabel: '${repo.displayName}, remove',
-                        child: ExcludeSemantics(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              context.l10n.removeDownloadTooltip,
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
+                    ),
+                  ),
+                TvListFocusable(
+                  onTap: () => _removeRepo(context),
+                  semanticLabel: '${repo.displayName}, remove',
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        context.l10n.removeDownloadTooltip,
+                        style: AppText.caption.copyWith(
+                          color: AppColors.textSecondary,
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          // ── Collapsible source list ─────────────────────────────────────
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            // A live search forces the group open so matches are visible.
-            child: !(_expanded || widget.query.trim().isNotEmpty)
-                ? const SizedBox(width: double.infinity)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (repo.sources.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                            context.l10n.noSourcesInThisRepoYet,
-                            textAlign: TextAlign.center,
-                            style: AppText.caption,
-                          ),
-                        )
-                      else
-                        // A live search also filters by name/lang.
-                        for (final source
-                            in repo.sources.where(
-                              (s) =>
-                                  (!s.nsfw ||
-                                      sl<PlaybackPrefs>().nsfwSources) &&
-                                  sourceSearchMatches(
-                                    widget.query,
-                                    s.name,
-                                    s.lang,
-                                  ),
-                            )) ...[
-                          const Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            color: AppColors.hairline,
-                          ),
-                          _ZTvRepoSourceRow(
-                            repo: repo,
-                            source: source,
-                            installed: widget.installedKeys.contains(
-                              ProviderRegistry.providerKey(repo.url, source.id),
-                            ),
-                            hasUpdate: widget.updatableKeys.contains(
-                              ProviderRegistry.providerKey(repo.url, source.id),
-                            ),
-                          ),
-                        ],
-                    ],
-                  ),
           ),
         ],
       ),
@@ -975,14 +1025,23 @@ class _ZTvRepoSourceRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if (installed && hasUpdate)
+          if (installed && hasUpdate) ...[
             TvActionChip(
               label: context.l10n.update,
               icon: Icons.download_rounded,
               onTap: () => context.read<SourcesBloc>().add(SourceUpdated(_key)),
               semanticLabel: '${source.name}, update',
-            )
-          else if (installed)
+            ),
+            // Keep uninstall reachable: with only the Update chip, a source
+            // that had an update could not be removed with the remote.
+            const SizedBox(width: 8),
+            TvActionChip(
+              label: context.l10n.uninstall,
+              emphasized: false,
+              onTap: () => _uninstall(context),
+              semanticLabel: '${source.name}, uninstall',
+            ),
+          ] else if (installed)
             TvActionChip(
               label: context.l10n.installed,
               emphasized: false,

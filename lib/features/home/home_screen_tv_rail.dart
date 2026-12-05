@@ -3,14 +3,15 @@ part of 'home_screen_tv.dart';
 
 // ── Poster Rail ───────────────────────────────────────────────────────────────
 
-/// One labelled horizontal row of D-pad-focusable poster cards for a [HomeSection].
-/// Public (not `_TvRail`) + [visibleForTesting] so tests can pump it directly.
 /// Size of the TV home's cards relative to the regular TV rows: about
 /// a small poster (roughly an eighth of the screen wide).
 const double kTvHomeCardScale = 0.72;
 
-@visibleForTesting
+/// One labelled horizontal row of D-pad-focusable poster cards for a [HomeSection].
+/// Public (not `_TvRail`) so tests can pump it directly and other TV pages
+/// (the Schedule) can show Home's rows.
 class TvRail extends StatelessWidget {
+  /// Creates one row for [section].
   const TvRail({
     super.key,
     required this.section,
@@ -24,7 +25,21 @@ class TvRail extends StatelessWidget {
     this.focusScrollCurve = Curves.ease,
     this.focusScrollDuration = const Duration(milliseconds: 200),
     this.focusScrollEdgeMargin,
+    this.showTitle = true,
+    this.badgeOf,
+    this.dimmedOf,
   });
+
+  /// False drops the row title and the space above it, for a row whose
+  /// label is drawn elsewhere (the Schedule's day pills).
+  final bool showTitle;
+
+  /// A small label drawn on a card's top-left corner (the Schedule's air
+  /// time and episode), or null for none.
+  final Widget? Function(MediaItem item)? badgeOf;
+
+  /// True dims a card while it is not focused (an episode that has aired).
+  final bool Function(MediaItem item)? dimmedOf;
 
   /// Slide the row only near its edges; see
   /// [TvFocusable.focusScrollEdgeMargin].
@@ -115,30 +130,37 @@ class TvRail extends StatelessWidget {
       return next > height ? next : height;
     });
     return Padding(
-      padding: EdgeInsets.only(top: plainPosters ? 18 : 26),
+      padding: EdgeInsets.only(
+        top: !showTitle
+            ? 0
+            : plainPosters
+            ? 18
+            : 26,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Section title
-          Padding(
-            padding: const EdgeInsets.only(left: 12, right: 48),
-            child: Text(
-              section.title,
-              style: plainPosters
-                  ? TextStyle(
-                      color: Colors.white.withValues(alpha: 0.86),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    )
-                  : const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                    ),
+          if (showTitle)
+            Padding(
+              padding: const EdgeInsets.only(left: 12, right: 48),
+              child: Text(
+                section.title,
+                style: plainPosters
+                    ? TextStyle(
+                        color: Colors.white.withValues(alpha: 0.86),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      )
+                    : const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+              ),
             ),
-          ),
-          SizedBox(height: plainPosters ? 10 : 14),
+          if (showTitle) SizedBox(height: plainPosters ? 10 : 14),
           // Card row. Height = poster + portrait title + headroom for the
           // focused card's scale-up (the ListView is Clip.none so the growth and
           // its shadow spill past this box rather than being cropped). Kept snug
@@ -278,19 +300,23 @@ class TvRail extends StatelessWidget {
                                 ? null
                                 : () => onLongPress!(item),
                             semanticLabel: item.title,
-                            builder: (focused) => widens
-                                ? _TvWideningPoster(
-                                    item: item,
-                                    focused: focused,
-                                    width: itemWidth,
-                                    height: itemHeight,
-                                    poster: poster,
-                                  )
-                                : SizedBox(
-                                    width: itemWidth,
-                                    height: itemHeight,
-                                    child: poster,
-                                  ),
+                            builder: (focused) => _decorate(
+                              item,
+                              focused,
+                              widens
+                                  ? _TvWideningPoster(
+                                      item: item,
+                                      focused: focused,
+                                      width: itemWidth,
+                                      height: itemHeight,
+                                      poster: poster,
+                                    )
+                                  : SizedBox(
+                                      width: itemWidth,
+                                      height: itemHeight,
+                                      child: poster,
+                                    ),
+                            ),
                           ),
                         ),
                         if (!plainPosters && !itemTitleInside) ...[
@@ -324,7 +350,33 @@ class TvRail extends StatelessWidget {
     );
   }
 
+  /// Lays [badgeOf]'s label on [card]'s top-left corner and dims it while
+  /// unfocused when [dimmedOf] says so. Returns [card] unchanged otherwise.
+  Widget _decorate(MediaItem item, bool focused, Widget card) {
+    final badge = badgeOf?.call(item);
+    final dim = !focused && (dimmedOf?.call(item) ?? false);
+    if (badge == null && !dim) return card;
+    return Stack(
+      children: [
+        card,
+        if (dim)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.bg.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+        if (badge != null) Positioned(left: 6, top: 6, child: badge),
+      ],
+    );
+  }
+
   /// Wraps a poster so its focus is reported through [onFocusItem]. The
+
   /// wrapper never takes focus itself, so D-pad traversal is unchanged.
   Widget _reportFocus(MediaItem item, Widget child) {
     final report = onFocusItem;

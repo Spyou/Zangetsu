@@ -134,7 +134,7 @@ class TvPlayerActivity : Activity() {
         private const val SEEK_MS = 10_000L
         private const val AUTO_HIDE_MS = 4_000L
         private const val HOLD_MS = 500L
-        private const val PAUSE_SHEET_MS = 3_000L // paused this long → show the pause sheet
+        private const val PAUSE_SHEET_MS = 20_000L // paused this long → show the pause sheet; 3 s felt instant
         private const val SCRUB_HIDE_MS = 700L    // scrub preview lingers after the last press
         private const val UP_NEXT_SECS = 12L      // "Up next" card lead time
         private const val DEFAULT_ACCENT = 0xFFFF4D5E.toInt()
@@ -204,6 +204,7 @@ class TvPlayerActivity : Activity() {
             .put("episodeIndex", currentIndex).put("episodes", org.json.JSONArray(episodeLabels.toList()))
             .put("optionsVersion", companionOptionsVersion())
             .put("positionMs", p?.currentPosition ?: 0).put("durationMs", (p?.duration ?: 0).coerceAtLeast(0))
+            .put("bufferedMs", (p?.bufferedPosition ?: 0).coerceAtLeast(0)) // remote draws it behind the seek bar
             .put("playing", p?.playWhenReady == true).put("buffering", switching || p?.playbackState == Player.STATE_BUFFERING)
             .put("volume", ((p?.volume ?: 1f) * 100).toInt())
             .put("playbackError", p?.playerError?.message ?: org.json.JSONObject.NULL)

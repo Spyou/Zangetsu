@@ -154,11 +154,7 @@ class _CsTvViewState extends State<_CsTvView> {
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.add,
-                            color: AppColors.accent,
-                            size: 18,
-                          ),
+                          Icon(Icons.add, color: AppColors.accent, size: 18),
                           const SizedBox(width: 8),
                           Text(
                             context.l10n.addCSRepo,
@@ -173,17 +169,9 @@ class _CsTvViewState extends State<_CsTvView> {
                 ),
               ),
             Expanded(
-              child: ListView(
-                clipBehavior: Clip.none,
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 48),
-                children: [
-                  const LockedSourcesBanner(),
-                  if (_tab == 0)
-                    _CsScreenTvInstalledContent(query: _query)
-                  else
-                    _CsScreenTvReposContent(query: _query),
-                ],
-              ),
+              child: _tab == 0
+                  ? _CsScreenTvInstalledList(query: _query)
+                  : _CsScreenTvReposList(query: _query),
             ),
           ],
         ),
@@ -249,148 +237,218 @@ class _CsTvTabChip extends StatelessWidget {
 // Mirrors _TvCsInstalledGroupList / _TvCsInstalledGroup / _TvCsSourceRow.
 // ---------------------------------------------------------------------------
 
-class _CsScreenTvInstalledContent extends StatelessWidget {
-  const _CsScreenTvInstalledContent({this.query = ''});
+/// One line of the lazy Installed list: a repo's group header, or one of its
+/// source rows.
+sealed class _CsTvInstalledLine {
+  const _CsTvInstalledLine();
+}
 
+/// A group header: the repo's name and how many of its sources are shown.
+class _CsTvInstalledHeaderLine extends _CsTvInstalledLine {
+  const _CsTvInstalledHeaderLine(
+    this.key,
+    this.title,
+    this.count, {
+    this.first = false,
+  });
+
+  /// Repo url the group stands for (empty for the synthetic "Other" group).
+  final String key;
+
+  /// Repo name shown in capitals.
+  final String title;
+
+  /// Number of sources in the group.
+  final int count;
+
+  /// True for the topmost group, which needs no gap above it.
+  final bool first;
+}
+
+/// An installed source row, with its place in the group's rounded card.
+class _CsTvSourceLine extends _CsTvInstalledLine {
+  const _CsTvSourceLine(this.source, {required this.first, required this.last});
+
+  /// The installed source this row shows.
+  final CloudStreamProvider source;
+
+  /// First row of the group's card (top corners, no divider above).
+  final bool first;
+
+  /// Last row of the group's card (bottom corners).
+  final bool last;
+}
+
+/// The Installed tab as ONE lazy list: group headers and source rows are
+/// built only as they scroll into view. With a hundred or more sources the
+/// old nested columns built every row (switch, icons, focus halo) on each
+/// change and every scroll step, which made the page crawl on a TV.
+class _CsScreenTvInstalledList extends StatefulWidget {
+  const _CsScreenTvInstalledList({this.query = ''});
+
+  /// Live search text; only matching sources are listed.
   final String query;
 
   @override
-  Widget build(BuildContext context) {
-    // Search: keep only matching sources; drop groups left with none.
-    final groups = [
-      for (final g in sl<CloudStreamManager>().repoGroups)
-        if (g.sources.any((s) => sourceSearchMatches(query, s.displayName)))
-          CsRepoGroup(
-            url: g.url,
-            name: g.name,
-            owner: g.owner,
-            catalog: g.catalog,
-            sources: [
-              for (final s in g.sources)
-                if (sourceSearchMatches(query, s.displayName)) s,
-            ],
-          ),
-    ];
-    if (groups.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: EmptyState(
-          icon: Icons.dns_rounded,
-          message: query.trim().isEmpty
-              ? context.l10n.noCloudStreamSourcesInstalled
-              : 'No installed sources match "${query.trim()}".',
+  State<_CsScreenTvInstalledList> createState() =>
+      _CsScreenTvInstalledListState();
+}
+
+/// Holds which groups are folded shut and builds the flat line list.
+class _CsScreenTvInstalledListState extends State<_CsScreenTvInstalledList> {
+  /// Repo urls of the groups folded shut.
+  final Set<String> _collapsed = {};
+
+  /// The rows in order: each repo group (search keeps only matching sources
+  /// and drops groups left with none) as a header followed by its sources,
+  /// unless the group is folded.
+  List<_CsTvInstalledLine> _lines(BuildContext context) {
+    final query = widget.query;
+    final lines = <_CsTvInstalledLine>[];
+    for (final g in sl<CloudStreamManager>().repoGroups) {
+      final sources = [
+        for (final s in g.sources)
+          if (sourceSearchMatches(query, s.displayName)) s,
+      ];
+      if (sources.isEmpty) continue;
+      lines.add(
+        _CsTvInstalledHeaderLine(
+          g.url,
+          g.name.isNotEmpty ? g.name : context.l10n.cloudStream,
+          sources.length,
+          first: lines.isEmpty,
         ),
       );
+      if (_collapsed.contains(g.url)) continue;
+      for (var i = 0; i < sources.length; i++) {
+        lines.add(
+          _CsTvSourceLine(
+            sources[i],
+            first: i == 0,
+            last: i == sources.length - 1,
+          ),
+        );
+      }
     }
+    return lines;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = _lines(context);
+    // Worked out once per build, not once per row: the helper walks every
+    // repo group and catalog.
+    final icons = cloudStreamIconUrls();
     return BlocBuilder<ActiveSourceCubit, String>(
-      builder: (context, activeId) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final group in groups)
-            _CsScreenTvInstalledGroup(group: group, activeId: activeId),
-        ],
+      builder: (context, activeId) => ListView.builder(
+        // Clipped, so rows scrolled up never cover Back and the title;
+        // the top inset leaves room for the focused row's outline.
+        clipBehavior: Clip.hardEdge,
+        padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+        // Rows a little past the screen edge are ready before the D-pad
+        // reaches them.
+        cacheExtent: 400,
+        itemCount: lines.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            if (lines.isNotEmpty) return const LockedSourcesBanner();
+            final query = widget.query.trim();
+            return Column(
+              children: [
+                const LockedSourcesBanner(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: EmptyState(
+                    icon: Icons.dns_rounded,
+                    message: query.isEmpty
+                        ? context.l10n.noCloudStreamSourcesInstalled
+                        : 'No installed sources match "$query".',
+                  ),
+                ),
+              ],
+            );
+          }
+          return switch (lines[i - 1]) {
+            final _CsTvInstalledHeaderLine h => _header(h),
+            final _CsTvSourceLine s => _row(s, activeId, icons),
+          };
+        },
       ),
     );
   }
-}
 
-class _CsScreenTvInstalledGroup extends StatefulWidget {
-  const _CsScreenTvInstalledGroup({
-    required this.group,
-    required this.activeId,
-  });
-  final CsRepoGroup group;
-  final String activeId;
-
-  @override
-  State<_CsScreenTvInstalledGroup> createState() =>
-      _CsScreenTvInstalledGroupState();
-}
-
-class _CsScreenTvInstalledGroupState extends State<_CsScreenTvInstalledGroup> {
-  bool _expanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = widget.group.name.isNotEmpty
-        ? widget.group.name
-        : context.l10n.cloudStream;
-    final sources = widget.group.sources;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Group header — OK toggles expand.
-        TvListFocusable(
-          onTap: () => setState(() => _expanded = !_expanded),
-          semanticLabel: '$title, ${sources.length} installed',
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-              child: Row(
-                children: [
-                  AnimatedRotation(
-                    turns: _expanded ? 0 : -0.25,
-                    duration: const Duration(milliseconds: 200),
-                    child: const Icon(
-                      Icons.expand_more,
-                      color: AppColors.textTertiary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      title.toUpperCase(),
-                      style: AppText.overline.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    '${sources.length}',
+  /// A group header; OK folds or opens the group.
+  Widget _header(_CsTvInstalledHeaderLine h) {
+    final open = !_collapsed.contains(h.key);
+    return Padding(
+      padding: EdgeInsets.only(top: h.first ? 0 : 18),
+      child: TvListFocusable(
+        onTap: () => setState(() {
+          if (!_collapsed.remove(h.key)) _collapsed.add(h.key);
+        }),
+        semanticLabel: '${h.title}, ${h.count} installed',
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+            child: Row(
+              children: [
+                Icon(
+                  open ? Icons.expand_more : Icons.chevron_right,
+                  color: AppColors.textTertiary,
+                  size: 20,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    h.title.toUpperCase(),
                     style: AppText.overline.copyWith(
                       color: AppColors.textTertiary,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  '${h.count}',
+                  style: AppText.overline.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          alignment: Alignment.topCenter,
-          child: !_expanded
-              ? const SizedBox(width: double.infinity)
-              : Container(
-                  clipBehavior: Clip.none,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < sources.length; i++) ...[
-                        if (i > 0)
-                          const Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            color: AppColors.hairline,
-                          ),
-                        _CsScreenTvSourceRow(
-                          source: sources[i],
-                          activeId: widget.activeId,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+      ),
+    );
+  }
+
+  /// A source row drawn as its slice of the group's rounded card.
+  Widget _row(_CsTvSourceLine s, String activeId, Map<String, String> icons) {
+    const r = Radius.circular(14);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(
+          top: s.first ? r : Radius.zero,
+          bottom: s.last ? r : Radius.zero,
         ),
-        const SizedBox(height: 18),
-      ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!s.first)
+            const Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: AppColors.hairline,
+            ),
+          _CsScreenTvSourceRow(
+            source: s.source,
+            activeId: activeId,
+            icon: icons[s.source.sourceId],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -398,10 +456,17 @@ class _CsScreenTvInstalledGroupState extends State<_CsScreenTvInstalledGroup> {
 /// One installed CS source row: tapping the name sets the active source,
 /// a separate TvFocusable toggles enable/disable, and a gear opens settings.
 class _CsScreenTvSourceRow extends StatelessWidget {
-  const _CsScreenTvSourceRow({required this.source, required this.activeId});
+  const _CsScreenTvSourceRow({
+    required this.source,
+    required this.activeId,
+    this.icon,
+  });
 
   final CloudStreamProvider source;
   final String activeId;
+
+  /// Icon url from the repo catalog, looked up once by the list.
+  final String? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +511,7 @@ class _CsScreenTvSourceRow extends StatelessWidget {
                         child: SourceIconTile(
                           size: 38,
                           name: source.displayName,
-                          icon: cloudStreamIconUrls()[source.sourceId],
+                          icon: icon,
                         ),
                       ),
                       Expanded(
@@ -523,13 +588,270 @@ class _CsScreenTvSourceRow extends StatelessWidget {
 // catalog list) + _TvCsRepoSection + _TvCsPluginRow.
 // ---------------------------------------------------------------------------
 
-class _CsScreenTvReposContent extends StatelessWidget {
-  const _CsScreenTvReposContent({this.query = ''});
+/// One line of the lazy Repositories list: a repo's header, a status line
+/// (loading / nothing to install), or one catalog plugin row.
+sealed class _CsTvRepoLine {
+  const _CsTvRepoLine();
+}
 
+/// A repo header: name, install counts, update / check / remove actions. It
+/// is the top of the repo's rounded card.
+class _CsTvRepoHeaderLine extends _CsTvRepoLine {
+  const _CsTvRepoHeaderLine({
+    required this.group,
+    required this.title,
+    required this.subtitle,
+    required this.updates,
+    required this.isOther,
+    required this.hasBody,
+  });
+
+  /// The repo (search may hand a filtered copy).
+  final CsRepoGroup group;
+
+  /// Repo name, or "CloudStream" when it has none.
+  final String title;
+
+  /// "x of y installed • owner" style line under the title.
+  final String subtitle;
+
+  /// Updates waiting for this repo's plugins.
+  final List<CsUpdate> updates;
+
+  /// True for the synthetic "Other" group (sources from no known repo).
+  final bool isOther;
+
+  /// False when the repo is folded: the header is then the whole card.
+  final bool hasBody;
+}
+
+/// The catalog is empty: a spinner while it loads, else a "nothing to
+/// install" note. Always the last line of its card.
+class _CsTvRepoStatusLine extends _CsTvRepoLine {
+  const _CsTvRepoStatusLine({required this.loading});
+
+  /// True while the repo's catalog is being fetched.
+  final bool loading;
+}
+
+/// One catalog plugin row, with a hairline above it.
+class _CsTvPluginLine extends _CsTvRepoLine {
+  const _CsTvPluginLine({
+    required this.plugin,
+    required this.repoUrl,
+    required this.isOther,
+    required this.last,
+  });
+
+  /// The plugin this row shows.
+  final CsPluginMeta plugin;
+
+  /// Repo the plugin installs from (empty for the "Other" group).
+  final String repoUrl;
+
+  /// True in the synthetic "Other" group, which has no updates.
+  final bool isOther;
+
+  /// Last row of the repo's card (bottom corners and the gap below).
+  final bool last;
+}
+
+/// The Repositories tab as ONE lazy list: repo headers and catalog plugin
+/// rows are built only as they scroll into view, instead of every repo's
+/// whole catalog at once.
+class _CsScreenTvReposList extends StatefulWidget {
+  const _CsScreenTvReposList({this.query = ''});
+
+  /// Live search text; only matching catalog plugins are listed.
   final String query;
 
   @override
+  State<_CsScreenTvReposList> createState() => _CsScreenTvReposListState();
+}
+
+/// Holds folded repos and catalog fetches, builds the flat line list and
+/// runs each repo's update / remove actions.
+class _CsScreenTvReposListState extends State<_CsScreenTvReposList> {
+  /// Repo urls of the repos folded shut.
+  final Set<String> _collapsed = {};
+
+  /// Repo urls whose catalog is being fetched right now.
+  final Set<String> _fetching = {};
+
+  /// Repo urls whose catalog fetch was already started once, so a repo that
+  /// really has no catalog is not fetched again on every rebuild.
+  final Set<String> _fetchTried = {};
+
+  /// Starts the lazy catalog fetch for each repo that has none yet. Skipped
+  /// while searching: the handed-in catalog may be a filtered subset.
+  void _maybeFetchCatalogs(List<CsRepoGroup> groups) {
+    for (final g in groups) {
+      final url = g.url;
+      if (url.isEmpty || g.catalog.isNotEmpty) continue;
+      if (_fetching.contains(url) || !_fetchTried.add(url)) continue;
+      _fetching.add(url);
+      sl<CloudStreamManager>().ensureCatalog(url).whenComplete(() {
+        if (mounted) setState(() => _fetching.remove(url));
+      });
+    }
+  }
+
+  /// The "Other" group's catalog: its loaded sources as plugin entries.
+  List<CsPluginMeta> _otherCatalog(CsRepoGroup group) => [
+    for (final s in group.sources)
+      CsPluginMeta(
+        internalName: (s.sourcePlugin ?? s.name).split('@').first,
+        name: s.displayName,
+        url: '',
+        version: 0,
+      ),
+  ];
+
+  /// The lines in order: each repo's header, then (unless folded) its
+  /// status line or plugin rows. Per-repo counts and updates are worked out
+  /// here once, not on every row.
+  List<_CsTvRepoLine> _lines(BuildContext context, List<CsRepoGroup> groups) {
+    final manager = sl<CloudStreamManager>();
+    final searching = widget.query.trim().isNotEmpty;
+    final lines = <_CsTvRepoLine>[];
+    for (final group in groups) {
+      final isOther = group.url.isEmpty;
+      final updates = isOther
+          ? const <CsUpdate>[]
+          : manager.updatesFor(group.url);
+      final catalog = isOther ? _otherCatalog(group) : group.catalog;
+      final title = group.name.isNotEmpty
+          ? group.name
+          : context.l10n.cloudStream;
+      final installedCount = isOther
+          ? group.sources.length
+          : catalog
+                .where(
+                  (p) => manager.isPluginInstalled(
+                    p.internalName,
+                    repoUrl: group.url,
+                  ),
+                )
+                .length;
+      final subtitle = isOther
+          ? '${group.sources.length} installed'
+          : (catalog.isEmpty
+                ? (group.owner.isNotEmpty
+                      ? group.owner
+                      : context.l10n.cloudstream)
+                : '$installedCount of ${catalog.length} installed'
+                      '${group.owner.isNotEmpty ? ' • ${group.owner}' : ''}');
+      // A live search forces every repo open.
+      final open = searching || !_collapsed.contains(group.url);
+      lines.add(
+        _CsTvRepoHeaderLine(
+          group: group,
+          title: title,
+          subtitle: subtitle,
+          updates: updates,
+          isOther: isOther,
+          hasBody: open,
+        ),
+      );
+      if (!open) continue;
+      if (catalog.isEmpty) {
+        lines.add(_CsTvRepoStatusLine(loading: _fetching.contains(group.url)));
+        continue;
+      }
+      for (var i = 0; i < catalog.length; i++) {
+        lines.add(
+          _CsTvPluginLine(
+            plugin: catalog[i],
+            repoUrl: group.url,
+            isOther: isOther,
+            last: i == catalog.length - 1,
+          ),
+        );
+      }
+    }
+    return lines;
+  }
+
+  /// Checks [group] for plugin updates and reports the count.
+  Future<void> _checkUpdates(CsRepoGroup group) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.checkingForUpdates)));
+    try {
+      final updates = await sl<CloudStreamManager>().checkRepoUpdates(
+        group.url,
+      );
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              updates.isEmpty
+                  ? context.l10n.upToDate
+                  : context.l10n.nUpdatesAvailable(updates.length),
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.l10n.checkFailed('$e'))));
+    }
+  }
+
+  /// Applies every waiting update in [group].
+  Future<void> _applyUpdates(CsRepoGroup group) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.updating)));
+    try {
+      final count = await sl<CloudStreamManager>().updateRepo(group.url);
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              count == 0
+                  ? context.l10n.alreadyUpToDate
+                  : context.l10n.updatedNSources(count),
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.updateFailed('$e'))),
+        );
+    }
+  }
+
+  /// Asks, then removes [group] and its sources.
+  Future<void> _removeRepo(CsRepoGroup group) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _csScreenTvConfirm(
+      context,
+      title: context.l10n.removeRepository2,
+      body: context.l10n.removeThisRepositoryAndItsSources,
+      confirmLabel: context.l10n.removeDownloadTooltip,
+    );
+    if (!ok) return;
+    await sl<CloudStreamManager>().deleteRepo(group.url);
+    if (!mounted) return;
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.removed)));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final query = widget.query;
     final searching = query.trim().isNotEmpty;
     final all = sl<CloudStreamManager>().repoGroups;
     // Search: keep only matching catalog plugins; drop repos left with none.
@@ -551,385 +873,266 @@ class _CsScreenTvReposContent extends StatelessWidget {
                   sources: g.sources,
                 ),
           ];
-    if (groups.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: EmptyState(
-          icon: Icons.cloud_outlined,
-          message: searching
-              ? context.l10n.noExtensionsMatchQuery(query.trim())
-              : context.l10n.noCloudStreamReposAddedYetPress(
-                  context.l10n.addCSRepo,
-                ),
-        ),
-      );
-    }
-    return BlocBuilder<ActiveSourceCubit, String>(
-      builder: (context, activeId) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final group in groups)
-            _CsScreenTvRepoSection(
-              group: group,
-              activeId: activeId,
-              searching: searching,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CsScreenTvRepoSection extends StatefulWidget {
-  const _CsScreenTvRepoSection({
-    required this.group,
-    required this.activeId,
-    this.searching = false,
-  });
-  final CsRepoGroup group;
-  final String activeId;
-
-  /// True while a search query is active — stays expanded, skips the lazy
-  /// catalog fetch (the handed-in catalog may be a filtered subset).
-  final bool searching;
-
-  @override
-  State<_CsScreenTvRepoSection> createState() => _CsScreenTvRepoSectionState();
-}
-
-class _CsScreenTvRepoSectionState extends State<_CsScreenTvRepoSection> {
-  bool _expanded = true;
-  bool _fetching = false;
-
-  CsRepoGroup get group => widget.group;
-
-  @override
-  void initState() {
-    super.initState();
-    _maybeFetchCatalog();
-  }
-
-  @override
-  void didUpdateWidget(covariant _CsScreenTvRepoSection old) {
-    super.didUpdateWidget(old);
-    if (old.group.url != group.url) _maybeFetchCatalog();
-  }
-
-  void _maybeFetchCatalog() {
-    if (widget.searching) return;
-    if (group.url.isEmpty || group.catalog.isNotEmpty || _fetching) return;
-    setState(() => _fetching = true);
-    sl<CloudStreamManager>().ensureCatalog(group.url).whenComplete(() {
-      if (mounted) setState(() => _fetching = false);
-    });
-  }
-
-  List<CsPluginMeta> get _otherCatalog => [
-    for (final s in group.sources)
-      CsPluginMeta(
-        internalName: (s.sourcePlugin ?? s.name).split('@').first,
-        name: s.displayName,
-        url: '',
-        version: 0,
-      ),
-  ];
-
-  Future<void> _checkUpdates() async {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(context.l10n.checkingForUpdates)));
-    try {
-      final updates = await sl<CloudStreamManager>().checkRepoUpdates(
-        group.url,
-      );
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              updates.isEmpty
-                  ? context.l10n.upToDate
-                  : context.l10n.nUpdatesAvailable(updates.length),
-            ),
-          ),
-        );
-    } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(context.l10n.checkFailed('$e'))));
-    }
-  }
-
-  Future<void> _applyUpdates() async {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(context.l10n.updating)));
-    try {
-      final count = await sl<CloudStreamManager>().updateRepo(group.url);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              count == 0
-                  ? context.l10n.alreadyUpToDate
-                  : context.l10n.updatedNSources(count),
-            ),
-          ),
-        );
-    } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(context.l10n.updateFailed('$e'))),
-        );
-    }
-  }
-
-  Future<void> _removeRepo() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final ok = await _csScreenTvConfirm(
-      context,
-      title: context.l10n.removeRepository2,
-      body: context.l10n.removeThisRepositoryAndItsSources,
-      confirmLabel: context.l10n.removeDownloadTooltip,
-    );
-    if (!ok) return;
-    await sl<CloudStreamManager>().deleteRepo(group.url);
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(context.l10n.removed)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final manager = sl<CloudStreamManager>();
-    final isOther = group.url.isEmpty;
-    final updates = isOther
-        ? const <CsUpdate>[]
-        : manager.updatesFor(group.url);
-    final catalog = isOther ? _otherCatalog : group.catalog;
-    final title = group.name.isNotEmpty ? group.name : context.l10n.cloudStream;
-    final installedCount = isOther
-        ? group.sources.length
-        : catalog
-              .where(
-                (p) => manager.isPluginInstalled(
-                  p.internalName,
-                  repoUrl: group.url,
-                ),
-              )
-              .length;
-    final subtitle = isOther
-        ? '${group.sources.length} installed'
-        : (catalog.isEmpty
-              ? (group.owner.isNotEmpty
-                    ? group.owner
-                    : context.l10n.cloudstream)
-              : '$installedCount of ${catalog.length} installed'
-                    '${group.owner.isNotEmpty ? ' • ${group.owner}' : ''}');
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      clipBehavior: Clip.none,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Repo header row ─────────────────────────────────────────────
-          // Full-width expand target — see zangetsu_sources_screen_tv.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (!searching) _maybeFetchCatalogs(groups);
+    final lines = _lines(context, groups);
+    return TvRowListNav(
+      child: ListView.builder(
+        // Clipped, so rows scrolled up never cover Back and the title;
+        // the top inset leaves room for the focused row's outline.
+        clipBehavior: Clip.hardEdge,
+        padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
+        // Rows a little past the screen edge are ready before the D-pad
+        // reaches them.
+        cacheExtent: 400,
+        itemCount: lines.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            if (lines.isNotEmpty) return const LockedSourcesBanner();
+            return Column(
               children: [
-                TvListFocusable(
-                  onTap: () => setState(() => _expanded = !_expanded),
-                  semanticLabel: '$title, $subtitle',
-                  child: ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                      child: Row(
-                        children: [
-                          AnimatedRotation(
-                            turns: _expanded ? 0 : -0.25,
-                            duration: const Duration(milliseconds: 200),
-                            child: const Icon(
-                              Icons.expand_more,
-                              color: AppColors.textSecondary,
-                              size: 22,
-                            ),
+                const LockedSourcesBanner(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: EmptyState(
+                    icon: Icons.cloud_outlined,
+                    message: searching
+                        ? context.l10n.noExtensionsMatchQuery(query.trim())
+                        : context.l10n.noCloudStreamReposAddedYetPress(
+                            context.l10n.addCSRepo,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  style: AppText.headline,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  subtitle,
-                                  style: AppText.caption.copyWith(
-                                    color: AppColors.textTertiary,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
-                if (!isOther || updates.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        if (updates.isNotEmpty)
-                          TvListFocusable(
-                            onTap: _applyUpdates,
-                            semanticLabel:
-                                '$title, apply ${updates.length == 1 ? context.l10n.oneUpdate : '${updates.length} updates'}',
-                            child: ExcludeSemantics(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.accent.withValues(
-                                    alpha: 0.16,
-                                  ),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  updates.length == 1
-                                      ? context.l10n.oneUpdate
-                                      : '${updates.length} updates',
-                                  style: AppText.caption.copyWith(
-                                    color: AppColors.accent,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (group.url.isNotEmpty)
-                          TvListFocusable(
-                            onTap: _checkUpdates,
-                            semanticLabel: '$title, check updates',
-                            child: ExcludeSemantics(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  context.l10n.checkUpdates,
-                                  style: AppText.caption.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (group.url.isNotEmpty)
-                          TvListFocusable(
-                            onTap: _removeRepo,
-                            semanticLabel: '$title, remove repo',
-                            child: ExcludeSemantics(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  context.l10n.removeDownloadTooltip,
-                                  style: AppText.caption.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
               ],
-            ),
+            );
+          }
+          return switch (lines[i - 1]) {
+            final _CsTvRepoHeaderLine h => _header(h),
+            final _CsTvRepoStatusLine s => _status(s),
+            final _CsTvPluginLine p => _pluginRow(p),
+          };
+        },
+      ),
+    );
+  }
+
+  /// A slice of a repo's rounded card: [top] / [bottom] round those corners,
+  /// and the card's last slice keeps the gap below the card.
+  Widget _cardSlice({
+    required bool top,
+    required bool bottom,
+    required Widget child,
+  }) {
+    const r = Radius.circular(14);
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom ? 16 : 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(
+            top: top ? r : Radius.zero,
+            bottom: bottom ? r : Radius.zero,
           ),
-          // ── Collapsible plugin catalog (search forces it open) ──────────
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: !(_expanded || widget.searching)
-                ? const SizedBox(width: double.infinity)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  /// A repo header: full-width fold target plus the update / check / remove
+  /// actions — see zangetsu_sources_screen_tv.
+  Widget _header(_CsTvRepoHeaderLine h) {
+    final group = h.group;
+    final title = h.title;
+    final subtitle = h.subtitle;
+    final updates = h.updates;
+    final open = !_collapsed.contains(group.url);
+    return _cardSlice(
+      top: true,
+      bottom: !h.hasBody,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TvListFocusable(
+              onTap: () => setState(() {
+                if (!_collapsed.remove(group.url)) _collapsed.add(group.url);
+              }),
+              semanticLabel: '$title, $subtitle',
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                  child: Row(
                     children: [
-                      if (catalog.isEmpty && _fetching)
-                        Padding(
-                          padding: EdgeInsets.symmetric(vertical: 20),
-                          child: Center(
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.accent,
+                      Icon(
+                        open ? Icons.expand_more : Icons.chevron_right,
+                        color: AppColors.textSecondary,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: AppText.headline,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              style: AppText.caption.copyWith(
+                                color: AppColors.textTertiary,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        )
-                      else if (catalog.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                            context.l10n.noInstallableSourcesFoundInThisRepo,
-                            textAlign: TextAlign.center,
-                            style: AppText.caption,
-                          ),
-                        )
-                      else
-                        for (final plugin in catalog) ...[
-                          const Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            color: AppColors.hairline,
-                          ),
-                          _CsScreenTvPluginRow(
-                            plugin: plugin,
-                            repoUrl: group.url,
-                            installed: manager.isPluginInstalled(
-                              plugin.internalName,
-                              repoUrl: group.url,
-                            ),
-                            update: isOther
-                                ? null
-                                : manager.updateFor(
-                                    plugin.internalName,
-                                    group.url,
-                                  ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
+                ),
+              ),
+            ),
+            if (!h.isOther || updates.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    if (updates.isNotEmpty)
+                      TvListFocusable(
+                        onTap: () => _applyUpdates(group),
+                        semanticLabel:
+                            '$title, apply ${updates.length == 1 ? context.l10n.oneUpdate : '${updates.length} updates'}',
+                        child: ExcludeSemantics(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              updates.length == 1
+                                  ? context.l10n.oneUpdate
+                                  : '${updates.length} updates',
+                              style: AppText.caption.copyWith(
+                                color: AppColors.accent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (group.url.isNotEmpty)
+                      TvListFocusable(
+                        onTap: () => _checkUpdates(group),
+                        semanticLabel: '$title, check updates',
+                        child: ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              context.l10n.checkUpdates,
+                              style: AppText.caption.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (group.url.isNotEmpty)
+                      TvListFocusable(
+                        onTap: () => _removeRepo(group),
+                        semanticLabel: '$title, remove repo',
+                        child: ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              context.l10n.removeDownloadTooltip,
+                              style: AppText.caption.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The empty-catalog line: a spinner while loading, else a note.
+  Widget _status(_CsTvRepoStatusLine s) {
+    return _cardSlice(
+      top: false,
+      bottom: true,
+      child: s.loading
+          ? Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                context.l10n.noInstallableSourcesFoundInThisRepo,
+                textAlign: TextAlign.center,
+                style: AppText.caption,
+              ),
+            ),
+    );
+  }
+
+  /// A catalog plugin row with the hairline above it. Install state and the
+  /// waiting update are looked up only for rows actually built.
+  Widget _pluginRow(_CsTvPluginLine p) {
+    final manager = sl<CloudStreamManager>();
+    return _cardSlice(
+      top: false,
+      bottom: p.last,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Divider(height: 0.5, thickness: 0.5, color: AppColors.hairline),
+          _CsScreenTvPluginRow(
+            // Keyed so a row's busy state stays with its plugin when folding
+            // a repo shifts the rows below.
+            key: ValueKey('${p.repoUrl}|${p.plugin.internalName}'),
+            plugin: p.plugin,
+            repoUrl: p.repoUrl,
+            installed: manager.isPluginInstalled(
+              p.plugin.internalName,
+              repoUrl: p.repoUrl,
+            ),
+            update: p.isOther
+                ? null
+                : manager.updateFor(p.plugin.internalName, p.repoUrl),
           ),
         ],
       ),
@@ -941,6 +1144,7 @@ class _CsScreenTvRepoSectionState extends State<_CsScreenTvRepoSection> {
 /// action button — mirrors the phone's [_CsScreenPluginRow].
 class _CsScreenTvPluginRow extends StatefulWidget {
   const _CsScreenTvPluginRow({
+    super.key,
     required this.plugin,
     required this.installed,
     this.repoUrl = '',
@@ -1102,14 +1306,23 @@ class _CsScreenTvPluginRowState extends State<_CsScreenTvPluginRow> {
                 ),
               ),
             )
-          else if (installed && widget.update != null)
+          else if (installed && widget.update != null) ...[
             TvActionChip(
               label: 'Update → v${widget.update!.onlineVersion}',
               onTap: _update,
               semanticLabel:
                   '${widget.plugin.name}, update to v${widget.update!.onlineVersion}',
-            )
-          else if (installed)
+            ),
+            // Keep uninstall reachable: with only the Update chip, a plugin
+            // that had an update could not be removed with the remote.
+            const SizedBox(width: 8),
+            TvActionChip(
+              label: context.l10n.uninstall,
+              emphasized: false,
+              onTap: _uninstall,
+              semanticLabel: '${widget.plugin.name}, uninstall',
+            ),
+          ] else if (installed)
             TvActionChip(
               label: context.l10n.installed,
               emphasized: false,
