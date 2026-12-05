@@ -15,6 +15,7 @@ import '../../core/playback/category_store.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/profiles/profile_scope.dart';
 import '../../core/playback/playback_prefs.dart' show PosterCardLayout;
+import '../../core/playback/watch_history.dart';
 import '../../core/stremio/stremio_library_badge.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/prefs/list_sort.dart';
@@ -154,6 +155,45 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
     _stageFocus.dispose();
     _firstPosterWrap.dispose();
     super.dispose();
+  }
+
+  /// This device's watch history, newest play per show, looked up by
+  /// source + show id, by MAL id, and by title. Re-read each time the own
+  /// list draws, so a title just watched shows its new progress.
+  Map<String, HistoryEntry> _historyByShow = const {};
+  Map<int, HistoryEntry> _historyByMal = const {};
+  Map<String, HistoryEntry> _historyByTitle = const {};
+
+  /// Re-reads the watch history into the lookups above.
+  void _readHistory() {
+    if (!sl.isRegistered<WatchHistory>()) return;
+    final byShow = <String, HistoryEntry>{};
+    final byMal = <int, HistoryEntry>{};
+    final byTitle = <String, HistoryEntry>{};
+    // Newest first, so the first one seen per key is the latest play.
+    for (final h in sl<WatchHistory>().all()) {
+      byShow.putIfAbsent('${h.sourceId}:${h.showId}', () => h);
+      if (h.malId != null) byMal.putIfAbsent(h.malId!, () => h);
+      final title = h.showTitle.trim().toLowerCase();
+      if (title.isNotEmpty) byTitle.putIfAbsent(title, () => h);
+    }
+    _historyByShow = byShow;
+    _historyByMal = byMal;
+    _historyByTitle = byTitle;
+  }
+
+  /// The latest play of an own-list [item] on this device, or null.
+  HistoryEntry? _historyFor(MediaItem item) =>
+      _historyByShow['${item.sourceId}:${item.id}'] ??
+      (item.malId == null ? null : _historyByMal[item.malId!]) ??
+      _historyByTitle[item.title.trim().toLowerCase()];
+
+  /// Episodes watched for [entry]: the tracker's count, or for the own list
+  /// the count read from this device's watch history.
+  int? _progressOf(MyListEntry entry) {
+    if (entry.progress != null || !_ownList) return entry.progress;
+    final h = _historyFor(entry.item);
+    return h == null ? null : episodesWatchedFrom(h);
   }
 
   /// [entries] without manga and novels, which the TV cannot open.
@@ -387,6 +427,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
                 logoUrl: logoUrl,
                 lookupItem: (_) => item,
                 reading: reading,
+                lastWatched: _ownList ? _historyFor(entry.item) : null,
               );
             },
             header: Align(
@@ -414,6 +455,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
           // The TV has no reader: saved manga or novels (from a restored
           // backup, say) are left out.
           final entries = _withoutDuplicates(_videoOnly(all));
+          _readHistory();
           if (entries.isEmpty) {
             _publishShown(const []);
             return EmptyState(
@@ -735,9 +777,9 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
       genres: entry.item.genres,
       isAdult: entry.item.isAdult,
       scoreBadge: entry.item.score,
-      progressBadge: entry.progress == null
+      progressBadge: _progressOf(entry) == null
           ? null
-          : '${entry.item.type == ProviderType.manga || entry.item.type == ProviderType.novel ? 'Ch' : 'EP'} ${entry.progress}',
+          : '${entry.item.type == ProviderType.manga || entry.item.type == ProviderType.novel ? 'Ch' : 'EP'} ${_progressOf(entry)}',
       onTap: () => onTap(entry.item),
       onLongPress: () => onLongPress(entry),
     );

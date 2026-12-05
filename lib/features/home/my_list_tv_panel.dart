@@ -9,6 +9,7 @@ import '../../core/models/media_detail.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/watch_status.dart';
+import '../../core/playback/watch_history.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/zmode/metadata_repository.dart';
@@ -19,6 +20,16 @@ import 'cubit/my_list_cubit.dart';
 /// so even when the saved `tmdbIsTv` flag was lost.
 bool _isCatalogueSeries(MediaItem item) =>
     ZmodeIds.parseShow(item.url)?.kind == ZKind.tv;
+
+/// Episodes (or chapters) watched through, read from the last one played:
+/// that one counts once it is finished. Null for titles without episode
+/// numbers, such as movies.
+int? episodesWatchedFrom(HistoryEntry h) {
+  final n = h.episodeNumber;
+  if (n == null || n <= 0) return null;
+  final watched = h.finished ? n.floor() : n.ceil() - 1;
+  return watched > 0 ? watched : null;
+}
 
 /// Catalogue copy shown on top of what a list entry carries.
 class MyListTvPanelMeta {
@@ -48,10 +59,15 @@ class MyListTvStageInfo extends StatelessWidget {
     required this.logoUrl,
     this.lookupItem,
     this.reading = false,
+    this.lastWatched,
   });
 
   /// The entry shown.
   final MyListEntry entry;
+
+  /// The latest episode played of this title on this device, for own-list
+  /// entries, which carry no progress of their own. Null when never played.
+  final HistoryEntry? lastWatched;
 
   /// Title logo art, when one is known.
   final String? logoUrl;
@@ -110,6 +126,7 @@ class MyListTvStageInfo extends StatelessWidget {
     logoUrl: logoUrl,
     meta: _metaFor(lookupItem?.call(entry.item) ?? entry.item),
     reading: reading,
+    lastWatched: lastWatched,
   );
 }
 
@@ -123,10 +140,15 @@ class _MyListTvPanelInfo extends StatelessWidget {
     required this.logoUrl,
     required this.meta,
     required this.reading,
+    this.lastWatched,
   });
 
   /// The entry shown.
   final MyListEntry entry;
+
+  /// The latest episode played on this device, filling in progress for
+  /// entries that carry none.
+  final HistoryEntry? lastWatched;
 
   /// Title logo art, when one is known.
   final String? logoUrl;
@@ -234,8 +256,13 @@ class _MyListTvPanelInfo extends StatelessWidget {
   /// progress bar. Empty for an entry saved without a status or progress.
   List<Widget> _status(int? total) {
     final status = entry.status;
-    final progress = entry.progress;
-    if (status == null && progress == null) return const [];
+    final last = lastWatched;
+    final progress =
+        entry.progress ?? (last == null ? null : episodesWatchedFrom(last));
+    final resume = last == null ? null : _resumeLine(last);
+    if (status == null && progress == null && resume == null) {
+      return const [];
+    }
     final word = _chapters ? 'Chapter' : 'Episode';
     final hasTotal = progress != null && total != null && total > 0;
     return [
@@ -293,7 +320,41 @@ class _MyListTvPanelInfo extends StatelessWidget {
           ),
         ),
       ],
+      if (resume != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          resume,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     ];
+  }
+
+  /// "Episode 6 · stopped at 12:31 of 23:40" for an episode left part way;
+  /// null when the last one played was finished or never really started.
+  String? _resumeLine(HistoryEntry h) {
+    if (h.finished || h.position.inSeconds < 10) return null;
+    final at = '${_clock(h.position)} of ${_clock(h.duration)}';
+    final n = h.episodeNumber;
+    if (n == null) return 'Stopped at $at';
+    final word = _chapters ? 'Chapter' : 'Episode';
+    final number = n == n.roundToDouble() ? '${n.round()}' : '$n';
+    return '$word $number  •  stopped at $at';
+  }
+
+  /// `m:ss`, or `h:mm:ss` past an hour.
+  static String _clock(Duration d) {
+    final s = d.inSeconds;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return s >= 3600
+        ? '${s ~/ 3600}:${two(s % 3600 ~/ 60)}:${two(s % 60)}'
+        : '${s ~/ 60}:${two(s % 60)}';
   }
 
   /// The logo art when there is one, else the title in large type.
