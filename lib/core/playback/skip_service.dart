@@ -14,10 +14,40 @@ class SkipInterval {
   final String type; // 'op' (opening) | 'ed' (ending) | 'recap'
 }
 
-/// Whether [type] names an ending. AniSkip also returns `mixed-ed`, and
-/// `endsWith` keeps that on the ending side without catching `mixed-op`
-/// (which `contains('ed')` would, since "mixed" itself contains "ed").
-bool isEndingSkip(String type) => type.endsWith('ed');
+/// Whether [type] names an ending. AniSkip returns `ed` or `mixed-ed`, and
+/// IntroDB uses `outro`. `endsWith('ed')` catches `ed`/`mixed-ed` without
+/// matching `mixed-op` (`contains('ed')` would catch `mixed`).
+bool isEndingSkip(String type) => type.endsWith('ed') || type == 'outro';
+
+/// Computes the playback position (ms) at which the Next Episode countdown
+/// should trigger for an episode of length [durationMs]:
+/// 1. Prefer the detected outro/ending start (`ed`/`mixed-ed`/`outro`) when
+///    valid (past the first half of episodes >= 2m, or >= 30s otherwise).
+/// 2. Fall back to a sensible near-end window (`max(12s, countdown + 4s)`)
+///    when no outro markers exist and [durationMs] > 30s.
+int? resolveOutroTriggerMs({
+  required List<SkipInterval> skips,
+  required int durationMs,
+  required int countdownSeconds,
+}) {
+  if (durationMs <= 0) return null;
+  final minValidStart = durationMs >= 120_000
+      ? (durationMs * 0.45).round()
+      : (durationMs > 30_000 ? 30_000 : 1);
+  int? outroStartMs;
+  for (final iv in skips) {
+    if (!isEndingSkip(iv.type)) continue;
+    final startMs = iv.start.inMilliseconds;
+    if (startMs < minValidStart || startMs >= durationMs) continue;
+    if (outroStartMs == null || startMs < outroStartMs) {
+      outroStartMs = startMs;
+    }
+  }
+  if (outroStartMs != null) return outroStartMs;
+  if (durationMs <= 30_000) return null;
+  final leadSeconds = (countdownSeconds + 4).clamp(12, 34);
+  return (durationMs - leadSeconds * 1000).clamp(1, durationMs - 1000);
+}
 
 /// Whether [type] names a recap — the "previously on..." replay some episodes
 /// open with. Checked BEFORE [isEndingSkip]: 'recap' doesn't end in 'ed', so
@@ -188,15 +218,19 @@ class SkipService {
     return mal;
   }
 
-  /// OP/ED/recap intervals for [episode] of the anime named [title]. [duration] is the
-  /// episode length (improves accuracy; 0 is tolerated). Empty when not anime
-  /// or not in the AniSkip DB.
+  /// OP/ED/recap intervals for [episode] of the anime named [title] (or
+  /// known [malId]). [duration] is the episode length (improves accuracy; 0
+  /// is tolerated). Empty when not anime or not in the AniSkip DB.
   Future<List<SkipInterval>> skipTimes({
     required String title,
     required int episode,
     required Duration duration,
+    int? malId,
   }) async {
-    final mal = await _malId(title);
+    final mal = title.trim().isEmpty
+        ? ((malId != null && malId > 0) ? malId : null)
+        : (await _malId(title) ??
+              ((malId != null && malId > 0) ? malId : null));
     if (mal == null) return const [];
     try {
       final res = await _dio.getUri<dynamic>(
@@ -211,6 +245,7 @@ class SkipService {
       final results = map['results'];
       if (results is! List) return const [];
       final out = <SkipInterval>[];
+      final durMs = duration.inMilliseconds;
       for (final r in results) {
         if (r is! Map) continue;
         final iv = r['interval'];
@@ -218,10 +253,15 @@ class SkipService {
         final start = (iv['startTime'] as num?)?.toDouble();
         final end = (iv['endTime'] as num?)?.toDouble();
         if (start == null || end == null || end <= start) continue;
+        final startMs = (start * 1000).round();
+        if (startMs < 0 || (durMs > 0 && startMs >= durMs)) continue;
+        var endMs = (end * 1000).round();
+        if (durMs > 0 && endMs > durMs) endMs = durMs;
+        if (endMs <= startMs) continue;
         out.add(
           SkipInterval(
-            start: Duration(milliseconds: (start * 1000).round()),
-            end: Duration(milliseconds: (end * 1000).round()),
+            start: Duration(milliseconds: startMs),
+            end: Duration(milliseconds: endMs),
             type: r['skipType']?.toString() ?? 'op',
           ),
         );

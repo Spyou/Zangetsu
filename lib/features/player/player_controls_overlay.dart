@@ -22,6 +22,7 @@ class _ControlsOverlay extends StatelessWidget {
     required this.onZoom,
     required this.zoomLabel,
     required this.onPrev,
+    this.onNext,
     required this.onSleep,
     required this.sleepActive,
     required this.decoderLabel,
@@ -70,6 +71,7 @@ class _ControlsOverlay extends StatelessWidget {
   final VoidCallback onZoom;
   final String zoomLabel;
   final VoidCallback? onPrev; // null = no previous episode
+  final VoidCallback? onNext; // optional override (e.g. countdown pill)
   final VoidCallback onSleep;
   final bool sleepActive;
   final String decoderLabel; // current decoder short label (HW/HW+/SW/AUTO)
@@ -580,6 +582,7 @@ class _ControlsOverlay extends StatelessWidget {
                   Expanded(
                     child: IgnorePointer(
                       child: _ShowAfterFirstFrame(
+                        key: ValueKey('title_${state.playerEpoch}'),
                         // Show / episode names stay hidden behind the startup
                         // loader, then fade in.
                         controller: c,
@@ -758,7 +761,7 @@ class _ControlsOverlay extends StatelessWidget {
                   label: context.l10n.nextEpisode2,
                   onTap: hasNext
                       ? () {
-                          c.playNext();
+                          (onNext ?? () => c.playNext())();
                           onInteract();
                         }
                       : null,
@@ -805,6 +808,7 @@ class _ControlsOverlay extends StatelessWidget {
                           if (d > Duration.zero) onDurationChanged(d);
                         });
                         return PlayerSeekBar(
+                          key: ValueKey('seek_${state.playerEpoch}'),
                           controller: c,
                           duration: d > Duration.zero ? d : duration,
                           onInteract: onInteract,
@@ -892,7 +896,11 @@ class _ControlsOverlay extends StatelessWidget {
 /// started, so audio-only media (no frame, ever) isn't left without a title.
 /// Latches: a later source switch resetting the width doesn't hide it again.
 class _ShowAfterFirstFrame extends StatefulWidget {
-  const _ShowAfterFirstFrame({required this.controller, required this.child});
+  const _ShowAfterFirstFrame({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
 
   final PlayerCubit controller;
   final Widget child;

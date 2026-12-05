@@ -6004,4 +6004,59 @@ class AppLocalizationsJa extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => '先読みと事前キャッシュ';
+  @override
+  String get prefetchOnTitleOpen => 'タイトルを開いたときにリンクを自動先読み';
+  @override
+  String get prefetchOnTitleOpenDescription => 'タイトルを開いたときに自動再生せずバックグラウンドでリンクを解決します';
+  @override
+  String get precachePrefetchedLink => '先読みリンクを事前キャッシュ (2–5秒)';
+  @override
+  String get precachePrefetchedLinkDescription => '先読みしたストリームの最初の数秒をバッファし、再生タップ直後に開始します';
+  @override
+  String get prefetchNextEpisode => '次のエピソードを先読み・バッファ';
+  @override
+  String get prefetchNextEpisodeDescription => '再生終盤に使用中のサーバーまたはビンジグループを優先して次のエピソードを解決します';
+  @override
+  String get cacheNextEpisodeEarly => '次のエピソードを早めにキャッシュ (4–10秒)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => '次のエピソードが始まる前に4–10秒分を先行バッファします';
+  @override
+  String get showNextEpisodePopup => '次のエピソードポップアップを表示';
+  @override
+  String get showNextEpisodePopupDescription => 'エピソード終了付近や「次へ」タップ時にコンパクトなカウントダウンを表示（オフでも事前取得は継続）';
+  @override
+  String get nextEpisodeCountdown => '次のエピソードのカウントダウン';
+  @override
+  String get nextEpisodeCountdownDescription => '再生を続けながら次のエピソードへ切り替わるまでの秒数';
+  @override
+  String nextUpHeader(int seconds) => '次は · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => 'リンクを検索中...';
+  @override
+  String nextUpBufferingSource(String source) => 'バッファ中 · ${source}';
+  @override
+  String get nextUpBuffering => 'バッファ中...';
+  @override
+  String nextUpReadySource(String source) => '準備完了 · ${source}';
+  @override
+  String get nextUpReady => '準備完了';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}話';
+  @override
+  String get autoSelectFirstPrefetchedLink => '最初の先読みリンクを自動選択';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '再生をタップした際、手動選択せず再生可能な最初の先読みリンクをすぐ再生';
+  @override
+  String get precacheStremioStreams => 'Stremioストリームを事前キャッシュ (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '作品を開いた時に再生可能な最初のStremio HTTPストリームを事前キャッシュ（Torrent除外）';
+  @override
+  String get nextUpHeaderWaiting => '次は';
+  @override
+  String get nextUpStillBuffering => 'まだバッファ中...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'まだバッファ中 · ${source}';
 }

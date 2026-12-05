@@ -5962,9 +5962,63 @@ class AppLocalizationsZh extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => '预读取与预缓存';
+  @override
+  String get prefetchOnTitleOpen => '打开标题时自动预读取链接';
+  @override
+  String get prefetchOnTitleOpenDescription => '打开标题时在后台解析剧集链接，不自动播放';
+  @override
+  String get precachePrefetchedLink => '预缓存已预读的链接 (2–5秒)';
+  @override
+  String get precachePrefetchedLinkDescription => '在后台缓冲已预读流的前几秒，点击播放时几乎立即开始';
+  @override
+  String get prefetchNextEpisode => '预读取并缓冲下一集';
+  @override
+  String get prefetchNextEpisodeDescription => '接近播放结束时优先使用当前服务器或连播组解析下一集';
+  @override
+  String get cacheNextEpisodeEarly => '提前缓存下一集 (4–10秒)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => '在下一集开始前主动缓冲 4–10 秒内容';
+  @override
+  String get showNextEpisodePopup => '显示下一集弹窗';
+  @override
+  String get showNextEpisodePopupDescription => '在片尾或点击下一集时显示紧凑倒计时胶囊（关闭时仍继续预加载）';
+  @override
+  String get nextEpisodeCountdown => '下一集倒计时';
+  @override
+  String get nextEpisodeCountdownDescription => '当前剧集继续播放时切换到下一集前的秒数';
+  @override
+  String nextUpHeader(int seconds) => '即将播放 · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => '正在查找链接...';
+  @override
+  String nextUpBufferingSource(String source) => '正在缓冲 · ${source}';
+  @override
+  String get nextUpBuffering => '正在缓冲...';
+  @override
+  String nextUpReadySource(String source) => '就绪 · ${source}';
+  @override
+  String get nextUpReady => '就绪';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}集';
+  @override
+  String get autoSelectFirstPrefetchedLink => '自动选择首个预加载链接';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '点击播放时直接启动首个可播放的预加载链接，无需手动选择';
+  @override
+  String get precacheStremioStreams => '预缓存 Stremio 媒体流 (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '打开影片时预缓存首个可播放的 Stremio HTTP 流（不含种子）';
+  @override
+  String get nextUpHeaderWaiting => '即将播放';
+  @override
+  String get nextUpStillBuffering => '仍在缓冲...';
+  @override
+  String nextUpStillBufferingSource(String source) => '仍在缓冲 · ${source}';
 }
 
-/// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
 
@@ -10707,4 +10761,59 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get closeConfirmExitImmediatelyLabel => '直接關閉－立即出口';
+
+  @override
+  String get bufferSectionPrefetch => '預讀取與預快取';
+  @override
+  String get prefetchOnTitleOpen => '開啟標題時自動預讀取連結';
+  @override
+  String get prefetchOnTitleOpenDescription => '開啟標題時在背景解析集數連結，不會自動播放';
+  @override
+  String get precachePrefetchedLink => '預快取已預讀的連結 (2–5秒)';
+  @override
+  String get precachePrefetchedLinkDescription => '在背景緩衝已預讀串流的前幾秒，點擊播放時幾乎立即開始';
+  @override
+  String get prefetchNextEpisode => '預讀取並緩衝下一集';
+  @override
+  String get prefetchNextEpisodeDescription => '接近播放結束時優先使用目前伺服器或連播群組解析下一集';
+  @override
+  String get cacheNextEpisodeEarly => '提前快取下一集 (4–10秒)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => '在下一集開始前主動緩衝 4–10 秒內容';
+  @override
+  String get showNextEpisodePopup => '顯示下一集彈窗';
+  @override
+  String get showNextEpisodePopupDescription => '在片尾或點擊下一集時顯示緊湊倒數膠囊（關閉時仍繼續預載）';
+  @override
+  String get nextEpisodeCountdown => '下一集倒數時間';
+  @override
+  String get nextEpisodeCountdownDescription => '目前劇集繼續播放時切換到下一集前的秒數';
+  @override
+  String nextUpHeader(int seconds) => '即將播放 · ${seconds}秒';
+  @override
+  String get nextUpFindingLink => '正在尋找連結...';
+  @override
+  String nextUpBufferingSource(String source) => '正在緩衝 · ${source}';
+  @override
+  String get nextUpBuffering => '正在緩衝...';
+  @override
+  String nextUpReadySource(String source) => '就緒 · ${source}';
+  @override
+  String get nextUpReady => '就緒';
+  @override
+  String nextUpEpisodePrefix(String number) => '第${number}集';
+  @override
+  String get autoSelectFirstPrefetchedLink => '自動選取首個預載連結';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '點擊播放時直接啟動首個可播放的預載連結，無需手動選擇';
+  @override
+  String get precacheStremioStreams => '預先快取 Stremio 串流 (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '開啟影片時預先快取首個可播放的 Stremio HTTP 串流（不含種子）';
+  @override
+  String get nextUpHeaderWaiting => '即將播放';
+  @override
+  String get nextUpStillBuffering => '仍在緩衝...';
+  @override
+  String nextUpStillBufferingSource(String source) => '仍在緩衝 · ${source}';
 }

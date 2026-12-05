@@ -150,6 +150,16 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.showNextEpisodePopup,
+    keywords: 'up next pill popup overlay countdown',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.nextEpisodeCountdown,
+    keywords: 'up next timer seconds delay countdown',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.autoSkipFillerEpisodes,
     keywords: 'filler tenrai',
   ),
@@ -257,6 +267,36 @@ final settingsLeaves = <SettingsLeaf>[
     LeafParent.playback,
     (l) => l.bufferAndCache,
     keywords: 'buffer cache memory disk mb seconds minutes length size stall android player custom',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.prefetchOnTitleOpen,
+    keywords: 'prefetch link title open background cache',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.precachePrefetchedLink,
+    keywords: 'precache pre-cache buffer 2-5s instant play',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.prefetchNextEpisode,
+    keywords: 'prefetch next episode binge group server priority',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.cacheNextEpisodeEarly,
+    keywords: 'cache next episode early 4-10s buffer',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.autoSelectFirstPrefetchedLink,
+    keywords: 'auto select first prefetched link instant play stremio',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.precacheStremioStreams,
+    keywords: 'precache stremio streams http 2-5s',
   ),
   SettingsLeaf(
     LeafParent.playback,
@@ -412,6 +452,11 @@ final settingsLeaves = <SettingsLeaf>[
     LeafParent.reader,
     (l) => l.paginated,
     keywords: 'novel pages scroll book',
+  ),
+  SettingsLeaf(
+    LeafParent.reader,
+    (l) => l.paperPageTurn,
+    keywords: 'page turn curl animation manga novel',
   ),
 
   SettingsLeaf(LeafParent.reader, (l) => l.showPageNumber),

@@ -28,6 +28,7 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/playback/external_player.dart';
 import '../../core/logging/app_logger.dart';
 import 'phone_playback_launch.dart';
+import 'next_up_popup.dart';
 import 'episode_player_route.dart';
 import 'in_app_mini_player.dart';
 import 'player_engine_fallback.dart';
@@ -36,6 +37,9 @@ import '../../core/download/download_record.dart';
 import '../downloads/episode_download_icon.dart';
 import '../downloads/episode_download_source_sheet.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
+import '../../core/playback/dart_stream_precache.dart';
+import '../../core/playback/exo_precache_backend.dart';
 import 'subtitle_style.dart';
 import 'subtitle_font_service.dart';
 import 'player_lifecycle.dart';
@@ -538,7 +542,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // panel at 60 even for 24fps video. Sampling to seconds lets Flutter fall back
   // to redrawing only when the video texture actually updates. Broadcast (mpv's
   // position stream is), so both pills can share this one subscription.
-  late final Stream<Duration> _positionBySecond = _c.player.stream.position
+  final _posCtrl = StreamController<Duration>.broadcast();
+  final _durCtrl = StreamController<Duration>.broadcast();
+  final _playCtrl = StreamController<bool>.broadcast();
+  final _bufCtrl = StreamController<bool>.broadcast();
+  final _widthCtrl = StreamController<int?>.broadcast();
+  StreamSubscription<Duration>? _posSub;
+  StreamSubscription<Duration>? _durSub;
+  StreamSubscription<int?>? _heightSub;
+  late final Stream<Duration> _positionBySecond = _posCtrl.stream
       .map((p) => Duration(seconds: p.inSeconds))
       .distinct();
 
@@ -646,7 +658,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // "Up next" auto-advance card.
   Timer? _upNextTimer;
   int _upNextLeft = 0;
+  int _upNextTotalMs = 6000;
+  int _upNextRemainingMs = 6000;
+  int _upNextEndAtMs = 0;
+  int _upNextTargetIndex = -1;
   bool _upNext = false;
+  bool _upNextManual = false;
+  int _upNextDismissedForIndex = -1;
+  int _lastBoundEpoch = 0;
+  int _lastSeenIndex = -1;
 
   // Sleep timer.
   Timer? _sleepTimer;
@@ -1717,7 +1737,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       AppLogger.instance.logError(e, st);
       if (await _recoverUnavailableNative()) return;
       if (!mounted) return;
-      Navigator.of(context).maybePop();
+      Navigator.maybeOf(context)?.maybePop();
     }
   }
 
@@ -2036,7 +2056,69 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return e.title.isNotEmpty ? e.title : null;
   }
 
+  void _onSkipsUpdated() {
+    if (!mounted || !_ready || _c.isClosed) return;
+    _syncOutroTrigger(_c.player.state.position);
+  }
+
+  void _bindScreenPlayerStreams() {
+    _completedSub?.cancel();
+    _playingSub?.cancel();
+    _guideSub?.cancel();
+    _bufferingSub?.cancel();
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _heightSub?.cancel();
+
+    final p = _c.player;
+    _playingSub = p.stream.playing.listen((v) {
+      if (!_playCtrl.isClosed) _playCtrl.add(v);
+      _syncWakelock();
+    });
+    _guideSub = p.stream.width.listen((w) {
+      if (!_widthCtrl.isClosed) _widthCtrl.add(w);
+      if ((w ?? 0) > 0) _maybeShowGuide();
+    });
+    _bufferingSub = p.stream.buffering.listen((b) {
+      if (!_bufCtrl.isClosed) _bufCtrl.add(b);
+      _syncWakelock();
+    });
+    _durSub = p.stream.duration.listen((d) {
+      if (!_durCtrl.isClosed) _durCtrl.add(d);
+    });
+    _posSub = p.stream.position.listen((pos) {
+      if (!_posCtrl.isClosed) _posCtrl.add(pos);
+      _syncOutroTrigger(pos);
+    });
+    _completedSub = p.stream.completed.listen((done) {
+      if (done) _onEpisodeComplete();
+    });
+
+    if (_pipSupported && !Platform.isIOS) {
+      for (final s in _pipStateSubs) {
+        s.cancel();
+      }
+      _pipStateSubs
+        ..clear()
+        ..add(p.stream.playing.listen((_) => _pushPipState()))
+        ..add(p.stream.height.listen((_) => _pushPipState()));
+      _pushPipState();
+    } else if (_pipSupported && Platform.isIOS) {
+      _iosPipPlaying?.cancel();
+      _iosPipPlaying = p.stream.playing.listen((playing) {
+        _iosPipChannel
+            .invokeMethod<void>('setPlaying', playing)
+            .catchError((_) {});
+      });
+    }
+  }
+
   void _startSession(List<Episode> eps, int startIndex) {
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      sl<PlaybackPrefetchService>().registerBackend(
+        DartStreamPrecache.instance,
+      );
+    }
     _c = PlayerCubit(
       sourceId: widget.sourceId,
       episodes: eps,
@@ -2070,11 +2152,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Bind the wake-lock to playback now that the player exists: on while
     // playing/buffering, released on pause. Set up here (not _initInApp) because
     // _c isn't built until this point.
-    _playingSub = _c.player.stream.playing.listen((_) => _syncWakelock());
-    _guideSub = _c.player.stream.width.listen((w) {
-      if ((w ?? 0) > 0) _maybeShowGuide();
-    });
-    _bufferingSub = _c.player.stream.buffering.listen((_) => _syncWakelock());
+    _bindScreenPlayerStreams();
+    _c.skipsRevision.addListener(_onSkipsUpdated);
     _syncWakelock();
 
     _room.attachPlayer(
@@ -2111,11 +2190,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _wireRoom(_room);
     if (widget.joinRoomCode != null) _room.join(widget.joinRoomCode!);
 
-    // Drive the "Up next" card on episode completion (the controller no longer
-    // auto-advances; we show a 5s countdown card instead).
-    _completedSub = _c.player.stream.completed.listen((done) {
-      if (done) _onEpisodeComplete();
-    });
     if (mounted) setState(() => _ready = true);
     if (_presentation == PlayerPresentation.watchPage) {
       _startAmbientSampler();
@@ -2214,8 +2288,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       dockedPlayer.value = null;
       return;
     }
-    final nav = Navigator.of(context);
-    if (nav.canPop()) nav.pop();
+    final nav = Navigator.maybeOf(context);
+    if (nav != null && nav.canPop()) nav.pop();
   }
 
   // A user-initiated close (back button, system back, cast-panel back). Applies
@@ -2281,6 +2355,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (sl.isRegistered<PlaybackResolver>()) {
       sl<PlaybackResolver>().abortSweeps();
     }
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      final svc = sl<PlaybackPrefetchService>();
+      unawaited(svc.cancelNextPrecache());
+      if (Platform.isAndroid &&
+          (!sl.isRegistered<AppMode>() || !sl<AppMode>().isTv) &&
+          sl.isRegistered<PlaybackPrefs>() &&
+          sl<PlaybackPrefs>().externalPlayerPackage ==
+              PlaybackPrefs.androidPlayerId) {
+        svc.registerBackend(
+          ExoPlayerPrecacheBackend(prefs: sl<PlaybackPrefs>()),
+        );
+      }
+    }
     _hideTimer?.cancel();
     _showTimer?.cancel();
     _seekLabelTimer?.cancel();
@@ -2292,6 +2379,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _completedSub?.cancel();
     _playingSub?.cancel();
     _guideSub?.cancel();
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _heightSub?.cancel();
+    if (_ready) _c.skipsRevision.removeListener(_onSkipsUpdated);
+    _posCtrl.close();
+    _durCtrl.close();
+    _playCtrl.close();
+    _bufCtrl.close();
+    _widthCtrl.close();
     _stopAmbientSampler();
     _ambientFrames.close();
     _bufferingSub?.cancel();
@@ -2818,32 +2914,154 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (!_c.hasPlayableNext) return;
-    if (!sl<PlaybackPrefs>().autoplayNext) return;
+    final prefs = sl<PlaybackPrefs>();
+    if (!prefs.autoplayNext) return;
+    if (!prefs.showNextEpisodePopup) {
+      unawaited(_c.swapToStandbyOrPlayNext(auto: true));
+      return;
+    }
+    if (_upNext || _upNextDismissedForIndex == _c.state.currentIndex) return;
+    final target = _upNextIndex();
+    if (target == null) return;
+    _startUpNextCountdown(target, manual: false);
+  }
+
+  void _onManualNextEpisode() {
+    if (!_c.hasPlayableNext) return;
+    final target = _upNextIndex();
+    if (target == null) return;
+    if (!sl<PlaybackPrefs>().showNextEpisodePopup) {
+      _upNextTimer?.cancel();
+      if (_upNext) setState(() => _upNext = false);
+      unawaited(_c.swapToStandbyOrPlayNext(auto: false));
+      return;
+    }
+    if (_upNext && _upNextTargetIndex == target) {
+      _playUpNext(immediate: true);
+      return;
+    }
+    _startUpNextCountdown(target, manual: true);
+  }
+
+  void _startUpNextCountdown(int targetIndex, {required bool manual}) {
+    final prefs = sl<PlaybackPrefs>();
+    final secs = prefs.nextEpisodeCountdownSeconds.clamp(
+      PlaybackPrefs.nextEpisodeCountdownMin,
+      PlaybackPrefs.nextEpisodeCountdownMax,
+    );
     _upNextTimer?.cancel();
+    _upNextTotalMs = secs * 1000;
+    _upNextRemainingMs = _upNextTotalMs;
+    _upNextEndAtMs = DateTime.now().millisecondsSinceEpoch + _upNextTotalMs;
+    _upNextTargetIndex = targetIndex;
+    _upNextManual = manual;
+    unawaited(_c.prepareNextEpisodeForSwap(targetIndex));
     setState(() {
       _upNext = true;
-      _upNextLeft = 5;
-      _controlsVisible = false;
+      _upNextLeft = secs;
     });
-    _upNextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return;
-      setState(() => _upNextLeft -= 1);
-      if (_upNextLeft <= 0) {
+    _upNextTimer = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      if (!mounted || !_upNext) {
         t.cancel();
-        _playUpNext();
+        return;
+      }
+      final rem = (_upNextEndAtMs - DateTime.now().millisecondsSinceEpoch).clamp(
+        0,
+        _upNextTotalMs,
+      );
+      final nextSecs = ((rem + 999) ~/ 1000).clamp(0, secs);
+      if (rem != _upNextRemainingMs || nextSecs != _upNextLeft) {
+        setState(() {
+          _upNextRemainingMs = rem;
+          _upNextLeft = nextSecs;
+        });
+      }
+      if (rem <= 0) {
+        t.cancel();
+        if (_c.isStandbyReadyFor(targetIndex) ||
+            !_c.isStandbyWaitingFor(targetIndex)) {
+          _playUpNext(immediate: false);
+        } else {
+          setState(() {
+            _upNextRemainingMs = 0;
+            _upNextLeft = 0;
+          });
+          unawaited(
+            _c.swapToStandbyOrPlayNext(
+              auto: !_upNextManual,
+              immediateIfNotReady: false,
+            ),
+          );
+        }
       }
     });
   }
 
-  void _playUpNext() {
+  void _playUpNext({bool immediate = true}) {
     _upNextTimer?.cancel();
-    setState(() => _upNext = false);
-    _c.playNext(auto: true); // binge / Next both honour "Auto-skip filler"
+    final manual = _upNextManual;
+    setState(() {
+      _upNext = false;
+      _upNextManual = false;
+    });
+    unawaited(
+      _c.swapToStandbyOrPlayNext(
+        auto: !manual,
+        immediateIfNotReady: immediate,
+      ),
+    );
   }
 
   void _dismissUpNext() {
     _upNextTimer?.cancel();
-    setState(() => _upNext = false);
+    _c.disposeStandby();
+    setState(() {
+      _upNext = false;
+      _upNextManual = false;
+      _upNextDismissedForIndex = _c.state.currentIndex;
+    });
+  }
+
+  void _syncOutroTrigger(Duration pos) {
+    if (!mounted || !_ready || widget.isMovie || _c.isClosed) return;
+    final curIdx = _c.state.currentIndex;
+    if (_upNext) {
+      if (!_upNextManual) {
+        final durMs = _c.player.state.duration.inMilliseconds;
+        final triggerMs = resolveOutroTriggerMs(
+          skips: _c.currentSkips,
+          durationMs: durMs,
+          countdownSeconds: sl<PlaybackPrefs>().nextEpisodeCountdownSeconds,
+        );
+        if (triggerMs != null && pos.inMilliseconds + 3000 < triggerMs) {
+          _upNextTimer?.cancel();
+          _c.disposeStandby();
+          setState(() => _upNext = false);
+        }
+      }
+      return;
+    }
+    if (_upNextDismissedForIndex == curIdx ||
+        _sleepEndOfEpisode ||
+        _inPip ||
+        _locked ||
+        !_c.hasPlayableNext ||
+        !_c.skipsLoadedForCurrent ||
+        !_c.player.state.playing) {
+      return;
+    }
+    final prefs = sl<PlaybackPrefs>();
+    if (!prefs.autoplayNext || !prefs.showNextEpisodePopup) return;
+    final durMs = _c.player.state.duration.inMilliseconds;
+    final triggerMs = resolveOutroTriggerMs(
+      skips: _c.currentSkips,
+      durationMs: durMs,
+      countdownSeconds: prefs.nextEpisodeCountdownSeconds,
+    );
+    if (triggerMs == null || pos.inMilliseconds < triggerMs) return;
+    final target = _upNextIndex();
+    if (target == null) return;
+    _startUpNextCountdown(target, manual: false);
   }
 
   // ── Anime4K enhancement (real-time GLSL upscaler) ─────────────────────────
@@ -3053,7 +3271,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    ValueListenableBuilder<int>(
+                      valueListenable: _c.outgoingRevision,
+                      builder: (context, _, _) {
+                        final outgoing = _c.outgoingVideoController;
+                        if (outgoing == null) return const SizedBox.shrink();
+                        return Video(
+                          key: ValueKey('outgoing_${_c.state.playerEpoch}'),
+                          controller: outgoing,
+                          controls: NoVideoControls,
+                          fit: _fits[_fitIndex].$1,
+                          subtitleViewConfiguration:
+                              const SubtitleViewConfiguration(visible: false),
+                        );
+                      },
+                    ),
                     Video(
+                      key: ValueKey('video_${_c.state.playerEpoch}'),
                       controller: _c.videoController,
                       controls: NoVideoControls,
                       fit: _fits[_fitIndex].$1,
@@ -3062,6 +3296,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                     if (!_c.styledSubtitlesOn)
                       StreamBuilder<List<String>>(
+                        key: ValueKey('sub_${_c.state.playerEpoch}'),
                         stream: _c.player.stream.subtitle,
                         initialData: _c.player.state.subtitle,
                         builder: (context, snapshot) {
@@ -3087,6 +3322,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
         Positioned.fill(
           child: StreamBuilder<int?>(
+            key: ValueKey('frame_${_c.state.playerEpoch}'),
             stream: _c.player.stream.width,
             initialData: _c.player.state.width,
             builder: (context, snap) {
@@ -3138,164 +3374,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildUpNextCard() {
-    final nextIdx = _c.state.currentIndex + 1;
-    final next = nextIdx < _c.episodes.length ? _c.episodes[nextIdx] : null;
-    final epNum = next?.number?.toInt() ?? (nextIdx + 1);
-    final name = next?.title.trim() ?? '';
-    final hasName = name.isNotEmpty && name.toLowerCase() != 'episode $epNum';
-    // Thumbnail for the up-next episode (falls back to the show cover).
-    final img = (next?.thumbnail?.trim().isNotEmpty ?? false)
-        ? next!.thumbnail!.trim()
-        : (widget.cover ?? '');
-    return Align(
-      alignment: const Alignment(0.95, 0.7),
-      child: Container(
-        width: 260,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.82),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.hairline, width: 0.5),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (img.isNotEmpty) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: CachedNetworkImage(
-                    imageUrl: img,
-                    httpHeaders: widget.coverHeaders,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) => Container(color: Colors.white10),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            Text(
-              'Up next in $_upNextLeft',
-              style: AppText.caption.copyWith(color: Colors.white70),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              hasName ? 'E$epNum · $name' : 'Episode $epNum',
-              style: AppText.headline.copyWith(color: Colors.white),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: _playUpNext,
-                    child: Container(
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Play now',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Semantics(
-                  button: true,
-                  label: context.l10n.dismiss,
-                  child: GestureDetector(
-                    onTap: _dismissUpNext,
-                    child: Container(
-                      height: 38,
-                      width: 38,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface2,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+  Widget _buildNextUpPill({double maxWidth = 256}) {
+    final targetIdx = _upNextTargetIndex >= 0
+        ? _upNextTargetIndex
+        : (_upNextIndex() ?? (_c.state.currentIndex + 1));
+    final next = targetIdx >= 0 && targetIdx < _c.episodes.length
+        ? _c.episodes[targetIdx]
+        : null;
+    final progress = _upNextTotalMs > 0
+        ? (_upNextRemainingMs / _upNextTotalMs).clamp(0.0, 1.0)
+        : 0.0;
+    return ValueListenableBuilder<NextUpPreloadState?>(
+      valueListenable: _c.nextUpPreload,
+      builder: (context, preload, _) => NextUpPopup(
+        episode: next,
+        episodeIndex: targetIdx,
+        secondsLeft: _upNextLeft,
+        progress: progress,
+        preloadState: preload,
+        showTitle: widget.showTitle,
+        coverFallback: widget.cover,
+        coverHeaders: widget.coverHeaders,
+        maxWidth: maxWidth,
+        onPlayNow: () => _playUpNext(immediate: true),
+        onDismiss: _dismissUpNext,
       ),
-    );
-  }
-
-  // Compact "Next Episode" pill shown bottom-right during the last ~75s, so the
-  // user can advance manually before the auto "Up next" card kicks in. This is a
-  // manual action, so it ignores the autoplayNext pref.
-  Widget _buildOutroNextButton() {
-    if (!_c.hasPlayableNext) return const SizedBox.shrink();
-    return StreamBuilder<Duration>(
-      stream: _positionBySecond,
-      builder: (context, snap) {
-        final pos = snap.data ?? Duration.zero;
-        final dur = _c.player.state.duration;
-        final remaining = dur - pos;
-        final show =
-            dur > Duration.zero && remaining <= const Duration(seconds: 75);
-        if (!show) return const SizedBox.shrink();
-        return Positioned(
-          bottom: 16,
-          right: 16,
-          child: GestureDetector(
-            onTap: _playUpNext,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.hairline, width: 0.5),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.skip_next, color: Colors.white, size: 20),
-                  SizedBox(width: 6),
-                  Text(
-                    'Next Episode',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -3700,6 +3803,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ) ??
                   const SizedBox.shrink(),
             ),
+      nextUpOverlay:
+          !_locked &&
+              _upNext &&
+              sl<PlaybackPrefs>().showNextEpisodePopup &&
+              !widget.isMovie
+          ? (_) => _buildNextUpPill(
+              maxWidth: (MediaQuery.sizeOf(context).width - 24).clamp(
+                180.0,
+                256.0,
+              ),
+            )
+          : null,
       edgeToEdge: prefs.portraitVideoEdgeToEdge,
       header: header,
       isMovie: widget.isMovie,
@@ -3709,13 +3824,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           : widget.cover,
       loading: state.loadingSources || state.torrentPhase != null,
       loadingStatus: state.torrentPhase,
-      bufferingStream: _c.player.stream.buffering,
+      bufferingStream: _bufCtrl.stream,
       initialBuffering: _c.player.state.buffering,
-      firstFrameStream: _c.player.stream.width,
+      firstFrameStream: _widthCtrl.stream,
       initialFirstFrame: _c.player.state.width ?? 0,
       ambientFrameStream: _ambientFrames.stream,
       ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
-      positionStream: _c.player.stream.position,
+      positionStream: _posCtrl.stream,
       loadingOverlay: _loadingBackdropBody(
         state.torrentPhase ??
             (state.loadingSources ? 'Finding streams…' : 'Starting playback…'),
@@ -3735,8 +3850,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ? (uri: uri, headers: _c.previewHeaders, local: false)
             : null;
       },
-      durationStream: _c.player.stream.duration,
-      playingStream: _c.player.stream.playing,
+      durationStream: _durCtrl.stream,
+      playingStream: _playCtrl.stream,
       initialPlaying: _c.player.state.playing,
       initialPosition: _c.player.state.position,
       initialDuration: _c.player.state.duration,
@@ -3786,7 +3901,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               }
             },
       onPrevious: () => _c.playPrevious(),
-      onNext: () => _c.playNext(),
+      onNext: _onManualNextEpisode,
       onFullscreen: _enterFullscreen,
       onMinimize: _minimizeAction == null
           ? null
@@ -4477,6 +4592,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
           // failure PARTWAY through keeps the in-place error below — they are
           // already watching something, and yanking them out would lose it.
           listener: (context, state) {
+            if (state.playerEpoch != _lastBoundEpoch) {
+              _lastBoundEpoch = state.playerEpoch;
+              _bindScreenPlayerStreams();
+            }
+            if (state.currentIndex != _lastSeenIndex) {
+              _lastSeenIndex = state.currentIndex;
+              _upNextDismissedForIndex = -1;
+              if (_upNext) {
+                _upNextTimer?.cancel();
+                setState(() {
+                  _upNext = false;
+                  _upNextManual = false;
+                });
+              }
+            }
             if (state.error != null && !_c.everStarted) {
               _handleDeadEnd(state.error!);
             }
@@ -4607,12 +4737,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               ),
                         showInfo: _infoFields.isNotEmpty,
                         infoOpen: _infoPanelOpen,
-                        playingStream: _c.player.stream.playing,
+                        playingStream: _playCtrl.stream,
                         initialPlaying: _c.player.state.playing,
                         barVisible: _tvBarVisible,
                         onBarChange: (v) => setState(() => _tvBarVisible = v),
-                        positionStream: _c.player.stream.position,
-                        durationStream: _c.player.stream.duration,
+                        positionStream: _posCtrl.stream,
+                        durationStream: _durCtrl.stream,
                         initialPosition: _c.player.state.position,
                         initialDuration: _c.player.state.duration,
                         skipInfoFor: (pos) {
@@ -4983,6 +5113,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   _bumpControls();
                                 }
                               : null,
+                          onNext: _onManualNextEpisode,
                           megaSkipEnabled: _megaSkipEnabled,
                           megaSkipSeconds: _megaSkipSeconds,
                           onMegaSkip: _megaSkip,
@@ -5131,15 +5262,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ),
 
-                  // 6d. Outro "Next Episode" pill — lets the user jump ahead near
-                  // the end of the episode before the auto "Up next" card appears.
-                  // Only when controls are hidden — the control bar already has a
-                  // Next button, and this pill would overlap the bottom seek bar.
-                  if (!_locked && !_upNext && !_controlsVisible)
-                    _buildOutroNextButton(),
-
-                  // 7. Up-next card (auto-advance countdown).
-                  if (_upNext) _buildUpNextCard(),
+                  // 7. Dock-sized Material 3 Next Episode pill (bottom-left, 8dp
+                  // cleanly above the timestamp pill when controls are visible).
+                  if (!_locked &&
+                      _upNext &&
+                      !sl<AppMode>().isTv &&
+                      !widget.isMovie &&
+                      sl<PlaybackPrefs>().showNextEpisodePopup)
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      left: _portraitMode ? 16.0 : 44.0,
+                      bottom:
+                          (_controlsVisible ? 120.0 : 24.0) +
+                          MediaQuery.paddingOf(context).bottom,
+                      child: _buildNextUpPill(
+                        maxWidth: _portraitMode
+                            ? (MediaQuery.sizeOf(context).width - 32.0).clamp(
+                                180.0,
+                                256.0,
+                              )
+                            : 256.0,
+                      ),
+                    ),
 
                   // 8. In-room chat panel — slides in from the right when _chatOpen.
                   // Gated on an active room; collapsed when leaving.

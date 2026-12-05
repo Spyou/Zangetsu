@@ -80,6 +80,34 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
 
+  String get bufferSectionPrefetch;
+  String get prefetchOnTitleOpen;
+  String get prefetchOnTitleOpenDescription;
+  String get precachePrefetchedLink;
+  String get precachePrefetchedLinkDescription;
+  String get prefetchNextEpisode;
+  String get prefetchNextEpisodeDescription;
+  String get cacheNextEpisodeEarly;
+  String get cacheNextEpisodeEarlyDescription;
+  String get showNextEpisodePopup;
+  String get showNextEpisodePopupDescription;
+  String get nextEpisodeCountdown;
+  String get nextEpisodeCountdownDescription;
+  String nextUpHeader(int seconds);
+  String get nextUpFindingLink;
+  String nextUpBufferingSource(String source);
+  String get nextUpBuffering;
+  String nextUpReadySource(String source);
+  String get nextUpReady;
+  String nextUpEpisodePrefix(String number);
+  String get autoSelectFirstPrefetchedLink;
+  String get autoSelectFirstPrefetchedLinkDescription;
+  String get precacheStremioStreams;
+  String get precacheStremioStreamsDescription;
+  String get nextUpHeaderWaiting;
+  String get nextUpStillBuffering;
+  String nextUpStillBufferingSource(String source);
+
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 

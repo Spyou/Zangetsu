@@ -10,6 +10,54 @@ class _Prefs extends PlaybackPrefs {
   bool nativeEnabled = false;
   bool diskEnabled = false;
   int nativeMb = 128;
+  bool autoPrefetchTitle = true;
+  bool precacheLink = true;
+  bool prefetchNext = true;
+  bool cacheNextEarly = false;
+  bool autoSelectFirst = false;
+  bool precacheStremio = false;
+  @override
+  bool get autoPrefetchOnTitleOpen => autoPrefetchTitle;
+  @override
+  bool get precachePrefetchedLink => precacheLink;
+  @override
+  bool get prefetchNextEpisode => prefetchNext;
+  @override
+  bool get cacheNextEpisodeEarly => cacheNextEarly;
+  @override
+  bool get autoSelectFirstPrefetchedLink => autoSelectFirst;
+  @override
+  bool get precacheStremioStreams => precacheStremio;
+  @override
+  Future<void> setAutoPrefetchOnTitleOpen(bool value) async {
+    autoPrefetchTitle = value;
+  }
+
+  @override
+  Future<void> setPrecachePrefetchedLink(bool value) async {
+    precacheLink = value;
+  }
+
+  @override
+  Future<void> setPrefetchNextEpisode(bool value) async {
+    prefetchNext = value;
+  }
+
+  @override
+  Future<void> setCacheNextEpisodeEarly(bool value) async {
+    cacheNextEarly = value;
+  }
+
+  @override
+  Future<void> setAutoSelectFirstPrefetchedLink(bool value) async {
+    autoSelectFirst = value;
+  }
+
+  @override
+  Future<void> setPrecacheStremioStreams(bool value) async {
+    precacheStremio = value;
+  }
+
   @override
   bool get phoneNativeCacheEnabled => nativeEnabled;
   @override
@@ -201,4 +249,58 @@ void main() {
       },
     );
   }
+
+  testWidgets('renders and updates prefetch & pre-caching toggles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: BufferCacheScreen()));
+    await tester.pumpAndSettle();
+
+    final titleToggle = find.text('Auto-prefetch links on title open');
+    await tester.scrollUntilVisible(titleToggle, 200);
+    expect(titleToggle, findsOneWidget);
+    expect(find.text('Pre-cache prefetched link (2–5s)'), findsOneWidget);
+    expect(find.text('Pre-fetch & buffer next episode'), findsOneWidget);
+    expect(find.text('Cache next episode early (4–10s)'), findsOneWidget);
+
+    final autoSelectText = find.text('Auto-select first prefetched link');
+    await tester.scrollUntilVisible(autoSelectText, 200);
+    expect(autoSelectText, findsOneWidget);
+    final precacheStremioText = find.text('Pre-cache Stremio streams (2–5s)');
+    await tester.scrollUntilVisible(precacheStremioText, 200);
+    expect(precacheStremioText, findsOneWidget);
+
+    final earlyRow = find.ancestor(
+      of: find.text('Cache next episode early (4–10s)'),
+      matching: find.byType(SettingsTile),
+    );
+    await tester.ensureVisible(earlyRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: earlyRow, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(prefs.cacheNextEpisodeEarly, isTrue);
+
+    final autoSelectRow = find.ancestor(
+      of: autoSelectText,
+      matching: find.byType(SettingsTile),
+    );
+    await tester.ensureVisible(autoSelectRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: autoSelectRow, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(prefs.autoSelectFirstPrefetchedLink, isTrue);
+
+    final stremioCacheRow = find.ancestor(
+      of: precacheStremioText,
+      matching: find.byType(SettingsTile),
+    );
+    await tester.ensureVisible(stremioCacheRow);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: stremioCacheRow, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    expect(prefs.precacheStremioStreams, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

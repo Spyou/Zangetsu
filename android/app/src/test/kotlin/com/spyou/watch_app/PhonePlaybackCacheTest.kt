@@ -91,4 +91,27 @@ class PhonePlaybackCacheTest {
         assertTrue(PhonePlaybackCache.clear())
         assertEquals(0, PhonePlaybackCache.sizeBytes())
     }
+
+    @Test fun `yieldWrap pauses briefly while yielding and stops immediately on close`() {
+        val data = byteArrayOf(10, 20, 30, 40)
+        val upstream = androidx.media3.datasource.DataSource.Factory {
+            androidx.media3.datasource.ByteArrayDataSource(data)
+        }
+        var checks = 0
+        val factory = PhonePlaybackCache.yieldWrap(upstream) {
+            checks++
+            checks == 1
+        }
+        val source = factory.createDataSource()
+        try {
+            source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse("https://test/next.mp4")))
+            val buf = ByteArray(4)
+            val n = source.read(buf, 0, 4)
+            assertEquals(4, n)
+            assertArrayEquals(data, buf)
+            assertTrue(checks >= 2)
+        } finally {
+            source.close()
+        }
+    }
 }
