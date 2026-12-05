@@ -297,6 +297,7 @@ class PhonePlayerActivity : Activity() {
         }
     }
     @Volatile private var standbyIndex = -1
+    @Volatile private var standbyAttemptedIndex = -1
     @Volatile private var standbyGeneration = 0
     private var standbyPlayer: ExoPlayer? = null
     private var standbySourceFactory: DefaultMediaSourceFactory? = null
@@ -2109,6 +2110,7 @@ class PhonePlayerActivity : Activity() {
         drmKid: String?,
         drmKey: String?,
         useDiskAndNativeCache: Boolean = true,
+        standbyYield: (() -> Boolean)? = null,
     ): DefaultMediaSourceFactory {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -2136,6 +2138,9 @@ class PhonePlayerActivity : Activity() {
             dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
         }
         dataSource = PhonePlaybackCache.precacheWrap(dataSource, headers)
+        if (standbyYield != null) {
+            dataSource = PhonePlaybackCache.yieldWrap(dataSource, standbyYield)
+        }
         val sourceFactory = DefaultMediaSourceFactory(dataSource)
         if (!drmKid.isNullOrEmpty() && !drmKey.isNullOrEmpty()) {
             val json = "{\"keys\":[{\"kty\":\"oct\",\"k\":\"$drmKey\",\"kid\":\"$drmKid\"}]," +
@@ -2161,6 +2166,7 @@ class PhonePlayerActivity : Activity() {
         if (loadedEpisodeIndex != currentIndex) {
             autoSkipped.clear()
             nextUpDismissedForEpisode = false
+            standbyAttemptedIndex = -1
             if (decoderOverride != null) {
                 if (decoderOverride != defaultDecoderMode) replaceDecoderPlayer(defaultDecoderMode)
                 decoderOverride = null
@@ -2233,6 +2239,7 @@ class PhonePlayerActivity : Activity() {
     private fun loadEpisode(index: Int) {
         if (index < 0 || index >= episodeCount || switching) return
         val jumpingAway = standbyIndex >= 0 && standbyIndex != index
+        standbyAttemptedIndex = -1
         hideNextUpCard()
         releaseStandbyPlayer()
         if (jumpingAway) PhonePlaybackCache.cancelPrecache("next")
@@ -2535,6 +2542,7 @@ class PhonePlayerActivity : Activity() {
         val url = m["url"] as? String ?: return
         if (generation == null) {
             mediaGeneration++
+            standbyAttemptedIndex = -1
             releaseStandbyPlayer()
             PhonePlaybackCache.cancelPrecache("next")
             PhonePlayerBridge.channel?.invokeMethod(
@@ -3111,6 +3119,7 @@ class PhonePlayerActivity : Activity() {
         val ch = PhonePlayerBridge.channel ?: return
         handler.removeCallbacks(hideRunnable)
         setBuffering(true)
+        standbyAttemptedIndex = -1
         val generation = ++mediaGeneration
         val position = player?.currentPosition ?: 0L
         ch.invokeMethod(
@@ -5133,7 +5142,12 @@ class PhonePlayerActivity : Activity() {
         nextUpCard.animate().alpha(1f).setDuration(180L).start()
 
         if (standbyIndex != targetIndex) {
-            startStandbyPrebuffer(targetIndex)
+            if (manual && standbyAttemptedIndex == targetIndex) {
+                standbyAttemptedIndex = -1
+            }
+            if (standbyAttemptedIndex != targetIndex) {
+                startStandbyPrebuffer(targetIndex)
+            }
         }
         handler.removeCallbacks(nextUpTick)
         handler.post(nextUpTick)
@@ -5203,26 +5217,26 @@ class PhonePlayerActivity : Activity() {
             return
         }
         val nextIdx = currentIndex + 1
-        val activeBufferedAheadMs = (p.bufferedPosition - posMs).coerceAtLeast(0L)
-        val healthyEarly =
-            cacheNextEpisodeEarly &&
-                p.isPlaying &&
-                p.playbackState == Player.STATE_READY &&
-                posMs >= 20_000L &&
-                activeBufferedAheadMs >= 15_000L
-        val inOutro = p.isPlaying && isInOutroWindow(posMs, durationMs)
-        val shouldEarlyPrebuffer =
-            prefetchNextEpisode && (healthyEarly || inOutro)
-        if (shouldEarlyPrebuffer && standbyIndex != nextIdx) {
+        val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
+            rawEndingStartsMs,
+            durationMs,
+            nextCountdownSecs,
+        )
+        val nearOutroLead = triggerMs != null && posMs >= (triggerMs - 30_000L).coerceAtLeast(0L)
+        val nearEnd = durationMs > 0L && (durationMs - posMs) <= 45_000L
+        val inOutro = isInOutroWindow(posMs, durationMs)
+        // Stage 1 (early link resolve + 4–10s HTTP cache at >=20s) runs in Dart/PhonePlaybackCache;
+        // defer spawning a second ExoPlayer decoder until near outro/end to avoid mid-episode codec crashes.
+        val shouldPrepareStandby =
+            prefetchNextEpisode && p.isPlaying && (inOutro || nearOutroLead || nearEnd)
+        if (shouldPrepareStandby &&
+            standbyIndex != nextIdx &&
+            standbyAttemptedIndex != nextIdx
+        ) {
             startStandbyPrebuffer(nextIdx)
         }
         if (nextUpVisible) {
             if (!nextUpManual) {
-                val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
-                    rawEndingStartsMs,
-                    durationMs,
-                    nextCountdownSecs,
-                )
                 if (triggerMs != null && posMs + 3_000L < triggerMs) {
                     dismissNextUp(keepDismissed = false)
                 }
@@ -5234,12 +5248,7 @@ class PhonePlayerActivity : Activity() {
         ) {
             return
         }
-        val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
-            rawEndingStartsMs,
-            durationMs,
-            nextCountdownSecs,
-        ) ?: return
-        if (posMs >= triggerMs) {
+        if (triggerMs != null && posMs >= triggerMs) {
             startNextUpCountdown(nextIdx, manual = false)
         }
     }
@@ -5251,6 +5260,7 @@ class PhonePlayerActivity : Activity() {
         }
         val ch = PhonePlayerBridge.channel ?: return
         releaseStandbyPlayer()
+        standbyAttemptedIndex = targetIndex
         standbyIndex = targetIndex
         val gen = ++standbyGeneration
         standbyResolving = true
@@ -5336,73 +5346,79 @@ class PhonePlayerActivity : Activity() {
             return
         }
         val mode = defaultDecoderMode
-        val baseLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(4_000, 8_000, 2_500, 4_000)
-            .setBackBuffer(0, false)
-            .setTargetBufferBytes(8 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-        val loadControl = object : androidx.media3.exoplayer.LoadControl by baseLoadControl {
-            override fun shouldContinueLoading(
-                parameters: androidx.media3.exoplayer.LoadControl.Parameters,
-            ): Boolean {
-                if (standbyPausedForActiveBuffering && !standbyPendingSwap &&
-                    standbyGeneration == gen && standbyIndex == targetIndex
-                ) {
-                    return false
+        try {
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(4_000, 8_000, 2_500, 4_000)
+                .setBackBuffer(0, false)
+                .setTargetBufferBytes(8 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+            val exo = ExoPlayer.Builder(this, renderersFactory(mode))
+                .setLoadControl(loadControl)
+                .build()
+            exo.volume = 0f
+            exo.playWhenReady = false
+            standbyPlayer = exo
+
+            val headers = headersFrom(m["headers"])
+            val subs = subtitlesFrom(
+                (m["subUrls"] as? List<String>) ?: emptyList(),
+                (m["subLangs"] as? List<String>) ?: emptyList(),
+                (m["subLabels"] as? List<String>) ?: emptyList(),
+                (m["subFormats"] as? List<String>) ?: emptyList(),
+                (m["subDefaults"] as? List<Boolean>) ?: emptyList(),
+            )
+            val mime = m["mimeType"] as? String
+            val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
+            val factory = buildMediaSourceFactory(
+                url = url,
+                headers = headers,
+                mime = mime,
+                drmKid = m["drmKid"] as? String,
+                drmKey = m["drmKey"] as? String,
+                useDiskAndNativeCache = false,
+                standbyYield = {
+                    standbyPausedForActiveBuffering &&
+                        !standbyPendingSwap &&
+                        standbyGeneration == gen &&
+                        standbyIndex == targetIndex
+                },
+            )
+            standbySourceFactory = factory
+            exo.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
+                    if (state == Player.STATE_READY) {
+                        checkStandbyBuffered()
+                    }
                 }
-                return baseLoadControl.shouldContinueLoading(parameters)
+
+                override fun onPlayerError(error: PlaybackException) {
+                    if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
+                    val pending = standbyPendingSwap
+                    releaseStandbyPlayer()
+                    if (pending) {
+                        hideNextUpCard()
+                        loadEpisode(targetIndex)
+                    } else {
+                        updateNextUpStatus()
+                    }
+                }
+            })
+            exo.setMediaSource(factory.createMediaSource(buildMediaItem(url, subs, mime)))
+            if (positionMs > 0L) exo.seekTo(positionMs)
+            exo.prepare()
+        } catch (_: Throwable) {
+            if (!uiAlive() || gen != standbyGeneration) return
+            val pending = standbyPendingSwap
+            releaseStandbyPlayer()
+            if (pending) {
+                hideNextUpCard()
+                loadEpisode(targetIndex)
+            } else {
+                updateNextUpStatus()
             }
         }
-        val exo = ExoPlayer.Builder(this, renderersFactory(mode))
-            .setLoadControl(loadControl)
-            .build()
-        exo.volume = 0f
-        exo.playWhenReady = false
-        standbyPlayer = exo
-
-        val headers = headersFrom(m["headers"])
-        val subs = subtitlesFrom(
-            (m["subUrls"] as? List<String>) ?: emptyList(),
-            (m["subLangs"] as? List<String>) ?: emptyList(),
-            (m["subLabels"] as? List<String>) ?: emptyList(),
-            (m["subFormats"] as? List<String>) ?: emptyList(),
-            (m["subDefaults"] as? List<Boolean>) ?: emptyList(),
-        )
-        val mime = m["mimeType"] as? String
-        val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
-        val factory = buildMediaSourceFactory(
-            url = url,
-            headers = headers,
-            mime = mime,
-            drmKid = m["drmKid"] as? String,
-            drmKey = m["drmKey"] as? String,
-            useDiskAndNativeCache = false,
-        )
-        standbySourceFactory = factory
-        exo.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
-                if (state == Player.STATE_READY) {
-                    checkStandbyBuffered()
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                if (!uiAlive() || gen != standbyGeneration || standbyPlayer !== exo) return
-                val pending = standbyPendingSwap
-                releaseStandbyPlayer()
-                if (pending) {
-                    hideNextUpCard()
-                    loadEpisode(targetIndex)
-                } else {
-                    updateNextUpStatus()
-                }
-            }
-        })
-        exo.setMediaSource(factory.createMediaSource(buildMediaItem(url, subs, mime)))
-        if (positionMs > 0L) exo.seekTo(positionMs)
-        exo.prepare()
     }
 
     private fun checkStandbyBuffered() {
@@ -5490,6 +5506,7 @@ class PhonePlayerActivity : Activity() {
         standbyPausedForActiveBuffering = false
         PhonePlaybackCache.setYieldNextSlot(false)
         standbyGeneration++
+        standbyAttemptedIndex = -1
 
         val oldPlayer = player
         sendProgress()
@@ -5570,6 +5587,7 @@ class PhonePlayerActivity : Activity() {
 
     private fun releaseStandbyPlayer() {
         standbyGeneration++
+        standbyAttemptedIndex = -1
         standbyIndex = -1
         standbyPayload = null
         standbySourceLabel = ""

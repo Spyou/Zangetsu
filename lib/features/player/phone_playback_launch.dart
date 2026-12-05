@@ -2474,6 +2474,7 @@ class PhoneNativePlayer {
     final session = _sessionId;
     final category = _category;
     final ep = _episodes[index];
+    final prev = _predecessorFor(index, category);
     List<VideoSource> raw = const [];
     final downloaded = await _resolveDownloaded?.call(ep.url);
     if (session != _sessionId || category != _category) return null;
@@ -2482,7 +2483,6 @@ class PhoneNativePlayer {
     } else if (sl.isRegistered<PlaybackPrefetchService>()) {
       final svc = sl<PlaybackPrefetchService>();
       final nextUrl = tvEpisodeUrl(ep.url, category);
-      final prev = _predecessorFor(index, category);
       raw =
           await svc.joinOrCached(
             sourceId: _sourceId,
@@ -2515,7 +2515,7 @@ class PhoneNativePlayer {
     if (session != _sessionId || category != _category || prepared.isEmpty) {
       return null;
     }
-    final predecessor = index > 0 ? _activeSources[index - 1] : null;
+    final predecessor = prev.source;
     final picked =
         (sl.isRegistered<PlaybackPrefetchService>()
             ? sl<PlaybackPrefetchService>().pickPredictedSource(

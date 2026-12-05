@@ -629,6 +629,41 @@ void main() {
         episodeUrl: 'zm://anime/mal:38000/ep/1',
       );
       expect(autoPicked?.url, 'https://cdn.example/mega-1080.mp4');
+
+      await prefs.setPrefetchNextEpisode(true);
+      await prefs.setCacheNextEpisodeEarly(true);
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 25000,
+          durationMs: 1400000,
+          bufferedAheadMs: 16000,
+          isPlaying: true,
+          isBuffering: false,
+        ),
+        isTrue,
+      );
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 25000,
+          durationMs: 1400000,
+          bufferedAheadMs: 5000,
+          isPlaying: true,
+          isBuffering: false,
+        ),
+        isFalse,
+      );
+      await prefs.setCacheNextEpisodeEarly(false);
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 1100000,
+          durationMs: 1400000,
+          bufferedAheadMs: 10000,
+          isPlaying: true,
+          isBuffering: false,
+          inOutro: true,
+        ),
+        isTrue,
+      );
     },
   );
 }

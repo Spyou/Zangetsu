@@ -32,7 +32,11 @@ internal object PhonePlaybackCache {
     private const val PRECACHE_TITLE_MAX_BYTES = 4 * 1024 * 1024
     private const val PRECACHE_NEXT_MAX_BYTES = 8 * 1024 * 1024
     private const val PRECACHE_TOTAL_MAX_BYTES = 12 * 1024 * 1024
-    private const val PRECACHE_TTL_MS = 120_000L
+    private const val PRECACHE_TITLE_TTL_MS = 120_000L
+    private const val PRECACHE_NEXT_TTL_MS = 45 * 60_000L
+
+    private fun ttlMsForSlot(slot: String): Long =
+        if (slot == "next") PRECACHE_NEXT_TTL_MS else PRECACHE_TITLE_TTL_MS
 
     private var cache: SimpleCache? = null
     private var database: StandaloneDatabaseProvider? = null
@@ -458,7 +462,8 @@ internal object PhonePlaybackCache {
         val now = System.currentTimeMillis()
         val it = precacheEntries.entries.iterator()
         while (it.hasNext()) {
-            if (now - it.next().value.createdAtMs > PRECACHE_TTL_MS) it.remove()
+            val entry = it.next().value
+            if (now - entry.createdAtMs > ttlMsForSlot(entry.slot)) it.remove()
         }
         while (totalPrecacheBytes() + chunk.bytes.size > PRECACHE_TOTAL_MAX_BYTES && precacheEntries.isNotEmpty()) {
             val oldest = precacheEntries.entries.minByOrNull { it.value.createdAtMs }?.key ?: break
@@ -498,7 +503,7 @@ internal object PhonePlaybackCache {
                     val key = keyFor(spec.uri.toString(), headers)
                     val chunk = precacheEntries[key]
                     val fresh = chunk != null &&
-                        (System.currentTimeMillis() - chunk.createdAtMs) <= PRECACHE_TTL_MS
+                        (System.currentTimeMillis() - chunk.createdAtMs) <= ttlMsForSlot(chunk.slot)
                     val pos = spec.position
                     val canServeFromChunk = fresh &&
                         chunk != null &&
@@ -587,6 +592,53 @@ internal object PhonePlaybackCache {
                     if (tailOpened) delegate.responseHeaders
                     else activeChunk?.responseHeaders ?: emptyMap()
 
+                override fun addTransferListener(listener: TransferListener) {
+                    delegate.addTransferListener(listener)
+                }
+            }
+        }
+    }
+
+    /**
+     * Pauses standby [DataSource] reads in short interruptible slices while
+     * [shouldYield] is true so a standby pre-buffer never starves active
+     * playback without relying on custom [LoadControl] delegation.
+     */
+    fun yieldWrap(
+        inner: DataSource.Factory,
+        shouldYield: () -> Boolean,
+    ): DataSource.Factory {
+        return DataSource.Factory {
+            val delegate = inner.createDataSource()
+            object : DataSource {
+                @Volatile private var closed = false
+
+                override fun open(spec: DataSpec): Long {
+                    closed = false
+                    return delegate.open(spec)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (length == 0) return 0
+                    var waitedMs = 0L
+                    while (!closed && shouldYield() && waitedMs < 4_000L) {
+                        try {
+                            Thread.sleep(50L)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                        waitedMs += 50L
+                    }
+                    return delegate.read(buffer, offset, length)
+                }
+
+                override fun close() {
+                    closed = true
+                    delegate.close()
+                }
+
+                override fun getUri(): Uri? = delegate.uri
+                override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
                 override fun addTransferListener(listener: TransferListener) {
                     delegate.addTransferListener(listener)
                 }
