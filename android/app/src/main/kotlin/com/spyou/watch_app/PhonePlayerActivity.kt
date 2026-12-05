@@ -4961,7 +4961,7 @@ class PhonePlayerActivity : Activity() {
         stage.addView(
             nextUpCard,
             stage.indexOfChild(findViewById<View>(R.id.loading)),
-            FrameLayout.LayoutParams(dp(212), dp(44), Gravity.BOTTOM or Gravity.START).apply {
+            FrameLayout.LayoutParams(dp(256), dp(60), Gravity.BOTTOM or Gravity.START).apply {
                 marginStart = dp(44)
                 bottomMargin = dp(24)
             },
@@ -5007,9 +5007,9 @@ class PhonePlayerActivity : Activity() {
         val mini = isPortraitCard()
         val controlsUp = controls.visibility == View.VISIBLE && !controlsHiding
         val targetWidth = if (mini) {
-            minOf(dp(212), (stage.width - dp(24)).coerceAtLeast(dp(168)))
+            minOf(dp(256), (stage.width - dp(24)).coerceAtLeast(dp(180)))
         } else {
-            dp(212)
+            dp(256)
         }
         val targetStart = dp(if (mini) 12 else 44)
         var targetBottom = dp(if (mini) (if (controlsUp) 48 else 12) else (if (controlsUp) 120 else 24))
@@ -5023,10 +5023,10 @@ class PhonePlayerActivity : Activity() {
             if (measured >= dp(88)) targetBottom = measured
         }
         val lp = nextUpCard.layoutParams as FrameLayout.LayoutParams
-        val changed = lp.width != targetWidth || lp.marginStart != targetStart || lp.bottomMargin != targetBottom
+        val changed = lp.width != targetWidth || lp.height != dp(60) || lp.marginStart != targetStart || lp.bottomMargin != targetBottom
         if (changed) {
             lp.width = targetWidth
-            lp.height = dp(44)
+            lp.height = dp(60)
             lp.marginStart = targetStart
             lp.bottomMargin = targetBottom
             nextUpCard.layoutParams = lp
