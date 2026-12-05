@@ -1,7 +1,6 @@
 package com.spyou.watch_app
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
@@ -26,7 +25,7 @@ import java.net.URI
  * link just falls through to the network.
  *
  * Everything here is best effort and silent: it never throws into playback,
- * waits while the player is buffering, skips metered networks, skips live
+ * waits while the player is buffering, skips live
  * streams, and is capped in size.
  */
 @UnstableApi
@@ -73,11 +72,6 @@ internal object NextEpisodePrecache {
         val uri = Uri.parse(url)
         Log.i(TAG, "requested for ${uri.host}")
         if (uri.scheme != "http" && uri.scheme != "https") return
-        val network = context.getSystemService(ConnectivityManager::class.java)
-        if (network?.isActiveNetworkMetered != false) {
-            Log.i(TAG, "skipped: metered or no network")
-            return
-        }
         cancel()
         val mine = generation
         val thread = Thread({

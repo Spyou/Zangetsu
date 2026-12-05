@@ -10645,7 +10645,7 @@ abstract class AppLocalizations {
   /// No description provided for @cacheNextEpisodeEarlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.'**
+  /// **'Download the first part of the next episode near the end of this one so it starts faster. Uses a little data.'**
   String get cacheNextEpisodeEarlyDescription;
 }
 

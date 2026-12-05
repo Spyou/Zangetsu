@@ -3356,5 +3356,5 @@
 	},
 	"bufferSectionPrefetch": "Prefetch & pre-caching",
 	"cacheNextEpisodeEarly": "Cache next episode early",
-	"cacheNextEpisodeEarlyDescription": "Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only."
+	"cacheNextEpisodeEarlyDescription": "Download the first part of the next episode near the end of this one so it starts faster. Uses a little data."
 }

@@ -6107,5 +6107,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
+      'Download the first part of the next episode near the end of this one so it starts faster. Uses a little data.';
 }
