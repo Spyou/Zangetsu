@@ -804,6 +804,15 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<void> _pollForMoreSources(String epUrl) async {
     final poll = _pollSources;
     if (poll == null) return;
+    if (ZmodeIds.isZ(epUrl) &&
+        (!sl.isRegistered<PlaybackResolver>() ||
+            sl<PlaybackResolver>().resolvedSourceId(
+                  epUrl,
+                  category: _activeCategory,
+                ) ==
+                null)) {
+      return;
+    }
     // Back off quickly for the usual case, then keep checking CloudStream's
     // bounded 60-second background link session for slow mirrors. These are
     // reads of the existing session, not new source searches. Other providers
@@ -1166,10 +1175,18 @@ class PlayerCubit extends Cubit<PlayerState> {
         // Seamless binge: once we pass ~85% of the episode, resolve + pre-buffer
         // the NEXT episode (using standby Player + VideoController for zero-cut).
         final idx = state.currentIndex;
+        final svc = sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>()
+            : null;
+        final triggerNext = svc != null
+            ? svc.shouldPreheatNextEpisode(
+                positionMs: p.inMilliseconds,
+                durationMs: _lastDur.inMilliseconds,
+              )
+            : (_lastDur > Duration.zero && p >= _lastDur * 0.85);
         if (_prefetchedNextForIndex != idx &&
             idx + 1 < episodes.length &&
-            _lastDur > Duration.zero &&
-            p >= _lastDur * 0.85) {
+            triggerNext) {
           _prefetchedNextForIndex = idx;
           final nextTarget = nextAutoplayIndex(
             currentIndex: idx,
@@ -1181,9 +1198,9 @@ class PlayerCubit extends Cubit<PlayerState> {
               !sl.isRegistered<PlaybackPrefs>() ||
               sl<PlaybackPrefs>().prefetchNextEpisode;
           if (canPrefetchNext) {
+            final curUrl = _episodeUrl(currentEpisode);
             final nextUrl = _episodeUrl(episodes[idx + 1]);
-            if (sl.isRegistered<PlaybackPrefetchService>()) {
-              final svc = sl<PlaybackPrefetchService>();
+            if (svc != null) {
               if (svc.backend is! DartStreamPrecache) {
                 svc.registerBackend(DartStreamPrecache.instance);
               }
@@ -1192,11 +1209,18 @@ class PlayerCubit extends Cubit<PlayerState> {
                     .prefetchNextEpisode(
                       sourceId: sourceId,
                       nextEpisodeUrl: nextUrl,
-                      currentEpisodeUrl: _episodeUrl(currentEpisode),
+                      currentEpisodeUrl: curUrl,
                       showUrl: showUrl,
                       category: _activeCategory,
                       availableCategories: availableCategories,
                       activeSource: state.active,
+                      activeSourceId: svc.resolvedSourceIdFor(
+                        sourceId: sourceId,
+                        episodeUrl: curUrl,
+                        category: _activeCategory,
+                        showUrl: showUrl,
+                        allowTorrent: true,
+                      ),
                       allowTorrent: true,
                       allowEarlyCache: true,
                     )
@@ -1224,7 +1248,8 @@ class PlayerCubit extends Cubit<PlayerState> {
               roomRole == RoomRole.none &&
               (!sl.isRegistered<PlaybackPrefs>() ||
                   sl<PlaybackPrefs>().autoplayNext ||
-                  sl<PlaybackPrefs>().showNextEpisodePopup)) {
+                  sl<PlaybackPrefs>().showNextEpisodePopup ||
+                  sl<PlaybackPrefs>().cacheNextEpisodeEarly)) {
             unawaited(prepareNextEpisodeForSwap(nextTarget));
           }
         }
@@ -2187,6 +2212,25 @@ class PlayerCubit extends Cubit<PlayerState> {
     bool resetSourceCooldowns = true,
     VideoSource? sourceOverride,
   }) async {
+    final switchingEpisode = index != state.currentIndex;
+    final prevActive = switchingEpisode ? state.active : null;
+    final prevEpUrl =
+        switchingEpisode &&
+            state.currentIndex >= 0 &&
+            state.currentIndex < episodes.length
+        ? _episodeUrl(episodes[state.currentIndex])
+        : null;
+    final prevSourceId =
+        prevEpUrl != null && sl.isRegistered<PlaybackPrefetchService>()
+        ? sl<PlaybackPrefetchService>().resolvedSourceIdFor(
+            sourceId: sourceId,
+            episodeUrl: prevEpUrl,
+            category: _activeCategory,
+            showUrl: showUrl,
+            allowTorrent: true,
+          )
+        : null;
+    final jumpingAway = _standbyIndex >= 0 && _standbyIndex != index;
     if (_isRoomViewer && !fromRoom) return;
     disposeStandby();
     _simklOpening = true;
@@ -2199,7 +2243,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _persist(flush: true);
     // Only drop the pending resume when actually switching episodes — a
     // same-episode re-open (recovery/failover) must keep targeting it.
-    if (index != state.currentIndex) _pendingResume = Duration.zero;
+    if (switchingEpisode) _pendingResume = Duration.zero;
     _tried.clear();
     _sourceHops = 0;
     _recovering = false;
@@ -2226,16 +2270,20 @@ class PlayerCubit extends Cubit<PlayerState> {
         active: () => null,
       ),
     );
-    if (index != state.currentIndex &&
+    if (switchingEpisode &&
+        jumpingAway &&
         sl.isRegistered<PlaybackPrefetchService>()) {
       unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
     }
     if (resetSourceCooldowns &&
+        !switchingEpisode &&
         sl.isRegistered<PlaybackResolver>() &&
         (showUrl != null && ZmodeIds.isZ(showUrl!))) {
       sl<PlaybackResolver>().invalidateWinner(_episodeUrl(currentEpisode));
     }
-    if (resetSourceCooldowns && sl.isRegistered<PlaybackPrefetchService>()) {
+    if (resetSourceCooldowns &&
+        !switchingEpisode &&
+        sl.isRegistered<PlaybackPrefetchService>()) {
       sl<PlaybackPrefetchService>().invalidate(
         sourceId: sourceId,
         episodeUrl: _episodeUrl(currentEpisode),
@@ -2257,14 +2305,33 @@ class PlayerCubit extends Cubit<PlayerState> {
       final hasLocalSource = downloaded != null && downloaded.isNotEmpty;
       if (!hasLocalSource &&
           !localOnly &&
-          !resetSourceCooldowns &&
+          !(resetSourceCooldowns && !switchingEpisode) &&
           sl.isRegistered<PlaybackPrefetchService>()) {
-        final prefetched = await sl<PlaybackPrefetchService>().joinOrCached(
+        final svc = sl<PlaybackPrefetchService>();
+        var prefetched = await svc.joinOrCached(
           sourceId: sourceId,
           episodeUrl: epUrl,
           category: _activeCategory,
           allowTorrent: true,
         );
+        if ((prefetched == null || prefetched.isEmpty) &&
+            switchingEpisode &&
+            prevEpUrl != null) {
+          final sameFirst = await svc.prefetchNextEpisode(
+            sourceId: sourceId,
+            nextEpisodeUrl: epUrl,
+            currentEpisodeUrl: prevEpUrl,
+            showUrl: showUrl,
+            category: _activeCategory,
+            availableCategories: availableCategories,
+            activeSource: prevActive,
+            activeSourceId: prevSourceId,
+            allowTorrent: true,
+            allowEarlyCache: false,
+            force: true,
+          );
+          if (sameFirst.isNotEmpty) prefetched = sameFirst;
+        }
         if (gen != _gen || isClosed) return;
         if (prefetched != null && prefetched.isNotEmpty) {
           await _openResolved(prefetched, gen);
@@ -2576,7 +2643,16 @@ class PlayerCubit extends Cubit<PlayerState> {
   }
 
   /// Switch to a specific source (sub/dub or quality change), preserving position.
-  Future<void> switchSource(VideoSource s) => _open(s, seekTo: _lastPos);
+  Future<void> switchSource(VideoSource s) {
+    if (s.url != state.active?.url) {
+      _prefetchedNextForIndex = -1;
+      disposeStandby();
+      if (sl.isRegistered<PlaybackPrefetchService>()) {
+        unawaited(sl<PlaybackPrefetchService>().cancelNextPrecache());
+      }
+    }
+    return _open(s, seekTo: _lastPos);
+  }
 
   /// User explicitly picked a source from the Sources sheet — remember it for
   /// this title (by label) so the same one is preferred next time, then switch.
@@ -3833,6 +3909,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         resolved = downloaded;
       } else if (sl.isRegistered<PlaybackPrefetchService>()) {
         final svc = sl<PlaybackPrefetchService>();
+        final curUrl = _episodeUrl(currentEpisode);
         resolved =
             await svc.joinOrCached(
               sourceId: sourceId,
@@ -3843,11 +3920,18 @@ class PlayerCubit extends Cubit<PlayerState> {
             await svc.prefetchNextEpisode(
               sourceId: sourceId,
               nextEpisodeUrl: epUrl,
-              currentEpisodeUrl: _episodeUrl(currentEpisode),
+              currentEpisodeUrl: curUrl,
               showUrl: showUrl,
               category: _activeCategory,
               availableCategories: availableCategories,
               activeSource: state.active,
+              activeSourceId: svc.resolvedSourceIdFor(
+                sourceId: sourceId,
+                episodeUrl: curUrl,
+                category: _activeCategory,
+                showUrl: showUrl,
+                allowTorrent: true,
+              ),
               allowTorrent: true,
               allowEarlyCache: false,
               force: true,
@@ -4053,7 +4137,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (target == null) return;
     if (_standbyIndex == target && _standbyDeferToOpen) {
       disposeStandby();
-      await openEpisode(target, resetSourceCooldowns: !auto);
+      await openEpisode(target, resetSourceCooldowns: false);
       return;
     }
     if (_standbyIndex == target &&
@@ -4071,7 +4155,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (!isClosed && _standbySwapPending) {
           _standbySwapPending = false;
           disposeStandby();
-          unawaited(openEpisode(target, resetSourceCooldowns: !auto));
+          unawaited(openEpisode(target, resetSourceCooldowns: false));
         }
       });
       final sp = _standbyPlayer;
@@ -4085,7 +4169,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       return;
     }
     disposeStandby();
-    await openEpisode(target, resetSourceCooldowns: !auto);
+    await openEpisode(target, resetSourceCooldowns: false);
   }
 
   Future<void> _commitStandbySwap(int targetIndex) async {
