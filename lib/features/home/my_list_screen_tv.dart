@@ -164,6 +164,50 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
         e,
   ];
 
+  /// [entries] with one card per show. The same show saved from two places
+  /// (the catalogue and a source, say) showed twice. Matched by MAL,
+  /// AniList or TMDB id, or by the same title and kind when neither copy
+  /// names a different MAL id; the copy with a status wins, else the first.
+  static List<MyListEntry> _withoutDuplicates(List<MyListEntry> entries) {
+    final out = <MyListEntry>[];
+    final slotOf = <String, int>{};
+    for (final e in entries) {
+      final item = e.item;
+      final title = item.title.trim().toLowerCase();
+      final keys = [
+        if (item.malId != null) 'mal:${item.malId}',
+        if (item.anilistId != null) 'al:${item.anilistId}',
+        if (item.tmdbId != null) 'tmdb:${item.tmdbId}:${item.tmdbIsTv}',
+        if (title.isNotEmpty) 'title:${item.type.name}:$title',
+      ];
+      int? slot;
+      for (final k in keys) {
+        final at = slotOf[k];
+        if (at == null) continue;
+        final other = out[at].item.malId;
+        // Same title, different MAL ids: two shows (a remake, say).
+        if (k.startsWith('title:') &&
+            other != null &&
+            item.malId != null &&
+            other != item.malId) {
+          continue;
+        }
+        slot = at;
+        break;
+      }
+      if (slot == null) {
+        slot = out.length;
+        out.add(e);
+      } else if (out[slot].status == null && e.status != null) {
+        out[slot] = e;
+      }
+      for (final k in keys) {
+        slotOf.putIfAbsent(k, () => slot!);
+      }
+    }
+    return out;
+  }
+
   /// Identity of an entry across list reloads.
   static String _key(MyListEntry e) => '${e.item.sourceId}:${e.item.id}';
 
@@ -369,7 +413,7 @@ class _MyListScreenTvState extends State<MyListScreenTv> {
         builder: (context, all) {
           // The TV has no reader: saved manga or novels (from a restored
           // backup, say) are left out.
-          final entries = _videoOnly(all);
+          final entries = _withoutDuplicates(_videoOnly(all));
           if (entries.isEmpty) {
             _publishShown(const []);
             return EmptyState(
