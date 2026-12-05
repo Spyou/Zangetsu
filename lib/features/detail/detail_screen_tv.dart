@@ -548,7 +548,14 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
   Duration? _historyStart(List<Episode> episodes, int index) {
     final h = _history;
     if (h == null || h.finished) return null;
-    return _historyEpisode(episodes, h) == index ? h.position : null;
+    // This entry's own episode counts too: the history may hold a newer spot
+    // from another device than this TV's resume mark.
+    final own =
+        h.sourceId == widget.item.sourceId &&
+        index >= 0 &&
+        index < episodes.length &&
+        episodes[index].id == h.episodeId;
+    return own || _historyEpisode(episodes, h) == index ? h.position : null;
   }
 
   Future<void> _openListSheet(MediaDetail detail) async {
