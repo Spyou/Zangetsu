@@ -588,7 +588,29 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
   );
 
   Widget _installedTab() {
-    final installed = _visibleInstalled();
+    var installed = _manager.installed
+        .where(
+          (item) => sourceSearchMatches(
+            _query,
+            item.source.name,
+            item.source.language,
+          ),
+        )
+        .toList();
+    if (_langPrefs != null) {
+      installed = visibleInstalledSources(
+        installed,
+        _langPrefs.enabled ?? defaultSourceLangs(),
+        pkgOf: (item) => item.source.name,
+        langOf: (item) => item.source.language,
+      );
+    }
+    final type = _typeFilter;
+    if (type != null) {
+      installed = installed
+          .where((item) => item.source.contentType == type)
+          .toList();
+    }
     if (installed.isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -606,137 +628,137 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     for (final item in installed) {
       groups.putIfAbsent(item.source.repository, () => []).add(item);
     }
-    // One lazy list of lines (group headers and rows), so only the rows on
-    // screen are built: a big repo as one item built all of its rows at
-    // once, which made the list crawl on a TV.
-    final lines = <Widget Function()>[
-      for (final group in groups.entries) ..._installedRepositoryLines(group),
-    ];
-    return ListView.builder(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-      cacheExtent: 400,
-      itemCount: lines.length,
-      itemBuilder: (_, i) => lines[i](),
+      children: [
+        for (final group in groups.entries) _installedRepositoryGroup(group),
+      ],
     );
   }
 
-  /// One part of a rounded card in a lazy list: [child] with the card's top
-  /// corners when [first], its bottom corners when [last], and [gapAfter]
-  /// below the last part.
-  Widget _cardSlice(
-    Widget child, {
-    required bool first,
-    required bool last,
-    double gapAfter = 0,
-  }) {
-    const r = Radius.circular(20);
-    return Padding(
-      padding: EdgeInsets.only(bottom: last ? gapAfter : 0),
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(
-            top: first ? r : Radius.zero,
-            bottom: last ? r : Radius.zero,
-          ),
-        ),
-        child: child,
-      ),
-    );
-  }
-
-  /// The lines of one installed repository group: its header (tap folds the
-  /// group), then each source as a slice of the group's card.
-  List<Widget Function()> _installedRepositoryLines(
+  Widget _installedRepositoryGroup(
     MapEntry<Uri, List<InstalledMangayomiSource>> group,
   ) {
     final expanded = !_collapsedInstalledRepositories.contains(group.key);
-    final rows = group.value;
-    return [
-      () => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() {
-          if (expanded) {
-            _collapsedInstalledRepositories.add(group.key);
-          } else {
-            _collapsedInstalledRepositories.remove(group.key);
-          }
-        }),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-          child: Row(
-            children: [
-              Icon(
-                expanded ? Icons.expand_more : Icons.chevron_right,
-                color: AppColors.textTertiary,
-                size: 20,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  _repositoryName(group.key).toUpperCase(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() {
+            if (expanded) {
+              _collapsedInstalledRepositories.add(group.key);
+            } else {
+              _collapsedInstalledRepositories.remove(group.key);
+            }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+            child: Row(
+              children: [
+                AnimatedRotation(
+                  turns: expanded ? 0 : -0.25,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(
+                    Icons.expand_more,
+                    color: AppColors.textTertiary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    _repositoryName(group.key).toUpperCase(),
+                    style: AppText.overline.copyWith(
+                      color: AppColors.textTertiary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '${group.value.length}',
                   style: AppText.overline.copyWith(
                     color: AppColors.textTertiary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Text(
-                '${rows.length}',
-                style: AppText.overline.copyWith(color: AppColors.textTertiary),
-              ),
-            ],
-          ),
-        ),
-      ),
-      if (expanded || _query.isNotEmpty)
-        for (var i = 0; i < rows.length; i++)
-          () => _cardSlice(
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (i > 0)
-                  const Divider(
-                    height: 0.5,
-                    thickness: 0.5,
-                    color: AppColors.hairline,
-                  ),
-                _sourceTile(
-                  rows[i].source,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Source settings',
-                        icon: const Icon(Icons.tune_rounded, size: 20),
-                        color: AppColors.textSecondary,
-                        onPressed: () => _openSettings(rows[i].source),
-                      ),
-                      IconButton(
-                        tooltip: 'Uninstall',
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                        ),
-                        color: AppColors.textSecondary,
-                        onPressed: () => _uninstall(rows[i].source.key),
-                      ),
-                    ],
                   ),
                 ),
               ],
             ),
-            first: i == 0,
-            last: i == rows.length - 1,
           ),
-      () => const SizedBox(height: 18),
-    ];
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: !(expanded || _query.isNotEmpty)
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < group.value.length; i++) ...[
+                        if (i > 0)
+                          const Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            color: AppColors.hairline,
+                          ),
+                        _sourceTile(
+                          group.value[i].source,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Source settings',
+                                icon: const Icon(Icons.tune_rounded, size: 20),
+                                color: AppColors.textSecondary,
+                                onPressed: () =>
+                                    _openSettings(group.value[i].source),
+                              ),
+                              IconButton(
+                                tooltip: 'Uninstall',
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 20,
+                                ),
+                                color: AppColors.textSecondary,
+                                onPressed: () =>
+                                    _uninstall(group.value[i].source.key),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
+        const SizedBox(height: 18),
+      ],
+    );
   }
 
   Widget _repositoriesTab(Set<String> offered) {
-    final repositories = _visibleRepositories(offered);
+    final filtered =
+        _query.isNotEmpty || _typeFilter != null || _langPrefs != null;
+    final repositories = _manager.repositories.where((repository) {
+      if (_errors.containsKey(repository)) return true;
+      if (!filtered) return true;
+      // Only repos that actually hold matching sources — a Streaming-only
+      // repo otherwise leaks into the Manga/Novel tabs (and the other way
+      // around) with nothing but a "no sources here" card.
+      return _manager
+          .catalogueFor(repository)
+          .any(
+            (source) =>
+                _sourceVisible(source, offered) &&
+                sourceSearchMatches(_query, source.name, source.language),
+          );
+    }).toList();
     if (_manager.repositories.isEmpty || repositories.isEmpty) {
       final type = _typeFilter;
       return ListView(
@@ -766,158 +788,175 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     }
     return RefreshIndicator(
       onRefresh: _refreshRepositories,
-      child: Builder(
-        builder: (context) {
-          // One lazy list of every repository's header and source rows.
-          final lines = <Widget Function()>[
-            for (final repository in repositories)
-              ..._repositoryLines(repository, offered),
-          ];
-          return ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-            cacheExtent: 400,
-            itemCount: lines.length,
-            itemBuilder: (_, i) => lines[i](),
-          );
-        },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        children: [
+          for (final repository in repositories)
+            _repositorySection(repository, offered),
+        ],
       ),
     );
   }
 
-  /// The lines of one repository: its header as the top of a rounded card,
-  /// then its sources (or its error, loading or empty note) as slices of
-  /// the same card, so a big catalogue is built only as it scrolls in.
-  List<Widget Function()> _repositoryLines(
-    Uri repository,
-    Set<String> offered,
-  ) {
+  Widget _repositorySection(Uri repository, Set<String> offered) {
     final error = _errors[repository];
     final allSources = _manager.catalogueFor(repository);
     final sources = allSources
-        .where((source) => _sourceMatches(source, offered))
+        .where(
+          (source) =>
+              _sourceVisible(source, offered) &&
+              sourceSearchMatches(_query, source.name, source.language),
+        )
         .toList();
+    final sourceTypes = allSources
+        .map((source) => _contentType(source.contentType))
+        .toSet();
     final expanded = !_collapsedRepositories.contains(repository);
-    final open = expanded || _query.isNotEmpty;
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-      child: Row(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() {
-                if (expanded) {
-                  _collapsedRepositories.add(repository);
-                } else {
-                  _collapsedRepositories.remove(repository);
-                }
-              }),
-              child: Row(
-                children: [
-                  Icon(
-                    expanded ? Icons.expand_more : Icons.chevron_right,
-                    color: AppColors.textSecondary,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() {
+                      if (expanded) {
+                        _collapsedRepositories.add(repository);
+                      } else {
+                        _collapsedRepositories.remove(repository);
+                      }
+                    }),
+                    child: Row(
                       children: [
-                        Text(
-                          _repositoryName(repository),
-                          style: AppText.headline,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _repositorySummary(error, allSources),
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textTertiary,
+                        AnimatedRotation(
+                          turns: expanded ? 0 : -0.25,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(
+                            Icons.expand_more,
+                            color: AppColors.textSecondary,
+                            size: 22,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _repositoryName(repository),
+                                style: AppText.headline,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                error != null
+                                    ? 'Failed to load'
+                                    : '${allSources.length} extensions'
+                                          '${sourceTypes.isEmpty ? '' : ' · ${sourceTypes.join(', ')}'}',
+                                style: AppText.caption.copyWith(
+                                  color: AppColors.textTertiary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Repository actions',
+                  color: AppColors.surface2,
+                  icon: const Icon(
+                    Icons.more_vert,
+                    color: AppColors.textSecondary,
+                  ),
+                  onSelected: (action) {
+                    if (action == 'check') {
+                      _refreshRepositories(repository: repository);
+                    }
+                    if (action == 'remove') _removeRepository(repository);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'check',
+                      child: Text('Check for updates'),
+                    ),
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text('Remove repository'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          PopupMenuButton<String>(
-            tooltip: 'Repository actions',
-            color: AppColors.surface2,
-            icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
-            onSelected: (action) {
-              if (action == 'check') {
-                _refreshRepositories(repository: repository);
-              }
-              if (action == 'remove') _removeRepository(repository);
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'check', child: Text('Check for updates')),
-              PopupMenuItem(value: 'remove', child: Text('Remove repository')),
-            ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: !(expanded || _query.isNotEmpty)
+                ? const SizedBox(width: double.infinity)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (error != null)
+                        ListTile(
+                          title: const Text('Could not load repository'),
+                          subtitle: Text(error.toString()),
+                          trailing: IconButton(
+                            tooltip: 'Retry',
+                            onPressed: _refreshRepositories,
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
+                        )
+                      else if (_refreshing && allSources.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (sources.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            _query.isEmpty
+                                ? 'No sources match the selected filters'
+                                : 'No matching sources',
+                            style: AppText.caption,
+                          ),
+                        )
+                      else
+                        for (final source in sources) ...[
+                          const Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            color: AppColors.hairline,
+                          ),
+                          _sourceTile(
+                            source,
+                            trailing: _catalogueAction(source),
+                          ),
+                        ],
+                    ],
+                  ),
           ),
         ],
       ),
     );
-    final body = <Widget Function()>[
-      if (!open)
-        ...const <Widget Function()>[]
-      else if (error != null)
-        () => ListTile(
-          title: const Text('Could not load repository'),
-          subtitle: Text(error.toString()),
-          trailing: IconButton(
-            tooltip: 'Retry',
-            onPressed: _refreshRepositories,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        )
-      else if (_refreshing && allSources.isEmpty)
-        () => const Padding(
-          padding: EdgeInsets.all(20),
-          child: Center(child: CircularProgressIndicator()),
-        )
-      else if (sources.isEmpty)
-        () => Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            _query.isEmpty
-                ? 'No sources match the selected filters'
-                : 'No matching sources',
-            style: AppText.caption,
-          ),
-        )
-      else
-        for (final source in sources)
-          () => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Divider(
-                height: 0.5,
-                thickness: 0.5,
-                color: AppColors.hairline,
-              ),
-              _sourceTile(source, trailing: _catalogueAction(source)),
-            ],
-          ),
-    ];
-    return [
-      () => _cardSlice(header, first: true, last: body.isEmpty, gapAfter: 16),
-      for (var i = 0; i < body.length; i++)
-        () => _cardSlice(
-          body[i](),
-          first: false,
-          last: i == body.length - 1,
-          gapAfter: 16,
-        ),
-    ];
   }
 
   /// One source's icon, name (with an NSFW badge), type and language, with

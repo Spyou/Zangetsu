@@ -156,6 +156,8 @@ class AniyomiBridge(
                             // Extensions whose source list is cached (same APK
                             // size + mtime) stay dormant and load on first use;
                             // only new or changed APKs load now.
+                            // Phones load every extension up front as before.
+                            val lazyLoad = com.spyou.watch_app.isTelevision(context)
                             val cacheFile = File(context.filesDir, "aniyomi_src_cache.json")
                             val cache = runCatching { JSONObject(cacheFile.readText()) }
                                 .getOrElse { JSONObject() }
@@ -165,7 +167,7 @@ class AniyomiBridge(
                             for (apkFile in apks) {
                                 val entry = cache.optJSONObject(apkFile.name)
                                 val cached = entry?.optJSONArray("sources")
-                                if (cached != null && cached.length() > 0 &&
+                                if (lazyLoad && cached != null && cached.length() > 0 &&
                                     entry.optLong("size") == apkFile.length() &&
                                     entry.optLong("mtime") == apkFile.lastModified()
                                 ) {
@@ -186,13 +188,13 @@ class AniyomiBridge(
                                 )
                                 // Save as we go, merged with the old cache so a
                                 // kill part-way through keeps both halves.
-                                if (loadedNow % 10 == 0) {
+                                if (lazyLoad && loadedNow % 10 == 0) {
                                     val partial = JSONObject(cache.toString())
                                     newCache.keys().forEach { partial.put(it, newCache.get(it)) }
                                     runCatching { cacheFile.writeText(partial.toString()) }
                                 }
                             }
-                            runCatching { cacheFile.writeText(newCache.toString()) }
+                            if (lazyLoad) runCatching { cacheFile.writeText(newCache.toString()) }
                             android.util.Log.i(
                                 "AniyomiLoad",
                                 "boot: ${apks.size} extensions, $loadedNow loaded now, the rest dormant",

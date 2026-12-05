@@ -363,6 +363,9 @@ class PluginHost(private val context: Context) {
     // a plugin with a valid cache entry stays "dormant" (listed from the cache,
     // not loaded) and is loaded the first time one of its sources is used.
 
+    /** Lazy loading is a TV-only memory fix; phones load every plugin eagerly. */
+    private val lazyEnabled: Boolean by lazy { com.spyou.watch_app.isTelevision(context) }
+
     private val apiCacheFile: File by lazy { File(context.filesDir, "cs3_api_cache.json") }
 
     /** Serializes on-demand loads: reads run on several threads at once. */
@@ -391,6 +394,8 @@ class PluginHost(private val context: Context) {
      * [saveApiCache] so the next launch can skip what loaded here.
      */
     fun prepareSources(files: List<File>): Int {
+        // Phones keep the original behaviour: load everything at launch.
+        if (!lazyEnabled) return loadAll(files)
         val cache = readApiCache()
         var loadedNow = 0
         for (file in files) {
@@ -430,6 +435,7 @@ class PluginHost(private val context: Context) {
     /** Writes the source list of every loaded plugin in [files] to the cache,
      *  keeps entries of still-dormant plugins and drops files that are gone. */
     fun saveApiCache(files: List<File>) {
+        if (!lazyEnabled) return
         runCatching {
             val old = readApiCache()
             val out = JSONObject()

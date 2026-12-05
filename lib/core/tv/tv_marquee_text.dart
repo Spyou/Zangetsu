@@ -39,10 +39,18 @@ class TvMarqueeText extends StatefulWidget {
 
 class _TvMarqueeTextState extends State<TvMarqueeText>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this);
+  late final AnimationController _controller;
 
   /// Distance one loop travels; 0 while the text fits.
   double _distance = 0;
+
+  // Built here, not lazily: a `late final` initializer would first run inside
+  // dispose() when the text fits, creating a ticker on a dying State.
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this);
+  }
 
   @override
   void dispose() {
