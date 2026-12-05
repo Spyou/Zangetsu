@@ -805,12 +805,12 @@ class PlayerCubit extends Cubit<PlayerState> {
     final poll = _pollSources;
     if (poll == null) return;
     if (ZmodeIds.isZ(epUrl) &&
-        (!sl.isRegistered<PlaybackResolver>() ||
-            sl<PlaybackResolver>().resolvedSourceId(
-                  epUrl,
-                  category: _activeCategory,
-                ) ==
-                null)) {
+        sl.isRegistered<PlaybackResolver>() &&
+        sl<PlaybackResolver>().resolvedSourceId(
+              epUrl,
+              category: _activeCategory,
+            ) ==
+            null) {
       return;
     }
     // Back off quickly for the usual case, then keep checking CloudStream's
