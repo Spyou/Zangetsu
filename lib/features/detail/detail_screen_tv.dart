@@ -258,36 +258,51 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     super.dispose();
   }
 
-  /// The newest watch-history entry for this show, set each build. Resume
-  /// marks are keyed by this exact entry and episode id, so a show watched
-  /// from another My List entry, another source or the other audio version
-  /// has none here; the history still knows where the viewer stopped.
+  /// The newest watch-history entry for this show. Resume marks are keyed by
+  /// this exact entry and episode id, so a show watched from another My List
+  /// entry, another source or the other audio version has none here; the
+  /// history still knows where the viewer stopped.
   HistoryEntry? _history;
 
-  /// Finds the newest history entry for this show: same entry first, else
-  /// the same MAL id, else the same title — the way My List matches it.
-  HistoryEntry? _findHistory(int? malId) {
-    if (!sl.isRegistered<WatchHistory>()) return null;
+  /// Whether [_history] was saved by this very entry (same source + show).
+  bool _historySameEntry = false;
+
+  /// The MAL id [_history] was looked up for, and whether it must be read
+  /// again (a play just ended). Reading the history walks every row, so it
+  /// is done once, not on every rebuild.
+  int? _historyMalId;
+  bool _historyStale = true;
+
+  /// Reads the newest history entry for this show into [_history]: this
+  /// entry first, else the same MAL id. Titles are not trusted: a remake or
+  /// a live-action version shares the name but not the episodes.
+  void _loadHistory(int? malId) {
+    _historyStale = false;
+    _historyMalId = malId;
+    _history = null;
+    _historySameEntry = false;
+    if (!sl.isRegistered<WatchHistory>()) return;
     final item = widget.item;
-    final title = item.title.trim().toLowerCase();
     for (final h in sl<WatchHistory>().all()) {
       final sameEntry =
           h.sourceId == item.sourceId &&
           (h.showId == item.url ||
               h.showId == item.id ||
               h.showUrl == item.url);
-      if (sameEntry ||
-          (malId != null && h.malId == malId) ||
-          (title.isNotEmpty && h.showTitle.trim().toLowerCase() == title)) {
-        return h;
+      if (sameEntry || (malId != null && h.malId == malId)) {
+        _history = h;
+        _historySameEntry = sameEntry;
+        return;
       }
     }
-    return null;
   }
 
   /// Index in [eps] of the episode [h] was on: by id on the same source,
-  /// else by episode number (only when that number is unique, so a repeated
-  /// number across seasons can't pick the wrong season). Null if not found.
+  /// else by episode number when it is unique in the list. Matches are by
+  /// this entry or by MAL id, which is per season, so the number belongs to
+  /// the same season. Null if not found, and null for this entry's own
+  /// history when that episode is in the list: its resume marks are the
+  /// truth there (unmarking episodes must reset the page).
   int? _historyEpisode(List<Episode> eps, HistoryEntry h) {
     if (h.sourceId == widget.item.sourceId) {
       final i = eps.indexWhere((e) => e.id == h.episodeId);
@@ -890,7 +905,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     // Once-per-detail tracker-progress lookup for episode grey-out.
     _maybeFetchTrackerProgress(detail);
 
-    _history = _findHistory(detail.malId ?? item.malId);
+    _loadHistory(detail.malId ?? item.malId);
     // Resume / play label (mirrors _DetailViewState._buildBody).
     final resume = _resumeTarget(eps);
     final resumeIdx = resume.index;
