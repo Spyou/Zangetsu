@@ -102,6 +102,13 @@ Future<void> launchTvPlayback({
   List<String> cast = const [],
   bool skipOverlay = false,
 
+  /// Where to start the [startIndex] episode when this source has no resume
+  /// mark for it yet — e.g. the episode was watched under another audio
+  /// category or another entry of the same show, so only the watch history
+  /// knows the position. An existing resume mark always wins.
+  Duration? startPosition,
+  Duration? startDuration,
+
   /// How many dead sources this attempt has already walked past. 0 is a fresh
   /// play; anything higher is an automatic hop and must NOT reset what we
   /// just learned. See the invalidateWinner guard below.
@@ -130,6 +137,21 @@ Future<void> launchTvPlayback({
   final mode = playbackContentMode(showUrl: showUrl);
   if (!await ensureTvPlaybackSourcesOrPrompt(context, showUrl: showUrl)) {
     return;
+  }
+  if (sourceHop == 0 &&
+      startPosition != null &&
+      startPosition > Duration.zero &&
+      startIndex >= 0 &&
+      startIndex < episodes.length) {
+    await _seedResumeMark(
+      resume,
+      sourceId: sourceId,
+      showId: showUrl ?? sourceId,
+      episodeId: episodes[startIndex].id,
+      position: startPosition,
+      duration: startDuration ?? Duration.zero,
+    );
+    if (!context.mounted) return;
   }
 
   // First hop only — a source retry is the same play, not a new title.
@@ -436,6 +458,24 @@ Future<void> launchTvPlayback({
   } finally {
     dismissLoading?.call();
   }
+}
+
+/// Writes a resume mark at [position] for [episodeId] unless one exists, so
+/// every TV player opens the episode there. Players read only the resume
+/// store, so this is how a position known from the watch history reaches them.
+Future<void> _seedResumeMark(
+  ResumeStore resume, {
+  required String sourceId,
+  required String showId,
+  required String episodeId,
+  required Duration position,
+  required Duration duration,
+}) async {
+  if (resume.get(sourceId, showId, episodeId) != null) return;
+  debugPrint(
+    '[tv-playback] seeding resume mark · $episodeId @ ${position.inSeconds}s',
+  );
+  await resume.save(sourceId, showId, episodeId, position, duration);
 }
 
 /// Handles a fatal playback error from the native player (the stream resolved
