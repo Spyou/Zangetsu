@@ -6178,4 +6178,18 @@ class AppLocalizationsIt extends AppLocalizations {
   String get nextUpReady => 'Pronto';
   @override
   String nextUpEpisodePrefix(String number) => 'Ep ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'Seleziona automaticamente il primo link precaricato';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Avvia subito il primo collegamento precaricato riproducibile toccando Riproduci';
+  @override
+  String get precacheStremioStreams => 'Pre-carica in cache gli stream Stremio (2–5s)';
+  @override
+  String get precacheStremioStreamsDescription => 'Memorizza in cache il primo stream HTTP Stremio riproducibile all\'apertura del titolo (mai torrent)';
+  @override
+  String get nextUpHeaderWaiting => 'PROSSIMO';
+  @override
+  String get nextUpStillBuffering => 'Ancora in buffering...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Ancora in buffering · ${source}';
 }

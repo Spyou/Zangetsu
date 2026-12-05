@@ -2882,5 +2882,12 @@
 	"nextUpBuffering": "正在缓冲...",
 	"nextUpReadySource": "就绪 · {source}",
 	"nextUpReady": "就绪",
-	"nextUpEpisodePrefix": "第{number}集"
+	"nextUpEpisodePrefix": "第{number}集",
+	"autoSelectFirstPrefetchedLink": "自动选择首个预加载链接",
+	"autoSelectFirstPrefetchedLinkDescription": "点击播放时直接启动首个可播放的预加载链接，无需手动选择",
+	"precacheStremioStreams": "预缓存 Stremio 媒体流 (2–5秒)",
+	"precacheStremioStreamsDescription": "打开影片时预缓存首个可播放的 Stremio HTTP 流（不含种子）",
+	"nextUpHeaderWaiting": "即将播放",
+	"nextUpStillBuffering": "仍在缓冲...",
+	"nextUpStillBufferingSource": "仍在缓冲 · {source}"
 }

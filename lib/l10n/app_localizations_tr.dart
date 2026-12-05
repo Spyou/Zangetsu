@@ -6160,4 +6160,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String get nextUpReady => 'Hazır';
   @override
   String nextUpEpisodePrefix(String number) => 'Bölüm ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'İlk önceden alınan bağlantıyı otomatik seç';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Oynat\'a dokununca manuel seçim olmadan oynatılabilir ilk ön yüklenmiş bağlantıyı başlatır';
+  @override
+  String get precacheStremioStreams => 'Stremio akışlarını ön belleğe al (2–5sn)';
+  @override
+  String get precacheStremioStreamsDescription => 'Başlık açıldığında oynatılabilir ilk Stremio HTTP akışını ön belleğe alır (torrent hariç)';
+  @override
+  String get nextUpHeaderWaiting => 'SIRADAKİ';
+  @override
+  String get nextUpStillBuffering => 'Hâlâ önbelleğe alınıyor...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Hâlâ önbelleğe alınıyor · ${source}';
 }

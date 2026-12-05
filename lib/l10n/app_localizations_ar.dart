@@ -6225,4 +6225,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get nextUpReady => 'جاهز';
   @override
   String nextUpEpisodePrefix(String number) => 'ح ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'اختيار أول رابط مجلوب مسبقًا تلقائيًا';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'تشغيل أول رابط قابل للتشغيل تم جلبه مسبقًا عند النقر على تشغيل دون اختيار يدوي';
+  @override
+  String get precacheStremioStreams => 'تخزين بث Stremio مسبقًا (2–5 ث)';
+  @override
+  String get precacheStremioStreamsDescription => 'تخزين أول بث HTTP قابل للتشغيل من Stremio عند فتح العنوان (دون التورنت)';
+  @override
+  String get nextUpHeaderWaiting => 'التالي';
+  @override
+  String get nextUpStillBuffering => 'لا يزال يخزن مؤقتًا...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'لا يزال يخزن مؤقتًا · ${source}';
 }

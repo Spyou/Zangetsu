@@ -142,17 +142,23 @@ void main() {
     expect(prefs.precachePrefetchedLink, isTrue);
     expect(prefs.prefetchNextEpisode, isTrue);
     expect(prefs.cacheNextEpisodeEarly, isFalse);
+    expect(prefs.autoSelectFirstPrefetchedLink, isFalse);
+    expect(prefs.precacheStremioStreams, isFalse);
 
     await prefs.setAutoPrefetchOnTitleOpen(false);
     await prefs.setPrecachePrefetchedLink(false);
     await prefs.setPrefetchNextEpisode(false);
     await prefs.setCacheNextEpisodeEarly(true);
+    await prefs.setAutoSelectFirstPrefetchedLink(true);
+    await prefs.setPrecacheStremioStreams(true);
 
     final restored = PlaybackPrefs();
     expect(restored.autoPrefetchOnTitleOpen, isFalse);
     expect(restored.precachePrefetchedLink, isFalse);
     expect(restored.prefetchNextEpisode, isFalse);
     expect(restored.cacheNextEpisodeEarly, isTrue);
+    expect(restored.autoSelectFirstPrefetchedLink, isTrue);
+    expect(restored.precacheStremioStreams, isTrue);
   });
 
   test(
@@ -257,15 +263,30 @@ void main() {
       expect(resolved.single.headers, {'Referer': 'https://ref.example/'});
       expect(resolved.single.bingeGroup, 'grp-alpha');
 
-      // 2-5s pre-cache ran on title slot with <= 4MB cap.
+      // Default: precacheStremioStreams is OFF -> link list prefetched,
+      // but title-open 2-5s video byte pre-caching is skipped.
+      expect(backend.calls, isEmpty);
+
+      // Enable precacheStremioStreams -> pre-caches 1st playable HTTP stream.
+      await prefs.setPrecacheStremioStreams(true);
+      await service.prefetchTitleEpisode(
+        sourceId: stremioSourceId,
+        episodeUrl: ep1Url,
+        showUrl: ref1.withVideo(null).encode(),
+      );
       expect(backend.calls, hasLength(1));
       expect(backend.calls.single.slot, PrecacheSlot.title);
       expect(backend.calls.single.seconds, inInclusiveRange(2, 5));
       expect(backend.calls.single.maxBytes, lessThanOrEqualTo(4 * 1024 * 1024));
 
-      // Disabling pre-cache toggle cancels immediately.
-      await service.onPrecachePrefetchedLinkChanged(false);
+      // Disabling Stremio stream pre-cache cancels immediately.
+      await service.onPrecacheStremioStreamsChanged(false);
       expect(backend.cancelled, contains(PrecacheSlot.title));
+
+      // Re-enable and test master pre-cache toggle cancel.
+      await prefs.setPrecacheStremioStreams(true);
+      await service.onPrecachePrefetchedLinkChanged(false);
+      expect(backend.cancelled.length, greaterThanOrEqualTo(2));
     },
   );
 
@@ -420,13 +441,39 @@ void main() {
         runInBackground: <T>(fn) => fn(),
       )..registerBackend(backend);
 
-      expect(
-        service.shouldPreheatNextEpisode(positionMs: 12000, durationMs: 1440000),
-        isFalse,
-      );
+      // Initial startup (<20s) or low buffer (<15s) or active buffering must NOT trigger early preheat.
       await prefs.setCacheNextEpisodeEarly(true);
       expect(
-        service.shouldPreheatNextEpisode(positionMs: 12000, durationMs: 1440000),
+        service.shouldPreheatNextEpisode(
+          positionMs: 12000,
+          durationMs: 1440000,
+          bufferedAheadMs: 18000,
+        ),
+        isFalse,
+      );
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 22000,
+          durationMs: 1440000,
+          bufferedAheadMs: 5000,
+        ),
+        isFalse,
+      );
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 25000,
+          durationMs: 1440000,
+          bufferedAheadMs: 18000,
+          isBuffering: true,
+        ),
+        isFalse,
+      );
+      expect(
+        service.shouldPreheatNextEpisode(
+          positionMs: 22000,
+          durationMs: 1440000,
+          bufferedAheadMs: 16000,
+        ),
         isTrue,
       );
 
@@ -511,6 +558,77 @@ void main() {
         matchedSourceId: 'cs:AniKoto',
       );
       expect(resolver.sweepCalls, [('zm://anime/mal:269/ep/2', true)]);
+    },
+  );
+
+  test(
+    'Normalized serverName locking, Stremio HTTP-only pre-cache, and auto-select first playable link',
+    () async {
+      final prefs = PlaybackPrefs();
+      final service = PlaybackPrefetchService(
+        prefs: prefs,
+        runInBackground: <T>(fn) => fn(),
+      );
+      const sources = [
+        VideoSource(
+          url: 'https://cdn.example/mega-1080.mp4',
+          label: 'MegaCloud · 1080p [Sub]',
+          quality: '1080p',
+          kind: AudioKind.sub,
+        ),
+        VideoSource(
+          url: 'https://cdn.example/vid-720.mp4',
+          label: 'Vidstream-1 · 720p [Sub]',
+          quality: '720p',
+          kind: AudioKind.sub,
+        ),
+      ];
+
+      // Active server "Vidstream-1 [Sub]" matches normalized "Vidstream-1 · 720p [Sub]" even when MegaCloud is higher resolution.
+      final sticky = service.pickPredictedSource(
+        sources: sources,
+        sourceId: 'cs:AniKoto',
+        episodeUrl: 'zm://anime/mal:38000/ep/2',
+        serverName: 'Vidstream-1 [Sub]',
+      );
+      expect(sticky?.url, 'https://cdn.example/vid-720.mp4');
+
+      // When active server is missing, falls back to next best on the same extension.
+      final nextBest = service.pickPredictedSource(
+        sources: sources,
+        sourceId: 'cs:AniKoto',
+        episodeUrl: 'zm://anime/mal:38000/ep/2',
+        serverName: 'MissingServer [Sub]',
+      );
+      expect(nextBest?.url, 'https://cdn.example/mega-1080.mp4');
+
+      // Stremio HTTP-only & auto-select first playable skips magnets/torrents when allowTorrent is false.
+      const stremioMixed = [
+        VideoSource(
+          url: 'magnet:?xt=urn:btih:deadbeef',
+          label: 'Torrentio 4K',
+          container: SourceContainer.torrent,
+        ),
+        VideoSource(
+          url: 'https://debrid.cdn/stream.mp4',
+          label: 'Torrentio Cached 1080p',
+          container: SourceContainer.mp4,
+        ),
+      ];
+      final firstHttp = PlaybackPrefetchService.pickFirstPlayableSource(
+        stremioMixed,
+        allowTorrent: false,
+        preferHttpOnly: true,
+      );
+      expect(firstHttp?.url, 'https://debrid.cdn/stream.mp4');
+
+      await prefs.setAutoSelectFirstPrefetchedLink(true);
+      final autoPicked = service.pickPredictedSource(
+        sources: sources,
+        sourceId: 'cs:AniKoto',
+        episodeUrl: 'zm://anime/mal:38000/ep/1',
+      );
+      expect(autoPicked?.url, 'https://cdn.example/mega-1080.mp4');
     },
   );
 }

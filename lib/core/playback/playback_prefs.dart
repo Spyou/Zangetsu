@@ -1353,4 +1353,22 @@ class PlaybackPrefs {
       : false;
   Future<void> setCacheNextEpisodeEarly(bool value) =>
       _box.put('cacheNextEpisodeEarly', value);
+
+  /// When ON, tapping Play immediately launches the 1st playable prefetched
+  /// link across all sources without waiting on manual picker sheets (never
+  /// auto-playing before Play is tapped; falls back cleanly on link failure).
+  bool get autoSelectFirstPrefetchedLink => Hive.isBoxOpen(boxName)
+      ? _box.get('autoSelectFirstPrefetchedLink', defaultValue: false) == true
+      : false;
+  Future<void> setAutoSelectFirstPrefetchedLink(bool value) =>
+      _box.put('autoSelectFirstPrefetchedLink', value);
+
+  /// When OFF (default), Stremio Mode keeps title-open link-list prefetch ON
+  /// and skips 2–5s video byte pre-caching. When ON, pre-caches the 1st
+  /// playable Stremio HTTP stream (never raw infoHash torrents).
+  bool get precacheStremioStreams => Hive.isBoxOpen(boxName)
+      ? _box.get('precacheStremioStreams', defaultValue: false) == true
+      : false;
+  Future<void> setPrecacheStremioStreams(bool value) =>
+      _box.put('precacheStremioStreams', value);
 }

@@ -2882,5 +2882,12 @@
 	"nextUpBuffering": "Puffert...",
 	"nextUpReadySource": "Bereit · {source}",
 	"nextUpReady": "Bereit",
-	"nextUpEpisodePrefix": "Ep {number}"
+	"nextUpEpisodePrefix": "Ep {number}",
+	"autoSelectFirstPrefetchedLink": "Ersten vorgeladenen Link automatisch wählen",
+	"autoSelectFirstPrefetchedLinkDescription": "Beim Tippen auf Wiedergabe sofort den ersten abspielbaren vorgeladenen Link starten",
+	"precacheStremioStreams": "Stremio-Streams vorab puffern (2–5s)",
+	"precacheStremioStreamsDescription": "Ersten abspielbaren Stremio-HTTP-Stream beim Öffnen des Titels vorab puffern (keine Torrents)",
+	"nextUpHeaderWaiting": "ALS NÄCHSTES",
+	"nextUpStillBuffering": "Puffert noch...",
+	"nextUpStillBufferingSource": "Puffert noch · {source}"
 }

@@ -100,6 +100,13 @@ abstract class AppLocalizations {
   String nextUpReadySource(String source);
   String get nextUpReady;
   String nextUpEpisodePrefix(String number);
+  String get autoSelectFirstPrefetchedLink;
+  String get autoSelectFirstPrefetchedLinkDescription;
+  String get precacheStremioStreams;
+  String get precacheStremioStreamsDescription;
+  String get nextUpHeaderWaiting;
+  String get nextUpStillBuffering;
+  String nextUpStillBufferingSource(String source);
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();

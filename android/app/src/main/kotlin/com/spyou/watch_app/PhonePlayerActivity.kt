@@ -296,8 +296,8 @@ class PhonePlayerActivity : Activity() {
             tickNextUpCountdown()
         }
     }
-    private var standbyIndex = -1
-    private var standbyGeneration = 0
+    @Volatile private var standbyIndex = -1
+    @Volatile private var standbyGeneration = 0
     private var standbyPlayer: ExoPlayer? = null
     private var standbySourceFactory: DefaultMediaSourceFactory? = null
     private var standbyPayload: Map<String, Any?>? = null
@@ -305,7 +305,8 @@ class PhonePlayerActivity : Activity() {
     private var standbyIsTorrent = false
     private var standbyReady = false
     private var standbyResolving = false
-    private var standbyPendingSwap = false
+    @Volatile private var standbyPendingSwap = false
+    @Volatile private var standbyPausedForActiveBuffering = false
     private var retiredPlayer: ExoPlayer? = null
     private val forceReleaseRetired = Runnable { releaseRetiredPlayer() }
     private val standbySwapFallbackTimeout = Runnable {
@@ -1004,8 +1005,11 @@ class PhonePlayerActivity : Activity() {
                 syncPlayIcon()
                 sendDiscordPresence()
                 updateKeepScreenOn()
+                val activeBuffering = state == Player.STATE_BUFFERING
+                standbyPausedForActiveBuffering = activeBuffering
+                PhonePlaybackCache.setYieldNextSlot(activeBuffering && !standbyPendingSwap)
                 setBuffering(
-                    state == Player.STATE_BUFFERING &&
+                    activeBuffering &&
                         loadingOverlay.visibility != View.VISIBLE,
                 )
                 if (state == Player.STATE_READY) {
@@ -3518,18 +3522,33 @@ class PhonePlayerActivity : Activity() {
         )
     }
 
+    private fun isInOutroWindow(posMs: Long, durationMs: Long): Boolean {
+        if (durationMs <= 0L) return false
+        if (posMs >= (durationMs * 0.85).toLong()) return true
+        val minValid = if (durationMs >= 120_000L) (durationMs * 0.45).toLong() else 1L
+        val validOutroStart = rawEndingStartsMs.filter { it in minValid until durationMs }.minOrNull()
+        return validOutroStart != null && posMs >= validOutroStart
+    }
+
     /** [periodic] saves are frequent, so Dart keeps them off the cloud. */
     private fun sendProgress(periodic: Boolean = false) {
         val p = player ?: return
         // Not gated on duration: some streams never report one, and resume
         // still has to work for them.
         if (!playbackStarted || liveStream) return
+        val posMs = p.currentPosition.coerceAtLeast(0L)
+        val durMs = p.duration.coerceAtLeast(0L)
+        val bufferedAheadMs = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0L)
         PhonePlayerBridge.channel?.invokeMethod(
             "saveProgress",
             mapOf(
                 "index" to loadedEpisodeIndex,
-                "positionMs" to p.currentPosition.coerceAtLeast(0L),
-                "durationMs" to p.duration.coerceAtLeast(0L),
+                "positionMs" to posMs,
+                "durationMs" to durMs,
+                "bufferedAheadMs" to bufferedAheadMs,
+                "playing" to p.isPlaying,
+                "isBuffering" to (p.playbackState == Player.STATE_BUFFERING),
+                "inOutro" to isInOutroWindow(posMs, durMs),
                 "ended" to (p.playbackState == Player.STATE_ENDED),
                 "periodic" to periodic,
             ),
@@ -4967,7 +4986,7 @@ class PhonePlayerActivity : Activity() {
             if (!uiAlive() || !nextUpVisible) return@setOnClickListener
             val target = nextUpTargetIndex
             if (target >= 0) {
-                advanceToNextEpisode(target)
+                advanceToNextEpisode(target, immediateIfNotReady = true)
             }
         }
         nextUpCancelBtn.setOnClickListener {
@@ -4978,7 +4997,7 @@ class PhonePlayerActivity : Activity() {
             if (!uiAlive() || !nextUpVisible) return@setOnClickListener
             val target = nextUpTargetIndex
             if (target >= 0) {
-                advanceToNextEpisode(target)
+                advanceToNextEpisode(target, immediateIfNotReady = true)
             }
         }
 
@@ -5069,7 +5088,7 @@ class PhonePlayerActivity : Activity() {
             return
         }
         if (nextUpVisible && nextUpTargetIndex == target) {
-            advanceToNextEpisode(target)
+            advanceToNextEpisode(target, immediateIfNotReady = true)
             return
         }
         startNextUpCountdown(target, manual = true)
@@ -5128,7 +5147,7 @@ class PhonePlayerActivity : Activity() {
         val frac = (remainingMs.toFloat() / nextUpCountdownTotalMs.toFloat()).coerceIn(0f, 1f)
         nextUpProgressBar.scaleX = frac
         if (remainingMs <= 0L) {
-            advanceToNextEpisode(nextUpTargetIndex)
+            advanceToNextEpisode(nextUpTargetIndex, immediateIfNotReady = false)
             return
         }
         handler.postDelayed(nextUpTick, 50L)
@@ -5138,6 +5157,7 @@ class PhonePlayerActivity : Activity() {
         if (!::nextUpStatusText.isInitialized) return
         nextUpStatusText.text = when {
             standbyReady -> nextUpStrings.statusReady(standbySourceLabel)
+            standbyPendingSwap -> nextUpStrings.statusStillBuffering(standbySourceLabel)
             standbyResolving || standbyIndex < 0 -> nextUpStrings.statusFinding()
             else -> nextUpStrings.statusBuffering(standbySourceLabel)
         }
@@ -5183,10 +5203,16 @@ class PhonePlayerActivity : Activity() {
             return
         }
         val nextIdx = currentIndex + 1
+        val activeBufferedAheadMs = (p.bufferedPosition - posMs).coerceAtLeast(0L)
+        val healthyEarly =
+            cacheNextEpisodeEarly &&
+                p.isPlaying &&
+                p.playbackState == Player.STATE_READY &&
+                posMs >= 20_000L &&
+                activeBufferedAheadMs >= 15_000L
+        val inOutro = p.isPlaying && isInOutroWindow(posMs, durationMs)
         val shouldEarlyPrebuffer =
-            prefetchNextEpisode &&
-                ((cacheNextEpisodeEarly && posMs >= 10_000L) ||
-                    posMs >= (durationMs * 0.85).toLong())
+            prefetchNextEpisode && (healthyEarly || inOutro)
         if (shouldEarlyPrebuffer && standbyIndex != nextIdx) {
             startStandbyPrebuffer(nextIdx)
         }
@@ -5310,11 +5336,24 @@ class PhonePlayerActivity : Activity() {
             return
         }
         val mode = defaultDecoderMode
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(6_000, 12_000, 4_000, 4_000)
+        val baseLoadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(4_000, 8_000, 2_500, 4_000)
             .setBackBuffer(0, false)
-            .setTargetBufferBytes(12 * 1024 * 1024)
+            .setTargetBufferBytes(8 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
+        val loadControl = object : androidx.media3.exoplayer.LoadControl by baseLoadControl {
+            override fun shouldContinueLoading(
+                parameters: androidx.media3.exoplayer.LoadControl.Parameters,
+            ): Boolean {
+                if (standbyPausedForActiveBuffering && !standbyPendingSwap &&
+                    standbyGeneration == gen && standbyIndex == targetIndex
+                ) {
+                    return false
+                }
+                return baseLoadControl.shouldContinueLoading(parameters)
+            }
+        }
         val exo = ExoPlayer.Builder(this, renderersFactory(mode))
             .setLoadControl(loadControl)
             .build()
@@ -5381,7 +5420,7 @@ class PhonePlayerActivity : Activity() {
         }
     }
 
-    private fun advanceToNextEpisode(targetIndex: Int) {
+    private fun advanceToNextEpisode(targetIndex: Int, immediateIfNotReady: Boolean = false) {
         if (targetIndex < 0 || targetIndex >= episodeCount || switching) return
         if (standbyIsTorrent) {
             releaseStandbyPlayer()
@@ -5393,15 +5432,23 @@ class PhonePlayerActivity : Activity() {
             performZeroCutSwap(targetIndex)
             return
         }
+        if (immediateIfNotReady) {
+            releaseStandbyPlayer()
+            hideNextUpCard()
+            loadEpisode(targetIndex)
+            return
+        }
         if (standbyIndex == targetIndex && (standbyResolving || standbyPlayer != null)) {
             standbyPendingSwap = true
+            standbyPausedForActiveBuffering = false
+            PhonePlaybackCache.setYieldNextSlot(false)
             handler.removeCallbacks(nextUpTick)
-            nextUpHeaderText.text = nextUpStrings.header(0)
+            nextUpHeaderText.text = nextUpStrings.headerWaiting
             nextUpProgressBar.scaleX = 0f
             updateNextUpStatus()
             checkStandbyBuffered()
             handler.removeCallbacks(standbySwapFallbackTimeout)
-            handler.postDelayed(standbySwapFallbackTimeout, 15_000L)
+            handler.postDelayed(standbySwapFallbackTimeout, 45_000L)
             return
         }
         releaseStandbyPlayer()
@@ -5440,6 +5487,8 @@ class PhonePlayerActivity : Activity() {
         standbyReady = false
         standbyResolving = false
         standbyPendingSwap = false
+        standbyPausedForActiveBuffering = false
+        PhonePlaybackCache.setYieldNextSlot(false)
         standbyGeneration++
 
         val oldPlayer = player
@@ -5528,6 +5577,8 @@ class PhonePlayerActivity : Activity() {
         standbyReady = false
         standbyResolving = false
         standbyPendingSwap = false
+        standbyPausedForActiveBuffering = false
+        PhonePlaybackCache.setYieldNextSlot(false)
         handler.removeCallbacks(standbySwapFallbackTimeout)
         val sp = standbyPlayer ?: return
         standbyPlayer = null

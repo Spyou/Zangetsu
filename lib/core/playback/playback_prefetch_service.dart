@@ -14,7 +14,8 @@ import '../zmode/match_store.dart';
 import '../zmode/playback_resolver.dart';
 import '../zmode/zmode_ids.dart';
 import 'playback_prefs.dart';
-import 'source_selection.dart';
+import 'source_selection.dart' as source_sel show matchesNormalizedServer, normalizeServerName;
+import 'source_selection.dart' show pickDefault;
 import 'title_prefs.dart';
 
 /// Slot for bounded stream pre-caching. Each slot owns at most one active task.
@@ -101,15 +102,69 @@ class PlaybackPrefetchService {
   int _nextScopeId = 0;
   String? _activeTitleKey;
 
-  /// Whether [positionMs] / [durationMs] satisfies next-episode pre-fetch timing.
+  /// Whether [positionMs] / [durationMs] / [bufferedAheadMs] satisfies
+  /// next-episode pre-fetch timing without starving active startup buffering.
   bool shouldPreheatNextEpisode({
     required int positionMs,
     required int durationMs,
+    int bufferedAheadMs = -1,
+    bool isPlaying = true,
+    bool isBuffering = false,
+    bool inOutro = false,
   }) {
-    if (!_prefs.prefetchNextEpisode) return false;
-    if (_prefs.cacheNextEpisodeEarly && positionMs >= 10000) return true;
-    return durationMs > 0 && positionMs >= durationMs * 0.85;
+    if (!_prefs.prefetchNextEpisode || !isPlaying || isBuffering) return false;
+    if (inOutro || (durationMs > 0 && positionMs >= durationMs * 0.85)) {
+      return true;
+    }
+    if (!_prefs.cacheNextEpisodeEarly) return false;
+    if (positionMs < 20000) return false;
+    if (bufferedAheadMs >= 0 && bufferedAheadMs < 15000) return false;
+    return true;
   }
+
+  /// Normalizes a server/provider display label (e.g. `"Vidstream-1 · 1080p [Sub]"`
+  /// → `"vidstream-1 [sub]"`) so minor resolution/punctuation formatting differences
+  /// between episodes still lock onto the exact same server.
+  static String normalizeServerName(String? raw) =>
+      source_sel.normalizeServerName(raw);
+
+  /// Returns true when [candidate] matches [serverName] via exact/normalized
+  /// equality, or same server base name when audio cut matches.
+  static bool matchesNormalizedServer(
+    String? candidate,
+    String? serverName, {
+    AudioKind? candidateKind,
+    AudioKind? wantedKind,
+  }) => source_sel.matchesNormalizedServer(
+    candidate,
+    serverName,
+    candidateKind: candidateKind,
+    wantedKind: wantedKind,
+  );
+
+  /// Picks the first playable stream in list order, skipping unplayable/torrent
+  /// URLs when [allowTorrent] is false or [preferHttpOnly] is true.
+  static VideoSource? pickFirstPlayableSource(
+    List<VideoSource> sources, {
+    bool allowTorrent = true,
+    bool preferHttpOnly = false,
+  }) {
+    for (final s in sources) {
+      if (s.url.trim().isEmpty) continue;
+      if (!allowTorrent &&
+          (s.container == SourceContainer.torrent || isTorrentUrl(s.url))) {
+        continue;
+      }
+      if (preferHttpOnly && !_isPrecacheable(s)) continue;
+      return s;
+    }
+    return null;
+  }
+
+  static bool _hasPlayable(
+    List<VideoSource> sources, {
+    required bool allowTorrent,
+  }) => pickFirstPlayableSource(sources, allowTorrent: allowTorrent) != null;
 
   /// Tracks the resolved underlying provider sourceId (e.g. `cs:AniKoto`) for
   /// [episodeUrl], including `sourcesFrom` next-episode resolutions where
@@ -356,22 +411,50 @@ class PlaybackPrefetchService {
       }
     }
 
-    if (sources.isEmpty ||
-        scope != _titleScopeId ||
-        !_prefs.precachePrefetchedLink) {
+    final isStremio =
+        sourceId == stremioSourceId || StremioRef.isRef(episodeUrl);
+    final canPrecache =
+        _prefs.precachePrefetchedLink &&
+        (!isStremio || _prefs.precacheStremioStreams);
+    if (sources.isEmpty || scope != _titleScopeId || !canPrecache) {
       return;
     }
 
-    final pick = pickPredictedSource(
-      sources: sources,
-      sourceId: sourceId,
-      episodeUrl: episodeUrl,
-      showUrl: showUrl,
-      category: category,
-      availableCategories: availableCategories,
-    );
+    VideoSource? pick;
+    if (isStremio) {
+      final saved =
+          (!_prefs.autoSelectFirstPrefetchedLink && _titlePrefs != null)
+          ? _titlePrefs.preferredStremioLink(
+              episodeUrl,
+              sources,
+              showUrl: showUrl,
+            )
+          : null;
+      pick = (saved != null && _isPrecacheable(saved))
+          ? saved
+          : pickFirstPlayableSource(
+              sources,
+              allowTorrent: false,
+              preferHttpOnly: true,
+            );
+    } else if (_prefs.autoSelectFirstPrefetchedLink) {
+      pick = pickFirstPlayableSource(sources, allowTorrent: allowTorrent);
+    } else {
+      pick = pickPredictedSource(
+        sources: sources,
+        sourceId: sourceId,
+        episodeUrl: episodeUrl,
+        showUrl: showUrl,
+        category: category,
+        availableCategories: availableCategories,
+        allowTorrent: allowTorrent,
+      );
+    }
     if (pick == null || !_isPrecacheable(pick)) return;
-    if (scope != _titleScopeId || !_prefs.precachePrefetchedLink) return;
+    final stillCanPrecache =
+        _prefs.precachePrefetchedLink &&
+        (!isStremio || _prefs.precacheStremioStreams);
+    if (scope != _titleScopeId || !stillCanPrecache) return;
     try {
       await _backend?.precache(
         slot: PrecacheSlot.title,
@@ -503,11 +586,22 @@ class PlaybackPrefetchService {
     List<String> availableCategories = const [],
     VideoSource? activeSource,
     String? activeSourceId,
+    String? serverName,
+    String? bingeGroup,
     bool allowTorrent = false,
     bool allowEarlyCache = true,
     bool force = false,
   }) async {
     if (!force && !_prefs.prefetchNextEpisode) return const [];
+
+    final effectiveServerName =
+        (serverName != null && serverName.trim().isNotEmpty)
+        ? serverName.trim()
+        : activeSource?.label?.trim();
+    final effectiveBingeGroup =
+        (bingeGroup != null && bingeGroup.trim().isNotEmpty)
+        ? bingeGroup.trim()
+        : activeSource?.bingeGroup?.trim();
 
     final scope = ++_nextScopeId;
     final key = cacheKey(
@@ -535,6 +629,8 @@ class PlaybackPrefetchService {
         category: category,
         activeSource: activeSource,
         activeSourceId: activeSourceId,
+        serverName: effectiveServerName,
+        bingeGroup: effectiveBingeGroup,
         allowTorrent: allowTorrent,
       );
       _inFlight[key] = future;
@@ -567,6 +663,9 @@ class PlaybackPrefetchService {
       category: category,
       availableCategories: availableCategories,
       activeSource: activeSource,
+      serverName: effectiveServerName,
+      bingeGroup: effectiveBingeGroup,
+      allowTorrent: allowTorrent,
     );
     if (pick != null &&
         _isPrecacheable(pick) &&
@@ -594,6 +693,8 @@ class PlaybackPrefetchService {
     required String category,
     VideoSource? activeSource,
     String? activeSourceId,
+    String? serverName,
+    String? bingeGroup,
     required bool allowTorrent,
   }) async {
     final isStremio =
@@ -602,22 +703,25 @@ class PlaybackPrefetchService {
       final stremio = _stremioProvider;
       if (stremio == null) return const [];
       final rememberedGroup =
+          bingeGroup ??
           activeSource?.bingeGroup ??
           (showUrl != null && showUrl.isNotEmpty
               ? _titlePrefs?.stremioBingeGroup(showUrl)
               : null);
-      // 1. Same addon / bingeGroup first — no fan-out to other addons.
-      final sameServer = await stremio
+      // 1. Same addon + same bingeGroup/serverName (or next best on same addon) first.
+      final sameAddon = await stremio
           .resolveSameServerNext(
             nextEpisodeUrl,
             bingeGroup: rememberedGroup,
-            label: activeSource?.label,
+            label: serverName ?? activeSource?.label,
             streamUrl: activeSource?.url,
             allowTorrent: allowTorrent,
           )
           .catchError((_) => <VideoSource>[]);
-      if (sameServer.isNotEmpty) return sameServer;
-      // 2. Fallback only if missing or failed.
+      if (_hasPlayable(sameAddon, allowTorrent: allowTorrent)) {
+        return sameAddon;
+      }
+      // 2. Cross-addon fallback ONLY when active addon had 0 playable streams.
       return stremio
           .getVideoSources(
             nextEpisodeUrl,
@@ -655,9 +759,11 @@ class PlaybackPrefetchService {
                   )
                 : null) ??
             (canonical != null ? _matchStore?.bestFor(canonical)?.sourceId : null);
-        // 1. Same active winning provider first (read-only Auto Resolve).
+        // 1 & 2. Lock to active extension (`activeWinnerId`) first: exact/normalized
+        // same server is chosen by `pickPredictedSource`, else next best stream on
+        // THAT same extension.
         if (activeWinnerId != null && activeWinnerId.isNotEmpty) {
-          final sameProvider = await resolver
+          final sameExtension = await resolver
               .sourcesFrom(
                 nextEpisodeUrl,
                 activeWinnerId,
@@ -665,7 +771,7 @@ class PlaybackPrefetchService {
                 category: category,
               )
               .catchError((_) => <VideoSource>[]);
-          if (sameProvider.isNotEmpty) {
+          if (_hasPlayable(sameExtension, allowTorrent: allowTorrent)) {
             recordResolvedSourceId(
               sourceId: sourceId,
               episodeUrl: nextEpisodeUrl,
@@ -673,10 +779,10 @@ class PlaybackPrefetchService {
               category: category,
               allowTorrent: allowTorrent,
             );
-            return sameProvider;
+            return sameExtension;
           }
         }
-        // 2. Fallback to Auto Resolve sweep only if current provider lacked it.
+        // 3. Fallback to other extensions ONLY when active extension has 0 playable streams.
         return resolver
             .resolveForPlayback(nextEpisodeUrl, fast: true, category: category)
             .then((r) {
@@ -714,8 +820,10 @@ class PlaybackPrefetchService {
         .catchError((_) => <VideoSource>[]);
   }
 
-  /// Picks the stream most likely to be opened by Play so 2–5s / 4–10s
-  /// pre-caching targets the exact link Play will consume.
+  /// Picks the stream in strict priority:
+  /// (1) exact `bingeGroup` or exact/normalized `serverName` match,
+  /// (2) remembered Stremio link / title server label (exact or normalized),
+  /// (3) next best playable stream within the same source.
   VideoSource? pickPredictedSource({
     required List<VideoSource> sources,
     required String sourceId,
@@ -724,37 +832,96 @@ class PlaybackPrefetchService {
     String category = 'sub',
     List<String> availableCategories = const [],
     VideoSource? activeSource,
+    String? serverName,
+    String? bingeGroup,
+    bool allowTorrent = true,
   }) {
     if (sources.isEmpty) return null;
-    final activeBinge = activeSource?.bingeGroup;
+    final pool = allowTorrent
+        ? sources
+        : [
+            for (final s in sources)
+              if (s.container != SourceContainer.torrent && !isTorrentUrl(s.url))
+                s,
+          ];
+    final candidates = pool.isNotEmpty ? pool : sources;
+    final wantedKind = availableCategories.length > 1
+        ? (category == 'dub' ? AudioKind.dub : AudioKind.sub)
+        : (activeSource?.kind ?? AudioKind.unknown);
+
+    final activeBinge = (bingeGroup != null && bingeGroup.trim().isNotEmpty)
+        ? bingeGroup.trim()
+        : activeSource?.bingeGroup?.trim();
     if (activeBinge != null && activeBinge.isNotEmpty) {
-      for (final s in sources) {
-        if (s.bingeGroup == activeBinge) return s;
+      for (final s in candidates) {
+        if (s.bingeGroup?.trim() == activeBinge) return s;
       }
     }
-    final activeLabel = activeSource?.label?.trim();
+
+    final activeLabel = (serverName != null && serverName.trim().isNotEmpty)
+        ? serverName.trim()
+        : activeSource?.label?.trim();
     if (activeLabel != null && activeLabel.isNotEmpty) {
-      for (final s in sources) {
-        if ((s.label ?? '').trim() == activeLabel) return s;
+      for (final s in candidates) {
+        if ((s.label ?? '').trim().toLowerCase() ==
+            activeLabel.toLowerCase()) {
+          return s;
+        }
+      }
+      final normTarget = normalizeServerName(activeLabel);
+      if (normTarget.isNotEmpty) {
+        for (final s in candidates) {
+          if (normalizeServerName(s.label) == normTarget) return s;
+        }
+      }
+      for (final s in candidates) {
+        if (matchesNormalizedServer(
+          s.label,
+          activeLabel,
+          candidateKind: s.kind,
+          wantedKind: wantedKind,
+        )) {
+          return s;
+        }
       }
     }
+
+    if (activeBinge == null &&
+        (activeLabel == null || activeLabel.isEmpty) &&
+        _prefs.autoSelectFirstPrefetchedLink) {
+      final first = pickFirstPlayableSource(
+        candidates,
+        allowTorrent: allowTorrent,
+      );
+      if (first != null) return first;
+    }
+
     if ((sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) &&
         _titlePrefs != null) {
       final saved = _titlePrefs.preferredStremioLink(
         episodeUrl,
-        sources,
+        candidates,
         showUrl: showUrl,
       );
       if (saved != null) return saved;
     }
+
     if (showUrl != null && showUrl.isNotEmpty && _titlePrefs != null) {
       final savedLabel = _titlePrefs.sourceLabel(sourceId, showUrl);
       if (savedLabel != null && savedLabel.isNotEmpty) {
-        for (final s in sources) {
-          if ((s.label ?? '').trim() == savedLabel) return s;
+        for (final s in candidates) {
+          if (matchesNormalizedServer(
+            s.label,
+            savedLabel,
+            candidateKind: s.kind,
+            wantedKind: wantedKind,
+          )) {
+            return s;
+          }
         }
       }
     }
+
     final preferKind = availableCategories.length > 1
         ? (category == 'dub' ? AudioKind.dub : AudioKind.sub)
         : AudioKind.unknown;
@@ -764,7 +931,7 @@ class PlaybackPrefetchService {
             : null) ??
         _prefs.defaultQuality;
     return pickDefault(
-      sources,
+      candidates,
       prefer: preferKind,
       preferQuality: preferQuality,
     );
@@ -797,6 +964,15 @@ class PlaybackPrefetchService {
   Future<void> onPrecachePrefetchedLinkChanged(bool enabled) async {
     await _prefs.setPrecachePrefetchedLink(enabled);
     if (!enabled) await cancelTitlePrefetch();
+  }
+
+  /// Called when the user toggles "Pre-cache Stremio streams (2–5s)".
+  Future<void> onPrecacheStremioStreamsChanged(bool enabled) async {
+    await _prefs.setPrecacheStremioStreams(enabled);
+    if (!enabled &&
+        (_activeTitleKey?.startsWith('$stremioSourceId|') ?? false)) {
+      await cancelTitlePrefetch();
+    }
   }
 
   /// Called when the user toggles "Cache next episode early (4–10s)".

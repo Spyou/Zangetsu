@@ -386,7 +386,31 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     if (!mounted) return;
     VideoSource? seed;
     if (usesStremioLinks(widget.item.sourceId)) {
-      seed = await _pickStremioSource(episodes, index, detail);
+      if (sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink &&
+          index >= 0 &&
+          index < episodes.length &&
+          sl.isRegistered<PlaybackPrefetchService>()) {
+        final epUrl = episodes[index].url;
+        final svc = sl<PlaybackPrefetchService>();
+        final prefetched = await svc.resolveOrJoin(
+          sourceId: widget.item.sourceId,
+          episodeUrl: epUrl,
+          category: category,
+          allowTorrent: true,
+          freshResolve: () => sl.isRegistered<StremioProvider>()
+              ? sl<StremioProvider>()
+                    .getVideoSources(epUrl, fast: true, allowTorrent: true)
+                    .catchError((_) => <VideoSource>[])
+              : sl<CatalogueRepository>()
+                    .sources(epUrl, sourceId: widget.item.sourceId, fast: true)
+                    .catchError((_) => <VideoSource>[]),
+        );
+        seed = PlaybackPrefetchService.pickFirstPlayableSource(
+          prefetched,
+          allowTorrent: true,
+        );
+      }
+      seed ??= await _pickStremioSource(episodes, index, detail);
       if (!mounted || seed == null) return;
     }
     // Same as the phone screen: name the source that stops short of this

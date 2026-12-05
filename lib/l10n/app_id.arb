@@ -3101,5 +3101,12 @@
 	"nextUpBuffering": "Memuat buffer...",
 	"nextUpReadySource": "Siap · {source}",
 	"nextUpReady": "Siap",
-	"nextUpEpisodePrefix": "Ep {number}"
+	"nextUpEpisodePrefix": "Ep {number}",
+	"autoSelectFirstPrefetchedLink": "Pilih otomatis tautan pra-ambil pertama",
+	"autoSelectFirstPrefetchedLinkDescription": "Langsung putar tautan pra-ambil pertama yang dapat diputar saat mengetuk Putar",
+	"precacheStremioStreams": "Pra-cache stream Stremio (2–5d)",
+	"precacheStremioStreamsDescription": "Pra-cache stream HTTP Stremio pertama yang dapat diputar saat membuka judul (bukan torrent)",
+	"nextUpHeaderWaiting": "BERIKUTNYA",
+	"nextUpStillBuffering": "Masih memuat buffer...",
+	"nextUpStillBufferingSource": "Masih memuat buffer · {source}"
 }

@@ -491,6 +491,24 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             ? sl<PlaybackPrefetchService>().onCacheNextEpisodeEarlyChanged(v)
             : _prefs.setCacheNextEpisodeEarly(v),
       ),
+      _divider(),
+      _prefetchSwitch(
+        icon: Icons.playlist_play_rounded,
+        title: l10n.autoSelectFirstPrefetchedLink,
+        subtitle: l10n.autoSelectFirstPrefetchedLinkDescription,
+        value: _prefs.autoSelectFirstPrefetchedLink,
+        onChanged: (v) => _prefs.setAutoSelectFirstPrefetchedLink(v),
+      ),
+      _divider(),
+      _prefetchSwitch(
+        icon: Icons.hub_rounded,
+        title: l10n.precacheStremioStreams,
+        subtitle: l10n.precacheStremioStreamsDescription,
+        value: _prefs.precacheStremioStreams,
+        onChanged: (v) => sl.isRegistered<PlaybackPrefetchService>()
+            ? sl<PlaybackPrefetchService>().onPrecacheStremioStreamsChanged(v)
+            : _prefs.setPrecacheStremioStreams(v),
+      ),
     ],
   );
 

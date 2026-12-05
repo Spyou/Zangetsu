@@ -2310,7 +2310,22 @@ class PhoneNativePlayer {
     } else {
       List<VideoSource> sources;
       if (seed != null) {
-        sources = <VideoSource>[seed];
+        List<VideoSource>? cached;
+        if (sl.isRegistered<PlaybackPrefetchService>()) {
+          cached = await sl<PlaybackPrefetchService>().joinOrCached(
+            sourceId: _sourceId,
+            episodeUrl: epUrl,
+            category: category,
+            allowTorrent: false,
+          );
+        }
+        sources = (cached != null && cached.isNotEmpty)
+            ? <VideoSource>[
+                seed,
+                for (final s in cached)
+                  if (s.url != seed.url) s,
+              ]
+            : <VideoSource>[seed];
       } else {
         final downloaded = _resolveDownloaded != null
             ? await _resolveDownloaded!(ep.url)
@@ -2339,6 +2354,8 @@ class PhoneNativePlayer {
                 availableCategories: _availableCategories,
                 activeSource: prev.source,
                 activeSourceId: prev.sourceId,
+                serverName: prev.source?.label,
+                bingeGroup: prev.source?.bingeGroup,
                 allowTorrent: false,
                 allowEarlyCache: false,
                 force: true,
@@ -2361,6 +2378,7 @@ class PhoneNativePlayer {
       return null;
     }
     if (_sourceId == stremioSourceId) _stremioSources[index] = prepared;
+    final predecessor = _predecessorFor(index, category).source;
     final src0 = seed != null
         ? prepared.first
         : pendingPick ??
@@ -2372,7 +2390,10 @@ class PhoneNativePlayer {
                       showUrl: _showUrl,
                       category: category,
                       availableCategories: _availableCategories,
-                      activeSource: _predecessorFor(index, category).source,
+                      activeSource: predecessor,
+                      serverName: predecessor?.label,
+                      bingeGroup: predecessor?.bingeGroup,
+                      allowTorrent: false,
                     )
                   : null) ??
               _pickSource(prepared, ep);
@@ -2478,6 +2499,8 @@ class PhoneNativePlayer {
             availableCategories: _availableCategories,
             activeSource: prev.source,
             activeSourceId: prev.sourceId,
+            serverName: prev.source?.label,
+            bingeGroup: prev.source?.bingeGroup,
             allowTorrent: false,
             allowEarlyCache: false,
             force: true,
@@ -2492,6 +2515,7 @@ class PhoneNativePlayer {
     if (session != _sessionId || category != _category || prepared.isEmpty) {
       return null;
     }
+    final predecessor = index > 0 ? _activeSources[index - 1] : null;
     final picked =
         (sl.isRegistered<PlaybackPrefetchService>()
             ? sl<PlaybackPrefetchService>().pickPredictedSource(
@@ -2501,7 +2525,10 @@ class PhoneNativePlayer {
                 showUrl: _showUrl,
                 category: category,
                 availableCategories: _availableCategories,
-                activeSource: index > 0 ? _activeSources[index - 1] : null,
+                activeSource: predecessor,
+                serverName: predecessor?.label,
+                bingeGroup: predecessor?.bingeGroup,
+                allowTorrent: false,
               )
             : null) ??
         _pickSource(prepared, ep);
@@ -2572,6 +2599,14 @@ class PhoneNativePlayer {
       );
       if (saved != null) return saved;
     }
+    if (sl.isRegistered<PlaybackPrefs>() &&
+        sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink) {
+      final first = PlaybackPrefetchService.pickFirstPlayableSource(
+        sources,
+        allowTorrent: false,
+      );
+      if (first != null) return first;
+    }
     return pickDefault(
       sources,
       prefer: _category == 'dub' ? AudioKind.dub : AudioKind.sub,
@@ -2607,6 +2642,10 @@ class PhoneNativePlayer {
     final index = (args['index'] as num?)?.toInt() ?? -1;
     final position = (args['positionMs'] as num?)?.toInt() ?? 0;
     final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
+    final bufferedAhead = (args['bufferedAheadMs'] as num?)?.toInt() ?? -1;
+    final isPlaying = args['playing'] as bool? ?? true;
+    final isBuffering = args['isBuffering'] as bool? ?? false;
+    final inOutro = args['inOutro'] as bool? ?? false;
     if (index < 0 || index + 1 >= _episodes.length) return;
     final svc = sl.isRegistered<PlaybackPrefetchService>()
         ? sl<PlaybackPrefetchService>()
@@ -2615,13 +2654,18 @@ class PhoneNativePlayer {
         ? svc.shouldPreheatNextEpisode(
             positionMs: position,
             durationMs: duration,
+            bufferedAheadMs: bufferedAhead,
+            isPlaying: isPlaying,
+            isBuffering: isBuffering,
+            inOutro: inOutro,
           )
-        : (duration > 0 && position >= duration * 0.85);
+        : (isPlaying && !isBuffering && duration > 0 && position >= duration * 0.85);
     if (!ready) return;
     if (!_prefetchedEpisodes.add((index, _category))) return;
     if (svc != null) {
       final currentUrl = tvEpisodeUrl(_episodes[index].url, _category);
       _recordActiveEpisodeSourceId(index, currentUrl);
+      final activeSrc = _activeSources[index];
       unawaited(
         svc
             .prefetchNextEpisode(
@@ -2631,8 +2675,10 @@ class PhoneNativePlayer {
               showUrl: _showUrl,
               category: _category,
               availableCategories: _availableCategories,
-              activeSource: _activeSources[index],
+              activeSource: activeSrc,
               activeSourceId: _activeSourceIds[index],
+              serverName: activeSrc?.label,
+              bingeGroup: activeSrc?.bingeGroup,
               allowTorrent: false,
               allowEarlyCache: true,
             )

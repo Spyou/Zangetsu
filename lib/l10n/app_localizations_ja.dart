@@ -6045,4 +6045,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nextUpReady => '準備完了';
   @override
   String nextUpEpisodePrefix(String number) => '第${number}話';
+  @override
+  String get autoSelectFirstPrefetchedLink => '最初の先読みリンクを自動選択';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '再生をタップした際、手動選択せず再生可能な最初の先読みリンクをすぐ再生';
+  @override
+  String get precacheStremioStreams => 'Stremioストリームを事前キャッシュ (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '作品を開いた時に再生可能な最初のStremio HTTPストリームを事前キャッシュ（Torrent除外）';
+  @override
+  String get nextUpHeaderWaiting => '次は';
+  @override
+  String get nextUpStillBuffering => 'まだバッファ中...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'まだバッファ中 · ${source}';
 }

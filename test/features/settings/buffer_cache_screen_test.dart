@@ -14,6 +14,8 @@ class _Prefs extends PlaybackPrefs {
   bool precacheLink = true;
   bool prefetchNext = true;
   bool cacheNextEarly = false;
+  bool autoSelectFirst = false;
+  bool precacheStremio = false;
   @override
   bool get autoPrefetchOnTitleOpen => autoPrefetchTitle;
   @override
@@ -22,6 +24,10 @@ class _Prefs extends PlaybackPrefs {
   bool get prefetchNextEpisode => prefetchNext;
   @override
   bool get cacheNextEpisodeEarly => cacheNextEarly;
+  @override
+  bool get autoSelectFirstPrefetchedLink => autoSelectFirst;
+  @override
+  bool get precacheStremioStreams => precacheStremio;
   @override
   Future<void> setAutoPrefetchOnTitleOpen(bool value) async {
     autoPrefetchTitle = value;
@@ -40,6 +46,16 @@ class _Prefs extends PlaybackPrefs {
   @override
   Future<void> setCacheNextEpisodeEarly(bool value) async {
     cacheNextEarly = value;
+  }
+
+  @override
+  Future<void> setAutoSelectFirstPrefetchedLink(bool value) async {
+    autoSelectFirst = value;
+  }
+
+  @override
+  Future<void> setPrecacheStremioStreams(bool value) async {
+    precacheStremio = value;
   }
 
   @override
@@ -247,6 +263,13 @@ void main() {
     expect(find.text('Pre-fetch & buffer next episode'), findsOneWidget);
     expect(find.text('Cache next episode early (4–10s)'), findsOneWidget);
 
+    final autoSelectText = find.text('Auto-select first prefetched link');
+    await tester.scrollUntilVisible(autoSelectText, 200);
+    expect(autoSelectText, findsOneWidget);
+    final precacheStremioText = find.text('Pre-cache Stremio streams (2–5s)');
+    await tester.scrollUntilVisible(precacheStremioText, 200);
+    expect(precacheStremioText, findsOneWidget);
+
     final earlyRow = find.ancestor(
       of: find.text('Cache next episode early (4–10s)'),
       matching: find.byType(SettingsTile),
@@ -256,6 +279,28 @@ void main() {
     await tester.tap(find.descendant(of: earlyRow, matching: find.byType(Switch)));
     await tester.pumpAndSettle();
     expect(prefs.cacheNextEpisodeEarly, isTrue);
+
+    final autoSelectRow = find.ancestor(
+      of: autoSelectText,
+      matching: find.byType(SettingsTile),
+    );
+    await tester.ensureVisible(autoSelectRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: autoSelectRow, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(prefs.autoSelectFirstPrefetchedLink, isTrue);
+
+    final stremioCacheRow = find.ancestor(
+      of: precacheStremioText,
+      matching: find.byType(SettingsTile),
+    );
+    await tester.ensureVisible(stremioCacheRow);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: stremioCacheRow, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    expect(prefs.precacheStremioStreams, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

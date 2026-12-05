@@ -3101,5 +3101,12 @@
 	"nextUpBuffering": "جارٍ التخزين المؤقت...",
 	"nextUpReadySource": "جاهز · {source}",
 	"nextUpReady": "جاهز",
-	"nextUpEpisodePrefix": "ح {number}"
+	"nextUpEpisodePrefix": "ح {number}",
+	"autoSelectFirstPrefetchedLink": "اختيار أول رابط مجلوب مسبقًا تلقائيًا",
+	"autoSelectFirstPrefetchedLinkDescription": "تشغيل أول رابط قابل للتشغيل تم جلبه مسبقًا عند النقر على تشغيل دون اختيار يدوي",
+	"precacheStremioStreams": "تخزين بث Stremio مسبقًا (2–5 ث)",
+	"precacheStremioStreamsDescription": "تخزين أول بث HTTP قابل للتشغيل من Stremio عند فتح العنوان (دون التورنت)",
+	"nextUpHeaderWaiting": "التالي",
+	"nextUpStillBuffering": "لا يزال يخزن مؤقتًا...",
+	"nextUpStillBufferingSource": "لا يزال يخزن مؤقتًا · {source}"
 }

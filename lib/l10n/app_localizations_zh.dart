@@ -6003,6 +6003,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nextUpReady => '就绪';
   @override
   String nextUpEpisodePrefix(String number) => '第${number}集';
+  @override
+  String get autoSelectFirstPrefetchedLink => '自动选择首个预加载链接';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '点击播放时直接启动首个可播放的预加载链接，无需手动选择';
+  @override
+  String get precacheStremioStreams => '预缓存 Stremio 媒体流 (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '打开影片时预缓存首个可播放的 Stremio HTTP 流（不含种子）';
+  @override
+  String get nextUpHeaderWaiting => '即将播放';
+  @override
+  String get nextUpStillBuffering => '仍在缓冲...';
+  @override
+  String nextUpStillBufferingSource(String source) => '仍在缓冲 · ${source}';
 }
 
 class AppLocalizationsZhTw extends AppLocalizationsZh {
@@ -10788,4 +10802,18 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get nextUpReady => '就緒';
   @override
   String nextUpEpisodePrefix(String number) => '第${number}集';
+  @override
+  String get autoSelectFirstPrefetchedLink => '自動選取首個預載連結';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => '點擊播放時直接啟動首個可播放的預載連結，無需手動選擇';
+  @override
+  String get precacheStremioStreams => '預先快取 Stremio 串流 (2–5秒)';
+  @override
+  String get precacheStremioStreamsDescription => '開啟影片時預先快取首個可播放的 Stremio HTTP 串流（不含種子）';
+  @override
+  String get nextUpHeaderWaiting => '即將播放';
+  @override
+  String get nextUpStillBuffering => '仍在緩衝...';
+  @override
+  String nextUpStillBufferingSource(String source) => '仍在緩衝 · ${source}';
 }

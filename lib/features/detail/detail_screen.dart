@@ -102,6 +102,7 @@ import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_binding_store.dart';
 import '../../core/tracker/tracker_hub.dart';
 import '../../core/stremio/stremio_manager.dart';
+import '../../core/stremio/stremio_provider.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
 import '../../core/playback/playback_prefs.dart';
@@ -1830,6 +1831,21 @@ class _DetailViewState extends State<_DetailView>
       playerOverride: playerOverride,
       initialSource: initialSource,
     );
+    final playerPackage =
+        playerOverride?.package ?? sl<PlaybackPrefs>().externalPlayerPackage;
+    final launchPhoneExo =
+        Platform.isAndroid &&
+        !sl<AppMode>().isTv &&
+        stremioPlayerPackage(
+              widget.item.sourceId,
+              initialSource,
+              playerPackage,
+            ) ==
+            PlaybackPrefs.androidPlayerId;
+    final autoSelectFirst =
+        !toTv &&
+        initialSource == null &&
+        sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink;
     // A Stremio link played before (this episode, or the show's release group)
     // is re-picked by the player itself, so the sheet only opens when there's
     // nothing remembered. Play mirror (long-press) is how you choose again.
@@ -1843,7 +1859,40 @@ class _DetailViewState extends State<_DetailView>
     if (!toTv &&
         !stremioRemembered &&
         usesStremioLinks(widget.item.sourceId, initialSource: initialSource)) {
-      final picked = await _pickStremioSource(episodes, index, detail);
+      VideoSource? picked;
+      if (autoSelectFirst &&
+          index >= 0 &&
+          index < episodes.length &&
+          sl.isRegistered<PlaybackPrefetchService>()) {
+        final epUrl = episodes[index].url;
+        final svc = sl<PlaybackPrefetchService>();
+        final prefetched = await svc.resolveOrJoin(
+          sourceId: widget.item.sourceId,
+          episodeUrl: epUrl,
+          category: category,
+          allowTorrent: !launchPhoneExo,
+          freshResolve: () => sl.isRegistered<StremioProvider>()
+              ? sl<StremioProvider>()
+                    .getVideoSources(
+                      epUrl,
+                      fast: true,
+                      allowTorrent: !launchPhoneExo,
+                    )
+                    .catchError((_) => <VideoSource>[])
+              : sl<CatalogueRepository>()
+                    .sources(
+                      epUrl,
+                      sourceId: widget.item.sourceId,
+                      fast: true,
+                    )
+                    .catchError((_) => <VideoSource>[]),
+        );
+        picked = PlaybackPrefetchService.pickFirstPlayableSource(
+          prefetched,
+          allowTorrent: !launchPhoneExo,
+        );
+      }
+      picked ??= await _pickStremioSource(episodes, index, detail);
       if (!mounted || picked == null) return;
       await _openPlayer(
         episodes,
@@ -1855,10 +1904,6 @@ class _DetailViewState extends State<_DetailView>
       );
       return;
     }
-    // Only another app needs a link choice before launch; both in-app players
-    // keep their automatic launch.
-    final playerPackage =
-        playerOverride?.package ?? sl<PlaybackPrefs>().externalPlayerPackage;
     // "Choose link before playing": same sheet, for the built-in players too.
     // Live channels have no mirrors to choose between.
     // Once a server is remembered for this title the sheet steps aside and the
@@ -1866,7 +1911,10 @@ class _DetailViewState extends State<_DetailView>
     // Chapters open in the reader: there are no links to choose between.
     final reads =
         detail.type == ProviderType.novel || detail.type == ProviderType.manga;
+    final isExternalApp =
+        playerPackage.isNotEmpty && playerPackage != PlaybackPrefs.androidPlayerId;
     final askFirst =
+        !autoSelectFirst &&
         sl<PlaybackPrefs>().chooseLinkFirst &&
         !detail.isLive &&
         !reads &&
@@ -1883,9 +1931,7 @@ class _DetailViewState extends State<_DetailView>
         initialSource == null &&
         index >= 0 &&
         index < episodes.length &&
-        (askFirst ||
-            (playerPackage.isNotEmpty &&
-                playerPackage != PlaybackPrefs.androidPlayerId))) {
+        (askFirst || isExternalApp)) {
       final ep = episodes[index];
       final picked = await _pickMirror(
         ep,

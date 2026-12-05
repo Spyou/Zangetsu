@@ -64,6 +64,12 @@ internal object PhonePlaybackCache {
     private val precacheEntries = ConcurrentHashMap<String, PrecachedChunk>()
     private val precacheTasks = ConcurrentHashMap<String, PrecacheTask>()
     private val precacheTaskIds = AtomicLong(0L)
+    @Volatile private var yieldNextSlot = false
+
+    /** Pauses background `"next"` slot HTTP pre-caching while active playback buffers. */
+    fun setYieldNextSlot(yield: Boolean) {
+        yieldNextSlot = yield
+    }
 
     fun nativeLimitMb(context: Context): Int {
         if (Build.VERSION.SDK_INT < 27) return 0
@@ -288,6 +294,14 @@ internal object PhonePlaybackCache {
             val buf = ByteArray(32 * 1024)
             var hitEof = false
             while (!task.cancelled.get() && out.size() < maxBytes) {
+                while (!task.cancelled.get() && task.slot == "next" && yieldNextSlot) {
+                    try {
+                        Thread.sleep(100L)
+                    } catch (_: InterruptedException) {
+                        return null
+                    }
+                }
+                if (task.cancelled.get()) return null
                 val want = minOf(buf.size, maxBytes - out.size())
                 val read = ds.read(buf, 0, want)
                 if (read == C.RESULT_END_OF_INPUT) {

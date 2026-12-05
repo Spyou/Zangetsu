@@ -3101,5 +3101,12 @@
 	"nextUpBuffering": "Önbelleğe alınıyor...",
 	"nextUpReadySource": "Hazır · {source}",
 	"nextUpReady": "Hazır",
-	"nextUpEpisodePrefix": "Bölüm {number}"
+	"nextUpEpisodePrefix": "Bölüm {number}",
+	"autoSelectFirstPrefetchedLink": "İlk önceden alınan bağlantıyı otomatik seç",
+	"autoSelectFirstPrefetchedLinkDescription": "Oynat'a dokununca manuel seçim olmadan oynatılabilir ilk ön yüklenmiş bağlantıyı başlatır",
+	"precacheStremioStreams": "Stremio akışlarını ön belleğe al (2–5sn)",
+	"precacheStremioStreamsDescription": "Başlık açıldığında oynatılabilir ilk Stremio HTTP akışını ön belleğe alır (torrent hariç)",
+	"nextUpHeaderWaiting": "SIRADAKİ",
+	"nextUpStillBuffering": "Hâlâ önbelleğe alınıyor...",
+	"nextUpStillBufferingSource": "Hâlâ önbelleğe alınıyor · {source}"
 }

@@ -6165,4 +6165,18 @@ class AppLocalizationsId extends AppLocalizations {
   String get nextUpReady => 'Siap';
   @override
   String nextUpEpisodePrefix(String number) => 'Ep ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'Pilih otomatis tautan pra-ambil pertama';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Langsung putar tautan pra-ambil pertama yang dapat diputar saat mengetuk Putar';
+  @override
+  String get precacheStremioStreams => 'Pra-cache stream Stremio (2–5d)';
+  @override
+  String get precacheStremioStreamsDescription => 'Pra-cache stream HTTP Stremio pertama yang dapat diputar saat membuka judul (bukan torrent)';
+  @override
+  String get nextUpHeaderWaiting => 'BERIKUTNYA';
+  @override
+  String get nextUpStillBuffering => 'Masih memuat buffer...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Masih memuat buffer · ${source}';
 }

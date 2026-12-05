@@ -7,6 +7,7 @@ import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/provider_info.dart';
 import '../models/video_source.dart';
+import '../playback/source_selection.dart';
 import '../provider/base_provider.dart';
 import 'stremio_link_session.dart';
 import 'stremio_manager.dart';
@@ -116,9 +117,11 @@ class StremioProvider implements BaseProvider {
     await future;
   }
 
-  /// Checks if the currently active Stremio addon / [bingeGroup] already has
-  /// a matching stream for [nextEpisodeUrl] without querying other addons.
-  /// Returns an empty list if none matches or the addon call fails.
+  /// Checks if the currently active Stremio addon already has streams for
+  /// [nextEpisodeUrl] without querying other addons:
+  /// (1) exact `bingeGroup` or exact/normalized server label match first,
+  /// (2) remaining playable streams from that SAME active addon second.
+  /// Returns an empty list ONLY when the active addon yields 0 streams.
   Future<List<VideoSource>> resolveSameServerNext(
     String nextEpisodeUrl, {
     String? bingeGroup,
@@ -130,22 +133,47 @@ class StremioProvider implements BaseProvider {
     final nextRef = StremioRef.parse(nextEpisodeUrl);
     if (!manager.canOpen(nextRef)) return const [];
 
-    bool matchesServer(VideoSource s) {
-      if (bingeGroup != null &&
-          bingeGroup.isNotEmpty &&
-          s.bingeGroup == bingeGroup) {
-        return true;
+    bool matchesBinge(VideoSource s) =>
+        bingeGroup != null &&
+        bingeGroup.isNotEmpty &&
+        s.bingeGroup == bingeGroup;
+
+    bool matchesLabel(VideoSource s) =>
+        label != null &&
+        label.trim().isNotEmpty &&
+        matchesNormalizedServer(s.label, label);
+
+    List<VideoSource> prioritizeSameAddon(List<VideoSource> list) {
+      final matched = <VideoSource>[];
+      final rest = <VideoSource>[];
+      for (final s in list) {
+        if (matchesBinge(s) || matchesLabel(s)) {
+          matched.add(s);
+        } else {
+          rest.add(s);
+        }
       }
-      if ((bingeGroup == null || bingeGroup.isEmpty) &&
-          label != null &&
-          label.isNotEmpty &&
-          s.label == label) {
-        return true;
-      }
-      return false;
+      return matched.isNotEmpty ? [...matched, ...rest] : rest;
     }
 
-    // 1. Reuse already-prefetched/in-flight streams for nextEpisodeUrl if warm.
+    // 1. Identify the active addon and check warm prefetch first.
+    final addonId =
+        (streamUrl != null ? _addonByStreamUrl[streamUrl] : null) ??
+        (bingeGroup != null && bingeGroup.isNotEmpty
+            ? _addonByBingeGroup[bingeGroup]
+            : null) ??
+        (label != null && label.trim().isNotEmpty
+            ? manager.enabled
+                  .where(
+                    (a) =>
+                        a.supports('stream') &&
+                        label.trim().toLowerCase().startsWith(
+                          a.name.trim().toLowerCase(),
+                        ),
+                  )
+                  .firstOrNull
+                  ?.id
+            : null);
     final rev = manager.revision;
     final key = _cacheKey(nextEpisodeUrl, allowTorrent, rev);
     final warm = _prefetched[key];
@@ -153,16 +181,12 @@ class StremioProvider implements BaseProvider {
         warm.revision == rev &&
         DateTime.now().difference(warm.at) < _prefetchTtl) {
       final list = await warm.sources;
-      final matched = list.where(matchesServer).toList();
-      if (matched.isNotEmpty) return matched;
+      final scoped = (addonId != null && addonId.isNotEmpty)
+          ? list.where((s) => _addonByStreamUrl[s.url] == addonId).toList()
+          : list;
+      if (scoped.isNotEmpty) return prioritizeSameAddon(scoped);
     }
 
-    // 2. Identify the active addon and query ONLY that addon first.
-    final addonId =
-        (streamUrl != null ? _addonByStreamUrl[streamUrl] : null) ??
-        (bingeGroup != null && bingeGroup.isNotEmpty
-            ? _addonByBingeGroup[bingeGroup]
-            : null);
     if (addonId == null || addonId.isEmpty) return const [];
     final installation = manager.byId(addonId);
     if (installation == null ||
@@ -179,7 +203,7 @@ class StremioProvider implements BaseProvider {
         itemId: nextRef.requestId,
       );
       if (manager.revision != rev) return const [];
-      final mapped = <VideoSource>[];
+      final allFromAddon = <VideoSource>[];
       final seen = <String>{};
       for (final stream in rawStreams) {
         final choice = StremioLinkChoice(
@@ -193,13 +217,13 @@ class StremioProvider implements BaseProvider {
           streamAddonName: installation.name,
           allowTorrent: allowTorrent,
         );
-        if (source != null && matchesServer(source) && seen.add(source.url)) {
+        if (source != null && seen.add(source.url)) {
           manager.rememberSubtitleStream(nextRef, source.url, stream);
           _rememberAddon(installation.id, source);
-          mapped.add(source);
+          allFromAddon.add(source);
         }
       }
-      return mapped;
+      return prioritizeSameAddon(allFromAddon);
     } catch (_) {
       return const [];
     }

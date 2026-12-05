@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/features/player/next_up_helpers.dart';
+import 'package:watch_app/l10n/app_localizations_en.dart';
 
 void main() {
   const locales = [
@@ -29,14 +31,21 @@ void main() {
     'prefetchNextEpisodeDescription',
     'cacheNextEpisodeEarly',
     'cacheNextEpisodeEarlyDescription',
+    'autoSelectFirstPrefetchedLink',
+    'autoSelectFirstPrefetchedLinkDescription',
+    'precacheStremioStreams',
+    'precacheStremioStreamsDescription',
     'showNextEpisodePopup',
     'showNextEpisodePopupDescription',
     'nextEpisodeCountdown',
     'nextEpisodeCountdownDescription',
     'nextUpHeader',
+    'nextUpHeaderWaiting',
     'nextUpFindingLink',
     'nextUpBufferingSource',
     'nextUpBuffering',
+    'nextUpStillBufferingSource',
+    'nextUpStillBuffering',
     'nextUpReadySource',
     'nextUpReady',
     'nextUpEpisodePrefix',
@@ -62,5 +71,12 @@ void main() {
         );
       }
     }
+  });
+
+  test('nextUpStringsMap forwards localized Still buffering strings', () {
+    final map = nextUpStringsMap(AppLocalizationsEn());
+    expect(map['headerWaiting'], 'UP NEXT');
+    expect(map['stillBuffering'], 'Still buffering...');
+    expect(map['stillBufferingTemplate'], 'Still buffering · __SRC__');
   });
 }

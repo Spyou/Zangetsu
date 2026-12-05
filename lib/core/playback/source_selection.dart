@@ -154,3 +154,60 @@ Future<List<VideoSource>> waitForPreferredQuality({
   }
   return collected;
 }
+
+final RegExp _qualityNoiseRe = RegExp(
+  r'(?:\b(?:2160|1440|1080|720|480|360|240)p\b|\b(?:4k|uhd|fhd|hd|sd|hdr10?|dv|hevc|x264|x265|h\.?264|h\.?265|av1|web-?dl|webrip|bluray|bdrip|hdrip|remux)\b|\b\d+(?:\.\d+)?\s*(?:gb|mb|gib|mib)\b)',
+  caseSensitive: false,
+);
+final RegExp _emptyBracketsRe = RegExp(r'\[\s*\]|\(\s*\)');
+final RegExp _audioTagRe = RegExp(
+  r'(?:\[\s*(?:sub|dub|raw)\s*\]|\(\s*(?:sub|dub|raw)\s*\))',
+  caseSensitive: false,
+);
+final RegExp _separatorsRe = RegExp(r'[\s·|–—]+');
+
+/// Normalizes a server/provider label by stripping transient resolution,
+/// codec, and file-size tokens while keeping mirror index and audio tag.
+String normalizeServerName(String? raw) {
+  if (raw == null) return '';
+  var s = raw.trim().toLowerCase();
+  if (s.isEmpty) return '';
+  s = s.replaceAll(_qualityNoiseRe, ' ');
+  s = s.replaceAll(_emptyBracketsRe, ' ');
+  s = s.replaceAll(_separatorsRe, ' ').trim();
+  s = s.replaceAll(RegExp(r'^[-:,\s]+|[-:,\s]+$'), '').trim();
+  return s;
+}
+
+String _stripAudioTag(String normalized) =>
+    normalized.replaceAll(_audioTagRe, ' ').replaceAll(_separatorsRe, ' ').trim();
+
+/// True when [candidate] matches [serverName] directly or after normalization
+/// (falling back to audio-tag-stripped equality when cuts align).
+bool matchesNormalizedServer(
+  String? candidate,
+  String? serverName, {
+  AudioKind? candidateKind,
+  AudioKind? wantedKind,
+}) {
+  final cleanTarget = serverName?.trim().toLowerCase() ?? '';
+  final cleanCand = candidate?.trim().toLowerCase() ?? '';
+  if (cleanTarget.isEmpty || cleanCand.isEmpty) return false;
+  if (cleanCand == cleanTarget) return true;
+  final normTarget = normalizeServerName(cleanTarget);
+  final normCand = normalizeServerName(cleanCand);
+  if (normTarget.isEmpty || normCand.isEmpty) return false;
+  if (normCand == normTarget) return true;
+  final baseTarget = _stripAudioTag(normTarget);
+  final baseCand = _stripAudioTag(normCand);
+  if (baseTarget.isNotEmpty && baseCand == baseTarget) {
+    if (wantedKind == null ||
+        wantedKind == AudioKind.unknown ||
+        candidateKind == null ||
+        candidateKind == AudioKind.unknown ||
+        candidateKind == wantedKind) {
+      return true;
+    }
+  }
+  return false;
+}

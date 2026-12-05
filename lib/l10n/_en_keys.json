@@ -911,5 +911,12 @@
   "nextUpBuffering": "Buffering...",
   "nextUpReadySource": "Ready · {source}",
   "nextUpReady": "Ready",
-  "nextUpEpisodePrefix": "Ep {number}"
+  "nextUpEpisodePrefix": "Ep {number}",
+  "autoSelectFirstPrefetchedLink": "Auto-select first prefetched link",
+  "autoSelectFirstPrefetchedLinkDescription": "Launch the first playable prefetched link when tapping Play without picking manually",
+  "precacheStremioStreams": "Pre-cache Stremio streams (2–5s)",
+  "precacheStremioStreamsDescription": "Pre-cache the first playable Stremio HTTP stream on title open (never torrents)",
+  "nextUpHeaderWaiting": "UP NEXT",
+  "nextUpStillBuffering": "Still buffering...",
+  "nextUpStillBufferingSource": "Still buffering · {source}"
 }

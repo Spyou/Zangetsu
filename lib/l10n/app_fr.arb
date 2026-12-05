@@ -2882,5 +2882,12 @@
 	"nextUpBuffering": "Mise en tampon...",
 	"nextUpReadySource": "Prêt · {source}",
 	"nextUpReady": "Prêt",
-	"nextUpEpisodePrefix": "Ép {number}"
+	"nextUpEpisodePrefix": "Ép {number}",
+	"autoSelectFirstPrefetchedLink": "Sélectionner auto. le premier lien préchargé",
+	"autoSelectFirstPrefetchedLinkDescription": "Lance le premier lien préchargé lisible dès l'appui sur Lire sans choix manuel",
+	"precacheStremioStreams": "Pré-mettre en cache les flux Stremio (2–5s)",
+	"precacheStremioStreamsDescription": "Met en cache le premier flux HTTP Stremio lisible à l'ouverture du titre (jamais les torrents)",
+	"nextUpHeaderWaiting": "À SUIVRE",
+	"nextUpStillBuffering": "Mise en tampon en cours...",
+	"nextUpStillBufferingSource": "Mise en tampon en cours · {source}"
 }

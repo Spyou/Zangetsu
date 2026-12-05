@@ -290,6 +290,16 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.autoSelectFirstPrefetchedLink,
+    keywords: 'auto select first prefetched link instant play stremio',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.precacheStremioStreams,
+    keywords: 'precache stremio streams http 2-5s',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.clearImageVideoCache,
     keywords: 'storage free space',
   ),

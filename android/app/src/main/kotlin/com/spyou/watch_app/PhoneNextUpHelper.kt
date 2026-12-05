@@ -29,9 +29,12 @@ internal data class PhoneNextUpTheme(
 
 internal data class PhoneNextUpStrings(
     val headerTemplate: String = "UP NEXT · {seconds}s",
+    val headerWaiting: String = "UP NEXT",
     val finding: String = "Finding link...",
     val bufferingTemplate: String = "Buffering · __SRC__",
     val buffering: String = "Buffering...",
+    val stillBufferingTemplate: String = "Still buffering · __SRC__",
+    val stillBuffering: String = "Still buffering...",
     val readyTemplate: String = "Ready · __SRC__",
     val ready: String = "Ready",
     val epPrefixTemplate: String = "Ep __NUM__",
@@ -43,6 +46,12 @@ internal data class PhoneNextUpStrings(
     fun statusBuffering(source: String?): String {
         val clean = source?.trim().orEmpty()
         val text = if (clean.isEmpty()) buffering else bufferingTemplate.replace("__SRC__", clean)
+        return "● $text"
+    }
+
+    fun statusStillBuffering(source: String?): String {
+        val clean = source?.trim().orEmpty()
+        val text = if (clean.isEmpty()) stillBuffering else stillBufferingTemplate.replace("__SRC__", clean)
         return "● $text"
     }
 
@@ -60,9 +69,12 @@ internal data class PhoneNextUpStrings(
             if (b == null) return PhoneNextUpStrings()
             return PhoneNextUpStrings(
                 headerTemplate = b.getString("headerTemplate") ?: "UP NEXT · {seconds}s",
+                headerWaiting = b.getString("headerWaiting") ?: "UP NEXT",
                 finding = b.getString("finding") ?: "Finding link...",
                 bufferingTemplate = b.getString("bufferingTemplate") ?: "Buffering · __SRC__",
                 buffering = b.getString("buffering") ?: "Buffering...",
+                stillBufferingTemplate = b.getString("stillBufferingTemplate") ?: "Still buffering · __SRC__",
+                stillBuffering = b.getString("stillBuffering") ?: "Still buffering...",
                 readyTemplate = b.getString("readyTemplate") ?: "Ready · __SRC__",
                 ready = b.getString("ready") ?: "Ready",
                 epPrefixTemplate = b.getString("epPrefixTemplate") ?: "Ep __NUM__",

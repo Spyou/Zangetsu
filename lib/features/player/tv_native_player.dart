@@ -406,6 +406,9 @@ class TvNativePlayer {
         if (index < 0 || index >= _episodes.length) return null;
         final position = (args['positionMs'] as num?)?.toInt() ?? 0;
         final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
+        final bufferedAhead = (args['bufferedAheadMs'] as num?)?.toInt() ?? -1;
+        final isPlaying = args['playing'] as bool? ?? true;
+        final isBuffering = args['isBuffering'] as bool? ?? false;
         final progressive = _progressiveSources;
         final svc = sl.isRegistered<PlaybackPrefetchService>()
             ? sl<PlaybackPrefetchService>()
@@ -414,17 +417,22 @@ class TvNativePlayer {
             ? svc.shouldPreheatNextEpisode(
                 positionMs: position,
                 durationMs: duration,
+                bufferedAheadMs: bufferedAhead,
+                isPlaying: isPlaying,
+                isBuffering: isBuffering,
               )
             : ((!sl.isRegistered<PlaybackPrefs>() ||
                       sl<PlaybackPrefs>().prefetchNextEpisode) &&
+                  isPlaying &&
+                  !isBuffering &&
                   duration > 0 &&
                   position >= duration * .85);
         if (canPrefetchNext &&
             index + 1 < _episodes.length &&
-            args['playing'] == true &&
             _tvPrefetchedFor.add((index, _category))) {
           if (svc != null) {
             final currentUrl = tvEpisodeUrl(_episodes[index].url, _category);
+            final currentSrc = _activeSourceByEpUrl[currentUrl];
             unawaited(
               svc
                   .prefetchNextEpisode(
@@ -436,7 +444,7 @@ class TvNativePlayer {
                     currentEpisodeUrl: currentUrl,
                     showUrl: _showUrl,
                     category: _category,
-                    activeSource: _activeSourceByEpUrl[currentUrl],
+                    activeSource: currentSrc,
                     activeSourceId: svc.resolvedSourceIdFor(
                       sourceId: _sourceId,
                       episodeUrl: currentUrl,
@@ -444,6 +452,8 @@ class TvNativePlayer {
                       showUrl: _showUrl,
                       allowTorrent: true,
                     ),
+                    serverName: currentSrc?.label,
+                    bingeGroup: currentSrc?.bingeGroup,
                     allowTorrent: true,
                     allowEarlyCache: true,
                   )
@@ -928,8 +938,12 @@ class TvNativePlayer {
       final url = tvEpisodeUrl(ep.url, cat);
       final progressive = _progressiveSources;
       List<VideoSource>? prefetched;
+      VideoSource? prevActive;
       if (sl.isRegistered<PlaybackPrefetchService>()) {
         final svc = sl<PlaybackPrefetchService>();
+        if (_activeSourceByEpUrl.isNotEmpty) {
+          prevActive = _activeSourceByEpUrl[_activeSourceByEpUrl.keys.last];
+        }
         prefetched = await svc.joinOrCached(
           sourceId: _sourceId,
           episodeUrl: url,
@@ -945,7 +959,7 @@ class TvNativePlayer {
             currentEpisodeUrl: prevUrl,
             showUrl: _showUrl,
             category: cat,
-            activeSource: _activeSourceByEpUrl[prevUrl],
+            activeSource: prevActive,
             activeSourceId: svc.resolvedSourceIdFor(
               sourceId: _sourceId,
               episodeUrl: prevUrl,
@@ -953,6 +967,8 @@ class TvNativePlayer {
               showUrl: _showUrl,
               allowTorrent: true,
             ),
+            serverName: prevActive?.label,
+            bingeGroup: prevActive?.bingeGroup,
             allowTorrent: true,
             allowEarlyCache: false,
             force: true,
@@ -975,8 +991,22 @@ class TvNativePlayer {
               showUrl: _showUrl,
             )
           : null;
+      final predicted = sl.isRegistered<PlaybackPrefetchService>()
+          ? sl<PlaybackPrefetchService>().pickPredictedSource(
+              sources: sources,
+              sourceId: _sourceId,
+              episodeUrl: url,
+              showUrl: _showUrl,
+              category: cat,
+              activeSource: prevActive,
+              serverName: prevActive?.label,
+              bingeGroup: prevActive?.bingeGroup,
+              allowTorrent: true,
+            )
+          : null;
       final picked =
           saved ??
+          predicted ??
           pickDefault(
             sources,
             prefer: cat == 'dub' ? AudioKind.dub : AudioKind.sub,

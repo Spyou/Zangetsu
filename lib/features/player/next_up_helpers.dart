@@ -169,9 +169,12 @@ String cleanNextEpisodeTitleText({
 /// Builds the localized string bundle handed Dart→Kotlin over `zangetsu/phone_player`.
 Map<String, String> nextUpStringsMap(AppLocalizations l10n) => <String, String>{
   'headerTemplate': l10n.nextUpHeader(999).replaceAll('999', '{seconds}'),
+  'headerWaiting': l10n.nextUpHeaderWaiting,
   'finding': l10n.nextUpFindingLink,
   'bufferingTemplate': l10n.nextUpBufferingSource('__SRC__'),
   'buffering': l10n.nextUpBuffering,
+  'stillBufferingTemplate': l10n.nextUpStillBufferingSource('__SRC__'),
+  'stillBuffering': l10n.nextUpStillBuffering,
   'readyTemplate': l10n.nextUpReadySource('__SRC__'),
   'ready': l10n.nextUpReady,
   'epPrefixTemplate': l10n.nextUpEpisodePrefix('__NUM__'),

@@ -2882,5 +2882,12 @@
 	"nextUpBuffering": "バッファ中...",
 	"nextUpReadySource": "準備完了 · {source}",
 	"nextUpReady": "準備完了",
-	"nextUpEpisodePrefix": "第{number}話"
+	"nextUpEpisodePrefix": "第{number}話",
+	"autoSelectFirstPrefetchedLink": "最初の先読みリンクを自動選択",
+	"autoSelectFirstPrefetchedLinkDescription": "再生をタップした際、手動選択せず再生可能な最初の先読みリンクをすぐ再生",
+	"precacheStremioStreams": "Stremioストリームを事前キャッシュ (2–5秒)",
+	"precacheStremioStreamsDescription": "作品を開いた時に再生可能な最初のStremio HTTPストリームを事前キャッシュ（Torrent除外）",
+	"nextUpHeaderWaiting": "次は",
+	"nextUpStillBuffering": "まだバッファ中...",
+	"nextUpStillBufferingSource": "まだバッファ中 · {source}"
 }
