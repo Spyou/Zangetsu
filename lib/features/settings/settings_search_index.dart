@@ -443,6 +443,11 @@ final settingsLeaves = <SettingsLeaf>[
     (l) => l.paginated,
     keywords: 'novel pages scroll book',
   ),
+  SettingsLeaf(
+    LeafParent.reader,
+    (l) => l.paperPageTurn,
+    keywords: 'page turn curl animation manga novel',
+  ),
 
   SettingsLeaf(LeafParent.reader, (l) => l.showPageNumber),
   SettingsLeaf(LeafParent.reader, (l) => l.mangaTranslationSettings),
