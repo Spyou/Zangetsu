@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import '../aniyomi/aniyomi_filters.dart';
 import '../aniyomi/aniyomi_provider.dart';
@@ -22,6 +22,7 @@ import '../models/media_item.dart';
 import '../models/page_content.dart';
 import '../models/video_source.dart';
 import '../playback/playback_prefs.dart';
+import '../playback/source_selection.dart' show awaitOrEmpty;
 import '../playback/source_health_store.dart';
 import '../provider/base_provider.dart';
 import '../i18n/source_languages.dart';
@@ -106,6 +107,21 @@ class SourceRepository implements CatalogueRepository {
   /// every mirror stalls (the cached links are likely dead).
   final Map<String, ({DateTime at, List<VideoSource> sources})> _resolved = {};
   static const Duration _resolvedTtl = Duration(minutes: 20);
+
+  /// Fast lookups running right now, so a second caller for the same episode
+  /// waits for the first instead of starting a duplicate (a Next tap landing
+  /// while the early look-up near the end of an episode is still searching).
+  final Map<String, Future<List<VideoSource>>> _fastLookups = {};
+
+  /// How long a caller waits on someone else's lookup before doing its own.
+  /// Bounds the cost when that lookup is slow or never answers; without
+  /// sharing, the two would simply have run side by side.
+  @visibleForTesting
+  Duration fastJoinWait = const Duration(seconds: 6);
+
+  /// Bumped by every [invalidateSources], so a caller that was already waiting
+  /// on a lookup when a reload happened knows its answer is from before it.
+  int _reloads = 0;
 
   /// Search result cache (opt-in via [searchStatus]'s `cache` flag) + in-flight
   /// dedup, so a repeat search or a scope/filter toggle doesn't re-hit every
@@ -1052,12 +1068,35 @@ class SourceRepository implements CatalogueRepository {
         return hit.sources;
       }
       // 3. Fresh resolve → cache it for the next re-open.
+      // The provider is resolved BEFORE the running-lookup check on purpose
+      // (see pages()): an await between the check and the registration below
+      // would let a second caller slip past it.
       final provider = await _providerReady(sourceId);
-      final fresh = await provider.getVideoSources(episodeUrl, fast: true);
-      if (fresh.isNotEmpty) {
-        _resolved[key] = (at: DateTime.now(), sources: fresh);
+      final running = _fastLookups[key];
+      if (running != null) {
+        // A shared lookup that failed, found nothing, took too long, or was
+        // overtaken by a reload must not decide this call: it falls through to
+        // its own fresh resolve, as without sharing.
+        final reloads = _reloads;
+        final joined = await awaitOrEmpty(
+          running,
+        ).timeout(fastJoinWait, onTimeout: () => const <VideoSource>[]);
+        if (joined.isNotEmpty && reloads == _reloads) return joined;
       }
-      return fresh;
+      final future = provider.getVideoSources(episodeUrl, fast: true);
+      _fastLookups[key] = future;
+      try {
+        final fresh = await future;
+        // A reload while this was running forgets it (see invalidateSources),
+        // so late links from before the reload never refill the cache the
+        // reload just cleared.
+        if (fresh.isNotEmpty && identical(_fastLookups[key], future)) {
+          _resolved[key] = (at: DateTime.now(), sources: fresh);
+        }
+        return fresh;
+      } finally {
+        if (identical(_fastLookups[key], future)) _fastLookups.remove(key);
+      }
     }
     return (await _providerReady(
       sourceId,
@@ -1237,6 +1276,9 @@ class SourceRepository implements CatalogueRepository {
   }) {
     final key = _prefetchKey(episodeUrl, sourceId);
     final hadResolved = _resolved.remove(key) != null;
+    // A reload must never join a look-up that started before it.
+    _fastLookups.remove(key);
+    _reloads++;
     final hadPrefetch = includePrefetch && _prefetch.remove(key) != null;
     // Logged because there is otherwise no way to tell a working reload from a
     // no-op: the caches are in-memory, and a reload that cleared nothing looks
