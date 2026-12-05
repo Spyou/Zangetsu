@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import '../models/episode.dart';
@@ -6,7 +7,9 @@ import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/provider_info.dart';
 import '../models/video_source.dart';
+import '../playback/source_selection.dart';
 import '../provider/base_provider.dart';
+import 'stremio_link_session.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
 import 'stremio_stream_mapping.dart';
@@ -42,40 +45,188 @@ class StremioProvider implements BaseProvider {
 
   final StremioManager manager;
 
-  ({
-    String url,
-    bool allowTorrent,
-    int revision,
-    DateTime at,
-    Future<List<VideoSource>> sources,
-  })?
-  _prefetched;
+  static const Duration _prefetchTtl = Duration(minutes: 2);
+  static const int _maxPrefetchEntries = 16;
+
+  final LinkedHashMap<
+    String,
+    ({int revision, DateTime at, Future<List<VideoSource>> sources})
+  >
+  _prefetched = LinkedHashMap();
+
+  final Map<String, Future<List<VideoSource>>> _inFlight = {};
+
+  // Remembers which Stremio addon produced each stream URL / bingeGroup so
+  // next-episode resolution can query that addon alone first.
+  final Map<String, String> _addonByStreamUrl = {};
+  final Map<String, String> _addonByBingeGroup = {};
+
+  String _cacheKey(String url, bool allowTorrent, int revision) =>
+      '$url|$allowTorrent|$revision';
+
+  void _rememberAddon(
+    String installationId,
+    VideoSource source,
+  ) {
+    if (_addonByStreamUrl.length >= 256) _addonByStreamUrl.clear();
+    _addonByStreamUrl[source.url] = installationId;
+    final group = source.bingeGroup;
+    if (group != null && group.isNotEmpty) {
+      if (_addonByBingeGroup.length >= 128) _addonByBingeGroup.clear();
+      _addonByBingeGroup[group] = installationId;
+    }
+  }
+
+  /// Drops any prefetched/cached entry for [episodeUrl].
+  void invalidatePrefetch(String episodeUrl) {
+    _prefetched.removeWhere((k, _) => k.startsWith('$episodeUrl|'));
+    _inFlight.removeWhere((k, _) => k.startsWith('$episodeUrl|'));
+  }
 
   Future<void> prefetchVideoSources(
     String url, {
     bool allowTorrent = false,
   }) async {
-    final previous = _prefetched;
+    final rev = manager.revision;
+    final key = _cacheKey(url, allowTorrent, rev);
+    final previous = _prefetched[key];
     if (previous != null &&
-        previous.url == url &&
-        previous.allowTorrent == allowTorrent &&
-        previous.revision == manager.revision &&
-        DateTime.now().difference(previous.at) < const Duration(minutes: 2)) {
+        previous.revision == rev &&
+        DateTime.now().difference(previous.at) < _prefetchTtl) {
       await previous.sources;
       return;
     }
-    final future = getVideoSources(
+    final active = _inFlight[key];
+    if (active != null) {
+      await awaitOrEmpty(active);
+      return;
+    }
+    final future = _fetchSources(
       url,
       allowTorrent: allowTorrent,
+      revision: rev,
     ).catchError((_) => <VideoSource>[]);
-    _prefetched = (
-      url: url,
-      allowTorrent: allowTorrent,
-      revision: manager.revision,
+    if (_prefetched.length >= _maxPrefetchEntries) {
+      _prefetched.remove(_prefetched.keys.first);
+    }
+    _prefetched[key] = (
+      revision: rev,
       at: DateTime.now(),
       sources: future,
     );
     await future;
+  }
+
+  /// Checks if the currently active Stremio addon already has streams for
+  /// [nextEpisodeUrl] without querying other addons:
+  /// (1) exact `bingeGroup` or exact/normalized server label match first,
+  /// (2) remaining playable streams from that SAME active addon second.
+  /// Returns an empty list ONLY when the active addon yields 0 streams.
+  Future<List<VideoSource>> resolveSameServerNext(
+    String nextEpisodeUrl, {
+    String? bingeGroup,
+    String? label,
+    String? streamUrl,
+    bool allowTorrent = false,
+  }) async {
+    if (!StremioRef.isRef(nextEpisodeUrl)) return const [];
+    final nextRef = StremioRef.parse(nextEpisodeUrl);
+    if (!manager.canOpen(nextRef)) return const [];
+
+    bool matchesBinge(VideoSource s) =>
+        bingeGroup != null &&
+        bingeGroup.isNotEmpty &&
+        s.bingeGroup == bingeGroup;
+
+    bool matchesLabel(VideoSource s) =>
+        label != null &&
+        label.trim().isNotEmpty &&
+        matchesNormalizedServer(s.label, label);
+
+    List<VideoSource> prioritizeSameAddon(List<VideoSource> list) {
+      final matched = <VideoSource>[];
+      final rest = <VideoSource>[];
+      for (final s in list) {
+        if (matchesBinge(s) || matchesLabel(s)) {
+          matched.add(s);
+        } else {
+          rest.add(s);
+        }
+      }
+      return matched.isNotEmpty ? [...matched, ...rest] : rest;
+    }
+
+    // 1. Identify the active addon and check warm prefetch first.
+    final addonId =
+        (streamUrl != null ? _addonByStreamUrl[streamUrl] : null) ??
+        (bingeGroup != null && bingeGroup.isNotEmpty
+            ? _addonByBingeGroup[bingeGroup]
+            : null) ??
+        (label != null && label.trim().isNotEmpty
+            ? manager.enabled
+                  .where(
+                    (a) =>
+                        a.supports('stream') &&
+                        label.trim().toLowerCase().startsWith(
+                          a.name.trim().toLowerCase(),
+                        ),
+                  )
+                  .firstOrNull
+                  ?.id
+            : null);
+    final rev = manager.revision;
+    final key = _cacheKey(nextEpisodeUrl, allowTorrent, rev);
+    final warm = _prefetched[key];
+    if (warm != null &&
+        warm.revision == rev &&
+        DateTime.now().difference(warm.at) < _prefetchTtl) {
+      final list = await warm.sources;
+      final scoped = (addonId != null && addonId.isNotEmpty)
+          ? list.where((s) => _addonByStreamUrl[s.url] == addonId).toList()
+          : list;
+      if (scoped.isNotEmpty) return prioritizeSameAddon(scoped);
+    }
+
+    if (addonId == null || addonId.isEmpty) return const [];
+    final installation = manager.byId(addonId);
+    if (installation == null ||
+        !installation.enabled ||
+        !installation.supports('stream') ||
+        !installation.accepts(nextRef.type, nextRef.itemId)) {
+      return const [];
+    }
+
+    try {
+      final rawStreams = await manager.streams(
+        installation.id,
+        type: nextRef.type,
+        itemId: nextRef.requestId,
+      );
+      if (manager.revision != rev) return const [];
+      final allFromAddon = <VideoSource>[];
+      final seen = <String>{};
+      for (final stream in rawStreams) {
+        final choice = StremioLinkChoice(
+          installationId: installation.id,
+          ref: nextRef,
+          stream: stream,
+          label: stremioStreamLabel(stream),
+        );
+        final source = stremioVideoSource(
+          choice,
+          streamAddonName: installation.name,
+          allowTorrent: allowTorrent,
+        );
+        if (source != null && seen.add(source.url)) {
+          manager.rememberSubtitleStream(nextRef, source.url, stream);
+          _rememberAddon(installation.id, source);
+          allFromAddon.add(source);
+        }
+      }
+      return prioritizeSameAddon(allFromAddon);
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
@@ -409,43 +560,76 @@ class StremioProvider implements BaseProvider {
     if (!manager.canOpen(ref)) {
       throw const StremioInstallException('addon is not installed');
     }
-    final warmed = _prefetched;
-    if (fast &&
-        warmed != null &&
-        warmed.url == episodeUrl &&
-        warmed.allowTorrent == allowTorrent) {
-      _prefetched = null;
-      if (warmed.revision == manager.revision &&
-          DateTime.now().difference(warmed.at) < const Duration(minutes: 2)) {
+    final rev = manager.revision;
+    final key = _cacheKey(episodeUrl, allowTorrent, rev);
+    if (fast) {
+      final active = _inFlight[key];
+      if (active != null) {
+        // A failed shared lookup falls through to a fresh one, not to Play.
+        final joined = await awaitOrEmpty(active);
+        if (manager.revision == rev && joined.isNotEmpty) {
+          return joined;
+        }
+      }
+      final warmed = _prefetched.remove(key);
+      if (warmed != null &&
+          warmed.revision == rev &&
+          DateTime.now().difference(warmed.at) < _prefetchTtl) {
         final cached = await warmed.sources;
-        if (warmed.revision == manager.revision && cached.isNotEmpty) {
+        if (manager.revision == rev && cached.isNotEmpty) {
           return cached;
         }
       }
     }
-    final session = manager.openLinks(ref);
-    try {
-      await session.done;
-      final sources = <VideoSource>[];
-      final seen = <String>{};
-      for (final group in session.currentGroups) {
-        for (final choice in group.choices) {
-          if (!session.isCurrent(choice)) continue;
-          final source = stremioVideoSource(
-            choice,
-            streamAddonName: group.installation.name,
-            allowTorrent: allowTorrent,
-          );
-          if (source != null && seen.add(source.url)) {
-            manager.rememberSubtitleStream(ref, source.url, choice.stream);
-            sources.add(source);
+    return _fetchSources(
+      episodeUrl,
+      allowTorrent: allowTorrent,
+      revision: rev,
+    );
+  }
+
+  Future<List<VideoSource>> _fetchSources(
+    String episodeUrl, {
+    required bool allowTorrent,
+    required int revision,
+  }) {
+    final key = _cacheKey(episodeUrl, allowTorrent, revision);
+    final existing = _inFlight[key];
+    if (existing != null) return existing;
+    final ref = StremioRef.parse(episodeUrl);
+    late final Future<List<VideoSource>> future;
+    future = () async {
+      final session = manager.openLinks(ref);
+      try {
+        await session.done;
+        final sources = <VideoSource>[];
+        final seen = <String>{};
+        for (final group in session.currentGroups) {
+          for (final choice in group.choices) {
+            if (!session.isCurrent(choice)) continue;
+            final source = stremioVideoSource(
+              choice,
+              streamAddonName: group.installation.name,
+              allowTorrent: allowTorrent,
+            );
+            if (source != null && seen.add(source.url)) {
+              manager.rememberSubtitleStream(ref, source.url, choice.stream);
+              _rememberAddon(group.installation.id, source);
+              sources.add(source);
+            }
           }
         }
+        return sources;
+      } finally {
+        session.dispose();
       }
-      return sources;
-    } finally {
-      session.dispose();
-    }
+    }().whenComplete(() {
+      if (identical(_inFlight[key], future)) {
+        _inFlight.remove(key);
+      }
+    });
+    _inFlight[key] = future;
+    return future;
   }
 
   Future<StremioMeta?> _metadataFor(StremioRef ref) async {

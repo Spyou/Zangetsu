@@ -102,9 +102,12 @@ import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_binding_store.dart';
 import '../../core/tracker/tracker_hub.dart';
 import '../../core/stremio/stremio_manager.dart';
+import '../../core/stremio/stremio_provider.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/playback/playback_prefetch_service.dart';
+import '../../core/playback/tv_track_helpers.dart' show tvEpisodeUrl;
 import '../player/mpv_player_pool.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/title_prefs.dart';
@@ -862,6 +865,19 @@ class _DetailViewState extends State<_DetailView>
   }
 
   @override
+  void didUpdateWidget(covariant _DetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.url != widget.item.url ||
+        oldWidget.item.sourceId != widget.item.sourceId) {
+      _prefetchTimer?.cancel();
+      _prefetchedEpUrl = null;
+      if (sl.isRegistered<PlaybackPrefetchService>()) {
+        unawaited(sl<PlaybackPrefetchService>().cancelTitlePrefetch());
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
     _playerWarmupTimer?.cancel();
@@ -870,6 +886,9 @@ class _DetailViewState extends State<_DetailView>
     // Leaving before the stay-delay elapsed: no viewer is here to warm a menu
     // for, so the pending resolve never starts.
     _prefetchTimer?.cancel();
+    if (sl.isRegistered<PlaybackPrefetchService>()) {
+      unawaited(sl<PlaybackPrefetchService>().cancelTitlePrefetch());
+    }
     // Back to generic "Browsing" when leaving the detail.
     if (sl.isRegistered<DiscordRpc>()) sl<DiscordRpc>().setBrowsing();
     _pullBack.dispose();
@@ -889,20 +908,58 @@ class _DetailViewState extends State<_DetailView>
   /// prefetch is scoped to the selected source; Z Mode only prefetches when a
   /// source is already matched, so opening a detail page never starts an
   /// Auto Resolve sweep across every installed provider.
-  void _maybePrefetch(String epUrl, String sourceId) {
-    if (sourceId == stremioSourceId) return;
-    if (_prefetchedEpUrl == epUrl) return;
+  void _maybePrefetch(
+    String epUrl,
+    String sourceId, {
+    String category = 'sub',
+    List<String> availableCategories = const [],
+    bool isLive = false,
+  }) {
+    if (isLive) return;
+    if (sl.isRegistered<PlaybackPrefs>() &&
+        !sl<PlaybackPrefs>().autoPrefetchOnTitleOpen) {
+      return;
+    }
+    final epUrlForCat = availableCategories.length > 1
+        ? tvEpisodeUrl(epUrl, category)
+        : epUrl;
+    final key = '$sourceId|$category|$epUrlForCat';
+    if (_prefetchedEpUrl == key) return;
     final zMode = sourceId == ZmodeIds.sourceId;
     if (zMode && _zModeMatchedSource() == null) return;
-    _prefetchedEpUrl = epUrl;
+    _prefetchedEpUrl = key;
     _prefetchTimer?.cancel();
     _prefetchTimer = Timer(_prefetchStayDelay, () {
       if (!mounted) return;
+      if (sl.isRegistered<PlaybackPrefetchService>()) {
+        final prefs = sl.isRegistered<PlaybackPrefs>()
+            ? sl<PlaybackPrefs>()
+            : null;
+        final isPhoneExo =
+            Platform.isAndroid &&
+            (!sl.isRegistered<AppMode>() || !sl<AppMode>().isTv) &&
+            (prefs == null ||
+                prefs.externalPlayerPackage == PlaybackPrefs.androidPlayerId);
+        unawaited(
+          sl<PlaybackPrefetchService>().prefetchTitleEpisode(
+            sourceId: sourceId,
+            episodeUrl: epUrlForCat,
+            showUrl: widget.item.url,
+            category: category,
+            availableCategories: availableCategories,
+            matchedSourceId: zMode ? _zModeMatchedSource()?.sourceId : null,
+            allowTorrent: !isPhoneExo,
+            isLive: isLive,
+          ),
+        );
+        return;
+      }
+      if (sourceId == stremioSourceId) return;
       if (zMode) {
         final matched = _zModeMatchedSource();
         ProviderManager.inBackground(
           () => sl<CatalogueRepository>().sources(
-            epUrl,
+            epUrlForCat,
             sourceId: matched?.sourceId ?? sourceId,
             fast: true,
           ),
@@ -910,7 +967,7 @@ class _DetailViewState extends State<_DetailView>
         return;
       }
 
-      sl<SourceRepository>().prefetch(epUrl, sourceId: sourceId);
+      sl<SourceRepository>().prefetch(epUrlForCat, sourceId: sourceId);
     });
   }
 
@@ -1414,18 +1471,31 @@ class _DetailViewState extends State<_DetailView>
         // Drop the prefetch too, or the next fast resolve consumes it before
         // it ever looks at the resolved cache and hands back the same dead
         // links — the reload would look like it did nothing.
-        sl<SourceRepository>().invalidateSources(
-          ep.url,
-          sourceId: widget.item.sourceId,
-          includePrefetch: true,
-        );
+        if (sl.isRegistered<PlaybackPrefetchService>()) {
+          sl<PlaybackPrefetchService>().invalidate(
+            sourceId: widget.item.sourceId,
+            episodeUrl: ep.url,
+            category: category,
+          );
+          unawaited(sl<PlaybackPrefetchService>().cancelTitlePrefetch());
+        } else {
+          sl<SourceRepository>().invalidateSources(
+            ep.url,
+            sourceId: widget.item.sourceId,
+            includePrefetch: true,
+          );
+        }
         // Deliberately no playback: you reload because the links died, and the
         // next thing you usually want is a different mirror. Auto-playing
         // takes that choice away and tends to fail again on the same source.
         // Re-primes in the background so the play you do make is still quick.
         // (SourceRepository.prefetch has no metadata-catalogue equivalent and
         // throws for the zm pseudo source, so skip it there.)
-        if (widget.item.sourceId != ZmodeIds.sourceId) {
+        _prefetchedEpUrl = null;
+        if (sl.isRegistered<PlaybackPrefetchService>()) {
+          _maybePrefetch(ep.url, widget.item.sourceId, category: category);
+        } else if (widget.item.sourceId != ZmodeIds.sourceId &&
+            widget.item.sourceId != stremioSourceId) {
           sl<SourceRepository>().prefetch(
             ep.url,
             sourceId: widget.item.sourceId,
@@ -1761,6 +1831,21 @@ class _DetailViewState extends State<_DetailView>
       playerOverride: playerOverride,
       initialSource: initialSource,
     );
+    final playerPackage =
+        playerOverride?.package ?? sl<PlaybackPrefs>().externalPlayerPackage;
+    final launchPhoneExo =
+        Platform.isAndroid &&
+        !sl<AppMode>().isTv &&
+        stremioPlayerPackage(
+              widget.item.sourceId,
+              initialSource,
+              playerPackage,
+            ) ==
+            PlaybackPrefs.androidPlayerId;
+    final autoSelectFirst =
+        !toTv &&
+        initialSource == null &&
+        sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink;
     // A Stremio link played before (this episode, or the show's release group)
     // is re-picked by the player itself, so the sheet only opens when there's
     // nothing remembered. Play mirror (long-press) is how you choose again.
@@ -1774,7 +1859,40 @@ class _DetailViewState extends State<_DetailView>
     if (!toTv &&
         !stremioRemembered &&
         usesStremioLinks(widget.item.sourceId, initialSource: initialSource)) {
-      final picked = await _pickStremioSource(episodes, index, detail);
+      VideoSource? picked;
+      if (autoSelectFirst &&
+          index >= 0 &&
+          index < episodes.length &&
+          sl.isRegistered<PlaybackPrefetchService>()) {
+        final epUrl = episodes[index].url;
+        final svc = sl<PlaybackPrefetchService>();
+        final prefetched = await svc.resolveOrJoin(
+          sourceId: widget.item.sourceId,
+          episodeUrl: epUrl,
+          category: category,
+          allowTorrent: !launchPhoneExo,
+          freshResolve: () => sl.isRegistered<StremioProvider>()
+              ? sl<StremioProvider>()
+                    .getVideoSources(
+                      epUrl,
+                      fast: true,
+                      allowTorrent: !launchPhoneExo,
+                    )
+                    .catchError((_) => <VideoSource>[])
+              : sl<CatalogueRepository>()
+                    .sources(
+                      epUrl,
+                      sourceId: widget.item.sourceId,
+                      fast: true,
+                    )
+                    .catchError((_) => <VideoSource>[]),
+        );
+        picked = PlaybackPrefetchService.pickFirstPlayableSource(
+          prefetched,
+          allowTorrent: !launchPhoneExo,
+        );
+      }
+      picked ??= await _pickStremioSource(episodes, index, detail);
       if (!mounted || picked == null) return;
       await _openPlayer(
         episodes,
@@ -1786,10 +1904,6 @@ class _DetailViewState extends State<_DetailView>
       );
       return;
     }
-    // Only another app needs a link choice before launch; both in-app players
-    // keep their automatic launch.
-    final playerPackage =
-        playerOverride?.package ?? sl<PlaybackPrefs>().externalPlayerPackage;
     // "Choose link before playing": same sheet, for the built-in players too.
     // Live channels have no mirrors to choose between.
     // Once a server is remembered for this title the sheet steps aside and the
@@ -1797,7 +1911,10 @@ class _DetailViewState extends State<_DetailView>
     // Chapters open in the reader: there are no links to choose between.
     final reads =
         detail.type == ProviderType.novel || detail.type == ProviderType.manga;
+    final isExternalApp =
+        playerPackage.isNotEmpty && playerPackage != PlaybackPrefs.androidPlayerId;
     final askFirst =
+        !autoSelectFirst &&
         sl<PlaybackPrefs>().chooseLinkFirst &&
         !detail.isLive &&
         !reads &&
@@ -1814,9 +1931,7 @@ class _DetailViewState extends State<_DetailView>
         initialSource == null &&
         index >= 0 &&
         index < episodes.length &&
-        (askFirst ||
-            (playerPackage.isNotEmpty &&
-                playerPackage != PlaybackPrefs.androidPlayerId))) {
+        (askFirst || isExternalApp)) {
       final ep = episodes[index];
       final picked = await _pickMirror(
         ep,
@@ -1981,11 +2096,35 @@ class _DetailViewState extends State<_DetailView>
               episodes: episodes,
               startIndex: index,
               resume: sl<ResumeStore>(),
-              resolveSources: (u) => sl<CatalogueRepository>().sources(
-                u,
-                sourceId: widget.item.sourceId,
-                fast: true,
-              ),
+              resolveSources: (u) {
+                final matchedId = widget.item.sourceId == ZmodeIds.sourceId
+                    ? _zModeMatchedSource()?.sourceId
+                    : null;
+                Future<List<VideoSource>> fresh() => sl<CatalogueRepository>()
+                    .sources(
+                      u,
+                      sourceId: matchedId ?? widget.item.sourceId,
+                      fast: true,
+                    );
+                if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
+                final usePhoneExo =
+                    Platform.isAndroid &&
+                    !sl<AppMode>().isTv &&
+                    stremioPlayerPackage(
+                          widget.item.sourceId,
+                          initialSource,
+                          playerOverride?.package ??
+                              sl<PlaybackPrefs>().externalPlayerPackage,
+                        ) ==
+                        PlaybackPrefs.androidPlayerId;
+                return sl<PlaybackPrefetchService>().resolveOrJoin(
+                  sourceId: widget.item.sourceId,
+                  episodeUrl: u,
+                  category: launchCategory,
+                  allowTorrent: !usePhoneExo,
+                  freshResolve: fresh,
+                );
+              },
               // The resolve above returns on the first usable link so playback
               // starts fast; the remaining mirrors keep resolving natively. This
               // lets the Sources sheet pick them up once they land.
@@ -2518,9 +2657,11 @@ class _DetailViewState extends State<_DetailView>
     if (sl<AppMode>().isTv) {
       return DetailScreenTv(
         item: widget.item,
-        onPrefetchEpisode: Platform.isAndroid
-            ? (episodeUrl) => _maybePrefetch(episodeUrl, widget.item.sourceId)
-            : null,
+        onPrefetchEpisode: (episodeUrl) => _maybePrefetch(
+          episodeUrl,
+          widget.item.sourceId,
+          category: context.read<DetailCubit>().state.category,
+        ),
       );
     }
     _heroHeight = _heroFor(context);
@@ -2706,7 +2847,17 @@ class _DetailViewState extends State<_DetailView>
     // Warm the episode Play/Continue will start, but only after the viewer has
     // remained on the detail page. Reading providers do not resolve video.
     if (!isReading && eps.isNotEmpty) {
-      _maybePrefetch(eps[resumeIdx].url, item.sourceId);
+      final cats = <String>[
+        if ((detail.subCount ?? 0) > 0) 'sub',
+        if ((detail.dubCount ?? 0) > 0) 'dub',
+      ];
+      _maybePrefetch(
+        eps[resumeIdx].url,
+        item.sourceId,
+        category: category,
+        availableCategories: cats.isEmpty ? [category] : cats,
+        isLive: detail.isLive,
+      );
     }
     final hasAnyMark = eps.any(
       (e) => store.get(item.sourceId, item.url, e.id) != null,

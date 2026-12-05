@@ -6149,4 +6149,59 @@ class AppLocalizationsFr extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Préchargement & pré-mise en cache';
+  @override
+  String get prefetchOnTitleOpen => 'Précharger les liens à l’ouverture d’un titre';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Résoudre les liens de l’épisode en arrière-plan à l’ouverture sans lecture automatique';
+  @override
+  String get precachePrefetchedLink => 'Pré-cacher le lien préchargé (2–5 s)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Mettre en mémoire tampon les premières secondes du flux préchargé pour démarrer quasi instantanément';
+  @override
+  String get prefetchNextEpisode => 'Précharger et tamponner l’épisode suivant';
+  @override
+  String get prefetchNextEpisodeDescription => 'Résoudre l’épisode suivant en fin de lecture en priorisant le serveur actif ou le groupe de visionnage';
+  @override
+  String get cacheNextEpisodeEarly => 'Mettre en cache l’épisode suivant tôt (4–10 s)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Tamponner 4 à 10 secondes de l’épisode suivant avant son démarrage';
+  @override
+  String get showNextEpisodePopup => 'Afficher la fenêtre Épisode suivant';
+  @override
+  String get showNextEpisodePopupDescription => 'Affiche la pilule de compte à rebours compacte en fin d\'épisode ou sur Suivant (le préchargement reste actif)';
+  @override
+  String get nextEpisodeCountdown => 'Compte à rebours de l\'épisode suivant';
+  @override
+  String get nextEpisodeCountdownDescription => 'Secondes avant de passer à l\'épisode suivant pendant la lecture en cours';
+  @override
+  String nextUpHeader(int seconds) => 'À SUIVRE · ${seconds}s';
+  @override
+  String get nextUpFindingLink => 'Recherche du lien...';
+  @override
+  String nextUpBufferingSource(String source) => 'Mise en tampon · ${source}';
+  @override
+  String get nextUpBuffering => 'Mise en tampon...';
+  @override
+  String nextUpReadySource(String source) => 'Prêt · ${source}';
+  @override
+  String get nextUpReady => 'Prêt';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ép ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'Sélectionner auto. le premier lien préchargé';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Lance le premier lien préchargé lisible dès l\'appui sur Lire sans choix manuel';
+  @override
+  String get precacheStremioStreams => 'Pré-mettre en cache les flux Stremio (2–5s)';
+  @override
+  String get precacheStremioStreamsDescription => 'Met en cache le premier flux HTTP Stremio lisible à l\'ouverture du titre (jamais les torrents)';
+  @override
+  String get nextUpHeaderWaiting => 'À SUIVRE';
+  @override
+  String get nextUpStillBuffering => 'Mise en tampon en cours...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Mise en tampon en cours · ${source}';
 }

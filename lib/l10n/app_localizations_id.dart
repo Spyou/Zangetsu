@@ -6124,4 +6124,59 @@ class AppLocalizationsId extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Prapengambilan & pra-cache';
+  @override
+  String get prefetchOnTitleOpen => 'Prapengambilan tautan otomatis saat buka judul';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Urai tautan episode di latar belakang saat membuka judul tanpa memutar otomatis';
+  @override
+  String get precachePrefetchedLink => 'Pra-cache tautan yang dipraambil (2–5 dtk)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Buffer beberapa detik pertama aliran yang dipraambil agar menekan Putar langsung mulai';
+  @override
+  String get prefetchNextEpisode => 'Prapengambilan & buffer episode berikutnya';
+  @override
+  String get prefetchNextEpisodeDescription => 'Siapkan episode berikutnya menjelang akhir pemutaran dengan memprioritaskan server aktif atau grup binge terlebih dahulu';
+  @override
+  String get cacheNextEpisodeEarly => 'Cache episode berikutnya lebih awal (4–10 dtk)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Buffer 4–10 detik episode berikutnya secara proaktif sebelum dimulai';
+  @override
+  String get showNextEpisodePopup => 'Tampilkan popup Episode Berikutnya';
+  @override
+  String get showNextEpisodePopupDescription => 'Tampilkan kapsul hitung mundur ringkas di akhir episode atau saat mengetuk Berikutnya (pra-ambil tetap berjalan)';
+  @override
+  String get nextEpisodeCountdown => 'Hitung mundur Episode Berikutnya';
+  @override
+  String get nextEpisodeCountdownDescription => 'Detik sebelum beralih ke episode berikutnya saat pemutaran berlangsung';
+  @override
+  String nextUpHeader(int seconds) => 'BERIKUTNYA · ${seconds}d';
+  @override
+  String get nextUpFindingLink => 'Mencari tautan...';
+  @override
+  String nextUpBufferingSource(String source) => 'Memuat buffer · ${source}';
+  @override
+  String get nextUpBuffering => 'Memuat buffer...';
+  @override
+  String nextUpReadySource(String source) => 'Siap · ${source}';
+  @override
+  String get nextUpReady => 'Siap';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ep ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'Pilih otomatis tautan pra-ambil pertama';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Langsung putar tautan pra-ambil pertama yang dapat diputar saat mengetuk Putar';
+  @override
+  String get precacheStremioStreams => 'Pra-cache stream Stremio (2–5d)';
+  @override
+  String get precacheStremioStreamsDescription => 'Pra-cache stream HTTP Stremio pertama yang dapat diputar saat membuka judul (bukan torrent)';
+  @override
+  String get nextUpHeaderWaiting => 'BERIKUTNYA';
+  @override
+  String get nextUpStillBuffering => 'Masih memuat buffer...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Masih memuat buffer · ${source}';
 }

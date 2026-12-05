@@ -31,6 +31,8 @@ import '../playback/series_groups.dart';
 import '../playback/list_status_store.dart';
 import '../playback/my_list.dart';
 import '../playback/playback_prefs.dart';
+import '../playback/playback_prefetch_service.dart';
+import '../playback/exo_precache_backend.dart';
 import '../poster_source/custom_poster_prefs.dart';
 import '../playback/pinned_sources.dart';
 import '../playback/search_history.dart';
@@ -82,7 +84,9 @@ import '../repository/source_repository.dart';
 import '../state/active_source_cubit.dart';
 import '../locale/locale_controller.dart';
 import '../zmode/genre_catalog.dart';
+import '../zmode/match_store.dart';
 import '../zmode/metadata_repository.dart';
+import '../zmode/playback_resolver.dart';
 import '../zmode/source_score_store.dart';
 import '../zmode/zmode_module.dart';
 import '../zmode/zmode_ids.dart';
@@ -1141,6 +1145,27 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // Z Mode: the catalogue router and its metadata side. Off by default;
   // registering it costs nothing but makes the toggle instant.
   await registerZangetsuMode(sl);
+
+  final prefetchService = PlaybackPrefetchService(
+    prefs: sl<PlaybackPrefs>(),
+    sourceRepository: sl<SourceRepository>(),
+    catalogueRepository: sl<CatalogueRepository>(),
+    stremioProvider: sl<StremioProvider>(),
+    playbackResolver: sl.isRegistered<PlaybackResolver>()
+        ? sl<PlaybackResolver>()
+        : null,
+    matchStore: sl.isRegistered<MatchStore>() ? sl<MatchStore>() : null,
+    titlePrefs: sl<TitlePrefsStore>(),
+  );
+  if (Platform.isAndroid && !isTv) {
+    prefetchService.registerBackend(
+      ExoPlayerPrecacheBackend(prefs: sl<PlaybackPrefs>()),
+    );
+  }
+  sl.registerSingleton<PlaybackPrefetchService>(
+    prefetchService,
+    dispose: (service) => service.cancelAllPrecaches(),
+  );
 
   // TV loads JS providers on demand. Reapply any source already available
   // when its shell opens.

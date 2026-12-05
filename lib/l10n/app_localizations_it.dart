@@ -6137,4 +6137,59 @@ class AppLocalizationsIt extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Precaricamento link & pre-caching';
+  @override
+  String get prefetchOnTitleOpen => 'Precarica i link all’apertura del titolo';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Risolvi i link dell’episodio in background all’apertura senza avvio automatico';
+  @override
+  String get precachePrefetchedLink => 'Pre-cache del link precaricato (2–5 s)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Esegui il buffer dei primi secondi dello stream precaricato per avviare subito alla pressione di Riproduci';
+  @override
+  String get prefetchNextEpisode => 'Precarica e bufferizza episodio successivo';
+  @override
+  String get prefetchNextEpisodeDescription => 'Risolvi l’episodio successivo vicino alla fine usando prima il server attivo o il gruppo binge';
+  @override
+  String get cacheNextEpisodeEarly => 'Metti in cache prima l’episodio successivo (4–10 s)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Bufferizza in anticipo 4–10 secondi dell’episodio successivo prima che inizi';
+  @override
+  String get showNextEpisodePopup => 'Mostra popup Episodio successivo';
+  @override
+  String get showNextEpisodePopupDescription => 'Mostra la pillola compatta del conto alla rovescia a fine episodio o toccando Successivo (il precaricamento resta attivo)';
+  @override
+  String get nextEpisodeCountdown => 'Conto alla rovescia episodio successivo';
+  @override
+  String get nextEpisodeCountdownDescription => 'Secondi prima di passare all\'episodio successivo mentre la riproduzione continua';
+  @override
+  String nextUpHeader(int seconds) => 'PROSSIMO · ${seconds}s';
+  @override
+  String get nextUpFindingLink => 'Ricerca collegamento...';
+  @override
+  String nextUpBufferingSource(String source) => 'Buffering · ${source}';
+  @override
+  String get nextUpBuffering => 'Buffering...';
+  @override
+  String nextUpReadySource(String source) => 'Pronto · ${source}';
+  @override
+  String get nextUpReady => 'Pronto';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Ep ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'Seleziona automaticamente il primo link precaricato';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Avvia subito il primo collegamento precaricato riproducibile toccando Riproduci';
+  @override
+  String get precacheStremioStreams => 'Pre-carica in cache gli stream Stremio (2–5s)';
+  @override
+  String get precacheStremioStreamsDescription => 'Memorizza in cache il primo stream HTTP Stremio riproducibile all\'apertura del titolo (mai torrent)';
+  @override
+  String get nextUpHeaderWaiting => 'PROSSIMO';
+  @override
+  String get nextUpStillBuffering => 'Ancora in buffering...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Ancora in buffering · ${source}';
 }

@@ -6119,4 +6119,59 @@ class AppLocalizationsTr extends AppLocalizations {
   String ttsDownloadingPercent(int percent) {
     return 'Downloading $percent%';
   }
+
+  @override
+  String get bufferSectionPrefetch => 'Ön getirme ve ön önbellekleme';
+  @override
+  String get prefetchOnTitleOpen => 'Başlık açılışında bağlantıları otomatik ön getir';
+  @override
+  String get prefetchOnTitleOpenDescription => 'Başlık açıldığında otomatik oynatmadan arka planda bölüm bağlantılarını çözümler';
+  @override
+  String get precachePrefetchedLink => 'Ön getirilen bağlantıyı önbellekle (2–5 sn)';
+  @override
+  String get precachePrefetchedLinkDescription => 'Oynat’a basıldığında anında başlaması için ön getirilen akışın ilk birkaç saniyesini tamponlar';
+  @override
+  String get prefetchNextEpisode => 'Sonraki bölümü ön getir ve tamponla';
+  @override
+  String get prefetchNextEpisodeDescription => 'Oynatma sonuna yaklaşırken önce etkin sunucu veya maraton grubunu kullanarak sonraki bölümü çözümler';
+  @override
+  String get cacheNextEpisodeEarly => 'Sonraki bölümü erken önbellekle (4–10 sn)';
+  @override
+  String get cacheNextEpisodeEarlyDescription => 'Sonraki bölüm başlamadan önce 4–10 saniyelik kısmını önceden tamponlar';
+  @override
+  String get showNextEpisodePopup => 'Sonraki Bölüm açılır penceresini göster';
+  @override
+  String get showNextEpisodePopupDescription => 'Bölüm sonuna doğru veya Sonraki dokunuşunda kompakt geri sayım hapını gösterir (kapalıyken ön yükleme sürer)';
+  @override
+  String get nextEpisodeCountdown => 'Sonraki Bölüm geri sayımı';
+  @override
+  String get nextEpisodeCountdownDescription => 'Mevcut oynatma sürerken sonraki bölüme geçmeden önceki saniye';
+  @override
+  String nextUpHeader(int seconds) => 'SIRADAKİ · ${seconds}sn';
+  @override
+  String get nextUpFindingLink => 'Bağlantı aranıyor...';
+  @override
+  String nextUpBufferingSource(String source) => 'Önbelleğe alınıyor · ${source}';
+  @override
+  String get nextUpBuffering => 'Önbelleğe alınıyor...';
+  @override
+  String nextUpReadySource(String source) => 'Hazır · ${source}';
+  @override
+  String get nextUpReady => 'Hazır';
+  @override
+  String nextUpEpisodePrefix(String number) => 'Bölüm ${number}';
+  @override
+  String get autoSelectFirstPrefetchedLink => 'İlk önceden alınan bağlantıyı otomatik seç';
+  @override
+  String get autoSelectFirstPrefetchedLinkDescription => 'Oynat\'a dokununca manuel seçim olmadan oynatılabilir ilk ön yüklenmiş bağlantıyı başlatır';
+  @override
+  String get precacheStremioStreams => 'Stremio akışlarını ön belleğe al (2–5sn)';
+  @override
+  String get precacheStremioStreamsDescription => 'Başlık açıldığında oynatılabilir ilk Stremio HTTP akışını ön belleğe alır (torrent hariç)';
+  @override
+  String get nextUpHeaderWaiting => 'SIRADAKİ';
+  @override
+  String get nextUpStillBuffering => 'Hâlâ önbelleğe alınıyor...';
+  @override
+  String nextUpStillBufferingSource(String source) => 'Hâlâ önbelleğe alınıyor · ${source}';
 }

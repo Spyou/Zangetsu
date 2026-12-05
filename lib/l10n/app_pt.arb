@@ -151,7 +151,13 @@
 	"pinAsHomeRow": "Fixar como linha do início",
 	"unpinHomeRow": "Desafixar",
 	"pinLimitReached": "Você pode fixar até {count} serviços",
-	"@pinLimitReached": { "placeholders": { "count": { "type": "int" } } },
+	"@pinLimitReached": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"streamingRegion": "Região de streaming",
 	"streamingRegionSubtitle": "Catálogo de qual país exibir",
 	"sourceHealth": "Estado das fontes",
@@ -202,7 +208,9 @@
 	"reportSentBody": "Obrigado. Se você nos contar o que aconteceu, cite este código: {ref}",
 	"@reportSentBody": {
 		"placeholders": {
-			"ref": { "type": "String" }
+			"ref": {
+				"type": "String"
+			}
 		}
 	},
 	"about": "Sobre",
@@ -1120,7 +1128,6 @@
 			}
 		}
 	},
-	"openInBrowser": "Abrir no navegador",
 	"openInBrowserSubtitle": "Leia este capítulo no site da própria fonte",
 	"readingSettings": "Configurações de leitura",
 	"markedAsRead": "Marcado como lido",
@@ -2948,22 +2955,52 @@
 	"modeAnime": "Anime",
 	"modeMovieTv": "Filme/TV",
 	"sourceLabel": "Fonte: {name}",
-	"@sourceLabel": {"placeholders": {"name": {"type": "String"}}},
+	"@sourceLabel": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"wrongTitle": "Título errado?",
 	"noSourceHasThisYet": "Nenhuma fonte tem isso ainda",
-  "checkedTopSources": "Verifiquei suas principais fontes — nenhuma tinha isso",
+	"checkedTopSources": "Verifiquei suas principais fontes — nenhuma tinha isso",
 	"pickTheRightTitle": "Escolha o título certo",
 	"searchThisSource": "Pesquisar nesta fonte",
 	"matchSaved": "Salvo. Correspondência agora com {name}.",
-	"@matchSaved": {"placeholders": {"name": {"type": "String"}}},
+	"@matchSaved": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"chooseSource": "Escolha uma fonte",
 	"whichOneIsIt": "Qual deles é?",
 	"searchingSourceShort": "Pesquisando em {name}",
-	"@searchingSourceShort": {"placeholders": {"name": {"type": "String"}}},
+	"@searchingSourceShort": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"matchResultCount": "{count, plural, one{1 resultado} other{{count} resultados}}",
-	"@matchResultCount": {"placeholders": {"count": {"type": "int"}}},
+	"@matchResultCount": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"nothingOnSource": "Nada em {name}",
-	"@nothingOnSource": {"placeholders": {"name": {"type": "String"}}},
+	"@nothingOnSource": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"sourceMayNotCarryIt": "Esta fonte pode não ter. Tente outra.",
 	"currentMatchBadge": "ATUAL",
 	"scheduleAndLists": "Agenda e listas",
@@ -2980,7 +3017,13 @@
 	"sortNewest": "Mais recentes",
 	"sortTitle": "A-Z",
 	"filtersNeedProvider": "Os filtros precisam de {provider}. Troque-o nas Configurações.",
-	"@filtersNeedProvider": {"placeholders": {"provider": {"type": "String"}}},
+	"@filtersNeedProvider": {
+		"placeholders": {
+			"provider": {
+				"type": "String"
+			}
+		}
+	},
 	"format": "Formato",
 	"minimumScore": "Nota mínima",
 	"searchAnime": "Pesquisar anime",
@@ -2998,7 +3041,16 @@
 	"epub": "EPUB",
 	"exportAsEpub": "Exportar como EPUB",
 	"chaptersDownloadedCount": "{done} de {total} capítulos baixados",
-	"@chaptersDownloadedCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@chaptersDownloadedCount": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"noChaptersDownloadedToExport": "Nenhum capítulo baixado ainda — baixe alguns primeiro.",
 	"allChapters": "Todos os capítulos",
 	"startChapter": "Início",
@@ -3008,11 +3060,53 @@
 	"fileNameLabel": "Nome do arquivo",
 	"folderLabel": "Pasta",
 	"exportingChapterProgress": "Capítulo {done} de {total}",
-	"@exportingChapterProgress": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@exportingChapterProgress": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"exportedToFolder": "Exportado para {folder}",
-	"@exportedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+	"@exportedToFolder": {
+		"placeholders": {
+			"folder": {
+				"type": "String"
+			}
+		}
+	},
 	"epubExportFailed": "Não foi possível salvar o EPUB",
 	"export": "Exportar",
 	"keepDownloadsPrivate": "Manter os downloads privados",
-	"keepDownloadsPrivateSubtitle": "Os novos downloads de vídeo ficam dentro do Zangetsu em vez da pasta Downloads. Eles são apagados quando você desinstala o Zangetsu. Capítulos e exportações não são afetados."
+	"keepDownloadsPrivateSubtitle": "Os novos downloads de vídeo ficam dentro do Zangetsu em vez da pasta Downloads. Eles são apagados quando você desinstala o Zangetsu. Capítulos e exportações não são afetados.",
+	"bufferSectionPrefetch": "Pré-busca e pré-cache",
+	"prefetchOnTitleOpen": "Pré-buscar links ao abrir um título",
+	"prefetchOnTitleOpenDescription": "Resolve os links do episódio em segundo plano ao abrir um título sem reproduzir automaticamente",
+	"precachePrefetchedLink": "Pré-armazenar link pré-buscado (2–5 s)",
+	"precachePrefetchedLinkDescription": "Faz buffer dos primeiros segundos do stream pré-buscado para iniciar quase na hora ao tocar em Reproduzir",
+	"prefetchNextEpisode": "Pré-buscar e fazer buffer do próximo episódio",
+	"prefetchNextEpisodeDescription": "Resolve o próximo episódio perto do fim priorizando o servidor ativo ou o grupo de maratona",
+	"cacheNextEpisodeEarly": "Armazenar próximo episódio cedo (4–10 s)",
+	"cacheNextEpisodeEarlyDescription": "Faz buffer antecipado de 4 a 10 segundos do próximo episódio antes de começar",
+	"showNextEpisodePopup": "Mostrar popup de Próximo Episódio",
+	"showNextEpisodePopupDescription": "Exibe a pílula compacta de contagem regressiva no fim do episódio ou ao tocar em Próximo (pré-busca continua ativa)",
+	"nextEpisodeCountdown": "Contagem regressiva do próximo episódio",
+	"nextEpisodeCountdownDescription": "Segundos antes de mudar para o próximo episódio enquanto o atual continua reproduzindo",
+	"nextUpHeader": "A SEGUIR · {seconds}s",
+	"nextUpFindingLink": "Buscando link...",
+	"nextUpBufferingSource": "Armazenando em buffer · {source}",
+	"nextUpBuffering": "Armazenando em buffer...",
+	"nextUpReadySource": "Pronto · {source}",
+	"nextUpReady": "Pronto",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"autoSelectFirstPrefetchedLink": "Selecionar automaticamente o primeiro link pré-carregado",
+	"autoSelectFirstPrefetchedLinkDescription": "Inicia o primeiro link pré-carregado reproduzível ao tocar em Reproduzir sem escolher manualmente",
+	"precacheStremioStreams": "Pré-armazenar streams do Stremio (2–5s)",
+	"precacheStremioStreamsDescription": "Faz pré-cache do primeiro stream HTTP reproduzível do Stremio ao abrir o título (nunca torrents)",
+	"nextUpHeaderWaiting": "A SEGUIR",
+	"nextUpStillBuffering": "Ainda armazenando em buffer...",
+	"nextUpStillBufferingSource": "Ainda armazenando em buffer · {source}"
 }

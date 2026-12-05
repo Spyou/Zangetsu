@@ -181,7 +181,13 @@
 	"pinAsHomeRow": "Pin as home row",
 	"unpinHomeRow": "Unpin",
 	"pinLimitReached": "You can pin up to {count} services",
-	"@pinLimitReached": { "placeholders": { "count": { "type": "int" } } },
+	"@pinLimitReached": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"streamingRegion": "Streaming region",
 	"streamingRegionSubtitle": "Which country's catalogue to show",
 	"sourceHealth": "Source health",
@@ -232,7 +238,9 @@
 	"reportSentBody": "Thanks. If you tell us what happened, quote this code: {ref}",
 	"@reportSentBody": {
 		"placeholders": {
-			"ref": { "type": "String" }
+			"ref": {
+				"type": "String"
+			}
 		}
 	},
 	"about": "About",
@@ -682,7 +690,16 @@
 	"findASource": "Find a source",
 	"infoAndSearch": "Info & search",
 	"sourcesOnCount": "Pick where search looks · {on} of {total} on",
-	"@sourcesOnCount": {"placeholders": {"on": {"type": "int"}, "total": {"type": "int"}}},
+	"@sourcesOnCount": {
+		"placeholders": {
+			"on": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"extensionsUpdated": "Extensions updated",
 	"incognito": "Incognito",
 	"reconnectToSync": "Reconnect to sync",
@@ -999,7 +1016,13 @@
 	"clearAllNotificationsQuestion": "Clear all notifications?",
 	"clearAllNotificationsMessage": "This removes every notification from this list for good. The shows you subscribed to stay.",
 	"installSourceForAlerts": "Install {source} to get alerts",
-	"@installSourceForAlerts": {"placeholders": {"source": {"type": "String"}}},
+	"@installSourceForAlerts": {
+		"placeholders": {
+			"source": {
+				"type": "String"
+			}
+		}
+	},
 	"installShowSourceForAlerts": "Install this show's source to get alerts",
 	"nothingWatchedYet": "Nothing watched yet",
 	"nothingReadYet": "Nothing read yet",
@@ -1235,7 +1258,6 @@
 			}
 		}
 	},
-	"openInBrowser": "Open in browser",
 	"openInBrowserSubtitle": "Read this chapter on the source's own site",
 	"readingSettings": "Reading settings",
 	"markedAsRead": "Marked as read",
@@ -1952,8 +1974,6 @@
 	"libraryBundle": "Library",
 	"myListAndContinueWatching": "My List and Continue Watching",
 	"appSettingsBundle": "App settings",
-	"notificationsBundle": "Notifications",
-	"subscribedShowsAndNotifications": "Subscribed shows and your notifications list",
 	"notificationsBundle": "Notifications",
 	"subscribedShowsAndNotifications": "Subscribed shows and your notifications list",
 	"playerSubtitlesQualityPreferences": "Player, subtitles, quality and preferences",
@@ -3094,22 +3114,52 @@
 	"modeAnime": "Anime",
 	"modeMovieTv": "Movie/TV",
 	"sourceLabel": "Source: {name}",
-	"@sourceLabel": {"placeholders": {"name": {"type": "String"}}},
+	"@sourceLabel": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"wrongTitle": "Wrong title?",
 	"noSourceHasThisYet": "No source has this yet",
-  "checkedTopSources": "Checked your top sources — none had this",
+	"checkedTopSources": "Checked your top sources — none had this",
 	"pickTheRightTitle": "Pick the right title",
 	"searchThisSource": "Search this source",
 	"matchSaved": "Saved. Matched to {name} now.",
-	"@matchSaved": {"placeholders": {"name": {"type": "String"}}},
+	"@matchSaved": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"chooseSource": "Choose a source",
 	"whichOneIsIt": "Which one is it?",
 	"searchingSourceShort": "Searching {name}",
-	"@searchingSourceShort": {"placeholders": {"name": {"type": "String"}}},
+	"@searchingSourceShort": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"matchResultCount": "{count, plural, =1{1 result} other{{count} results}}",
-	"@matchResultCount": {"placeholders": {"count": {"type": "int"}}},
+	"@matchResultCount": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"nothingOnSource": "Nothing on {name}",
-	"@nothingOnSource": {"placeholders": {"name": {"type": "String"}}},
+	"@nothingOnSource": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"sourceMayNotCarryIt": "This source may not carry it. Try another.",
 	"currentMatchBadge": "CURRENT",
 	"scheduleAndLists": "Schedule & lists",
@@ -3126,7 +3176,13 @@
 	"sortNewest": "Newest",
 	"sortTitle": "A-Z",
 	"filtersNeedProvider": "Filters need {provider}. Switch it in Settings.",
-	"@filtersNeedProvider": {"placeholders": {"provider": {"type": "String"}}},
+	"@filtersNeedProvider": {
+		"placeholders": {
+			"provider": {
+				"type": "String"
+			}
+		}
+	},
 	"format": "Format",
 	"minimumScore": "Minimum score",
 	"searchAnime": "Search anime",
@@ -3144,7 +3200,16 @@
 	"epub": "EPUB",
 	"exportAsEpub": "Export as EPUB",
 	"chaptersDownloadedCount": "{done} of {total} chapters downloaded",
-	"@chaptersDownloadedCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@chaptersDownloadedCount": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"noChaptersDownloadedToExport": "No chapters downloaded yet — download some first.",
 	"allChapters": "All chapters",
 	"startChapter": "Start",
@@ -3154,9 +3219,24 @@
 	"fileNameLabel": "File name",
 	"folderLabel": "Folder",
 	"exportingChapterProgress": "Chapter {done} of {total}",
-	"@exportingChapterProgress": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@exportingChapterProgress": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"exportedToFolder": "Exported to {folder}",
-	"@exportedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+	"@exportedToFolder": {
+		"placeholders": {
+			"folder": {
+				"type": "String"
+			}
+		}
+	},
 	"epubExportFailed": "Couldn't save the EPUB",
 	"export": "Export",
 	"keepDownloadsPrivate": "Keep downloads private",
@@ -3351,6 +3431,68 @@
 		"placeholders": {
 			"percent": {
 				"type": "int"
+			}
+		}
+	},
+	"bufferSectionPrefetch": "Prefetch & pre-caching",
+	"prefetchOnTitleOpen": "Auto-prefetch links on title open",
+	"prefetchOnTitleOpenDescription": "Resolve episode links in the background when opening a title without auto-playing",
+	"precachePrefetchedLink": "Pre-cache prefetched link (2–5s)",
+	"precachePrefetchedLinkDescription": "Buffer the first few seconds of a prefetched stream so tapping Play starts near-instantly",
+	"prefetchNextEpisode": "Pre-fetch & buffer next episode",
+	"prefetchNextEpisodeDescription": "Resolve the next episode near the end of playback using the active server or binge group first",
+	"cacheNextEpisodeEarly": "Cache next episode early (4–10s)",
+	"cacheNextEpisodeEarlyDescription": "Proactively buffer 4–10 seconds of the next episode before it begins",
+	"showNextEpisodePopup": "Show Next Episode popup",
+	"showNextEpisodePopupDescription": "Display the compact countdown pill near the end of an episode or when tapping Next (prefetching still runs when off)",
+	"nextEpisodeCountdown": "Next Episode countdown",
+	"nextEpisodeCountdownDescription": "Seconds before switching to the next episode while current playback continues",
+	"nextUpHeader": "UP NEXT · {seconds}s",
+	"@nextUpHeader": {
+		"placeholders": {
+			"seconds": {
+				"type": "int"
+			}
+		}
+	},
+	"nextUpFindingLink": "Finding link...",
+	"nextUpBufferingSource": "Buffering · {source}",
+	"@nextUpBufferingSource": {
+		"placeholders": {
+			"source": {
+				"type": "String"
+			}
+		}
+	},
+	"nextUpBuffering": "Buffering...",
+	"nextUpReadySource": "Ready · {source}",
+	"@nextUpReadySource": {
+		"placeholders": {
+			"source": {
+				"type": "String"
+			}
+		}
+	},
+	"nextUpReady": "Ready",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"@nextUpEpisodePrefix": {
+		"placeholders": {
+			"number": {
+				"type": "String"
+			}
+		}
+	},
+	"autoSelectFirstPrefetchedLink": "Auto-select first prefetched link",
+	"autoSelectFirstPrefetchedLinkDescription": "Launch the first playable prefetched link when tapping Play without picking manually",
+	"precacheStremioStreams": "Pre-cache Stremio streams (2–5s)",
+	"precacheStremioStreamsDescription": "Pre-cache the first playable Stremio HTTP stream on title open (never torrents)",
+	"nextUpHeaderWaiting": "UP NEXT",
+	"nextUpStillBuffering": "Still buffering...",
+	"nextUpStillBufferingSource": "Still buffering · {source}",
+	"@nextUpStillBufferingSource": {
+		"placeholders": {
+			"source": {
+				"type": "String"
 			}
 		}
 	}

@@ -280,6 +280,33 @@ class PlaybackPrefs {
   bool get autoplayNext => _box.get('autoplayNext', defaultValue: true) as bool;
   Future<void> setAutoplayNext(bool value) => _box.put('autoplayNext', value);
 
+  /// Whether to show the compact Next Episode countdown pill (at outro/end and
+  /// on manual Next Episode taps). Off hides the popup completely while link
+  /// prefetching & pre-caching continue running in the background.
+  bool get showNextEpisodePopup => Hive.isBoxOpen(boxName)
+      ? _box.get('showNextEpisodePopup', defaultValue: true) == true
+      : true;
+  Future<void> setShowNextEpisodePopup(bool value) =>
+      _box.put('showNextEpisodePopup', value);
+
+  static const int nextEpisodeCountdownMin = 3;
+  static const int nextEpisodeCountdownMax = 30;
+  static const int nextEpisodeCountdownDefault = 6;
+
+  /// Countdown duration (seconds, 3–30, default 6s) for the Next Episode popup.
+  int get nextEpisodeCountdownSeconds {
+    if (!Hive.isBoxOpen(boxName)) return nextEpisodeCountdownDefault;
+    final v = _box.get('nextEpisodeCountdownSeconds');
+    return v is num && v.isFinite
+        ? v.toInt().clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax)
+        : nextEpisodeCountdownDefault;
+  }
+
+  Future<void> setNextEpisodeCountdownSeconds(int value) => _box.put(
+    'nextEpisodeCountdownSeconds',
+    value.clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax),
+  );
+
   /// Whether the detail-screen hero trailer autoplays once it resolves
   /// (Netflix-style). On by default; off opens it paused with a play button.
   bool get autoplayTrailer =>
@@ -1291,4 +1318,57 @@ class PlaybackPrefs {
       _box.get('autoDownloadSubtitles', defaultValue: true) as bool;
   Future<void> setAutoDownloadSubtitles(bool value) =>
       _box.put('autoDownloadSubtitles', value);
+
+  // ── Link prefetching & pre-caching ────────────────────────────────────────
+
+  /// Automatically prefetch stream links in the background when opening a
+  /// title (fetch only — never auto-plays). On by default.
+  bool get autoPrefetchOnTitleOpen => Hive.isBoxOpen(boxName)
+      ? _box.get('autoPrefetchOnTitleOpen', defaultValue: true) as bool
+      : true;
+  Future<void> setAutoPrefetchOnTitleOpen(bool value) =>
+      _box.put('autoPrefetchOnTitleOpen', value);
+
+  /// Proactively pre-cache 2–5 seconds of a prefetched stream in the
+  /// background (bounded memory, cancelled immediately on navigation away).
+  /// On by default.
+  bool get precachePrefetchedLink => Hive.isBoxOpen(boxName)
+      ? _box.get('precachePrefetchedLink', defaultValue: true) as bool
+      : true;
+  Future<void> setPrecachePrefetchedLink(bool value) =>
+      _box.put('precachePrefetchedLink', value);
+
+  /// Resolve and buffer the next episode's stream near the end of the current
+  /// episode, prioritising the active server / bingeGroup first. On by default.
+  bool get prefetchNextEpisode => Hive.isBoxOpen(boxName)
+      ? _box.get('prefetchNextEpisode', defaultValue: true) as bool
+      : true;
+  Future<void> setPrefetchNextEpisode(bool value) =>
+      _box.put('prefetchNextEpisode', value);
+
+  /// Proactively pre-cache 4–10 seconds of the next episode before it starts.
+  /// Optional; off by default.
+  bool get cacheNextEpisodeEarly => Hive.isBoxOpen(boxName)
+      ? _box.get('cacheNextEpisodeEarly', defaultValue: false) as bool
+      : false;
+  Future<void> setCacheNextEpisodeEarly(bool value) =>
+      _box.put('cacheNextEpisodeEarly', value);
+
+  /// When ON, tapping Play immediately launches the 1st playable prefetched
+  /// link across all sources without waiting on manual picker sheets (never
+  /// auto-playing before Play is tapped; falls back cleanly on link failure).
+  bool get autoSelectFirstPrefetchedLink => Hive.isBoxOpen(boxName)
+      ? _box.get('autoSelectFirstPrefetchedLink', defaultValue: false) == true
+      : false;
+  Future<void> setAutoSelectFirstPrefetchedLink(bool value) =>
+      _box.put('autoSelectFirstPrefetchedLink', value);
+
+  /// When OFF (default), Stremio Mode keeps title-open link-list prefetch ON
+  /// and skips 2–5s video byte pre-caching. When ON, pre-caches the 1st
+  /// playable Stremio HTTP stream (never raw infoHash torrents).
+  bool get precacheStremioStreams => Hive.isBoxOpen(boxName)
+      ? _box.get('precacheStremioStreams', defaultValue: false) == true
+      : false;
+  Future<void> setPrecacheStremioStreams(bool value) =>
+      _box.put('precacheStremioStreams', value);
 }

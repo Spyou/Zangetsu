@@ -588,6 +588,8 @@ class TvPlayerActivity : Activity() {
                             "index" to currentIndex,
                             "positionMs" to p.currentPosition.coerceAtLeast(0L),
                             "durationMs" to p.duration,
+                            "bufferedAheadMs" to (p.bufferedPosition - p.currentPosition).coerceAtLeast(0L),
+                            "isBuffering" to (p.playbackState == Player.STATE_BUFFERING),
                             "playing" to true,
                         ),
                     )

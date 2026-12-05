@@ -109,6 +109,34 @@ object PhonePlayerBridge {
                         activity.runOnUiThread { result.error("cache_unavailable", "Playback cache is unavailable", null) }
                     }
                 }, "ZangetsuCacheInfo").start()
+                "precacheStream" -> {
+                    val slot = call.argument<String>("slot").orEmpty().ifBlank { "title" }
+                    val url = call.argument<String>("url").orEmpty()
+                    val mime = call.argument<String>("mimeType")
+                    val maxBytes = (call.argument<Number>("maxBytes")?.toInt() ?: (4 * 1024 * 1024))
+                    val rawHeaders = call.argument<Map<*, *>>("headers")
+                    val headers = LinkedHashMap<String, String>()
+                    if (rawHeaders != null) {
+                        for ((k, v) in rawHeaders) {
+                            if (k is String && v is String) headers[k] = v
+                        }
+                    }
+                    if (url.isNotEmpty()) {
+                        PhonePlaybackCache.precache(slot, url, headers, mime, maxBytes)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "cancelPrecache" -> {
+                    val slot = call.argument<String>("slot").orEmpty().ifBlank { "all" }
+                    if (slot == "all") {
+                        PhonePlaybackCache.cancelAllPrecaches()
+                    } else {
+                        PhonePlaybackCache.cancelPrecache(slot)
+                    }
+                    result.success(true)
+                }
                 // Dart-side enrichment (e.g. the show synopsis) arriving after
                 // launch. Session-checked: a stale Dart session's late result
                 // must not paint over the live player's screen.
@@ -366,6 +394,42 @@ object PhonePlayerBridge {
                 PhonePlayerIntent.EXTRA_AUTOPLAY_NEXT,
                 call.argument<Boolean>("autoplayNext") ?: true,
             )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_SHOW_NEXT_POPUP,
+                call.argument<Boolean>("showNextEpisodePopup") ?: true,
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS,
+                (call.argument<Number>("nextEpisodeCountdownSeconds")?.toInt() ?: 6).coerceIn(3, 30),
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_PREFETCH_NEXT,
+                call.argument<Boolean>("prefetchNextEpisode") ?: true,
+            )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_CACHE_NEXT_EARLY,
+                call.argument<Boolean>("cacheNextEpisodeEarly") ?: false,
+            )
+            call.argument<List<String>>("episodeThumbs")
+                ?.let { i.putExtra(PhonePlayerIntent.EXTRA_EP_THUMBS, it.toTypedArray()) }
+            call.argument<List<Number>>("episodeNumbers")
+                ?.let { nums -> i.putExtra(PhonePlayerIntent.EXTRA_EP_NUMBERS, nums.map { it.toInt() }.toIntArray()) }
+            call.argument<List<String>>("episodeCleanTitles")
+                ?.let { i.putExtra(PhonePlayerIntent.EXTRA_EP_CLEAN_TITLES, it.toTypedArray()) }
+            call.argument<Map<String, Any?>>("nextUpColors")?.let { colors ->
+                val bundle = android.os.Bundle()
+                for ((k, v) in colors) {
+                    if (v is Number) bundle.putInt(k, v.toInt())
+                }
+                i.putExtra(PhonePlayerIntent.EXTRA_NEXT_UP_COLORS, bundle)
+            }
+            call.argument<Map<String, Any?>>("nextUpStrings")?.let { strings ->
+                val bundle = android.os.Bundle()
+                for ((k, v) in strings) {
+                    if (v is String) bundle.putString(k, v)
+                }
+                i.putExtra(PhonePlayerIntent.EXTRA_NEXT_UP_STRINGS, bundle)
+            }
             i.putExtra(PhonePlayerIntent.EXTRA_MEGA_SKIP, call.argument<Boolean>("megaSkip") ?: true)
             i.putExtra(PhonePlayerIntent.EXTRA_MEGA_SKIP_SECONDS,
                 (call.argument<Number>("megaSkipSeconds") ?: 85).toInt().coerceIn(5, 180))

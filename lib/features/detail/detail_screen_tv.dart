@@ -386,7 +386,31 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     if (!mounted) return;
     VideoSource? seed;
     if (usesStremioLinks(widget.item.sourceId)) {
-      seed = await _pickStremioSource(episodes, index, detail);
+      if (sl<PlaybackPrefs>().autoSelectFirstPrefetchedLink &&
+          index >= 0 &&
+          index < episodes.length &&
+          sl.isRegistered<PlaybackPrefetchService>()) {
+        final epUrl = episodes[index].url;
+        final svc = sl<PlaybackPrefetchService>();
+        final prefetched = await svc.resolveOrJoin(
+          sourceId: widget.item.sourceId,
+          episodeUrl: epUrl,
+          category: category,
+          allowTorrent: true,
+          freshResolve: () => sl.isRegistered<StremioProvider>()
+              ? sl<StremioProvider>()
+                    .getVideoSources(epUrl, fast: true, allowTorrent: true)
+                    .catchError((_) => <VideoSource>[])
+              : sl<CatalogueRepository>()
+                    .sources(epUrl, sourceId: widget.item.sourceId, fast: true)
+                    .catchError((_) => <VideoSource>[]),
+        );
+        seed = PlaybackPrefetchService.pickFirstPlayableSource(
+          prefetched,
+          allowTorrent: true,
+        );
+      }
+      seed ??= await _pickStremioSource(episodes, index, detail);
       if (!mounted || seed == null) return;
     }
     // Same as the phone screen: name the source that stops short of this
@@ -414,10 +438,25 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         seed = null;
         return Future.value([picked]);
       }
-      return sl<CatalogueRepository>().sources(
+      String? matchedId;
+      if (widget.item.sourceId == ZmodeIds.sourceId &&
+          sl.isRegistered<MatchStore>()) {
+        final canonical = ZmodeIds.parseShow(widget.item.url);
+        if (canonical != null) {
+          matchedId = sl<MatchStore>().bestFor(canonical)?.sourceId;
+        }
+      }
+      Future<List<VideoSource>> fresh() => sl<CatalogueRepository>().sources(
         u,
-        sourceId: widget.item.sourceId,
+        sourceId: matchedId ?? widget.item.sourceId,
         fast: true,
+      );
+      if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
+      return sl<PlaybackPrefetchService>().resolveOrJoin(
+        sourceId: widget.item.sourceId,
+        episodeUrl: u,
+        category: launchCategory,
+        freshResolve: fresh,
       );
     }
 
@@ -815,6 +854,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     final resume = _resumeTarget(eps);
     final resumeIdx = resume.index;
     if (eps.isNotEmpty &&
+        !detail.isLive &&
         detail.type != ProviderType.manga &&
         detail.type != ProviderType.novel) {
       widget.onPrefetchEpisode?.call(eps[resumeIdx].url);

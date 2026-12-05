@@ -151,7 +151,13 @@
 	"pinAsHomeRow": "Ana sayfa satırı olarak sabitle",
 	"unpinHomeRow": "Sabitlemeyi kaldır",
 	"pinLimitReached": "En fazla {count} hizmet sabitleyebilirsin",
-	"@pinLimitReached": { "placeholders": { "count": { "type": "int" } } },
+	"@pinLimitReached": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"streamingRegion": "Yayın bölgesi",
 	"streamingRegionSubtitle": "Hangi ülkenin kataloğu gösterilsin",
 	"sourceHealth": "Kaynak durumu",
@@ -202,7 +208,9 @@
 	"reportSentBody": "Teşekkürler. Ne olduğunu anlatırsan bu kodu belirt: {ref}",
 	"@reportSentBody": {
 		"placeholders": {
-			"ref": { "type": "String" }
+			"ref": {
+				"type": "String"
+			}
 		}
 	},
 	"about": "Hakkında",
@@ -2947,22 +2955,52 @@
 	"modeAnime": "Anime",
 	"modeMovieTv": "Film/TV",
 	"sourceLabel": "Kaynak: {name}",
-	"@sourceLabel": {"placeholders": {"name": {"type": "String"}}},
+	"@sourceLabel": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"wrongTitle": "Yanlış başlık mı?",
 	"noSourceHasThisYet": "Bunu henüz hiçbir kaynak sağlamıyor",
 	"checkedTopSources": "En çok kullandığın kaynaklar denetlendi — hiçbirinde yoktu",
 	"pickTheRightTitle": "Doğru başlığı seç",
 	"searchThisSource": "Bu kaynakta ara",
 	"matchSaved": "Kaydedildi. Artık {name} ile eşleşiyor.",
-	"@matchSaved": {"placeholders": {"name": {"type": "String"}}},
+	"@matchSaved": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"chooseSource": "Bir kaynak seç",
 	"whichOneIsIt": "Hangisi?",
 	"searchingSourceShort": "{name} aranıyor",
-	"@searchingSourceShort": {"placeholders": {"name": {"type": "String"}}},
+	"@searchingSourceShort": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"matchResultCount": "{count, plural, one{1 sonuç} other{{count} sonuç}}",
-	"@matchResultCount": {"placeholders": {"count": {"type": "int"}}},
+	"@matchResultCount": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
 	"nothingOnSource": "{name} üzerinde hiçbir şey yok",
-	"@nothingOnSource": {"placeholders": {"name": {"type": "String"}}},
+	"@nothingOnSource": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
 	"sourceMayNotCarryIt": "Bu kaynak taşıyor olmayabilir. Başka bir kaynak dene.",
 	"currentMatchBadge": "GEÇERLİ",
 	"scheduleAndLists": "Yayın akışı ve listeler",
@@ -2979,7 +3017,13 @@
 	"sortNewest": "En yeni",
 	"sortTitle": "A-Z",
 	"filtersNeedProvider": "Filtreler {provider} gerektirir. Ayarlar'dan değiştir.",
-	"@filtersNeedProvider": {"placeholders": {"provider": {"type": "String"}}},
+	"@filtersNeedProvider": {
+		"placeholders": {
+			"provider": {
+				"type": "String"
+			}
+		}
+	},
 	"format": "Biçim",
 	"minimumScore": "En düşük puan",
 	"searchAnime": "Anime ara",
@@ -2997,7 +3041,16 @@
 	"epub": "EPUB",
 	"exportAsEpub": "EPUB olarak dışa aktar",
 	"chaptersDownloadedCount": "{total} bölümden {done} tanesi indirildi",
-	"@chaptersDownloadedCount": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@chaptersDownloadedCount": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"noChaptersDownloadedToExport": "Henüz indirilmiş bölüm yok — önce birkaç tane indir.",
 	"allChapters": "Tüm bölümler",
 	"startChapter": "Başlangıç",
@@ -3007,11 +3060,53 @@
 	"fileNameLabel": "Dosya adı",
 	"folderLabel": "Klasör",
 	"exportingChapterProgress": "Bölüm {total} / {done}",
-	"@exportingChapterProgress": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+	"@exportingChapterProgress": {
+		"placeholders": {
+			"done": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
 	"exportedToFolder": "{folder} klasörüne aktarıldı",
-	"@exportedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+	"@exportedToFolder": {
+		"placeholders": {
+			"folder": {
+				"type": "String"
+			}
+		}
+	},
 	"epubExportFailed": "EPUB kaydedilemedi",
 	"export": "Dışa aktar",
 	"keepDownloadsPrivate": "İndirilenleri gizli tut",
-	"keepDownloadsPrivateSubtitle": "Yeni video indirmeleri İndirilenler klasörü yerine Zangetsu içinde kalır. Zangetsu'yu kaldırdığında silinirler. Kitap bölümleri ve dışa aktarmalar etkilenmez."
+	"keepDownloadsPrivateSubtitle": "Yeni video indirmeleri İndirilenler klasörü yerine Zangetsu içinde kalır. Zangetsu'yu kaldırdığında silinirler. Kitap bölümleri ve dışa aktarmalar etkilenmez.",
+	"bufferSectionPrefetch": "Ön getirme ve ön önbellekleme",
+	"prefetchOnTitleOpen": "Başlık açılışında bağlantıları otomatik ön getir",
+	"prefetchOnTitleOpenDescription": "Başlık açıldığında otomatik oynatmadan arka planda bölüm bağlantılarını çözümler",
+	"precachePrefetchedLink": "Ön getirilen bağlantıyı önbellekle (2–5 sn)",
+	"precachePrefetchedLinkDescription": "Oynat’a basıldığında anında başlaması için ön getirilen akışın ilk birkaç saniyesini tamponlar",
+	"prefetchNextEpisode": "Sonraki bölümü ön getir ve tamponla",
+	"prefetchNextEpisodeDescription": "Oynatma sonuna yaklaşırken önce etkin sunucu veya maraton grubunu kullanarak sonraki bölümü çözümler",
+	"cacheNextEpisodeEarly": "Sonraki bölümü erken önbellekle (4–10 sn)",
+	"cacheNextEpisodeEarlyDescription": "Sonraki bölüm başlamadan önce 4–10 saniyelik kısmını önceden tamponlar",
+	"showNextEpisodePopup": "Sonraki Bölüm açılır penceresini göster",
+	"showNextEpisodePopupDescription": "Bölüm sonuna doğru veya Sonraki dokunuşunda kompakt geri sayım hapını gösterir (kapalıyken ön yükleme sürer)",
+	"nextEpisodeCountdown": "Sonraki Bölüm geri sayımı",
+	"nextEpisodeCountdownDescription": "Mevcut oynatma sürerken sonraki bölüme geçmeden önceki saniye",
+	"nextUpHeader": "SIRADAKİ · {seconds}sn",
+	"nextUpFindingLink": "Bağlantı aranıyor...",
+	"nextUpBufferingSource": "Önbelleğe alınıyor · {source}",
+	"nextUpBuffering": "Önbelleğe alınıyor...",
+	"nextUpReadySource": "Hazır · {source}",
+	"nextUpReady": "Hazır",
+	"nextUpEpisodePrefix": "Bölüm {number}",
+	"autoSelectFirstPrefetchedLink": "İlk önceden alınan bağlantıyı otomatik seç",
+	"autoSelectFirstPrefetchedLinkDescription": "Oynat'a dokununca manuel seçim olmadan oynatılabilir ilk ön yüklenmiş bağlantıyı başlatır",
+	"precacheStremioStreams": "Stremio akışlarını ön belleğe al (2–5sn)",
+	"precacheStremioStreamsDescription": "Başlık açıldığında oynatılabilir ilk Stremio HTTP akışını ön belleğe alır (torrent hariç)",
+	"nextUpHeaderWaiting": "SIRADAKİ",
+	"nextUpStillBuffering": "Hâlâ önbelleğe alınıyor...",
+	"nextUpStillBufferingSource": "Hâlâ önbelleğe alınıyor · {source}"
 }
