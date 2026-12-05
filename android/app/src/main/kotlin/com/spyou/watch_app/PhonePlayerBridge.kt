@@ -88,6 +88,15 @@ object PhonePlayerBridge {
                     val owner = PhonePlayerActivity.active?.takeIf { it.sessionId == session }
                     result.success(owner?.dockCommand(call.method) == true)
                 }
+                // Early start for the next episode (off unless the user turned it on;
+                // Dart only calls this then). Best effort, never an error.
+                "precacheNext" -> {
+                    val url = call.argument<String>("url")
+                    val headers = (call.argument<Map<*, *>>("headers") ?: emptyMap<Any, Any>())
+                        .entries.associate { it.key.toString() to it.value.toString() }
+                    if (!url.isNullOrEmpty()) NextEpisodePrecache.start(activity.applicationContext, url, headers, call.argument<String>("mimeType"))
+                    result.success(true)
+                }
                 "cacheInfo", "clearPlaybackCache" -> Thread({
                     try {
                         val prepared = runCatching {

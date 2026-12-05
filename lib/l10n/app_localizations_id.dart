@@ -6129,18 +6129,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get bufferSectionPrefetch => 'Prapengambilan & pra-cache';
 
   @override
-  String get precachePrefetchedLink =>
-      'Pra-cache tautan yang dipraambil (2–5 dtk)';
-
-  @override
-  String get precachePrefetchedLinkDescription =>
-      'Buffer beberapa detik pertama aliran yang dipraambil agar menekan Putar langsung mulai';
-
-  @override
-  String get cacheNextEpisodeEarly =>
-      'Cache episode berikutnya lebih awal (4–10 dtk)';
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'Buffer 4–10 detik episode berikutnya secara proaktif sebelum dimulai';
+      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
 }

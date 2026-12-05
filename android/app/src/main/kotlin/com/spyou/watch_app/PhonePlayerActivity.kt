@@ -913,6 +913,7 @@ class PhonePlayerActivity : Activity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                NextEpisodePrecache.setYield(state == Player.STATE_BUFFERING)
                 // Natural end: report it so the episode counts as watched even
                 // when the stream never told us its length.
                 if (state == Player.STATE_ENDED) sendProgress()
@@ -2042,6 +2043,7 @@ class PhonePlayerActivity : Activity() {
             } else 0
             dataSource = PhonePlaybackCache.factory(upstream, url, headers, playbackDiskCache, nativeMb * 1024 * 1024)
         }
+        dataSource = NextEpisodePrecache.wrap(this, url, dataSource)
         val sourceFactory = DefaultMediaSourceFactory(dataSource)
         // ClearKey DRM (CENC/DASH live channels). Same setup the TV player uses;
         // streams without keys skip this and play exactly as before.
@@ -4709,6 +4711,7 @@ class PhonePlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        NextEpisodePrecache.cancel()
         sleepRunnable?.let(handler::removeCallbacks)
         guideShift?.cancel()
         handler.removeCallbacks(speedTick)

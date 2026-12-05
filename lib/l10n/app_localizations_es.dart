@@ -6145,17 +6145,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get bufferSectionPrefetch => 'Precarga de enlaces y caché previa';
 
   @override
-  String get precachePrefetchedLink => 'Prealmacenar enlace precargado (2–5 s)';
-
-  @override
-  String get precachePrefetchedLinkDescription =>
-      'Almacena en búfer los primeros segundos del flujo precargado para iniciar al instante al pulsar Reproducir';
-
-  @override
-  String get cacheNextEpisodeEarly =>
-      'Almacenar antes el siguiente episodio (4–10 s)';
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'Almacena en búfer de 4 a 10 segundos del siguiente episodio antes de que comience';
+      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
 }

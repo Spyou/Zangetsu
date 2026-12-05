@@ -2863,9 +2863,5 @@
 	"closeConfirmDoubleBackLabel": "Retroceda dos veces: pulse atrás dos veces para salir.",
 	"closeConfirmAskLabel": "Confirmación de cierre: pregunte antes de irse.",
 	"closeConfirmExitImmediatelyLabel": "Cierre directo: salida inmediata",
-	"bufferSectionPrefetch": "Precarga de enlaces y caché previa",
-	"precachePrefetchedLink": "Prealmacenar enlace precargado (2–5 s)",
-	"precachePrefetchedLinkDescription": "Almacena en búfer los primeros segundos del flujo precargado para iniciar al instante al pulsar Reproducir",
-	"cacheNextEpisodeEarly": "Almacenar antes el siguiente episodio (4–10 s)",
-	"cacheNextEpisodeEarlyDescription": "Almacena en búfer de 4 a 10 segundos del siguiente episodio antes de que comience"
+	"bufferSectionPrefetch": "Precarga de enlaces y caché previa"
 }

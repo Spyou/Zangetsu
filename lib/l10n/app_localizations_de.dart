@@ -6153,17 +6153,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get bufferSectionPrefetch => 'Vorabruf & Pre-Caching';
 
   @override
-  String get precachePrefetchedLink =>
-      'Vorabgerufenen Link zwischenspeichern (2–5 s)';
-
-  @override
-  String get precachePrefetchedLinkDescription =>
-      'Die ersten Sekunden eines vorabgerufenen Streams puffern, damit die Wiedergabe sofort startet';
-
-  @override
-  String get cacheNextEpisodeEarly => 'Nächste Episode früh puffern (4–10 s)';
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      '4–10 Sekunden der nächsten Episode vorab im Hintergrund puffern';
+      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
 }

@@ -238,6 +238,22 @@ Future<Subtitle?> autoDownloadedPhoneSubtitle({
   );
 }
 
+/// What the native early start needs for [pick], or null when it can't help:
+/// nothing picked, not a plain web link, torrent, or protected content.
+@visibleForTesting
+Map<String, dynamic>? nextEpisodePrecacheRequest(VideoSource? pick) {
+  if (pick == null || pick.isDrm || pick.container == SourceContainer.torrent) {
+    return null;
+  }
+  final scheme = Uri.tryParse(pick.url)?.scheme;
+  if (scheme != 'http' && scheme != 'https') return null;
+  return <String, dynamic>{
+    'url': pick.url,
+    'headers': pick.headers ?? const <String, String>{},
+    'mimeType': ?phoneMimeFor(pick),
+  };
+}
+
 Map<String, dynamic> phoneSourceMap(VideoSource source, int index) {
   return <String, dynamic>{
     'label': phoneMirrorLabel(source, index),
@@ -2196,11 +2212,35 @@ class PhoneNativePlayer {
       return;
     }
     if (!_prefetchedEpisodes.add((index, _category))) return;
+    final next = _episodes[index + 1];
+    final session = _sessionId;
     unawaited(
-      _resolveSources(
-        _episodes[index + 1],
-      ).catchError((_) => const <VideoSource>[]),
+      _resolveSources(next)
+          .catchError((_) => const <VideoSource>[])
+          .then((sources) => _warmNextEpisode(sources, next, session)),
     );
+  }
+
+  /// Optional early start: once the next episode's links are in, hand the link
+  /// Play will pick (same picker) to the native side to download its first
+  /// bytes. Off unless the user turned it on; never changes the choice.
+  static Future<void> _warmNextEpisode(
+    List<VideoSource> sources,
+    Episode next,
+    int session,
+  ) async {
+    try {
+      if (sources.isEmpty ||
+          session != _sessionId ||
+          _closed?.isCompleted != false ||
+          !sl<PlaybackPrefs>().cacheNextEpisodeEarly) {
+        return;
+      }
+      final request = nextEpisodePrecacheRequest(_pickSource(sources, next));
+      if (request != null) await _ch.invokeMethod('precacheNext', request);
+    } catch (_) {
+      // Best effort: Play resolves and starts exactly as it would without this.
+    }
   }
 
   static int _indexOfSource(List<VideoSource> sources, VideoSource target) {

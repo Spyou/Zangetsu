@@ -249,7 +249,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "de": [
@@ -616,7 +618,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "es": [
@@ -983,7 +987,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "fr": [
@@ -1350,7 +1356,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "id": [
@@ -1603,7 +1611,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "it": [
@@ -1970,7 +1980,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "ja": [
@@ -2337,7 +2349,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "pt": [
@@ -2590,7 +2604,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "tr": [
@@ -2843,7 +2859,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "zh": [
@@ -3210,7 +3228,9 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ],
 
   "zh_TW": [
@@ -3577,6 +3597,8 @@
     "ttsReader",
     "ttsUnpacking",
     "ttsStartingVoice",
-    "ttsDownloadingPercent"
+    "ttsDownloadingPercent",
+    "cacheNextEpisodeEarly",
+    "cacheNextEpisodeEarlyDescription"
   ]
 }

@@ -3355,8 +3355,6 @@
 		}
 	},
 	"bufferSectionPrefetch": "Prefetch & pre-caching",
-	"precachePrefetchedLink": "Pre-cache prefetched link (2–5s)",
-	"precachePrefetchedLinkDescription": "Buffer the first few seconds of a prefetched stream so tapping Play starts near-instantly",
-	"cacheNextEpisodeEarly": "Cache next episode early (4–10s)",
-	"cacheNextEpisodeEarlyDescription": "Proactively buffer 4–10 seconds of the next episode before it begins"
+	"cacheNextEpisodeEarly": "Cache next episode early",
+	"cacheNextEpisodeEarlyDescription": "Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only."
 }

@@ -6189,18 +6189,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bufferSectionPrefetch => 'الجلب المسبق والتخزين المؤقت';
 
   @override
-  String get precachePrefetchedLink =>
-      'تخزين مؤقت مسبق للرابط المجلوب (2–5 ثوانٍ)';
-
-  @override
-  String get precachePrefetchedLinkDescription =>
-      'تخزين الثواني الأولى من البث المجلوب مسبقًا ليبدأ التشغيل فور النقر';
-
-  @override
-  String get cacheNextEpisodeEarly =>
-      'تخزين الحلقة التالية مبكرًا (4–10 ثوانٍ)';
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'تخزين 4–10 ثوانٍ من الحلقة التالية استباقيًا قبل بدئها';
+      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
 }

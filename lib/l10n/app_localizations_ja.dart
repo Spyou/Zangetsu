@@ -6009,16 +6009,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bufferSectionPrefetch => '先読みと事前キャッシュ';
 
   @override
-  String get precachePrefetchedLink => '先読みリンクを事前キャッシュ (2–5秒)';
-
-  @override
-  String get precachePrefetchedLinkDescription =>
-      '先読みしたストリームの最初の数秒をバッファし、再生タップ直後に開始します';
-
-  @override
-  String get cacheNextEpisodeEarly => '次のエピソードを早めにキャッシュ (4–10秒)';
+  String get cacheNextEpisodeEarly => 'Cache next episode early';
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      '次のエピソードが始まる前に4–10秒分を先行バッファします';
+      'Download the first part of the next episode near the end of this one so it starts faster. Wi-Fi only.';
 }

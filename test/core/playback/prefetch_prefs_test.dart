@@ -18,22 +18,19 @@ void main() {
   test('every prefetch toggle is off by default', () async {
     await PlaybackPrefs.init();
     final p = PlaybackPrefs();
-    expect(p.precachePrefetchedLink, isFalse);
     expect(p.cacheNextEpisodeEarly, isFalse);
   });
 
   test('toggles are off before the box is open', () {
     final p = PlaybackPrefs();
-    expect(p.precachePrefetchedLink, isFalse);
     expect(p.cacheNextEpisodeEarly, isFalse);
   });
 
   test('toggles persist', () async {
     await PlaybackPrefs.init();
     final p = PlaybackPrefs();
-    await p.setPrecachePrefetchedLink(true);
+    await p.setCacheNextEpisodeEarly(true);
     final q = PlaybackPrefs();
-    expect(q.precachePrefetchedLink, isTrue);
-    expect(q.cacheNextEpisodeEarly, isFalse);
+    expect(q.cacheNextEpisodeEarly, isTrue);
   });
 }

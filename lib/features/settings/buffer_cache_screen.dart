@@ -456,14 +456,6 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
   Widget _prefetchGroup(AppLocalizations l10n) => SettingsCard(
     children: [
       _prefetchSwitch(
-        icon: Icons.flash_on_rounded,
-        title: l10n.precachePrefetchedLink,
-        subtitle: l10n.precachePrefetchedLinkDescription,
-        value: _prefs.precachePrefetchedLink,
-        onChanged: (v) => _prefs.setPrecachePrefetchedLink(v),
-      ),
-      _divider(),
-      _prefetchSwitch(
         icon: Icons.downloading_rounded,
         title: l10n.cacheNextEpisodeEarly,
         subtitle: l10n.cacheNextEpisodeEarlyDescription,

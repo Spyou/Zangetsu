@@ -260,11 +260,6 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
-    (l) => l.precachePrefetchedLink,
-    keywords: 'precache pre-cache buffer 2-5s instant play',
-  ),
-  SettingsLeaf(
-    LeafParent.playback,
     (l) => l.cacheNextEpisodeEarly,
     keywords: 'cache next episode early 4-10s buffer',
   ),
