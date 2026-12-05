@@ -782,9 +782,9 @@ class TvNativePlayer {
     if (sl.isRegistered<CatalogueRepository>()) {
       final canPoll =
           !ZmodeIds.isZ(url) ||
-          (sl.isRegistered<PlaybackResolver>() &&
-              sl<PlaybackResolver>().resolvedSourceId(url, category: _category) !=
-                  null);
+          !sl.isRegistered<PlaybackResolver>() ||
+          sl<PlaybackResolver>().resolvedSourceId(url, category: _category) !=
+              null;
       if (canPoll) {
         try {
           final polled = await sl<CatalogueRepository>()
