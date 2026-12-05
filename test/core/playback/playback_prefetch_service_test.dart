@@ -478,4 +478,39 @@ void main() {
       expect(resolver.sweepCalls, [('zm://anime/mal:269/ep/2', true)]);
     },
   );
+
+  test(
+    'Title-open prefetch pins matchedSourceId without sweeping and falls back only when empty',
+    () async {
+      final prefs = PlaybackPrefs();
+      final resolver = _FakePlaybackResolver();
+      final backend = _FakeBackend();
+      final service = PlaybackPrefetchService(
+        prefs: prefs,
+        playbackResolver: resolver,
+        runInBackground: <T>(fn) => fn(),
+      )..registerBackend(backend);
+
+      await service.prefetchTitleEpisode(
+        sourceId: ZmodeIds.sourceId,
+        episodeUrl: 'zm://anime/mal:269/ep/1',
+        showUrl: 'zm://anime/mal:269',
+        matchedSourceId: 'cs:AniKoto',
+      );
+      expect(resolver.sourcesFromCalls, [
+        ('zm://anime/mal:269/ep/1', 'cs:AniKoto', true),
+      ]);
+      expect(resolver.sweepCalls, isEmpty);
+
+      // Empty pinned source -> falls back to resolveForPlayback.
+      resolver.ep2SameServerEmpty = true;
+      await service.prefetchTitleEpisode(
+        sourceId: ZmodeIds.sourceId,
+        episodeUrl: 'zm://anime/mal:269/ep/2',
+        showUrl: 'zm://anime/mal:269',
+        matchedSourceId: 'cs:AniKoto',
+      );
+      expect(resolver.sweepCalls, [('zm://anime/mal:269/ep/2', true)]);
+    },
+  );
 }

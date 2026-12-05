@@ -1082,6 +1082,7 @@ class PhonePlayerActivity : Activity() {
                 }
                 playbackError = true
                 setBuffering(false)
+                PhonePlaybackCache.evictUrl(currentUrl)
                 val forbidden = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .any { it.responseCode == 403 }
@@ -2107,7 +2108,9 @@ class PhonePlayerActivity : Activity() {
     ): DefaultMediaSourceFactory {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-        if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(10_000)
+        PhonePlaybackCache.applyHttpHeaders(httpFactory, headers)
         // DefaultDataSource picks the reader off the scheme, so a downloaded
         // file:// or content:// plays through the local readers while streams
         // keep the headers and redirect handling above.
@@ -2173,6 +2176,12 @@ class PhonePlayerActivity : Activity() {
         playbackStarted = false
         subtitlePreferenceApplied = false
         pendingAddonSubtitleId = null
+        val previousUrl = currentUrl
+        if (previousUrl.isNotEmpty() && previousUrl != url) {
+            PhonePlaybackCache.cancelPrecache("title")
+        } else {
+            PhonePlaybackCache.stopActiveTask("title")
+        }
         currentUrl = url
         seekPreview.setSource(url, headers)
         attemptedUrls.add(url)
@@ -5462,6 +5471,12 @@ class PhonePlayerActivity : Activity() {
 
         currentIndex = targetIndex
         loadedEpisodeIndex = targetIndex
+        val previousUrl = currentUrl
+        if (previousUrl.isNotEmpty() && previousUrl != url) {
+            PhonePlaybackCache.cancelPrecache("title")
+        } else {
+            PhonePlaybackCache.stopActiveTask("title")
+        }
         currentUrl = url
         val headers = headersFrom(m["headers"])
         seekPreview.setSource(url, headers)

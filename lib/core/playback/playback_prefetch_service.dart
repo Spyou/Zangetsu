@@ -298,6 +298,7 @@ class PlaybackPrefetchService {
     required String showUrl,
     String category = 'sub',
     List<String> availableCategories = const [],
+    String? matchedSourceId,
     bool allowTorrent = false,
     bool isLive = false,
   }) async {
@@ -336,6 +337,7 @@ class PlaybackPrefetchService {
         episodeUrl: episodeUrl,
         showUrl: showUrl,
         category: category,
+        matchedSourceId: matchedSourceId,
         allowTorrent: allowTorrent,
       );
       if (future == null) return;
@@ -387,6 +389,7 @@ class PlaybackPrefetchService {
     required String episodeUrl,
     required String showUrl,
     required String category,
+    String? matchedSourceId,
     required bool allowTorrent,
   }) {
     if (sourceId == stremioSourceId || StremioRef.isRef(episodeUrl)) {
@@ -405,36 +408,66 @@ class PlaybackPrefetchService {
     if (sourceId == ZmodeIds.sourceId || ZmodeIds.isZ(episodeUrl)) {
       final resolver = _playbackResolver;
       final canonical = ZmodeIds.parseShow(showUrl);
-      final hasMatch =
-          canonical != null &&
-          ((_matchStore?.bestFor(canonical) != null) ||
-              (resolver?.resolvedSourceId(episodeUrl, category: category) !=
-                  null));
-      if (!hasMatch) return null;
+      final explicitMatched =
+          matchedSourceId != null &&
+              matchedSourceId.isNotEmpty &&
+              matchedSourceId != ZmodeIds.sourceId
+          ? matchedSourceId
+          : null;
+      final pinnedSourceId =
+          explicitMatched ??
+          resolver?.resolvedSourceId(episodeUrl, category: category) ??
+          (canonical != null ? _matchStore?.bestFor(canonical)?.sourceId : null);
+      if (pinnedSourceId == null || pinnedSourceId.isEmpty) return null;
       if (resolver != null) {
-        return _background(
-          () => resolver
-              .resolveForPlayback(episodeUrl, fast: true, category: category)
-              .then((r) {
-                if (r.streams.isNotEmpty) {
-                  recordResolvedSourceId(
-                    sourceId: sourceId,
-                    episodeUrl: episodeUrl,
-                    winnerSourceId: r.match.sourceId,
-                    category: category,
-                    allowTorrent: allowTorrent,
-                  );
-                }
-                return r.streams;
-              })
-              .catchError((_) => <VideoSource>[]),
-        );
+        return _background(() async {
+          // Resolve only against the matched source first (avoids 6–12s
+          // secondary sweeps like Stremio when matched source succeeds).
+          final pinned = await resolver
+              .sourcesFrom(
+                episodeUrl,
+                pinnedSourceId,
+                fast: true,
+                category: category,
+              )
+              .catchError((_) => <VideoSource>[]);
+          if (pinned.isNotEmpty) {
+            recordResolvedSourceId(
+              sourceId: sourceId,
+              episodeUrl: episodeUrl,
+              winnerSourceId: pinnedSourceId,
+              category: category,
+              allowTorrent: allowTorrent,
+            );
+            return pinned;
+          }
+          // Fall back to Auto Resolve only if the matched source had 0 streams.
+          try {
+            final r = await resolver.resolveForPlayback(
+              episodeUrl,
+              fast: true,
+              category: category,
+            );
+            if (r.streams.isNotEmpty) {
+              recordResolvedSourceId(
+                sourceId: sourceId,
+                episodeUrl: episodeUrl,
+                winnerSourceId: r.match.sourceId,
+                category: category,
+                allowTorrent: allowTorrent,
+              );
+            }
+            return r.streams;
+          } catch (_) {
+            return <VideoSource>[];
+          }
+        });
       }
       final cat = _catalogueRepository;
       if (cat == null) return null;
       return _background(
         () => cat
-            .sources(episodeUrl, sourceId: sourceId, fast: true)
+            .sources(episodeUrl, sourceId: pinnedSourceId, fast: true)
             .catchError((_) => <VideoSource>[]),
       );
     }

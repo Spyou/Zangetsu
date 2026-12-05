@@ -946,6 +946,7 @@ class _DetailViewState extends State<_DetailView>
             showUrl: widget.item.url,
             category: category,
             availableCategories: availableCategories,
+            matchedSourceId: zMode ? _zModeMatchedSource()?.sourceId : null,
             allowTorrent: !isPhoneExo,
             isLive: isLive,
           ),
@@ -2050,8 +2051,15 @@ class _DetailViewState extends State<_DetailView>
               startIndex: index,
               resume: sl<ResumeStore>(),
               resolveSources: (u) {
+                final matchedId = widget.item.sourceId == ZmodeIds.sourceId
+                    ? _zModeMatchedSource()?.sourceId
+                    : null;
                 Future<List<VideoSource>> fresh() => sl<CatalogueRepository>()
-                    .sources(u, sourceId: widget.item.sourceId, fast: true);
+                    .sources(
+                      u,
+                      sourceId: matchedId ?? widget.item.sourceId,
+                      fast: true,
+                    );
                 if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
                 final usePhoneExo =
                     Platform.isAndroid &&

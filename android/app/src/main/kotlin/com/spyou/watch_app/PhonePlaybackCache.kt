@@ -42,6 +42,7 @@ internal object PhonePlaybackCache {
     private data class PrecachedChunk(
         val key: String,
         val slot: String,
+        val requestUrl: String,
         val uri: Uri,
         val bytes: ByteArray,
         val complete: Boolean,
@@ -176,13 +177,48 @@ internal object PhonePlaybackCache {
         worker.start()
     }
 
-    fun cancelPrecache(slot: String) {
-        val task = precacheTasks.remove(slot)
-        if (task != null) {
-            task.cancelled.set(true)
-            runCatching { task.activeSource?.close() }
-            task.thread?.interrupt()
+    fun applyHttpHeaders(
+        httpFactory: DefaultHttpDataSource.Factory,
+        headers: Map<String, String>,
+    ) {
+        if (headers.isEmpty()) return
+        val remaining = LinkedHashMap<String, String>(headers.size)
+        var userAgent: String? = null
+        for ((k, v) in headers) {
+            if (k.equals("user-agent", ignoreCase = true)) {
+                userAgent = v
+            } else {
+                remaining[k] = v
+            }
         }
+        if (!userAgent.isNullOrBlank()) {
+            httpFactory.setUserAgent(userAgent)
+        }
+        if (remaining.isNotEmpty()) {
+            httpFactory.setDefaultRequestProperties(remaining)
+        }
+    }
+
+    fun stopActiveTask(slot: String) {
+        val task = precacheTasks.remove(slot) ?: return
+        task.cancelled.set(true)
+        runCatching { task.activeSource?.close() }
+        task.thread?.interrupt()
+    }
+
+    fun evictUrl(url: String) {
+        if (url.isEmpty()) return
+        val it = precacheEntries.entries.iterator()
+        while (it.hasNext()) {
+            val v = it.next().value
+            if (v.requestUrl == url || v.uri.toString() == url) {
+                it.remove()
+            }
+        }
+    }
+
+    fun cancelPrecache(slot: String) {
+        stopActiveTask(slot)
         val it = precacheEntries.entries.iterator()
         while (it.hasNext()) {
             if (it.next().value.slot == slot) it.remove()
@@ -209,7 +245,7 @@ internal object PhonePlaybackCache {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(10_000)
-        if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
+        applyHttpHeaders(httpFactory, headers)
 
         val contentType = Util.inferContentTypeForUriAndMimeType(uri, mime)
         if (contentType == C.CONTENT_TYPE_HLS) {
@@ -238,6 +274,7 @@ internal object PhonePlaybackCache {
                 specBuilder.setPosition(0L).setLength(maxBytes.toLong())
             }
             val length = ds.open(specBuilder.build())
+            val resolvedUri = ds.uri ?: uri
             val respHeaders = ds.responseHeaders
             val acceptRanges = respHeaders.entries
                 .firstOrNull { it.key.equals("Accept-Ranges", ignoreCase = true) }
@@ -266,7 +303,8 @@ internal object PhonePlaybackCache {
             return PrecachedChunk(
                 key = keyFor(uri.toString(), headers),
                 slot = task.slot,
-                uri = uri,
+                requestUrl = uri.toString(),
+                uri = resolvedUri,
                 bytes = bytes,
                 complete = complete,
                 totalLength = totalLength,
@@ -316,9 +354,9 @@ internal object PhonePlaybackCache {
         var remaining = capBytes - playlistChunk.bytes.size
         if (remaining <= 0) return
 
-        var mediaUrl = url
+        var mediaUrl = playlistChunk.uri.toString()
         var mediaBody = body
-        val firstVariant = extractFirstHlsVariant(body, url)
+        val firstVariant = extractFirstHlsVariant(body, mediaUrl)
         if (firstVariant != null) {
             val varChunk = readBounded(
                 task,
@@ -330,7 +368,7 @@ internal object PhonePlaybackCache {
             ) ?: return
             if (!varChunk.complete || task.cancelled.get()) return
             storePrecacheChunk(varChunk)
-            mediaUrl = firstVariant
+            mediaUrl = varChunk.uri.toString()
             mediaBody = varChunk.bytes.toString(Charsets.UTF_8)
             remaining -= varChunk.bytes.size
             if (remaining <= 0) return
@@ -529,7 +567,7 @@ internal object PhonePlaybackCache {
                 }
 
                 override fun getUri(): Uri? =
-                    if (tailOpened) delegate.uri else currentUri
+                    if (tailOpened) delegate.uri else (activeChunk?.uri ?: currentUri)
 
                 override fun getResponseHeaders(): Map<String, List<String>> =
                     if (tailOpened) delegate.responseHeaders

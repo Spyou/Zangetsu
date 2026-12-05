@@ -414,9 +414,17 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         seed = null;
         return Future.value([picked]);
       }
+      String? matchedId;
+      if (widget.item.sourceId == ZmodeIds.sourceId &&
+          sl.isRegistered<MatchStore>()) {
+        final canonical = ZmodeIds.parseShow(widget.item.url);
+        if (canonical != null) {
+          matchedId = sl<MatchStore>().bestFor(canonical)?.sourceId;
+        }
+      }
       Future<List<VideoSource>> fresh() => sl<CatalogueRepository>().sources(
         u,
-        sourceId: widget.item.sourceId,
+        sourceId: matchedId ?? widget.item.sourceId,
         fast: true,
       );
       if (!sl.isRegistered<PlaybackPrefetchService>()) return fresh();
