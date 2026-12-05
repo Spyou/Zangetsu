@@ -565,8 +565,14 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     // Episode ids differ between sub and dub (and between catalogue refreshes
     // on some sources), so an id miss used to drop the viewer on episode 1 at
     // 0:00. Fall back to the episode number before giving up.
+    // Only a number that appears once: sources that restart numbering each
+    // season would otherwise send the viewer to season 1's episode N.
     if (idx < 0 && e.episodeNumber != null) {
-      idx = episodes.indexWhere((ep) => ep.number == e.episodeNumber);
+      final hits = [
+        for (var j = 0; j < episodes.length; j++)
+          if (episodes[j].number == e.episodeNumber) j,
+      ];
+      if (hits.length == 1) idx = hits.first;
     }
     debugPrint(
       '[tv-home] _resume · episodeId=${e.episodeId} '
