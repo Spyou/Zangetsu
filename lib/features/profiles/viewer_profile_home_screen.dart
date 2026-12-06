@@ -14,6 +14,7 @@ import '../../core/theme/app_text.dart';
 import '../auth/auth_cubit.dart';
 import '../auth/auth_screens.dart' show ProfileAccountSection;
 import '../companion/companion_settings_screen.dart';
+import '../settings/settings_route.dart';
 import '../settings/settings_screen.dart';
 import 'viewer_profile_editor_screen.dart';
 import 'viewer_profiles_screen.dart';
@@ -33,9 +34,12 @@ class ViewerProfileHomeScreen extends StatelessWidget {
   String? _accountPhoto() =>
       sl.isRegistered<AuthCubit>() ? sl<AuthCubit>().state.avatarUrl : null;
 
-  void _openSettings(BuildContext context) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => const SettingsScreen(showBackButton: true),
+  void _openSettings(BuildContext context) => pushSettingsRoute<void>(
+    context,
+    SettingsScreen.route(
+      showBackButton: true,
+      originRect: settingsNavigatorOriginRect(context),
+      fromIcon: true,
     ),
   );
 
@@ -206,15 +210,17 @@ class ViewerProfileHomeScreen extends StatelessWidget {
             children: [
               Text('Profile', style: AppText.title),
               const Spacer(),
-              IconButton(
-                tooltip: 'Settings',
-                onPressed: () => _openSettings(context),
-                style: IconButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  backgroundColor: AppColors.surface,
-                  shape: const CircleBorder(),
+              Builder(
+                builder: (btnContext) => IconButton(
+                  tooltip: 'Settings',
+                  onPressed: () => _openSettings(btnContext),
+                  style: IconButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    backgroundColor: AppColors.surface,
+                    shape: const CircleBorder(),
+                  ),
+                  icon: const Icon(Icons.settings_outlined),
                 ),
-                icon: const Icon(Icons.settings_outlined),
               ),
             ],
           ),
@@ -332,15 +338,17 @@ class ViewerProfileHomeScreen extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                IconButton(
-                  tooltip: 'Settings',
-                  onPressed: () => _openSettings(context),
-                  style: IconButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    backgroundColor: Colors.black.withValues(alpha: 0.5),
-                    shape: const CircleBorder(),
+                Builder(
+                  builder: (btnContext) => IconButton(
+                    tooltip: 'Settings',
+                    onPressed: () => _openSettings(btnContext),
+                    style: IconButton.styleFrom(
+                      foregroundColor: AppColors.textPrimary,
+                      backgroundColor: Colors.black.withValues(alpha: 0.5),
+                      shape: const CircleBorder(),
+                    ),
+                    icon: const Icon(Icons.settings_outlined),
                   ),
-                  icon: const Icon(Icons.settings_outlined),
                 ),
               ],
             ),

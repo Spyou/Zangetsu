@@ -15,6 +15,7 @@ import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
 import '../reader/manga_page_translation_settings_sheet.dart';
 import '../reader/manga_translation_appearance_sheet.dart';
+import 'settings_route.dart';
 import 'tap_zones_screen.dart';
 
 /// Global reader defaults — manga and novel. These are the same
@@ -477,13 +478,17 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
           SettingsSectionLabel(context.l10n.gestures),
           SettingsCard(
             children: [
-              SettingsTile(
-                icon: Icons.touch_app_outlined,
-                title: context.l10n.tapZones,
-                subtitle: context.l10n.whatTappingEachPartOfThePageDoes,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const TapZonesScreen(),
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  icon: Icons.touch_app_outlined,
+                  title: context.l10n.tapZones,
+                  subtitle: context.l10n.whatTappingEachPartOfThePageDoes,
+                  onTap: () => pushSettingsRoute<void>(
+                    context,
+                    SettingsContainerExpandRoute<void>(
+                      originRect: settingsNavigatorOriginRect(rowContext),
+                      builder: (_) => const TapZonesScreen(),
+                    ),
                   ),
                 ),
               ),
