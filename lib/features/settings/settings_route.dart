@@ -1,6 +1,7 @@
 import 'dart:ui' show lerpDouble;
 
 import 'package:cue/cue.dart';
+import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Expand.
@@ -124,10 +125,9 @@ class _BoundedBarrierCurve extends Curve {
 }
 
 /// Zero-relayout Origin-Anchored Container Expand / Collapse route powered by
-/// `cue`'s interruptible spring physics ([CueModalRouteMixin]). Falls back to
+/// `cue`'s interruptible spring physics. Falls back to
 /// [Alignment.center] when [originRect] is `null`.
-class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T>
-    with CueModalRouteMixin<T> {
+class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   /// Creates a `cue` spring-driven container expand route anchored to [originRect].
   SettingsContainerExpandRoute({
     required WidgetBuilder builder,
@@ -139,18 +139,55 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T>
          transitionDuration: kSettingsTransitionDuration,
          reverseTransitionDuration: kSettingsReverseTransitionDuration,
          pageBuilder: (context, _, _) => builder(context),
-         transitionsBuilder: (context, animation, _, child) =>
-             MediaQuery.disableAnimationsOf(context)
-             ? child
-             : SettingsContainerForegroundTransition(
-                 animation: animation,
-                 originRect: originRect,
-                 child: child,
-               ),
        );
 
   /// Screen-space [Rect] of the tapped row that spawned this route.
   final Rect? originRect;
+
+  bool get _reduceMotion {
+    final context = navigator?.context;
+    return context != null && MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  Duration get transitionDuration =>
+      _reduceMotion ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reduceMotion ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  AnimationController createAnimationController() => _reduceMotion
+      ? super.createAnimationController()
+      : _SettingsSpringController(vsync: navigator!);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final content = MediaQuery.disableAnimationsOf(context)
+        ? child
+        : SettingsContainerForegroundTransition(
+            animation: animation,
+            originRect: originRect,
+            child: child,
+          );
+    if (Theme.of(context).platform != TargetPlatform.iOS) return content;
+
+    // Keep Cupertino's interactive edge gesture. The Cue animation supplies
+    // the visuals, so the Cupertino position animations stay at rest.
+    return CupertinoRouteTransitionMixin.buildPageTransitions<T>(
+      this,
+      context,
+      kAlwaysCompleteAnimation,
+      kAlwaysDismissedAnimation,
+      content,
+    );
+  }
 
   Widget? _buildDelegatedTransition(
     BuildContext context,
@@ -174,18 +211,20 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T>
 
   @override
   Curve get barrierCurve => const _BoundedBarrierCurve(Curves.easeIn);
+}
+
+class _SettingsSpringController extends CueController {
+  _SettingsSpringController({required super.vsync})
+    : super(
+        motion: settingsExpandMotion(),
+        reverseMotion: settingsCollapseMotion(),
+      );
 
   @override
-  CueMotion get motion => settingsExpandMotion();
-
-  @override
-  CueMotion? get reverseMotion => settingsCollapseMotion();
-
-  @override
-  AnimationStatusListener? get onAnimationStatusChanged => null;
-
-  @override
-  bool get hideOnPushNext => false;
+  set value(double newValue) {
+    // Cupertino assigns the drag position directly. Apply the spring on release.
+    setProgress(newValue.clamp(0.0, 1.0), forceLinear: true);
+  }
 }
 
 /// Declarative [Page] producing a [SettingsContainerExpandRoute] for nested
@@ -345,7 +384,6 @@ class _ContainerTransform extends AnimatedWidget {
     return Transform(
       alignment: alignment,
       transform: matrix,
-      filterQuality: FilterQuality.low,
       child: child,
     );
   }
@@ -674,7 +712,6 @@ class _BackgroundScaleTransform extends AnimatedWidget {
     return Transform.scale(
       alignment: alignment,
       scale: scale,
-      filterQuality: settledZero ? null : FilterQuality.low,
       child: child,
     );
   }

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:cue/cue.dart';
+import 'package:cue/cue.dart' show Cue;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -208,7 +208,6 @@ void main() {
       'expands from originRect with CueMotion springs, GPU-only compositing, RepaintBoundary, and collapses back cleanly',
       (tester) async {
         final theme = buildAppTheme();
-        late SettingsContainerExpandRoute<void> pushedRoute;
         late Rect capturedOrigin;
 
         await tester.pumpWidget(
@@ -226,7 +225,7 @@ void main() {
                         capturedOrigin = settingsNavigatorOriginRect(
                           rowContext,
                         )!;
-                        pushedRoute = SettingsContainerExpandRoute<void>(
+                        final pushedRoute = SettingsContainerExpandRoute<void>(
                           originRect: capturedOrigin,
                           builder: (_) => Scaffold(
                             appBar: AppBar(title: const Text('Child')),
@@ -245,8 +244,6 @@ void main() {
         );
 
         await tester.tap(find.text('Open'));
-        expect(pushedRoute, isA<CueModalRouteMixin<void>>());
-        expect(pushedRoute.hideOnPushNext, isFalse);
 
         // Frame 0: MaterialApp's HeroController lays out the new route offstage
         // for one frame before revealing it onscreen at elapsed == 0ms.
@@ -541,23 +538,68 @@ void main() {
       },
     );
 
-    testWidgets('respects disableAnimations without errors', (tester) async {
+    testWidgets('iOS back swipe drives and dismisses the container', (
+      tester,
+    ) async {
+      late SettingsContainerExpandRoute<void> route;
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: MaterialApp(
-            theme: buildAppTheme(),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    SettingsContainerExpandRoute<void>(
-                      originRect: const Rect.fromLTWH(20, 100, 200, 56),
-                      builder: (_) => const Scaffold(body: Text('Instant')),
-                    ),
-                  ),
-                  child: const Text('Go'),
-                ),
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  route = SettingsContainerExpandRoute<void>(
+                    originRect: const Rect.fromLTWH(20, 100, 200, 56),
+                    builder: (_) => const Scaffold(body: Text('Destination')),
+                  );
+                  Navigator.of(context).push(route);
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final drag = await tester.startGesture(const Offset(2, 300));
+      await drag.moveBy(const Offset(30, 0));
+      await drag.moveBy(const Offset(150, 0));
+      await tester.pump();
+      expect(route.animation!.value, inExclusiveRange(0.0, 1.0));
+      expect(_foregroundRect(tester).width, lessThan(800));
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      expect(route.animation!.status, AnimationStatus.completed);
+
+      await tester.dragFrom(const Offset(2, 300), const Offset(650, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('reduced motion opens and closes without a timed transition', (
+      tester,
+    ) async {
+      late SettingsContainerExpandRoute<void> route;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  route = SettingsContainerExpandRoute<void>(
+                    builder: (_) => const Scaffold(body: Text('Instant')),
+                  );
+                  Navigator.of(context).push(route);
+                },
+                child: const Text('Go'),
               ),
             ),
           ),
@@ -565,13 +607,14 @@ void main() {
       );
 
       await tester.tap(find.text('Go'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(route.animation!.status, AnimationStatus.completed);
       expect(find.text('Instant'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(find.text('Instant'), findsNothing);
       expect(find.text('Go'), findsOneWidget);
-      expect(tester.takeException(), isNull);
     });
 
     testWidgets(
