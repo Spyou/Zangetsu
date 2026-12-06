@@ -919,18 +919,22 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                     if (mounted) setState(() {});
                   },
                 ),
-                SettingsTile(
-                  icon: Icons.tune_rounded,
-                  title: context.l10n.playerControls,
-                  subtitle: context.l10n.reorderOrHideTheButtonsOnThePlayerBar,
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PlayerControlsScreen(),
-                      ),
-                    );
-                    if (mounted) setState(() {});
-                  },
+                Builder(
+                  builder: (rowContext) => SettingsTile(
+                    icon: Icons.tune_rounded,
+                    title: context.l10n.playerControls,
+                    subtitle: context.l10n.reorderOrHideTheButtonsOnThePlayerBar,
+                    onTap: () async {
+                      await pushSettingsRoute<void>(
+                        context,
+                        SettingsContainerExpandRoute<void>(
+                          originRect: settingsNavigatorOriginRect(rowContext),
+                          builder: (_) => const PlayerControlsScreen(),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  ),
                 ),
               ],
             ),
@@ -1297,20 +1301,24 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsSectionLabel(context.l10n.sectionCache),
           SettingsCard(
             children: [
-              SettingsTile(
-                icon: Icons.tune_rounded,
-                title: context.l10n.bufferAndCache,
-                subtitle: context.l10n.bufferAndCacheSummary,
-                onTap: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => BufferCacheScreen(
-                        showCaches: Platform.isAndroid && !sl<AppMode>().isTv,
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  icon: Icons.tune_rounded,
+                  title: context.l10n.bufferAndCache,
+                  subtitle: context.l10n.bufferAndCacheSummary,
+                  onTap: () async {
+                    await pushSettingsRoute<void>(
+                      context,
+                      SettingsContainerExpandRoute<void>(
+                        originRect: settingsNavigatorOriginRect(rowContext),
+                        builder: (_) => BufferCacheScreen(
+                          showCaches: Platform.isAndroid && !sl<AppMode>().isTv,
+                        ),
                       ),
-                    ),
-                  );
-                  if (mounted) setState(() {});
-                },
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
               SettingsTile(
                 icon: Icons.delete_outline_rounded,

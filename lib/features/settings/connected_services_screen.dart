@@ -15,6 +15,7 @@ import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
 import '../auth/tv_tracker_connect_screen.dart';
 import 'discord_settings_screen.dart';
+import 'settings_route.dart';
 import 'tracker_settings_screen.dart';
 
 typedef _TrackerRow = ({String id, String name, Tracker tracker});
@@ -41,21 +42,32 @@ class ConnectedServicesScreen extends StatefulWidget {
 }
 
 class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
-  Future<void> _open(Widget screen) async {
-    await Navigator.of(
+  Future<void> _open(Widget screen, {Rect? originRect}) async {
+    await pushSettingsRoute<void>(
       context,
-    ).push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+      SettingsContainerExpandRoute<void>(
+        originRect: originRect,
+        builder: (_) => screen,
+      ),
+    );
     if (mounted) setState(() {});
   }
 
-  Future<void> _manageTracker(_TrackerRow row) async {
+  Future<void> _manageTracker(_TrackerRow row, BuildContext rowContext) async {
+    final origin = settingsNavigatorOriginRect(rowContext);
     if (!widget.isTv) {
-      await _open(TrackerSettingsScreen(tracker: row.tracker));
+      await _open(
+        TrackerSettingsScreen(tracker: row.tracker),
+        originRect: origin,
+      );
     } else if (row.tracker.isConnected) {
       await row.tracker.disconnect();
       if (mounted) setState(() {});
     } else {
-      await _open(TvTrackerConnectScreen(trackerId: row.id));
+      await _open(
+        TvTrackerConnectScreen(trackerId: row.id),
+        originRect: origin,
+      );
     }
   }
 
@@ -78,7 +90,7 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
     );
   }
 
-  SettingsTile _trackerTile(_TrackerRow row, {required bool autofocus}) {
+  Widget _trackerTile(_TrackerRow row, {required bool autofocus}) {
     final l10n = context.l10n;
     final connected = row.tracker.isConnected;
     final name = connected ? row.tracker.viewerName : null;
@@ -87,20 +99,22 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
         : connected
         ? l10n.connected
         : l10n.notConnected;
-    return SettingsTile(
-      icon: Icons.menu_book_outlined,
-      leading: _serviceLogo(row.id),
-      title: row.name,
-      subtitle: status,
-      semanticLabel: '${row.name}, $status',
-      autofocus: autofocus,
-      trailing: widget.isTv
-          ? Text(
-              connected ? l10n.disconnect : l10n.connect,
-              style: AppText.caption.copyWith(color: AppColors.textSecondary),
-            )
-          : null,
-      onTap: () => _manageTracker(row),
+    return Builder(
+      builder: (rowContext) => SettingsTile(
+        icon: Icons.menu_book_outlined,
+        leading: _serviceLogo(row.id),
+        title: row.name,
+        subtitle: status,
+        semanticLabel: '${row.name}, $status',
+        autofocus: autofocus,
+        trailing: widget.isTv
+            ? Text(
+                connected ? l10n.disconnect : l10n.connect,
+                style: AppText.caption.copyWith(color: AppColors.textSecondary),
+              )
+            : null,
+        onTap: () => _manageTracker(row, rowContext),
+      ),
     );
   }
 
@@ -137,20 +151,25 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
                 SettingsCard(
                   radius: 26,
                   children: [
-                    SettingsTile(
-                      icon: Icons.gamepad_outlined,
-                      leading: _serviceLogo('discord'),
-                      title: l10n.discord,
-                      subtitle: 'Show what you’re watching on Discord',
-                      subtitleMaxLines: 2,
-                      semanticLabel: '${l10n.discord}, $discordStatus',
-                      trailing: Text(
-                        discordStatus,
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textSecondary,
+                    Builder(
+                      builder: (rowContext) => SettingsTile(
+                        icon: Icons.gamepad_outlined,
+                        leading: _serviceLogo('discord'),
+                        title: l10n.discord,
+                        subtitle: 'Show what you’re watching on Discord',
+                        subtitleMaxLines: 2,
+                        semanticLabel: '${l10n.discord}, $discordStatus',
+                        trailing: Text(
+                          discordStatus,
+                          style: AppText.caption.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        onTap: () => _open(
+                          const DiscordSettingsScreen(),
+                          originRect: settingsNavigatorOriginRect(rowContext),
                         ),
                       ),
-                      onTap: () => _open(const DiscordSettingsScreen()),
                     ),
                   ],
                 ),

@@ -84,6 +84,7 @@ import '../sources/sources_screen.dart';
 import 'source_priority_screen.dart';
 import 'player_controls_screen.dart';
 import 'connected_services_screen.dart';
+import 'settings_route.dart';
 import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';
 import '../../core/tv/tv_focusable.dart';
@@ -100,6 +101,13 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.showBackButton = false});
 
   final bool showBackButton;
+
+  /// Route for opening [SettingsScreen] with Origin-Anchored Container Expand.
+  static Route<void> route({bool showBackButton = false, Rect? originRect}) =>
+      SettingsContainerExpandRoute<void>(
+        originRect: originRect,
+        builder: (_) => SettingsScreen(showBackButton: showBackButton),
+      );
 
   /// Test hook: forces the Android/iOS-only "TV remote" entry on or off.
   /// [Platform] cannot be faked in widget tests. Null uses the real platform.
@@ -120,6 +128,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // drill-down/search state is testable; the async prefs mirror below
   // (_dnsChoice) and subtitle refreshes stay local setState.
   late final SettingsCubit _settingsCubit = SettingsCubit();
+  final GlobalKey _switcherKey = GlobalKey();
+  Rect? _sectionOriginRect;
 
   /// Nested navigator for TV leaf screens (Playback, Downloads, …) so they
   /// stay in the content pane beside the left rail instead of covering it.
@@ -166,23 +176,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   ProviderRegistry get _registry => sl<ProviderRegistry>();
 
-  Future<void> _push(Widget screen) => _pushBuilder((_) => screen);
+  Rect? _originFor(BuildContext rowContext, {bool inSwitcher = false}) =>
+      inSwitcher
+      ? settingsOriginRect(
+          rowContext,
+          ancestor: _switcherKey.currentContext?.findRenderObject(),
+        )
+      : settingsNavigatorOriginRect(rowContext);
+
+  Future<void> _push(Widget screen, {Rect? originRect}) =>
+      _pushBuilder((_) => screen, originRect: originRect);
 
   /// Pushes onto the TV nested navigator (or the root navigator on phone).
   /// [builder] is re-invoked when Settings rebuilds so section pages stay fresh.
-  Future<void> _pushBuilder(Widget Function(BuildContext context) builder) {
+  Future<void> _pushBuilder(
+    Widget Function(BuildContext context) builder, {
+    Rect? originRect,
+  }) {
     if (_isTv) {
+      final nav = _tvNavKey.currentState;
+      if (nav != null) {
+        Route<dynamic>? top;
+        nav.popUntil((route) {
+          top = route;
+          return true;
+        });
+        // Ignore rapid OK double-taps while the current TV leaf is opening.
+        final currentTop = top;
+        if (currentTop is TransitionRoute &&
+            currentTop.animation?.status == AnimationStatus.forward) {
+          return Future<void>.value();
+        }
+      }
       final done = Completer<void>();
       final key = UniqueKey();
       setState(() {
-        _tvLeaves.add(_TvSettingsLeaf(key: key, builder: builder, done: done));
+        _tvLeaves.add(
+          _TvSettingsLeaf(
+            key: key,
+            builder: builder,
+            done: done,
+            originRect: originRect,
+          ),
+        );
       });
       _syncShellBackIntercept();
       return done.future;
     }
-    return Navigator.of(
+    return pushSettingsRoute<void>(
       context,
-    ).push(MaterialPageRoute<void>(builder: builder));
+      SettingsContainerExpandRoute<void>(
+        originRect: originRect,
+        builder: builder,
+      ),
+    );
   }
 
   /// Pops the nested navigator's top route when a leaf pushed it with
@@ -720,27 +767,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: SettingsCard(
               radius: 26,
               children: [
-                SettingsTile(
-                  onTap: () => _push(
-                    ViewerProfilesScreen(onSwitchProfile: _openProfilePicker),
-                  ),
-                  autofocus: _isTv,
-                  icon: Icons.people_outline_rounded,
-                  leading: CircleAvatar(
-                    radius: 17,
-                    backgroundColor: viewerProfileAvatarColor(profile.avatar),
-                    child: ProfileAvatarFace(
-                      profile: profile,
-                      photoUrl: profilePhotoForFace(
-                        profile: profile,
-                        accountPhotoUrl: auth.avatarUrl,
-                      ),
-                      iconSize: 19,
-                      photoDiameter: 34,
+                Builder(
+                  builder: (rowContext) => SettingsTile(
+                    onTap: () => _push(
+                      ViewerProfilesScreen(onSwitchProfile: _openProfilePicker),
+                      originRect: _originFor(rowContext),
                     ),
+                    autofocus: _isTv,
+                    icon: Icons.people_outline_rounded,
+                    leading: CircleAvatar(
+                      radius: 17,
+                      backgroundColor: viewerProfileAvatarColor(profile.avatar),
+                      child: ProfileAvatarFace(
+                        profile: profile,
+                        photoUrl: profilePhotoForFace(
+                          profile: profile,
+                          accountPhotoUrl: auth.avatarUrl,
+                        ),
+                        iconSize: 19,
+                        photoDiameter: 34,
+                      ),
+                    ),
+                    title: 'Profiles',
+                    subtitle: 'Watching as ${profile.name}',
                   ),
-                  title: 'Profiles',
-                  subtitle: 'Watching as ${profile.name}',
                 ),
                 _accountTile(auth),
                 // Build every account entry; .single would throw if the
@@ -760,7 +810,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _push(picker);
       return;
     }
-    Navigator.of(context).push(
+    pushSettingsRoute<void>(
+      context,
       ProfilePickerRoute(
         reduceMotion: MediaQuery.disableAnimationsOf(context),
         builder: (_) => picker,
@@ -768,13 +819,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  SettingsTile _accountTile(AuthState auth) => SettingsTile(
-    icon: Icons.manage_accounts_outlined,
-    title: AccountScreen.title,
-    subtitle: auth.isLoggedIn
-        ? AccountScreen.statusLabel(context, auth)
-        : 'Sign in to sync',
-    onTap: () => _push(const AccountScreen()),
+  Widget _accountTile(AuthState auth) => Builder(
+    builder: (rowContext) => SettingsTile(
+      icon: Icons.manage_accounts_outlined,
+      title: AccountScreen.title,
+      subtitle: auth.isLoggedIn
+          ? AccountScreen.statusLabel(context, auth)
+          : 'Sign in to sync',
+      onTap: () =>
+          _push(const AccountScreen(), originRect: _originFor(rowContext)),
+    ),
   );
 
   /// A plain grey value shown at the row's trailing edge (before the chevron).
@@ -871,7 +925,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? 'Control this TV with your phone'
             : 'Connect to your TV',
         keywords: 'remote companion pairing bluetooth wifi tv',
-        onTap: () => _push(const CompanionSettingsScreen()),
+        onTapContext: (rowContext) => _push(
+          const CompanionSettingsScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     _SettingsEntry(
       section: SettingsSection.account,
@@ -884,8 +941,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : '$connectedCount trackers connected',
       keywords:
           'anilist myanimelist mal simkl mangabaka discord tracker rich presence',
-      onTap: () async {
-        await _push(ConnectedServicesScreen(isTv: _isTv));
+      onTapContext: (rowContext) async {
+        await _push(
+          ConnectedServicesScreen(isTv: _isTv),
+          originRect: _originFor(rowContext),
+        );
         if (mounted) setState(() {});
       },
     ),
@@ -896,14 +956,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: l10n.watchParty,
         subtitle: l10n.watchPartySubtitle,
         keywords: 'watch party together',
-        onTap: () {
+        onTapContext: (rowContext) {
           if (sl<AuthCubit>().state.user == null) {
             ScaffoldMessenger.of(
               context,
             ).showSnackBar(SnackBar(content: Text(l10n.signInToWatchTogether)));
             return;
           }
-          _push(const WatchPartyLobbyScreen());
+          _push(
+            const WatchPartyLobbyScreen(),
+            originRect: _originFor(rowContext),
+          );
         },
       ),
     // Sources
@@ -914,8 +977,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       subtitle: l10n.providersEnabledCount(enabledCount),
       keywords:
           'providers sources extensions plugins cloudstream aniyomi repository',
-      onTap: () async {
-        await _push(const SourcesScreen());
+      onTapContext: (rowContext) async {
+        await _push(const SourcesScreen(), originRect: _originFor(rowContext));
         if (mounted) setState(() {});
       },
     ),
@@ -925,7 +988,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Source Priority',
       subtitle: 'Order Auto Resolve tries sources in',
       keywords: 'source priority order auto resolve sweep anime movies tv',
-      onTap: () => _push(const SourcePriorityScreen()),
+      onTapContext: (rowContext) => _push(
+        const SourcePriorityScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     _SettingsEntry(
       section: SettingsSection.sources,
@@ -941,7 +1007,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.sourceHealth,
       subtitle: l10n.sourceHealthSubtitle,
       keywords: 'source health test working dead status check',
-      onTap: () => _push(const SourceHealthScreen()),
+      onTapContext: (rowContext) => _push(
+        const SourceHealthScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     if (Platform.isAndroid) ...[
       _SettingsEntry(
@@ -985,7 +1054,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       subtitle: l10n.playbackSubtitle,
       keywords:
           'playback quality autoplay speed player decoder audio subtitle resume gesture',
-      onTap: () => _push(const PlaybackSettingsScreen()),
+      onTapContext: (rowContext) => _push(
+        const PlaybackSettingsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     // Manga/novel reader — phone only. TV has no reading surface.
     if (!_isTv)
@@ -997,7 +1069,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: l10n.readerSubtitle,
         keywords:
             'reader manga novel reading defaults fit direction fontsize theme orientation preload',
-        onTap: () => _push(const ReaderSettingsScreen()),
+        onTapContext: (rowContext) => _push(
+          const ReaderSettingsScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     _SettingsEntry(
       section: SettingsSection.history,
@@ -1005,8 +1080,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.history,
       subtitle: l10n.historySubtitle,
       keywords: 'history watch watched continue recent resume',
-      onTap: () async {
-        await _push(const HistoryScreen());
+      onTapContext: (rowContext) async {
+        await _push(const HistoryScreen(), originRect: _originFor(rowContext));
         if (mounted) setState(() {});
       },
     ),
@@ -1017,7 +1092,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.downloads,
       subtitle: _isTv ? l10n.downloadsSubtitleTv : l10n.downloadsSubtitle,
       keywords: 'downloads offline episodes save manage',
-      onTap: () => _push(const DownloadsScreen()),
+      onTapContext: (rowContext) => _push(
+        const DownloadsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     _SettingsEntry(
       section: SettingsSection.downloads,
@@ -1026,7 +1104,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.storage,
       subtitle: l10n.storageSubtitle,
       keywords: 'storage space cache clear disk usage',
-      onTap: () => _push(const StorageSettingsScreen()),
+      onTapContext: (rowContext) => _push(
+        const StorageSettingsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     _SettingsEntry(
       section: SettingsSection.downloads,
@@ -1034,7 +1115,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.torrents,
       subtitle: l10n.torrentsSubtitle,
       keywords: 'torrent magnet streaming seed data wifi',
-      onTap: () => _push(const TorrentSettingsScreen()),
+      onTapContext: (rowContext) => _push(
+        const TorrentSettingsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     // Interface & notifications
     _SettingsEntry(
@@ -1063,7 +1147,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-      onTap: () => _push(const AppearanceScreen()),
+      onTapContext: (rowContext) => _push(
+        const AppearanceScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     if (!_isTv)
       _SettingsEntry(
@@ -1075,7 +1162,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         keywords:
             'app icon launcher splash startup animation bankai wordmark '
             'home banner card panels face',
-        onTap: () => _push(const AppFaceScreen()),
+        onTapContext: (rowContext) => _push(
+          const AppFaceScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     _SettingsEntry(
       section: SettingsSection.interface,
@@ -1086,7 +1176,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       keywords:
           'poster landscape portrait wide badges quality sub dub '
           'score genre age 18 progress customize cards',
-      onTap: () => _push(const PosterCardSettingsScreen()),
+      onTapContext: (rowContext) => _push(
+        const PosterCardSettingsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
     if (!_isTv)
       _SettingsEntry(
@@ -1096,7 +1189,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: l10n.homeRows,
         subtitle: 'Which rows show on Home, and their order',
         keywords: 'home rows order hide show continue watching trending',
-        onTap: () => _push(const HomeRowsScreen()),
+        onTapContext: (rowContext) => _push(
+          const HomeRowsScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     if (!_isTv)
       _SettingsEntry(
@@ -1108,7 +1204,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         keywords:
             'navigation bar tabs dock bottom reorder hide downloads '
             'history customise customize interface',
-        onTap: () => _push(const NavTabsScreen()),
+        onTapContext: (rowContext) => _push(
+          const NavTabsScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     if (_isTv)
       _SettingsEntry(
@@ -1225,7 +1324,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: l10n.notifications,
         subtitle: l10n.notificationsSubtitle,
         keywords: 'notifications alerts new episode subscribe airing',
-        onTap: () => _push(const SubscriptionsScreen()),
+        onTapContext: (rowContext) => _push(
+          const SubscriptionsScreen(),
+          originRect: _originFor(rowContext),
+        ),
       ),
     // Advanced
     if (Platform.isAndroid)
@@ -1269,8 +1371,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: l10n.privacy,
       subtitle: l10n.privacySubtitle,
       keywords: 'privacy nsfw adult content hide 18',
-      onTap: () async {
-        await _push(const PrivacySettingsScreen());
+      onTapContext: (rowContext) async {
+        await _push(
+          const PrivacySettingsScreen(),
+          originRect: _originFor(rowContext),
+        );
         if (mounted) setState(() {});
       },
     ),
@@ -1294,7 +1399,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'about version app info license developers credits team '
           'contributors social discord telegram how it works guide '
           'check updates upgrade latest beta prerelease support donate coffee',
-      onTap: () => _push(const AboutSettingsScreen()),
+      onTapContext: (rowContext) => _push(
+        const AboutSettingsScreen(),
+        originRect: _originFor(rowContext),
+      ),
     ),
   ];
 
@@ -1356,9 +1464,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         pages: [
           MaterialPage<void>(key: const ValueKey('settings-hub'), child: hub),
           for (final leaf in _tvLeaves)
-            MaterialPage<void>(
+            SettingsContainerExpandPage<void>(
               key: leaf.key,
               name: leaf.key.toString(),
+              originRect: leaf.originRect,
               child: Builder(builder: leaf.builder),
             ),
         ],
@@ -1384,11 +1493,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final children = <Widget>[];
         if (section != null) {
           // Drill-down: a back header, then just this section's rows
-          // (lead row accent-tinted).
+          // (lead row accent-tinted). Pushed Settings puts the header in
+          // its persistent AppBar above the scroll view so height stays fixed.
           final items = entries.where((e) => e.section == section).toList();
-          children
-            ..add(_sectionHeader(section))
-            ..addAll(_groupedRows(items));
+          if (!widget.showBackButton) children.add(_sectionHeader(section));
+          children.addAll(_groupedRows(items));
         } else {
           if (!widget.showBackButton) {
             children.add(
@@ -1414,12 +1523,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children.addAll(_buildSettingsList(entries, query));
           }
         }
+        final scrollView = CustomScrollView(
+          key: widget.showBackButton ? null : ValueKey(section ?? '_root'),
+          slivers: [
+            SliverPadding(
+              // Bottom: clear the floating dock (its height arrives as
+              // MediaQuery bottom padding thanks to extendBody).
+              padding: EdgeInsets.only(
+                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              sliver: SliverList.list(children: children),
+            ),
+          ],
+        );
+        final Widget switcherChild = widget.showBackButton
+            ? _buildPushedPage(
+                context,
+                key: ValueKey(section ?? '_root'),
+                title: section != null
+                    ? settingsSectionTitle(context.l10n, section)
+                    : context.l10n.settingsTitle,
+                onBack: section != null ? _settingsCubit.back : null,
+                scrollView: scrollView,
+              )
+            : scrollView;
         return Scaffold(
           backgroundColor: AppColors.bg,
-          appBar: widget.showBackButton && section == null
-              ? settingsAppBar(context.l10n.settingsTitle)
-              : null,
           body: SafeArea(
+            top: !widget.showBackButton,
             bottom: false,
             child: PopScope(
               // Phone: top level with no search → back leaves Settings.
@@ -1436,42 +1567,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   FocusScope.of(context).unfocus();
                 }
               },
-              // Slide the drill-down in like a real pushed page (matching the
-              // native transition you get opening e.g. Providers). Keyed by
-              // which "page" is showing so the switcher animates category↔section
-              // but NOT search-as-you-type (both are the same '_root' key).
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(1, 0),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: CustomScrollView(
-                  key: ValueKey(section ?? '_root'),
-                  slivers: [
-                    SliverPadding(
-                      // Bottom: clear the floating dock (its height arrives as
-                      // MediaQuery bottom padding thanks to extendBody).
-                      padding: EdgeInsets.only(
-                        bottom: 24 + MediaQuery.paddingOf(context).bottom,
-                      ),
-                      sliver: SliverList.list(children: children),
-                    ),
-                  ],
-                ),
-              ),
+            // Origin-anchored container expand/collapse matching pushed
+            // Settings sub-pages. Keyed by which "page" is showing so the
+            // switcher animates category↔section but NOT search-as-you-type.
+            child: SettingsContainerExpandSwitcher(
+              key: _switcherKey,
+              isRoot: section == null,
+              pageKey: ValueKey(section ?? '_root'),
+              originRect: _sectionOriginRect,
+              child: switcherChild,
+            ),
             ),
           ),
         );
       },
+    );
+  }
+
+  /// Wraps a pushed Settings page (`showBackButton: true`) with its own fixed
+  /// [settingsAppBar] inside the animated switcher child so drilling between
+  /// root and section never removes an outer AppBar or jumps the list by 56px.
+  Widget _buildPushedPage(
+    BuildContext context, {
+    required Key key,
+    required String title,
+    required VoidCallback? onBack,
+    required Widget scrollView,
+  }) {
+    final bar = settingsAppBar(title, onBack: onBack);
+    final barHeight =
+        bar.preferredSize.height + MediaQuery.paddingOf(context).top;
+    return Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: barHeight,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: bar,
+          ),
+        ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: scrollView,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1571,19 +1716,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _SettingsEntry parent,
     AppLocalizations l10n, {
     bool iconAccent = false,
-  }) => SettingsTile(
-    icon: parent.icon,
-    title: leaf.title(l10n),
-    subtitle: parent.title,
-    onTap: () => _openLeaf(leaf, parent, l10n),
-    iconAccent: iconAccent,
+  }) => Builder(
+    builder: (rowContext) => SettingsTile(
+      icon: parent.icon,
+      title: leaf.title(l10n),
+      subtitle: parent.title,
+      onTap: () => _openLeaf(leaf, parent, l10n, rowContext: rowContext),
+      iconAccent: iconAccent,
+    ),
   );
 
   Future<void> _openLeaf(
     SettingsLeaf leaf,
     _SettingsEntry parent,
-    AppLocalizations l10n,
-  ) async {
+    AppLocalizations l10n, {
+    required BuildContext rowContext,
+  }) async {
     final title = leaf.title(l10n);
     final Widget? page = switch (leaf.parentId) {
       LeafParent.playback => const PlaybackSettingsScreen(),
@@ -1595,11 +1743,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _ => null,
     };
     if (page == null) {
-      parent.onTap?.call();
+      if (parent.onTapContext != null) {
+        parent.onTapContext!(rowContext);
+      } else {
+        parent.onTap?.call();
+      }
       return;
     }
+    final origin = _originFor(rowContext);
     FocusScope.of(context).unfocus();
-    await _push(SettingsSearchTarget(title: title, child: page));
+    await _push(
+      SettingsSearchTarget(title: title, child: page),
+      originRect: origin,
+    );
     if (mounted) setState(() {});
   }
 
@@ -1617,29 +1773,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return [SettingsCard(radius: 26, children: tiles)];
   }
 
-  SettingsTile _categoryTile(
+  Widget _categoryTile(
     String section,
     List<_SettingsEntry> items, {
     bool iconAccent = false,
   }) {
     final l10n = context.l10n;
     final summary = settingsSectionSummary(l10n, section);
-    return SettingsTile(
-      icon: settingsSectionIcon(section),
-      title: settingsSectionTitle(l10n, section),
-      subtitle: summary,
-      iconAccent: iconAccent,
-      // Single-destination sections open directly. Multi-item sections use
-      // the in-hub drill-down on phone and the nested navigator on TV.
-      onTap: items.length == 1
-          ? items.first.onTap
-          : () {
-              if (_isTv) {
-                _pushBuilder((ctx) => _tvSectionPage(ctx, section));
-              } else {
-                _settingsCubit.open(section);
+    return Builder(
+      builder: (rowContext) => SettingsTile(
+        icon: settingsSectionIcon(section),
+        title: settingsSectionTitle(l10n, section),
+        subtitle: summary,
+        iconAccent: iconAccent,
+        // Single-destination sections open directly. Multi-item sections use
+        // the in-hub drill-down on phone and the nested navigator on TV.
+        onTap: items.length == 1
+            ? () {
+                final first = items.first;
+                if (first.onTapContext != null) {
+                  first.onTapContext!(rowContext);
+                } else {
+                  first.onTap?.call();
+                }
               }
-            },
+            : () {
+                if (_isTv) {
+                  _pushBuilder(
+                    (ctx) => _tvSectionPage(ctx, section),
+                    originRect: _originFor(rowContext),
+                  );
+                } else {
+                  _sectionOriginRect = _originFor(rowContext, inSwitcher: true);
+                  _settingsCubit.open(section);
+                }
+              },
+      ),
     );
   }
 
@@ -1794,11 +1963,13 @@ class _TvSettingsLeaf {
     required this.key,
     required this.builder,
     required this.done,
+    this.originRect,
   });
 
   final LocalKey key;
   final Widget Function(BuildContext context) builder;
   final Completer<void> done;
+  final Rect? originRect;
 }
 
 /// One searchable settings row — the single source of truth for both the
@@ -1813,6 +1984,7 @@ class _SettingsEntry {
     this.keywords = '',
     this.trailing,
     this.onTap,
+    this.onTapContext,
     this.group,
   });
 
@@ -1835,13 +2007,15 @@ class _SettingsEntry {
   final String keywords;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final void Function(BuildContext rowContext)? onTapContext;
 
   /// [q] is already lower-cased by the caller.
   bool matches(String q) =>
       '$title ${subtitle ?? ''} $keywords $section'.toLowerCase().contains(q);
 
-  SettingsTile toTile({bool iconAccent = false, bool autofocus = false}) =>
-      SettingsTile(
+  Widget toTile({bool iconAccent = false, bool autofocus = false}) {
+    if (onTapContext == null) {
+      return SettingsTile(
         icon: icon,
         title: title,
         subtitle: subtitle,
@@ -1850,4 +2024,17 @@ class _SettingsEntry {
         iconAccent: iconAccent,
         autofocus: autofocus,
       );
+    }
+    return Builder(
+      builder: (rowContext) => SettingsTile(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        trailing: trailing,
+        onTap: () => onTapContext!(rowContext),
+        iconAccent: iconAccent,
+        autofocus: autofocus,
+      ),
+    );
+  }
 }
