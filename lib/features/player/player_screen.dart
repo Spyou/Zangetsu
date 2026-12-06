@@ -77,6 +77,8 @@ import '../settings/settings_screen.dart';
 import '../companion/companion_settings_screen.dart';
 import '../companion/remote_session.dart';
 import '../companion/tv_remote_settings.dart';
+import 'next_up_helpers.dart';
+import 'next_up_pill.dart';
 import 'player_controller.dart';
 import 'player_watch_page.dart';
 import 'watch_page_motion.dart';
@@ -647,6 +649,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _upNextTimer;
   int _upNextLeft = 0;
   bool _upNext = false;
+  // Up Next pill: shows when the credits start, counts down, then plays the
+  // next episode. Separate from the card above, which still covers an episode
+  // that ends without it (dismissed, or the setting off).
+  StreamSubscription<Duration>? _pillPosSub;
+  Timer? _pillTimer;
+  final ValueNotifier<int> _pillRemainingMs = ValueNotifier<int>(0);
+  int _pillTotalMs = 6000;
+  int _pillEndAtMs = 0;
+  int _pillIndex = -1;
+  int _pillDismissedIndex = -1;
+  bool _pillShown = false;
 
   // Sleep timer.
   Timer? _sleepTimer;
@@ -2116,6 +2129,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _completedSub = _c.player.stream.completed.listen((done) {
       if (done) _onEpisodeComplete();
     });
+    _pillPosSub = _c.player.stream.position.listen(_syncNextUpPill);
     if (mounted) setState(() => _ready = true);
     if (_presentation == PlayerPresentation.watchPage) {
       _startAmbientSampler();
@@ -2287,6 +2301,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _seekDebounceTimer?.cancel();
     _hudTimer?.cancel();
     _upNextTimer?.cancel();
+    _pillTimer?.cancel();
+    _pillPosSub?.cancel();
+    _pillRemainingMs.dispose();
     _megaFlashTimer?.cancel();
     _sleepTimer?.cancel();
     _completedSub?.cancel();
@@ -2819,6 +2836,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (!_c.hasPlayableNext) return;
     if (!sl<PlaybackPrefs>().autoplayNext) return;
+    if (_pillShown) return; // the pill is already counting down to the same switch
     _upNextTimer?.cancel();
     setState(() {
       _upNext = true;
@@ -2833,6 +2851,124 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _playUpNext();
       }
     });
+  }
+
+  /// Position tick: show the pill when the credits start, hide it when the
+  /// user seeks back before them or the episode changes.
+  void _syncNextUpPill(Duration pos) {
+    if (!mounted || !_ready) return;
+    final index = _c.state.currentIndex;
+    if (_pillShown) {
+      if (_pillIndex != index) {
+        _hideNextUpPill();
+        return;
+      }
+      final trigger = _pillTrigger();
+      if (trigger != null && pos.inMilliseconds + 3000 < trigger) {
+        _hideNextUpPill();
+      }
+      return;
+    }
+    if (_pillDismissedIndex == index || _upNext || _locked) return;
+    final prefs = sl<PlaybackPrefs>();
+    if (!prefs.showNextEpisodePopup || !prefs.autoplayNext) return;
+    if (sl<AppMode>().isTv || _sleepEndOfEpisode || !_c.hasPlayableNext) return;
+    if (!_c.player.state.playing) return;
+    final trigger = _pillTrigger();
+    if (trigger == null || pos.inMilliseconds < trigger) return;
+    _showNextUpPill(index);
+  }
+
+  int? _pillTrigger() => nextUpTriggerMs(
+    skips: _c.currentSkips,
+    durationMs: _c.player.state.duration.inMilliseconds,
+    countdownSeconds: sl<PlaybackPrefs>().nextEpisodeCountdownSeconds,
+  );
+
+  void _showNextUpPill(int index) {
+    _pillIndex = index;
+    _pillTotalMs = sl<PlaybackPrefs>().nextEpisodeCountdownSeconds * 1000;
+    _pillEndAtMs = DateTime.now().millisecondsSinceEpoch + _pillTotalMs;
+    _pillRemainingMs.value = _pillTotalMs;
+    setState(() => _pillShown = true);
+    _pillTimer?.cancel();
+    _pillTimer = Timer.periodic(const Duration(milliseconds: 100), (t) {
+      if (!mounted || !_pillShown) {
+        t.cancel();
+        return;
+      }
+      // Another episode was opened (Next, Previous, the list), or the sleep
+      // timer is set to stop here: this card no longer applies.
+      if (_pillIndex != _c.state.currentIndex || _sleepEndOfEpisode) {
+        _hideNextUpPill();
+        return;
+      }
+      // Paused, locked or buffering: the countdown waits instead of running out.
+      if (_locked || !_c.player.state.playing) {
+        _pillEndAtMs += 100;
+        return;
+      }
+      final left = _pillEndAtMs - DateTime.now().millisecondsSinceEpoch;
+      _pillRemainingMs.value = left < 0 ? 0 : left;
+      if (left <= 0) {
+        t.cancel();
+        _playFromPill();
+      }
+    });
+  }
+
+  void _hideNextUpPill() {
+    _pillTimer?.cancel();
+    if (_pillShown && mounted) setState(() => _pillShown = false);
+  }
+
+  void _playFromPill() {
+    final stale = _pillIndex != _c.state.currentIndex;
+    _hideNextUpPill();
+    if (stale) return;
+    _c.playNext(auto: true); // same switch as the Up next card and Next button
+  }
+
+  void _dismissNextUpPill() {
+    _pillDismissedIndex = _pillIndex;
+    _hideNextUpPill();
+  }
+
+  Widget _buildNextUpPill() {
+    // The episode playNext will actually open (it skips filler when asked to).
+    final nextIdx = _upNextIndex() ?? _c.state.currentIndex + 1;
+    final next = nextIdx < _c.episodes.length ? _c.episodes[nextIdx] : null;
+    final l10n = context.l10n;
+    final epNum = next != null
+        ? (episodeNumberInt(next) ?? (nextIdx + 1))
+        : (nextIdx + 1);
+    final prefix = l10n.nextUpEpisodePrefix('$epNum');
+    final name = next == null
+        ? ''
+        : cleanNextEpisodeTitleText(
+            episode: next,
+            index: nextIdx,
+            showTitle: widget.showTitle,
+          );
+    final thumb = (next?.thumbnail?.trim().isNotEmpty ?? false)
+        ? next!.thumbnail!.trim()
+        : (widget.cover ?? '');
+    return Positioned(
+      left: 16,
+      bottom: _controlsVisible ? 110 : 24,
+      child: SafeArea(
+        child: NextUpPill(
+          remainingMs: _pillRemainingMs,
+          totalMs: _pillTotalMs,
+          header: l10n.nextUpHeader,
+          title: name.isEmpty ? prefix : '$prefix · $name',
+          thumbUrl: thumb,
+          thumbHeaders: widget.coverHeaders,
+          onPlay: _playFromPill,
+          onDismiss: _dismissNextUpPill,
+        ),
+      ),
+    );
   }
 
   void _playUpNext() {
@@ -5140,6 +5276,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
                   // 7. Up-next card (auto-advance countdown).
                   if (_upNext) _buildUpNextCard(),
+                  if (_pillShown && !_upNext && !_locked) _buildNextUpPill(),
 
                   // 8. In-room chat panel — slides in from the right when _chatOpen.
                   // Gated on an active room; collapsed when leaving.
