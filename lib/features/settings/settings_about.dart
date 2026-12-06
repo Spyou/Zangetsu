@@ -37,9 +37,15 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
     }
   }
 
-  void _push(Widget screen) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => screen));
+  void _push(Widget screen, {required BuildContext rowContext}) {
+    pushSettingsRoute<void>(
+      context,
+      SettingsContainerExpandRoute<void>(
+        originRect: settingsNavigatorOriginRect(rowContext),
+        builder: (_) => screen,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,11 +60,14 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
           // Contributors — above Social, opens the full list.
           SettingsCard(
             children: [
-              SettingsTile(
-                autofocus: true,
-                icon: Icons.group_rounded,
-                title: context.l10n.contributors,
-                onTap: () => _push(const ContributorsScreen()),
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  autofocus: true,
+                  icon: Icons.group_rounded,
+                  title: context.l10n.contributors,
+                  onTap: () =>
+                      _push(const ContributorsScreen(), rowContext: rowContext),
+                ),
               ),
             ],
           ),
@@ -94,11 +103,14 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
           SettingsSectionLabel(context.l10n.appSection, muted: true),
           SettingsCard(
             children: [
-              SettingsTile(
-                icon: Icons.help_outline_rounded,
-                title: context.l10n.howItWorks,
-                subtitle: context.l10n.howItWorksSubtitle,
-                onTap: () => _push(const HowItWorksScreen()),
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  icon: Icons.help_outline_rounded,
+                  title: context.l10n.howItWorks,
+                  subtitle: context.l10n.howItWorksSubtitle,
+                  onTap: () =>
+                      _push(const HowItWorksScreen(), rowContext: rowContext),
+                ),
               ),
               SettingsTile(
                 icon: Icons.system_update_rounded,
@@ -132,20 +144,26 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
                   },
                 ),
               ),
-              SettingsTile(
-                icon: Icons.favorite_border_rounded,
-                title: context.l10n.supportTheApp,
-                subtitle: context.l10n.buyMeACoffee,
-                onTap: () => _push(const DonateScreen()),
+              Builder(
+                builder: (rowContext) => SettingsTile(
+                  icon: Icons.favorite_border_rounded,
+                  title: context.l10n.supportTheApp,
+                  subtitle: context.l10n.buyMeACoffee,
+                  onTap: () =>
+                      _push(const DonateScreen(), rowContext: rowContext),
+                ),
               ),
               if (sl.isRegistered<AppMode>() &&
                   sl<AppMode>().isTv &&
                   kExoSpikeEnabled)
-                SettingsTile(
-                  icon: Icons.speed_rounded,
-                  title: context.l10n.exoplayerSpikeDev,
-                  subtitle: context.l10n.sp0TestSurfaceViewPlaybackSmoothness,
-                  onTap: () => _push(const TvExoSpikeScreen()),
+                Builder(
+                  builder: (rowContext) => SettingsTile(
+                    icon: Icons.speed_rounded,
+                    title: context.l10n.exoplayerSpikeDev,
+                    subtitle: context.l10n.sp0TestSurfaceViewPlaybackSmoothness,
+                    onTap: () =>
+                        _push(const TvExoSpikeScreen(), rowContext: rowContext),
+                  ),
                 ),
             ],
           ),

@@ -22,9 +22,14 @@ class SettingsCubit extends Cubit<SettingsState> {
       emit(SettingsState(query: q, openSection: state.openSection));
 
   /// Drill into a section's sub-page.
-  void open(String section) =>
-      emit(SettingsState(query: state.query, openSection: section));
+  void open(String section) {
+    if (state.openSection == section) return;
+    emit(SettingsState(query: state.query, openSection: section));
+  }
 
   /// Back out of a section to the top-level category list.
-  void back() => emit(SettingsState(query: state.query));
+  void back() {
+    if (state.openSection == null) return;
+    emit(SettingsState(query: state.query));
+  }
 }

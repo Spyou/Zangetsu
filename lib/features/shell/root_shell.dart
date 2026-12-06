@@ -42,6 +42,7 @@ import '../home/cubit/home_cubit.dart';
 import '../home/home_screen.dart';
 import '../home/my_list_screen.dart';
 import '../home/search_screen.dart';
+import '../settings/settings_route.dart';
 import '../settings/settings_screen.dart';
 import 'dock_icons.dart';
 import 'mode_bar.dart';
@@ -156,6 +157,7 @@ class _RootShellState extends State<RootShell>
   /// within 2s exits the app; the first just shows the "press back again" toast.
   DateTime? _lastBackPress;
   DateTime? _lastProfileTap;
+  final GlobalKey _profileDockKey = GlobalKey();
   bool _deferTabsForPicker = false;
   late final _homePage = HomeScreen(activeDockTab: _selectedTab);
   late final _deferredHomePage = HomeScreen(
@@ -297,7 +299,7 @@ class _RootShellState extends State<RootShell>
     super.dispose();
   }
 
-  void _onTabSelected(DockTab tab) {
+  void _onTabSelected(DockTab tab, [BuildContext? originContext]) {
     if (tab == DockTab.profile) {
       final now = DateTime.now();
       final lastTap = _lastProfileTap;
@@ -305,10 +307,13 @@ class _RootShellState extends State<RootShell>
       if (lastTap != null &&
           now.difference(lastTap) < const Duration(milliseconds: 350)) {
         _lastProfileTap = null;
-        Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(
-            builder: (_) => const SettingsScreen(showBackButton: true),
-          ),
+        final tapContext = originContext ?? _profileDockKey.currentContext;
+        final originRect = tapContext != null && tapContext.mounted
+            ? settingsNavigatorOriginRect(tapContext)
+            : null;
+        pushSettingsRoute<void>(
+          context,
+          SettingsScreen.route(showBackButton: true, originRect: originRect),
         );
         return;
       }
@@ -606,6 +611,7 @@ class _RootShellState extends State<RootShell>
                               tabs: tabs,
                               active: _tab,
                               onSelected: _onTabSelected,
+                              profileTabKey: _profileDockKey,
                               centre: modesEnabled
                                   ? BlocBuilder<ContentModeCubit, ContentMode>(
                                       bloc: sl<ContentModeCubit>(),
@@ -659,7 +665,7 @@ class _LiquidNavDock extends StatelessWidget {
   final double glassVisibility;
   final GlassQuality glassQuality;
   final bool glassBlurEnabled;
-  final ValueChanged<DockTab> onSelected;
+  final void Function(DockTab, [BuildContext? originContext]) onSelected;
   final bool modesEnabled;
   final void Function(ContentMode, StreamKind) onModeSelected;
 
@@ -698,6 +704,19 @@ class _LiquidNavDock extends StatelessWidget {
     return Icon(selected ? icons.$2 : icons.$1, color: color);
   }
 
+  Widget _profileIconTab(
+    BuildContext context,
+    DockTab tab, {
+    required bool selected,
+  }) => Builder(
+    builder: (itemContext) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onSelected(tab, itemContext),
+      onLongPress: () => unawaited(openProfileSwitcher(context)),
+      child: _icon(tab, selected: selected),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -719,20 +738,10 @@ class _LiquidNavDock extends StatelessWidget {
               // gesture lives inside our own icon widget: the inner tap
               // forwards selection unchanged, the inner long-press wins
               // the arena and opens the switcher without selecting.
-              ? GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(tab),
-                  onLongPress: () => unawaited(openProfileSwitcher(context)),
-                  child: _icon(tab),
-                )
+              ? _profileIconTab(context, tab, selected: false)
               : _icon(tab),
           activeIcon: tab == DockTab.profile
-              ? GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(tab),
-                  onLongPress: () => unawaited(openProfileSwitcher(context)),
-                  child: _icon(tab, selected: true),
-                )
+              ? _profileIconTab(context, tab, selected: true)
               : _icon(tab, selected: true),
           label: tab.localizedLabel(context),
           semanticLabel: tab.localizedLabel(context),
@@ -923,6 +932,7 @@ class _FloatingDock extends StatelessWidget {
     required this.tabs,
     required this.active,
     required this.onSelected,
+    this.profileTabKey,
     this.collapsed = false,
     this.centre,
   });
@@ -937,6 +947,7 @@ class _FloatingDock extends StatelessWidget {
   final List<DockTab> tabs;
   final DockTab active;
   final ValueChanged<DockTab> onSelected;
+  final Key? profileTabKey;
 
   /// The Z Mode centre button. Not a [DockTab] — it isn't reorderable,
   /// hideable, or counted toward the tab limit. Null when Z Mode is off.
@@ -945,6 +956,7 @@ class _FloatingDock extends StatelessWidget {
   Widget _item(BuildContext context, DockTab t, double labels) =>
       t == DockTab.profile
       ? _ProfileDockItem(
+          key: profileTabKey,
           selected: active == t,
           onTap: () => onSelected(t),
           labelOpacity: labels,
@@ -1314,6 +1326,7 @@ Future<void> _switchProfile(
 /// the gear used to.
 class _ProfileDockItem extends StatelessWidget {
   const _ProfileDockItem({
+    super.key,
     required this.selected,
     required this.onTap,
     this.labelOpacity = 1,
