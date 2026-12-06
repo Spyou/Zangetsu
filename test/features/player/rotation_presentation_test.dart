@@ -5,6 +5,18 @@ import 'package:watch_app/features/player/player_screen.dart';
 
 void main() {
   group('rotation presentation', () {
+    test('manual portrait fullscreen stays fullscreen across size changes', () {
+      expect(
+        rotationPresentation(
+          last: Orientation.landscape,
+          current: Orientation.portrait,
+          presentation: PlayerPresentation.fullscreen,
+          portraitFullscreen: true,
+        ),
+        isNull,
+      );
+    });
+
     test('portrait turn in fullscreen returns to the watch page', () {
       expect(
         rotationPresentation(

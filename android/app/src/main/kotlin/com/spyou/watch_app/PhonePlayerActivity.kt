@@ -315,6 +315,7 @@ class PhonePlayerActivity : Activity() {
         private set
     private var playerOrientation = "landscape"
     private var watchPage = false
+    private var portraitFullscreen = false
     private var orientationObserver: PhoneOrientationObserver? = null
     private var categories: List<String> = emptyList()
     private var currentCategory = "sub"
@@ -604,6 +605,7 @@ class PhonePlayerActivity : Activity() {
             // or clearly on its side (dead zone between), so a small tilt never
             // flips the player. Hold the settled posture until the next turn.
             orientationObserver = PhoneOrientationObserver(this) {
+                if (portraitFullscreen) return@PhoneOrientationObserver
                 requestedOrientation = if (it == Configuration.ORIENTATION_LANDSCAPE)
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -1397,7 +1399,7 @@ class PhonePlayerActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         moreDialog?.dismiss()
         episodePanel?.dismiss()
-        watchPage = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
+        watchPage = !portraitFullscreen && newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
         updateOrientationLayout()
         inflateQuickActions()
     }
@@ -3304,6 +3306,10 @@ class PhonePlayerActivity : Activity() {
     }
 
     private fun toggleRotation() {
+        if (portraitFullscreen) {
+            showWatchPage()
+            return
+        }
         requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -3443,6 +3449,16 @@ class PhonePlayerActivity : Activity() {
             items += Triple(getString(label), icon, action)
         }
 
+        if (portrait) {
+            add(R.string.phone_player_watch_fullscreen, R.drawable.phone_player_display) {
+                portraitFullscreen = true
+                watchPage = false
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                updateOrientationLayout()
+                inflateQuickActions()
+                bumpControls()
+            }
+        }
         add(R.string.phone_player_title_speed, R.drawable.phone_player_speed, "speed") { showSpeedMenu() }
         add(R.string.phone_player_title_tracks, R.drawable.phone_player_tracks, "tracks") { showTracksMenu() }
         add(R.string.phone_player_title_quality, R.drawable.phone_player_quality, "quality") { showQualityMenu() }
@@ -5068,6 +5084,7 @@ class PhonePlayerActivity : Activity() {
     override fun onBackPressed() {
         if (pendingHostFront != null) return // already minimizing
         if (controlsLocked) { setControlsLocked(false); return }
+        if (portraitFullscreen && showWatchPage()) return
         if (loadingActions.visibility == View.VISIBLE) { finish(); return }
         if (inAppMiniPlayerEnabled && (showWatchPage() || minimizeWithMorph())) return
         if (controls.visibility == View.VISIBLE) { hideControls(); return }
@@ -5078,9 +5095,12 @@ class PhonePlayerActivity : Activity() {
 
     private fun showWatchPage(): Boolean {
         if (watchPage) return false
+        val wasPortraitFullscreen = portraitFullscreen
+        portraitFullscreen = false
         watchPage = true
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         updateOrientationLayout()
+        if (wasPortraitFullscreen) inflateQuickActions()
         return true
     }
 

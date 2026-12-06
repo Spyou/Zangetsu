@@ -138,8 +138,9 @@ PlayerPresentation? rotationPresentation({
   required Orientation? last,
   required Orientation current,
   required PlayerPresentation presentation,
+  bool portraitFullscreen = false,
 }) {
-  if (last == null || last == current) {
+  if (portraitFullscreen || last == null || last == current) {
     return null;
   }
   if (current == Orientation.landscape &&
@@ -802,7 +803,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           .receiveBroadcastStream()
           .listen(
             (turn) {
-              if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+              if (!mounted ||
+                  _isPortraitFullscreen ||
+                  ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
               _followSensor = true;
               // The observer only reports a settled posture (dead zone between),
               // so hold it until the next turn; opening all four sides lets the
@@ -831,6 +836,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// The saved orientation selects the opening layout; Auto follows rotation.
   PlayerPresentation _presentation = PlayerPresentation.fullscreen;
+
+  bool get _isPortraitFullscreen =>
+      _presentation == PlayerPresentation.fullscreen &&
+      _portraitMode &&
+      !_followSensor;
 
   /// Season filter for the watch-page episode list. Null = all seasons; a
   /// new episode resets it so the list always opens on what is playing.
@@ -941,13 +951,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _enterFullscreen({bool fromRotation = false}) {
+  void _enterFullscreen({bool fromRotation = false, bool portrait = false}) {
     _stopAmbientSampler();
     if (!fromRotation) _followSensor = false;
     _lastOrientation = MediaQuery.orientationOf(context);
     setState(() {
       _duration = _c.player.state.duration;
-      _portraitMode = false;
+      _portraitMode = portrait;
       _presentation = PlayerPresentation.fullscreen;
     });
     _applyPlayerSystemUi();
@@ -983,6 +993,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       last: _lastOrientation,
       current: current,
       presentation: _presentation,
+      portraitFullscreen: _isPortraitFullscreen,
     );
     _lastOrientation = current;
     if (next == PlayerPresentation.watchPage) {
@@ -3531,6 +3542,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _ControlsOverlay.showPlayerMorePanel(
       context: context,
       animatePortraitEntrance: true,
+      onFullscreen: () => _enterFullscreen(portrait: true),
       onInteract: _bumpControls,
       decoderLabel: _shortDecoder(_c.decoderMode),
       enhanceActive: sl<PlaybackPrefs>().videoShaderStyle != 'off',

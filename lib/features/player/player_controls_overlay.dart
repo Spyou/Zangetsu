@@ -137,6 +137,7 @@ class _ControlsOverlay extends StatelessWidget {
     required bool ambientActive,
     required VoidCallback onAmbientToggle,
     bool animatePortraitEntrance = false,
+    VoidCallback? onFullscreen,
   }) {
     final reduced = MediaQuery.disableAnimationsOf(context);
     onInteract();
@@ -202,6 +203,15 @@ class _ControlsOverlay extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (onFullscreen != null)
+                                  _MoreRow(
+                                    icon: Icons.fullscreen,
+                                    label: ctx.l10n.openingLayoutFullscreen,
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      onFullscreen();
+                                    },
+                                  ),
                                 _MoreRow(
                                   icon: Icons.memory_rounded,
                                   label: ctx.l10n.decoderColon(decoderLabel),
