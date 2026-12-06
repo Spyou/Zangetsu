@@ -2,7 +2,7 @@
 
 <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:FF4D57,100:1a1a2e&height=220&section=header&text=Zangetsu&fontSize=75&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Track.%20Search.%20Sync.%20Organize.&descAlignY=58&descSize=20" />
 
-<img src="assets/icon/app_icon.png" width="120" alt="Zangetsu" />
+<img src="assets/brand/zangetsu-logo-wide.png" width="420" alt="Zangetsu" />
 
 ### A modern, open-source app for anime, movies, manga & light novels — on Android, TV and iOS
 
@@ -21,8 +21,8 @@
 
 ![Platform](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Platform](https://img.shields.io/badge/Android_TV-FF4D57?style=for-the-badge&logo=youtube&logoColor=white)
-![Platform](https://img.shields.io/badge/Windows-Soon-0078D4?style=for-the-badge&logo=windows&logoColor=white)
-![Platform](https://img.shields.io/badge/iOS-Beta-000000?style=for-the-badge&logo=apple&logoColor=white)
+![Platform](https://img.shields.io/badge/Windows-Beta-0078D4?style=for-the-badge&logo=windows&logoColor=white)
+![Platform](https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![Flutter](https://img.shields.io/badge/Built%20with-Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)
 
@@ -64,14 +64,13 @@ It focuses on **discovery**, **tracking**, **syncing**, and **personal library m
 
 <div align="center">
 
-| 🎬 Watch | 📚 Read | 📈 Track | 🔄 Sync |
-|:---:|:---:|:---:|:---:|
+|        🎬 Watch        |       📚 Read        |      📈 Track      |    🔄 Sync     |
+| :--------------------: | :------------------: | :----------------: | :------------: |
 | Anime, movies & series | Manga & light novels | Progress & history | Across devices |
 
 </div>
 
 ---
-
 
 ## ⬇️ Download
 
@@ -79,12 +78,12 @@ Get the latest version from the **[GitHub Releases](https://github.com/Spyou/Zan
 
 <div align="center">
 
-| APK | Recommended for |
-|---|---|
-| 🟢 `Zangetsu-vX.Y.Z-arm64-v8a.apk` | Modern 64-bit Android devices — **Recommended** |
-| 🟡 `Zangetsu-vX.Y.Z-armeabi-v7a.apk` | Older 32-bit Android devices |
-| 🔵 `Zangetsu-vX.Y.Z-universal.apk` | Not sure which one to use? Works on everything, but larger |
-| 📺 `Zangetsu-vX.Y.Z-tv.apk` | Android TV devices |
+| APK                                  | Recommended for                                            |
+| ------------------------------------ | ---------------------------------------------------------- |
+| 🟢 `Zangetsu-vX.Y.Z-arm64-v8a.apk`   | Modern 64-bit Android devices — **Recommended**            |
+| 🟡 `Zangetsu-vX.Y.Z-armeabi-v7a.apk` | Older 32-bit Android devices                               |
+| 🔵 `Zangetsu-vX.Y.Z-universal.apk`   | Not sure which one to use? Works on everything, but larger |
+| 📺 `Zangetsu-vX.Y.Z-tv.apk`          | Android TV devices                                         |
 
 </div>
 
@@ -98,12 +97,12 @@ Get the latest version from the **[GitHub Releases](https://github.com/Spyou/Zan
 
 <div align="center">
 
-| Platform | Status |
-|---|:---:|
-| 🤖 Android | ✅ Available |
-| 📺 Android TV | ✅ Available |
-| 🍎 iOS | 🧪 Beta (TestFlight) |
-| 🪟 Windows | 🚧 In progress |
+| Platform      |             Status             |
+| ------------- | :----------------------------: |
+| 🤖 Android    |          ✅ Available          |
+| 📺 Android TV |          ✅ Available          |
+| 🍎 iOS        |  ✅ Available (TestFlight)   |
+| 🪟 Windows    |            🧪 Beta             |
 
 </div>
 
@@ -113,8 +112,8 @@ Get the latest version from the **[GitHub Releases](https://github.com/Spyou/Zan
 
 - [x] Android release
 - [x] Android TV release
-- [x] iOS beta
-- [ ] iOS release
+- [x] iOS release
+- [x] Windows beta
 - [ ] Windows release
 
 ---
@@ -231,7 +230,8 @@ Zangetsu is licensed under the **[GNU GPL-3.0](LICENSE)**. See the included lice
 <img src="assets/icon/app_icon.png" width="70" alt="Zangetsu"/>
 
 ### Zangetsu
-*Made with ❤️ for anime, movie & manga fans.*
+
+_Made with ❤️ for anime, movie & manga fans._
 
 <br/>
 
