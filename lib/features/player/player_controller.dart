@@ -25,6 +25,7 @@ import '../../core/models/episode.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/hls.dart';
+import '../../core/playback/link_warmup.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/source_health_store.dart';
 import '../../core/playback/filler_service.dart';
@@ -1235,6 +1236,10 @@ class PlayerCubit extends Cubit<PlayerState> {
                 .catchError((_) => <VideoSource>[]);
           } else {
             sl<SourceRepository>().prefetch(nextUrl, sourceId: sourceId);
+            if (sl<PlaybackPrefs>().cacheNextEpisodeEarly &&
+                !sl<AppMode>().isTv) {
+              unawaited(_warmNextLink(nextUrl));
+            }
           }
         }
       }),
@@ -3751,6 +3756,33 @@ class PlayerCubit extends Cubit<PlayerState> {
   // following episode's stream is already resolved when binge-advancing. Tracks
   // the index it fired for so it re-arms whenever the episode/index changes.
   int _prefetchedNextForIndex = -1;
+
+  /// Optional early start: once the next episode's links are in, send a tiny
+  /// request to the link Play will pick (same picker) so the server and DNS
+  /// are warm when it opens. Plain sources only; Stremio and Z Mode keep their
+  /// own path. Never changes what plays and never throws.
+  Future<void> _warmNextLink(String nextUrl) async {
+    try {
+      final sources = await sl<SourceRepository>().sources(
+        nextUrl,
+        sourceId: sourceId,
+        fast: true,
+      );
+      if (isClosed) return;
+      final target = LinkWarmup.targetFor(
+        pickDefault(
+          sources,
+          prefer: _activeCategory == 'dub' ? AudioKind.dub : AudioKind.sub,
+          preferQuality: _preferredQuality(),
+        ),
+      );
+      if (target == null) return;
+      final ok = await LinkWarmup.warm(target.url, target.headers);
+      debugPrint('[next-episode] early start ${ok ? "ready" : "skipped"}');
+    } catch (_) {
+      // Best effort: the next episode opens exactly as it would without this.
+    }
+  }
   List<SkipInterval> get currentSkips => _skips;
 
   /// Interval starts (ms) already auto-skipped for the current episode.
