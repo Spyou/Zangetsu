@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/core/models/video_source.dart';
+import 'package:watch_app/core/playback/source_selection.dart';
 import 'package:watch_app/core/provider/cloudstream_provider.dart';
 
 // CloudStream's `Qualities.Unknown` is the number 400, and its own UI renders
@@ -53,5 +55,24 @@ void main() {
       'https://x/a.m3u8',
       'magnet:?xt=urn:btih:abc',
     ]);
+  });
+
+  test('collapsed master manifest (quality 400 -> null) is selected by pickDefault', () {
+    final sources = cs.sourcesFromResult({
+      'sources': [
+        {
+          'url': 'https://cdn.test/v/master.m3u8',
+          'name': 'Vidstream-1 [Sub]',
+          'quality': 400,
+          'isM3u8': true,
+        },
+      ],
+      'subtitles': const [],
+    });
+    final chosen = pickDefault(sources);
+    expect(chosen, isNotNull);
+    expect(chosen!.url, 'https://cdn.test/v/master.m3u8');
+    expect(chosen.quality, isNull);
+    expect(chosen.container, SourceContainer.hls);
   });
 }

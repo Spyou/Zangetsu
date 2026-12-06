@@ -172,6 +172,7 @@ class PluginHost(private val context: Context) {
                 .addNetworkInterceptor(CfClearance.interceptor)
                 // Flags a challenge so the UI can offer a solve — see above.
                 .addNetworkInterceptor(cfChallengeInterceptor)
+                .addInterceptor(CloudStreamHlsFilter.responseCacheInterceptor)
             app.baseClient = Doh.apply(b, dnsChoice()).build()
             android.util.Log.i("PluginHost", "cs client ready, dns=${dnsChoice()}")
         }.onFailure {
@@ -1159,33 +1160,92 @@ class PluginHost(private val context: Context) {
      * such streams had no usable audio/video. For those links only, play through the
      * on-device proxy with the hook attached. Plugins without a hook are untouched.
      */
-    private fun playbackUrl(session: LinkSession, api: MainAPI?, el: ExtractorLink, headers: Map<String, String>): String {
-        if (api == null) return el.url
-        session.proxied[el]?.let { return it }
-        val hook = runCatching { api.getVideoInterceptor(el) }.getOrNull() ?: return el.url
-        val url = com.spyou.watch_app.ExternalStreamProxy.proxyUrl(el.url, headers, hook, onDevice = true)
-        session.proxied[el] = url
-        return url
+    private fun playbackUrl(
+        session: LinkSession,
+        api: MainAPI?,
+        el: ExtractorLink,
+        headers: Map<String, String>,
+    ): Pair<String, Boolean> {
+        session.proxied[el]?.let { cached ->
+            val cachedIsHls = el.isM3u8 ||
+                (!el.isDash && el.audioTracks.isNotEmpty() && cached.endsWith(".m3u8", ignoreCase = true))
+            return cached to cachedIsHls
+        }
+        val hook = api?.let { runCatching { it.getVideoInterceptor(el) }.getOrNull() }
+        val videoUrl = if (hook != null) {
+            com.spyou.watch_app.ExternalStreamProxy.proxyUrl(el.url, headers, hook, onDevice = true)
+        } else {
+            el.url
+        }
+        val finalUrl = if (!el.isDash && el.audioTracks.isNotEmpty()) {
+            val audioPairs = el.audioTracks.mapIndexed { i, af ->
+                val audioHdrs = af.headers?.takeIf { it.isNotEmpty() }
+                    ?.let { enrichLinkHeaders(af.url, el.referer, it) }
+                val audioUrl = if (hook != null || audioHdrs != null) {
+                    com.spyou.watch_app.ExternalStreamProxy.proxyUrl(
+                        af.url,
+                        audioHdrs ?: headers,
+                        hook,
+                        onDevice = true,
+                    )
+                } else {
+                    af.url
+                }
+                audioUrl to "Audio ${i + 1}"
+            }
+            com.spyou.watch_app.HlsAudioMaster.build(videoUrl, audioPairs)
+                ?.let { com.spyou.watch_app.ExternalStreamProxy.staticPlaylistUrl(it, onDevice = true) }
+                ?: videoUrl
+        } else {
+            videoUrl
+        }
+        if (finalUrl != el.url) {
+            session.proxied[el] = finalUrl
+        }
+        val isHls = el.isM3u8 || finalUrl != videoUrl
+        return finalUrl to isHls
     }
+
+    private fun probeMasterPlaylist(
+        url: String,
+        headers: Map<String, String>,
+    ): CloudStreamHlsFilter.MasterInfo? = runCatching {
+        val hb = okhttp3.Headers.Builder()
+        headers.forEach { (k, v) -> hb.add(k, v) }
+        val req = okhttp3.Request.Builder().url(url).headers(hb.build()).build()
+        val client = com.lagradost.cloudstream3.app.baseClient.newBuilder()
+            .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@runCatching null
+            val body = resp.body?.string() ?: return@runCatching null
+            CloudStreamHlsFilter.parseMaster(body, resp.request.url.toString())
+        }
+    }.getOrNull()
 
     /** Serialises a session's links + subtitles for the Flutter bridge. Shared by
      *  [loadLinks] and [polledLinks] so the two can never drift apart. */
-    private fun sessionResult(session: LinkSession, api: MainAPI?, done: Boolean): Map<String, Any?> =
-        mapOf(
-            "sources" to session.links.toList().map { el ->
+    private fun sessionResult(session: LinkSession, api: MainAPI?, done: Boolean): Map<String, Any?> {
+        val collapsed = CloudStreamHlsFilter.collapseLinks(session.links.toList()) { candidate ->
+            val hdrs = enrichLinkHeaders(candidate.url, candidate.referer, candidate.headers)
+            probeMasterPlaylist(candidate.url, hdrs)
+        }
+        return mapOf(
+            "sources" to collapsed.map { el ->
                 // ClearKey-DRM sources (DrmExtractorLink — e.g. CNC/PlayzTV live
                 // channels' CENC/DASH streams) carry a key id + key. mpv can't
                 // decrypt DRM, so pass them through and let Dart route the source
                 // to the native ExoPlayer player (which does clearkey natively).
                 val drm = el as? com.lagradost.cloudstream3.utils.DrmExtractorLink
                 val hdrs = enrichLinkHeaders(el.url, el.referer, el.headers)
+                val (url, isHls) = playbackUrl(session, api, el, hdrs)
                 mapOf(
-                    "url" to playbackUrl(session, api, el, hdrs),
+                    "url" to url,
                     "name" to el.name,
                     "referer" to el.referer,
                     "quality" to el.quality,
                     "headers" to hdrs,
-                    "isM3u8" to el.isM3u8,
+                    "isM3u8" to isHls,
                     "drmKid" to drm?.kid,
                     "drmKey" to drm?.key,
                 )
@@ -1196,6 +1256,7 @@ class PluginHost(private val context: Context) {
             // batch (today's behaviour) simply ignore it.
             "done" to done,
         )
+    }
 
     // A real browser UA for mpv, matching what CloudStream's OkHttp already sends.
     // mpv would otherwise fetch with ffmpeg's default UA, which anti-leech CDNs 403.

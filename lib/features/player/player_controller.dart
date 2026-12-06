@@ -2648,6 +2648,16 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// (independent of which source plays by default). Fire-and-forget; the menu
   /// appears once the master is fetched + parsed. Resets prior quality state.
   void _buildQualityMenu(int gen) {
+    unawaited(_probeQualityMenu(gen));
+  }
+
+  @visibleForTesting
+  Future<void> buildQualityMenuForTest() => _probeQualityMenu(_gen);
+
+  @visibleForTesting
+  VideoSource? get hlsMasterForTest => _hlsMaster;
+
+  Future<void> _probeQualityMenu(int gen) async {
     emit(state.copyWith(qualities: const [], activeQuality: () => null));
     _hlsMaster = null;
 
@@ -2663,51 +2673,79 @@ class PlayerCubit extends Cubit<PlayerState> {
         s.container != SourceContainer.torrent &&
         (s.drmKid == null || s.drmKid!.isEmpty);
 
-    VideoSource? tagged;
-    VideoSource? byUrl;
+    final active = state.active;
+    final seenUrls = <String>{};
+    final candidates = <({VideoSource source, bool sniff})>[];
+
+    void addCandidate(VideoSource s, {required bool sniff}) {
+      if (!playable(s)) return;
+      if (seenUrls.add(s.url)) {
+        candidates.add((source: s, sniff: sniff));
+      }
+    }
+
+    // Prefer the actively playing HLS source first so the quality menu tracks
+    // its ladder, then fall through remaining HLS mirrors if an earlier link
+    // turns out to be a single-variant media playlist.
+    if (active != null && active.container == SourceContainer.hls) {
+      addCandidate(active, sniff: false);
+    }
     for (final s in state.sources) {
-      if (!playable(s)) continue;
-      if (tagged == null && s.container == SourceContainer.hls) tagged = s;
-      if (byUrl == null && looksLikeHlsUrl(s.url)) byUrl = s;
+      if (s.container == SourceContainer.hls) {
+        addCandidate(s, sniff: false);
+      }
+    }
+    if (active != null && looksLikeHlsUrl(active.url)) {
+      addCandidate(active, sniff: false);
+    }
+    for (final s in state.sources) {
+      if (looksLikeHlsUrl(s.url)) {
+        addCandidate(s, sniff: false);
+      }
     }
     // Last resort: whatever is actually playing. Sniffed, so a non-playlist
     // costs one ranged request and is dropped.
-    final active = state.active;
-    final guess = (active != null && playable(active))
-        ? active
-        : state.sources.where(playable).firstOrNull;
+    if (candidates.isEmpty) {
+      final guess = (active != null && playable(active))
+          ? active
+          : state.sources.where(playable).firstOrNull;
+      if (guess != null) addCandidate(guess, sniff: true);
+    }
+    if (candidates.isEmpty) return;
 
-    final candidate = tagged ?? byUrl ?? guess;
-    if (candidate == null) return;
-    _hlsMaster = candidate;
-    // Only the last rung is a guess; the first two are known playlists and
-    // keep issuing exactly the request they always did.
-    final sniff = tagged == null && byUrl == null;
-    // Once per episode open. Kept because this line (plus the status below)
-    // is what identified a DASH stream being fed to an HLS-only parser —
-    // reading the code twice had produced two wrong answers.
-    debugPrint(
-      '[quality] candidate=${candidate.label ?? candidate.url} '
-      'container=${candidate.container.name} sniff=$sniff',
-    );
-    fetchHlsVariants(candidate.url, candidate.headers, _dio, sniff: sniff).then(
-      (vs) {
-        debugPrint(
-          '[quality] variants=${vs.length} '
-          '${vs.map((v) => v.quality).join(",")}',
-        );
-        if (gen == _gen && vs.length > 1) {
-          emit(state.copyWith(qualities: vs));
-          // Variants arrive async (after the initial open), so re-apply the
-          // default-quality pref now that the HLS ladder is known.
-          _applyDefaultQuality();
-        } else if (vs.length <= 1) {
-          // Not a ladder after all — don't leave a non-HLS source pinned as the
-          // master, or selectQuality would reopen the wrong thing.
-          if (gen == _gen && sniff) _hlsMaster = null;
-        }
-      },
-    );
+    for (final entry in candidates) {
+      if (gen != _gen || isClosed) return;
+      final candidate = entry.source;
+      // Once per candidate. Kept because this line (plus the status below)
+      // is what identified a DASH stream being fed to an HLS-only parser —
+      // reading the code twice had produced two wrong answers.
+      debugPrint(
+        '[quality] candidate=${candidate.label ?? candidate.url} '
+        'container=${candidate.container.name} sniff=${entry.sniff}',
+      );
+      final vs = await fetchHlsVariants(
+        candidate.url,
+        candidate.headers,
+        _dio,
+        sniff: entry.sniff,
+      );
+      debugPrint(
+        '[quality] variants=${vs.length} '
+        '${vs.map((v) => v.quality).join(",")}',
+      );
+      if (gen != _gen || isClosed) return;
+      if (vs.length > 1) {
+        _hlsMaster = candidate;
+        emit(state.copyWith(qualities: vs));
+        // Variants arrive async (after the initial open), so re-apply the
+        // default-quality pref now that the HLS ladder is known.
+        _applyDefaultQuality();
+        return;
+      }
+    }
+    // No candidate exposed a multi-variant ladder — keep _hlsMaster cleared so
+    // selectQuality never reopens a single-variant media playlist.
+    if (gen == _gen && !isClosed) _hlsMaster = null;
   }
 
   /// Switch the HLS resolution. [v] == null → Auto (highest); otherwise the

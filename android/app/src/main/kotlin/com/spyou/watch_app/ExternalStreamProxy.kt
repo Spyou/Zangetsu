@@ -39,6 +39,7 @@ object ExternalStreamProxy {
         // A plugin's own request hook (CloudStream getVideoInterceptor): decrypts
         // scrambled segments, fixes key URLs. Null for every normal stream.
         val interceptor: Interceptor? = null,
+        val staticBody: String? = null,
     ) {
         val http: OkHttpClient by lazy {
             if (interceptor == null) client else client.newBuilder().addInterceptor(interceptor).build()
@@ -100,6 +101,17 @@ object ExternalStreamProxy {
         return loopback.replaceFirst("127.0.0.1", ip)
     }
 
+    /** Serves a synthesized HLS manifest [body] from a local URL ending in `.m3u8`. */
+    fun staticPlaylistUrl(body: String, onDevice: Boolean = true): String {
+        ensureStarted()
+        val token = UUID.randomUUID().toString().replace("-", "")
+        sessions[token] = Session("", emptyMap(), staticBody = body)
+        val loopback = "http://127.0.0.1:${server!!.listeningPort}/s/$token.m3u8"
+        if (onDevice) return loopback
+        val ip = LanAddress.ipv4() ?: return loopback
+        return loopback.replaceFirst("127.0.0.1", ip)
+    }
+
     /** Canonical loopback form used inside rewritten playlists / the cache.
      *  [advertiseForRequest] swaps the host to match how the client reached us. */
     private fun register(url: String, headers: Map<String, String>, interceptor: Interceptor? = null): String {
@@ -140,6 +152,13 @@ object ExternalStreamProxy {
             ?: return NanoHTTPD.newFixedLengthResponse(
                 NanoHTTPD.Response.Status.NOT_FOUND, "text/plain", "unknown token",
             )
+        ps.staticBody?.let { staticBody ->
+            return NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.OK,
+                "application/vnd.apple.mpegurl",
+                advertiseForRequest(staticBody, httpSession),
+            )
+        }
 
         val urlPathEarly = ps.url.substringBefore("?")
         if (urlPathEarly.endsWith(".m3u8") || urlPathEarly.endsWith(".m3u")) {
