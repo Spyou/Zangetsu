@@ -30,73 +30,68 @@ class _AdjustHud extends StatelessWidget {
     // The track fill maps the full range onto 0..1 — volume is half-full at 100%.
     final fill = value.clamp(0.0, 1.0);
     final tint = boosted ? Colors.red : Colors.white;
-    // Same translucent-black capsule as the transport discs and the bottom
-    // chips — this was the last piece of the player still on its own look
-    // (a near-opaque 0.78 slab with a glowing fill).
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Percentage on top. Tabular digits matter more here than anywhere
-            // else in the player: this number changes continuously under your
-            // thumb, and proportional figures make it jitter the whole way.
-            Text(
-              '$pct%',
-              style: AppText.caption.copyWith(
-                color: tint,
-                fontWeight: FontWeight.w600,
-                fontSize: 12.5,
-                height: 1.1,
-                letterSpacing: 0.3,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+    // No background: just the percent, the rail and the icon floating on the
+    // video, like the Android player. A soft shadow keeps them readable on a
+    // bright picture.
+    const shadow = [Shadow(blurRadius: 8, color: Color(0xCC000000))];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Percentage on top. Tabular digits matter more here than anywhere
+          // else in the player: this number changes continuously under your
+          // thumb, and proportional figures make it jitter the whole way.
+          Text(
+            '$pct%',
+            style: AppText.caption.copyWith(
+              color: tint,
+              fontWeight: FontWeight.w600,
+              fontSize: 12.5,
+              height: 1.1,
+              letterSpacing: 0.3,
+              shadows: shadow,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            const SizedBox(height: 10),
-            // Vertical fill track (bottom-anchored). Accent, matching the seek
-            // bar's played portion — but no glow: nothing else in the player
-            // glows any more, and it was the loudest thing on screen.
-            SizedBox(
-              width: 6,
-              height: 118,
-              child: Stack(
-                children: [
-                  Positioned.fill(
+          ),
+          const SizedBox(height: 10),
+          // Vertical fill track (bottom-anchored). Accent, matching the seek
+          // bar's played portion.
+          SizedBox(
+            width: 6,
+            height: 118,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.30),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: AnimatedFractionallySizedBox(
+                    duration: const Duration(milliseconds: 120),
+                    curve: Curves.easeOut,
+                    heightFactor: fill,
+                    widthFactor: 1,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
+                        color: fillColor,
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: AnimatedFractionallySizedBox(
-                      duration: const Duration(milliseconds: 120),
-                      curve: Curves.easeOut,
-                      heightFactor: fill,
-                      widthFactor: 1,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: fillColor,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            // Icon at the bottom.
-            Icon(_icon, color: tint, size: 20),
-          ],
-        ),
+          ),
+          const SizedBox(height: 10),
+          // Icon at the bottom.
+          Icon(_icon, color: tint, size: 20, shadows: shadow),
+        ],
       ),
     );
   }

@@ -200,9 +200,12 @@ class PhonePlayerActivity : Activity() {
             hudPill.visibility = View.GONE
             seekBubble.visibility = View.GONE
         }
+    // Brightness / volume indicator: a bare vertical rail on the side opposite the
+    // swiping finger (brightness right, volume left), no background.
     private lateinit var hudPill: LinearLayout
-    private lateinit var hudBar: ProgressBar
+    private lateinit var hudBar: HudRailView
     private lateinit var hudLabel: TextView
+    private lateinit var hudIcon: android.widget.ImageView
     private lateinit var seekBubble: TextView
     private lateinit var holdSpeedBadge: TextView
     private lateinit var rotationPullHint: LinearLayout
@@ -3725,43 +3728,42 @@ class PhonePlayerActivity : Activity() {
 
         hudPill =
             LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pill()
-                setPadding(
-                    (14 * density).toInt(),
-                    (10 * density).toInt(),
-                    (14 * density).toInt(),
-                    (10 * density).toInt(),
-                )
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                // Same breathing room around the rail as the mpv player.
+                setPadding((12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt())
                 visibility = View.GONE
             }
         hudLabel =
             TextView(this).apply {
-                setTextColor(0xFFF9F4F5L.toInt())
-                textSize = 13f
-                typeface = android.graphics.Typeface.MONOSPACE
-                minWidth = (64 * density).toInt()
+                setTextColor(0xFFFFFFFFL.toInt())
+                textSize = 12.5f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setShadowLayer(8f * density, 0f, 0f, 0xCC000000L.toInt())
             }
         hudBar =
-            ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
+            HudRailView(this, 0xFFFF4D57L.toInt()).apply {
                 layoutParams =
-                    LinearLayout.LayoutParams((110 * density).toInt(), (4 * density).toInt()).apply {
-                        marginStart = (10 * density).toInt()
+                    LinearLayout.LayoutParams((6 * density).toInt(), (118 * density).toInt()).apply {
+                        topMargin = (10 * density).toInt()
+                        bottomMargin = (10 * density).toInt()
                     }
-                progressTintList = ColorStateList.valueOf(0xFFFF4D57L.toInt())
-                progressBackgroundTintList = ColorStateList.valueOf(0x40FFFFFFL.toInt())
+            }
+        hudIcon =
+            android.widget.ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams((20 * density).toInt(), (20 * density).toInt())
+                setColorFilter(0xFFFFFFFFL.toInt())
             }
         hudPill.addView(hudLabel)
         hudPill.addView(hudBar)
+        hudPill.addView(hudIcon)
         root.addView(
             hudPill,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            ).apply { topMargin = (72 * density).toInt() },
+                Gravity.CENTER_VERTICAL or Gravity.END,
+            ),
         )
 
         seekBubble =
@@ -3947,16 +3949,31 @@ class PhonePlayerActivity : Activity() {
                     val dx = ev.x - downX
                     val dy = ev.y - downY
                     val slop = 24f * resources.displayMetrics.density
-                    if (kotlin.math.max(kotlin.math.abs(dx), kotlin.math.abs(dy)) > slop) {
+                    val adx = kotlin.math.abs(dx)
+                    val ady = kotlin.math.abs(dy)
+                    // A swipe has to be clearly along one axis (and a vertical one
+                    // has to travel a little way) before it takes over, so a
+                    // sloppy diagonal thumb move does neither.
+                    val horizontal = adx > slop && adx > ady * PhoneGestureMath.DOMINANCE_RATIO
+                    val vertical = ady > kotlin.math.max(slop, vHeight() * PhoneGestureMath.VERTICAL_START_FRACTION) &&
+                        ady > adx * PhoneGestureMath.DOMINANCE_RATIO
+                    if (horizontal || vertical) {
                         gestureMode = when {
-                            kotlin.math.abs(dx) > kotlin.math.abs(dy) -> 1
+                            horizontal -> 1
                             singleFingerRotation &&
                                 resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
                                 downX >= v.width / 3f && downX <= v.width * 2 / 3f -> 3
                             else -> 2
                         }
-                        if (gestureMode == 1) startHSeek()
-                        if (gestureMode == 2) startVSlide(ev.x)
+                        if (gestureMode == 1 || gestureMode == 2) {
+                            // Count from where the swipe was recognised, not from the
+                            // touch-down: the slop travelled to get here would otherwise
+                            // show up as an instant jump in time, brightness or volume.
+                            val startX = downX
+                            downX = ev.x
+                            downY = ev.y
+                            if (gestureMode == 1) startHSeek() else startVSlide(startX)
+                        }
                     }
                 } else if (gestureMode == 1) {
                     updateHSeek(ev.x)
@@ -4264,7 +4281,7 @@ class PhonePlayerActivity : Activity() {
         handler.postDelayed(resetDbl, 800L)
     }
 
-    // ── Horizontal scrub: full width maps to the whole duration ────────────
+    // ── Horizontal scrub: full width maps to a minute or a few (PhoneGestureMath) ──
     private fun startHSeek() {
         val p = player ?: return
         if (p.duration <= 0 || liveStream) {
@@ -4281,8 +4298,7 @@ class PhonePlayerActivity : Activity() {
         val p = player ?: return
         val d = p.duration
         if (d <= 0) return
-        val perPx = d.toFloat() / vWidth()
-        hSeekTarget = (hSeekBase + (x - downX) * perPx).toLong().coerceIn(0L, d)
+        hSeekTarget = PhoneGestureMath.scrubTargetMs(hSeekBase, x - downX, vWidth(), d)
         updateSeekBubble()
     }
 
@@ -4307,6 +4323,21 @@ class PhonePlayerActivity : Activity() {
             return
         }
         vIsBrightness = x < w / 2f
+        // The rail goes on the side away from the finger: brightness (swiped on
+        // the left) shows on the right, volume (swiped on the right) on the left.
+        // Placed like the mpv player's rail: 88% of the way from the centre to the
+        // edge, which leaves 6% of the free width between the rail and the edge.
+        val hudLp = hudPill.layoutParams as FrameLayout.LayoutParams
+        hudLp.gravity = Gravity.CENTER_VERTICAL or (if (vIsBrightness) Gravity.END else Gravity.START)
+        val edge = (0.06f * (w - dp(62))).toInt().coerceAtLeast(dp(16))
+        hudLp.marginStart = edge
+        hudLp.marginEnd = edge
+        // Start/end margins only take effect once the params are set again (a
+        // plain requestLayout kept the first swipe at the edge), so set the left
+        // and right ones directly and hand the params back to the view.
+        hudLp.leftMargin = edge
+        hudLp.rightMargin = edge
+        hudPill.layoutParams = hudLp
         lastHudPct = -1
         vStart =
             if (vIsBrightness) {
@@ -4328,9 +4359,9 @@ class PhonePlayerActivity : Activity() {
     private fun updateVSlide(y: Float) {
         val h = vHeight()
         if (h <= 0) return
-        // Drag up (negative delta) raises the value; ~70% of the height spans
-        // the full range, same feel as the MPV player.
-        val v = (vStart + (downY - y) / (h * 0.7f)).coerceIn(0f, 1f)
+        // Drag up raises the value; the whole height spans the full range, so
+        // each step of the finger is a small, controllable change.
+        val v = PhoneGestureMath.slideValue(vStart, downY - y, h)
         if (vIsBrightness) {
             val lp = window.attributes
             lp.screenBrightness = v
@@ -4344,8 +4375,15 @@ class PhonePlayerActivity : Activity() {
             )
         }
         val pct = Math.round(v * 100)
-        hudLabel.text = (if (vIsBrightness) "☀ " else "♫ ") + "$pct%"
+        hudLabel.text = "$pct%"
         hudBar.progress = pct
+        hudIcon.setImageResource(
+            when {
+                vIsBrightness -> R.drawable.hud_brightness
+                pct == 0 -> R.drawable.hud_volume_off
+                else -> R.drawable.hud_volume
+            },
+        )
         hudPill.visibility = View.VISIBLE
         // Haptic tick on the landmarks, like the MPV player.
         val marks = if (vIsBrightness) intArrayOf(0, 50, 100) else intArrayOf(0, 100)

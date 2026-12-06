@@ -77,6 +77,7 @@ import '../settings/settings_screen.dart';
 import '../companion/companion_settings_screen.dart';
 import '../companion/remote_session.dart';
 import '../companion/tv_remote_settings.dart';
+import 'gesture_math.dart';
 import 'next_up_helpers.dart';
 import 'next_up_pill.dart';
 import 'player_controller.dart';
@@ -2558,7 +2559,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_gesturesEnabled || _pinching) return;
     final h = MediaQuery.of(context).size.height;
     // Drag up (negative delta) increases the value.
-    _dragValue = (_dragValue - d.primaryDelta! / (h * 0.7)).clamp(0.0, 1.0);
+    _dragValue =
+        (_dragValue +
+                slideDelta(
+                  -d.primaryDelta!,
+                  h,
+                  _dragIsBrightness
+                      ? brightnessSlideHeights
+                      : volumeSlideHeights,
+                ))
+            .clamp(0.0, 1.0);
     if (_dragIsBrightness) {
       ScreenBrightness.instance
           .setApplicationScreenBrightness(_dragValue)
@@ -2620,10 +2630,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _onHDragUpdate(DragUpdateDetails d) {
     if (!_hSeeking || _pinching) return;
     final w = MediaQuery.of(context).size.width;
-    // Map the full screen width to the whole duration, so a partial swipe can
-    // reach anywhere (e.g. 7s → 20min) — like scrubbing the whole bar.
-    final perPx = _duration.inMilliseconds / w;
-    final deltaMs = (d.primaryDelta! * perPx).round();
+    // Full width is a minute or a few (see gesture_math.dart), so a swipe is a
+    // fine move; the seek bar is for long jumps.
+    final deltaMs = scrubDeltaMs(d.primaryDelta!, w, _duration.inMilliseconds);
     var t = _hSeekTarget.inMilliseconds + deltaMs;
     t = t.clamp(0, _duration.inMilliseconds);
     setState(() => _hSeekTarget = Duration(milliseconds: t));
