@@ -3019,5 +3019,9 @@
 	"nextUpHeader": "BERIKUTNYA · {seconds}d",
 	"nextUpEpisodePrefix": "Ep {number}",
 	"nextEpisodeCountdown": "Hitung mundur Episode Berikutnya",
-	"showNextEpisodePopup": "Tampilkan popup Episode Berikutnya"
+	"showNextEpisodePopup": "Tampilkan popup Episode Berikutnya",
+	"remainingMinutesLeft": "sisa {minutes}m",
+	"remainingHoursMinutesLeft": "sisa {hours}j {minutes}m",
+	"remainingHoursLeft": "sisa {hours}j",
+	"continueSeasonEpisode": "S{season} E{episode}"
 }

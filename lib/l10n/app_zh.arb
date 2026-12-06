@@ -2867,5 +2867,9 @@
 	"nextUpHeader": "即将播放 · {seconds}秒",
 	"nextUpEpisodePrefix": "第{number}集",
 	"nextEpisodeCountdown": "下一集倒计时",
-	"showNextEpisodePopup": "显示下一集弹窗"
+	"showNextEpisodePopup": "显示下一集弹窗",
+	"remainingMinutesLeft": "剩余 {minutes} 分钟",
+	"remainingHoursMinutesLeft": "剩余 {hours} 小时 {minutes} 分钟",
+	"remainingHoursLeft": "剩余 {hours} 小时",
+	"continueSeasonEpisode": "第{season}季 第{episode}集"
 }

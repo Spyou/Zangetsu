@@ -891,5 +891,9 @@
   "ttsStartingVoice": "Starting voice…",
   "ttsDownloadingPercent": "Downloading {percent}%",
   "ttsNames": "Names",
-  "ttsReader": "Reader"
+  "ttsReader": "Reader",
+  "remainingMinutesLeft": "{minutes}m left",
+  "remainingHoursMinutesLeft": "{hours}h {minutes}m left",
+  "remainingHoursLeft": "{hours}h left",
+  "continueSeasonEpisode": "S{season} E{episode}"
 }

@@ -5992,6 +5992,26 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get showNextEpisodePopupDescription =>
       'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return '剩余 $minutes 分钟';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return '剩余 $hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return '剩余 $hours 小时';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return '第$season季 第$episode集';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -10756,4 +10776,24 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get showNextEpisodePopup => '顯示下一集彈窗';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return '剩餘 $minutes 分鐘';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return '剩餘 $hours 小時 $minutes 分鐘';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return '剩餘 $hours 小時';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return '第$season季 第$episode集';
+  }
 }
