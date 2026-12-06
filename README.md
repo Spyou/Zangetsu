@@ -28,6 +28,10 @@
 
 <br/>
 
+<a href="https://trendshift.io/repositories/62725" target="_blank"><img src="https://trendshift.io/api/badge/repositories/62725" alt="Spyou%2FZangetsu | Trendshift" width="250" height="55"/></a>
+
+<br/>
+
 <a href="https://github.com/Spyou/Zangetsu/releases/latest">
   <img src="https://img.shields.io/badge/⬇️_DOWNLOAD_ZANGETSU-FF4D57?style=for-the-badge&logo=android&logoColor=white&labelColor=1a1a2e" alt="Download Zangetsu" height="42"/>
 </a>
