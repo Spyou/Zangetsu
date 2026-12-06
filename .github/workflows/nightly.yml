@@ -1,24 +1,55 @@
-name: Nightly debug build
+name: Zangetsu Nightly ARM64 Release
 
 on:
   schedule:
-    # 08:30 UTC = 2:00pm IST (GitHub cron is always UTC).
-    - cron: "30 8 * * *"
+    - cron: "45 8 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: nightly-debug
+  group: nightly-arm64-release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
+    name: Build Nightly ARM64 Release
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore Nightly signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NIGHTLY_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NIGHTLY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.NIGHTLY_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NIGHTLY_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
+
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 --decode > android/zangetsu-nightly.jks
+
+          test -s android/zangetsu-nightly.jks
+
+          cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=../zangetsu-nightly.jks
+          EOF
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -33,21 +64,82 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Install dependencies and generate l10n
+        run: |
+          flutter pub get
+          flutter gen-l10n
 
-      - name: Build debug APK
-        # The proprietary Discord SDK is gitignored, so CI builds without it.
-        # ZANGETSU_NIGHTLY gives it its own package (.nightly) + launcher name
-        # so it installs alongside release instead of "updating" it.
+      - name: Resolve Nightly version from pubspec.yaml
+        id: version
+        run: |
+          set -euo pipefail
+          RAW_VER="$(grep -E '^version:' pubspec.yaml | head -n 1 | awk '{print $2}' | tr -d '"\r')"
+          BUILD_NAME="${RAW_VER%%+*}"
+          BASE_CODE="${RAW_VER##*+}"
+          if [ -z "$BUILD_NAME" ] || [ -z "$BASE_CODE" ] || ! [[ "$BASE_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid pubspec.yaml version format: $RAW_VER"
+            exit 1
+          fi
+          BUILD_NUMBER=$((BASE_CODE + ${{ github.run_number }}))
+          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Resolved Nightly version: $BUILD_NAME ($BUILD_NUMBER) from $RAW_VER"
+
+      - name: Build ARM64 Nightly Release
         env:
           ZANGETSU_NO_DISCORD: "1"
           ZANGETSU_NIGHTLY: "1"
-        run: flutter build apk --debug
+        run: |
+          flutter build apk \
+            --release \
+            --target-platform android-arm64 \
+            --build-name "${{ steps.version.outputs.build_name }}" \
+            --build-number "${{ steps.version.outputs.build_number }}"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Verify APK signature and identity
+        run: |
+          set -euo pipefail
+
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" \
+            -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" \
+            -type f -name aapt | sort -V | tail -n 1)"
+
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -E "^package: name='com\.spyou\.watch_app\.nightly'"
+          echo "$BADGING" | grep -F "application-label:'Zangetsu Nightly'"
+
+          echo "APK signature and identity verification passed."
+          echo "APK size: $(du -h "$APK" | cut -f1)"
+          sha256sum "$APK"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f android/key.properties
+          rm -f android/zangetsu-nightly.jks
+
+      - name: Generate GitHub build attestation
+        uses: actions/attest-build-provenance@v2
         with:
-          name: zangetsu-nightly
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
+          subject-path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish Nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly-${{ github.ref_name }}-${{ github.run_number }}
+          name: Zangetsu Nightly ARM64 #${{ github.run_number }} (${{ steps.version.outputs.build_name }}+${{ steps.version.outputs.build_number }})
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
