@@ -1,8 +1,12 @@
 <div align="center">
 
-<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:FF4D57,100:1a1a2e&height=220&section=header&text=Zangetsu&fontSize=75&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Track.%20Search.%20Sync.%20Organize.&descAlignY=58&descSize=20" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/zangetsu-logo-for-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/zangetsu-logo-for-light.png">
+  <img src="assets/brand/zangetsu-logo-for-light.png" width="470" alt="Zangetsu" />
+</picture>
 
-<img src="assets/brand/zangetsu-logo-wide.png" width="420" alt="Zangetsu" />
+**Track. Search. Sync. Organize.**
 
 ### A modern, open-source app for anime, movies, manga & light novels — on Android, TV and iOS
 
