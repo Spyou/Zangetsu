@@ -29,6 +29,7 @@ class PlayerWatchPage extends StatefulWidget {
     super.key,
     required this.video,
     this.skipOverlay,
+    this.nextUpOverlay,
     this.edgeToEdge = false,
     required this.header,
     this.coverHeaders,
@@ -91,6 +92,9 @@ class PlayerWatchPage extends StatefulWidget {
   /// The one video surface, built by the parent. This page only sizes it.
   final Widget video;
   final Widget Function(bool controlsVisible)? skipOverlay;
+
+  /// The Up Next pill, bottom-left over the video (null or empty most of the time).
+  final Widget Function(bool controlsVisible)? nextUpOverlay;
   final bool edgeToEdge;
   final WatchPageHeader header;
   final Map<String, String>? coverHeaders;
@@ -1142,6 +1146,12 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                 PositionedDirectional(
                   end: 12,
                   bottom: 48,
+                  child: overlay(_controlsVisible),
+                ),
+              if (widget.nextUpOverlay case final overlay?)
+                PositionedDirectional(
+                  start: 12,
+                  bottom: _controlsVisible ? 56 : 12,
                   child: overlay(_controlsVisible),
                 ),
               Positioned(left: 0, right: 0, bottom: 0, child: _seekRow()),

@@ -2953,23 +2953,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final thumb = (next?.thumbnail?.trim().isNotEmpty ?? false)
         ? next!.thumbnail!.trim()
         : (widget.cover ?? '');
-    return Positioned(
-      left: 16,
-      bottom: _controlsVisible ? 110 : 24,
-      child: SafeArea(
-        child: NextUpPill(
-          remainingMs: _pillRemainingMs,
-          totalMs: _pillTotalMs,
-          header: l10n.nextUpHeader,
-          title: name.isEmpty ? prefix : '$prefix · $name',
-          thumbUrl: thumb,
-          thumbHeaders: widget.coverHeaders,
-          onPlay: _playFromPill,
-          onDismiss: _dismissNextUpPill,
-        ),
-      ),
+    return NextUpPill(
+      remainingMs: _pillRemainingMs,
+      totalMs: _pillTotalMs,
+      header: l10n.nextUpHeader,
+      title: name.isEmpty ? prefix : '$prefix · $name',
+      thumbUrl: thumb,
+      thumbHeaders: widget.coverHeaders,
+      onPlay: _playFromPill,
+      onDismiss: _dismissNextUpPill,
     );
   }
+
+  /// Full-screen layout: bottom-left, above the control bar when it is up.
+  Widget _buildNextUpPillFullscreen() => Positioned(
+    left: 16,
+    bottom: _controlsVisible ? 110 : 24,
+    child: SafeArea(child: _buildNextUpPill()),
+  );
 
   void _playUpNext() {
     _upNextTimer?.cancel();
@@ -3836,6 +3837,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ) ??
                   const SizedBox.shrink(),
             ),
+      nextUpOverlay: (_) => _pillShown && !_upNext && !_locked
+          ? _buildNextUpPill()
+          : const SizedBox.shrink(),
       edgeToEdge: prefs.portraitVideoEdgeToEdge,
       header: header,
       isMovie: widget.isMovie,
@@ -5276,7 +5280,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
                   // 7. Up-next card (auto-advance countdown).
                   if (_upNext) _buildUpNextCard(),
-                  if (_pillShown && !_upNext && !_locked) _buildNextUpPill(),
+                  if (_pillShown && !_upNext && !_locked)
+                    _buildNextUpPillFullscreen(),
 
                   // 8. In-room chat panel — slides in from the right when _chatOpen.
                   // Gated on an active room; collapsed when leaving.
