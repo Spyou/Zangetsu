@@ -10,7 +10,10 @@ part of 'settings_screen.dart';
 /// [PlaybackPrefs] singleton; rebuilds after each change so the value
 /// subtitles stay current.
 class PlaybackSettingsScreen extends StatefulWidget {
-  const PlaybackSettingsScreen({super.key});
+  const PlaybackSettingsScreen({super.key, this.loadCacheInfo = true});
+
+  /// Skipped in widget tests where host `path_provider_linux` resolves `/tmp`.
+  final bool loadCacheInfo;
 
   @override
   State<PlaybackSettingsScreen> createState() => _PlaybackSettingsScreenState();
@@ -30,6 +33,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    if (!widget.loadCacheInfo) return;
     _loadCacheSize();
     ShaderPresets.refreshDownloaded().then((v) {
       if (mounted) setState(() => _shadersReady = v);
@@ -1177,6 +1181,17 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   value: _prefs.ambientPlayer,
                   onChanged: (v) async {
                     await _prefs.setAmbientPlayer(v);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              if (!sl<AppMode>().isTv)
+                SeekbarStylePicker(
+                  title: context.l10n.seekbarStyle,
+                  currentStyle: _prefs.seekbarStyle,
+                  wavyLabel: context.l10n.seekbarStyleWavy,
+                  normalLabel: context.l10n.seekbarStyleNormal,
+                  onChanged: (value) async {
+                    await _prefs.setSeekbarStyle(value);
                     if (mounted) setState(() {});
                   },
                 ),

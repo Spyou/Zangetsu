@@ -2871,5 +2871,8 @@
 	"remainingMinutesLeft": "剩餘 {minutes} 分鐘",
 	"remainingHoursMinutesLeft": "剩餘 {hours} 小時 {minutes} 分鐘",
 	"remainingHoursLeft": "剩餘 {hours} 小時",
-	"continueSeasonEpisode": "第{season}季 第{episode}集"
+	"continueSeasonEpisode": "第{season}季 第{episode}集",
+	"seekbarStyle": "進度條樣式",
+	"seekbarStyleWavy": "波浪",
+	"seekbarStyleNormal": "一般"
 }

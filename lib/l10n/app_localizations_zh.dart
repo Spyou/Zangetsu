@@ -6012,6 +6012,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return '第$season季 第$episode集';
   }
+
+  @override
+  String get seekbarStyle => '进度条样式';
+
+  @override
+  String get seekbarStyleWavy => '波浪';
+
+  @override
+  String get seekbarStyleNormal => '普通';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -10796,4 +10805,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String continueSeasonEpisode(int season, String episode) {
     return '第$season季 第$episode集';
   }
+
+  @override
+  String get seekbarStyle => '進度條樣式';
+
+  @override
+  String get seekbarStyleWavy => '波浪';
+
+  @override
+  String get seekbarStyleNormal => '一般';
 }

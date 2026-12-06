@@ -3413,5 +3413,8 @@
 				"type": "String"
 			}
 		}
-	}
+	},
+	"seekbarStyle": "Seekbar style",
+	"seekbarStyleWavy": "Wavy",
+	"seekbarStyleNormal": "Normal"
 }

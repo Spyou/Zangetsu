@@ -3023,5 +3023,8 @@
 	"remainingMinutesLeft": "متبقي {minutes} د",
 	"remainingHoursMinutesLeft": "متبقي {hours} س {minutes} د",
 	"remainingHoursLeft": "متبقي {hours} س",
-	"continueSeasonEpisode": "م{season} ح{episode}"
+	"continueSeasonEpisode": "م{season} ح{episode}",
+	"seekbarStyle": "نمط شريط التمرير",
+	"seekbarStyleWavy": "متموج",
+	"seekbarStyleNormal": "عادي"
 }

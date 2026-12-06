@@ -1330,4 +1330,24 @@ class PlaybackPrefs {
     'nextEpisodeCountdownSeconds',
     value.clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax),
   );
+
+  // ── Seekbar style ──────────────────────────────────────────────────────────
+  static const String seekbarStyleWavy = 'wavy';
+  static const String seekbarStyleNormal = 'normal';
+
+  /// Normalises stored or wire seekbar style values (`'wavy'` default, `'normal'`
+  /// or legacy `'default'` → `'normal'`).
+  static String normalizeSeekbarStyle(Object? raw) => switch (raw) {
+    seekbarStyleNormal || 'default' => seekbarStyleNormal,
+    _ => seekbarStyleWavy,
+  };
+
+  /// Active seekbar style across Android Native Player and Flutter MPV:
+  /// `'wavy'` (default) or `'normal'`.
+  String get seekbarStyle => Hive.isBoxOpen(boxName)
+      ? normalizeSeekbarStyle(_box.get('seekbarStyle'))
+      : seekbarStyleWavy;
+
+  Future<void> setSeekbarStyle(String value) =>
+      _box.put('seekbarStyle', normalizeSeekbarStyle(value));
 }

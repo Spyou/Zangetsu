@@ -203,7 +203,7 @@
 
             </LinearLayout>
 
-            <SeekBar
+            <com.spyou.watch_app.WavySeekBar
                 android:id="@+id/seek"
                 android:layoutDirection="ltr"
                 android:layout_width="match_parent"

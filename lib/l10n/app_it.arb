@@ -2871,5 +2871,8 @@
 	"remainingMinutesLeft": "{minutes}m rimasti",
 	"remainingHoursMinutesLeft": "{hours}h {minutes}m rimasti",
 	"remainingHoursLeft": "{hours}h rimaste",
-	"continueSeasonEpisode": "S{season} E{episode}"
+	"continueSeasonEpisode": "S{season} E{episode}",
+	"seekbarStyle": "Stile barra di avanzamento",
+	"seekbarStyleWavy": "Ondulato",
+	"seekbarStyleNormal": "Normale"
 }

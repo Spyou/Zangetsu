@@ -10701,6 +10701,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'S{season} E{episode}'**
   String continueSeasonEpisode(int season, String episode);
+
+  /// No description provided for @seekbarStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Seekbar style'**
+  String get seekbarStyle;
+
+  /// No description provided for @seekbarStyleWavy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wavy'**
+  String get seekbarStyleWavy;
+
+  /// No description provided for @seekbarStyleNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get seekbarStyleNormal;
 }
 
 class _AppLocalizationsDelegate

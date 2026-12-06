@@ -2871,5 +2871,8 @@
 	"remainingMinutesLeft": "quedan {minutes}m",
 	"remainingHoursMinutesLeft": "quedan {hours}h {minutes}m",
 	"remainingHoursLeft": "quedan {hours}h",
-	"continueSeasonEpisode": "S{season} E{episode}"
+	"continueSeasonEpisode": "S{season} E{episode}",
+	"seekbarStyle": "Estilo de la barra de progreso",
+	"seekbarStyleWavy": "Ondulado",
+	"seekbarStyleNormal": "Normal"
 }
