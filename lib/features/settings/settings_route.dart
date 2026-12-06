@@ -132,17 +132,27 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   SettingsContainerExpandRoute({
     required WidgetBuilder builder,
     this.originRect,
+    this.fromIcon = false,
     super.settings,
     super.maintainState,
     super.fullscreenDialog,
   }) : super(
-         transitionDuration: kSettingsTransitionDuration,
-         reverseTransitionDuration: kSettingsReverseTransitionDuration,
+         transitionDuration: fromIcon
+             ? const Duration(milliseconds: 180)
+             : kSettingsTransitionDuration,
+         reverseTransitionDuration: fromIcon
+             ? const Duration(milliseconds: 140)
+             : kSettingsReverseTransitionDuration,
          pageBuilder: (context, _, _) => builder(context),
        );
 
   /// Screen-space [Rect] of the tapped row that spawned this route.
   final Rect? originRect;
+
+  /// Small controls use a gentle scale and fade around their center.
+  final bool fromIcon;
+
+  static final _iconScale = Tween<double>(begin: 0.96, end: 1.0);
 
   bool get _reduceMotion {
     final context = navigator?.context;
@@ -158,7 +168,7 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
       _reduceMotion ? Duration.zero : super.reverseTransitionDuration;
 
   @override
-  AnimationController createAnimationController() => _reduceMotion
+  AnimationController createAnimationController() => _reduceMotion || fromIcon
       ? super.createAnimationController()
       : _SettingsSpringController(vsync: navigator!);
 
@@ -171,6 +181,21 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   ) {
     final content = MediaQuery.disableAnimationsOf(context)
         ? child
+        : fromIcon
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final size = constraints.biggest;
+              final origin = _clampOriginRect(originRect, size);
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  alignment: _originAlignmentFor(origin, size),
+                  scale: animation.drive(_iconScale),
+                  child: child,
+                ),
+              );
+            },
+          )
         : SettingsContainerForegroundTransition(
             animation: animation,
             originRect: originRect,
@@ -178,8 +203,7 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
           );
     if (Theme.of(context).platform != TargetPlatform.iOS) return content;
 
-    // Keep Cupertino's interactive edge gesture. The Cue animation supplies
-    // the visuals, so the Cupertino position animations stay at rest.
+    // Keep Cupertino’s edge gesture and let the Settings transition draw it.
     return CupertinoRouteTransitionMixin.buildPageTransitions<T>(
       this,
       context,
@@ -197,7 +221,7 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
     Widget? child,
   ) {
     if (child == null) return null;
-    if (MediaQuery.disableAnimationsOf(context)) return child;
+    if (fromIcon || MediaQuery.disableAnimationsOf(context)) return child;
     return SettingsContainerBackgroundTransition(
       progress: secondaryAnimation,
       originRect: originRect,

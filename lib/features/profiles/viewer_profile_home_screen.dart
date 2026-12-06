@@ -39,6 +39,7 @@ class ViewerProfileHomeScreen extends StatelessWidget {
     SettingsScreen.route(
       showBackButton: true,
       originRect: settingsNavigatorOriginRect(context),
+      fromIcon: true,
     ),
   );
 

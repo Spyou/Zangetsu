@@ -806,12 +806,23 @@ void main() {
             ModalRoute.of(tester.element(find.byType(SettingsScreen)))
                 as SettingsContainerExpandRoute<void>;
         expect(settingsRoute.originRect, expectedGearRect);
-        expect(_foregroundRect(tester), expectedGearRect);
+        expect(find.byType(SettingsContainerForegroundTransition), findsNothing);
 
         await tester.pump(const Duration(milliseconds: 70));
+        final entryScale = tester.widget<ScaleTransition>(
+          find.ancestor(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(ScaleTransition),
+          ),
+        );
+        expect(entryScale.scale.value, inExclusiveRange(0.96, 1.0));
+        final gearCenter = expectedGearRect.center;
         expect(
-          _foregroundRect(tester).height,
-          greaterThan(expectedGearRect.height),
+          entryScale.alignment,
+          Alignment(
+            2 * gearCenter.dx / overlayBox.size.width - 1,
+            2 * gearCenter.dy / overlayBox.size.height - 1,
+          ),
         );
 
         await tester.pumpAndSettle();
