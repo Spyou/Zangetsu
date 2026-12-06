@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "Retroceda dos veces: pulse atrás dos veces para salir.",
 	"closeConfirmAskLabel": "Confirmación de cierre: pregunte antes de irse.",
 	"closeConfirmExitImmediatelyLabel": "Cierre directo: salida inmediata",
-	"bufferSectionPrefetch": "Precarga de enlaces y caché previa"
+	"bufferSectionPrefetch": "Precarga de enlaces y caché previa",
+	"nextUpHeader": "A CONTINUACIÓN · {seconds}s",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"nextEpisodeCountdown": "Cuenta regresiva del siguiente episodio",
+	"showNextEpisodePopup": "Mostrar aviso de siguiente episodio"
 }

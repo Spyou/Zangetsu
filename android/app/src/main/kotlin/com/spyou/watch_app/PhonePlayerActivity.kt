@@ -265,6 +265,35 @@ class PhonePlayerActivity : Activity() {
     private var skipsRequested = false
     private val autoSkipped = mutableSetOf<Long>()
 
+    // Up Next card: a countdown pill near the end of an episode.
+    private lateinit var nextUpTheme: PhoneNextUpTheme
+    private lateinit var nextUpStrings: PhoneNextUpStrings
+    private lateinit var nextUpImages: PhoneWatchImages
+    private lateinit var nextUpCard: ViewGroup
+    private lateinit var nextUpThumb: android.widget.ImageView
+    private lateinit var nextUpHeaderText: TextView
+    private lateinit var nextUpTitleText: TextView
+    private lateinit var nextUpPlayBtn: android.widget.ImageButton
+    private lateinit var nextUpCancelBtn: android.widget.ImageButton
+    private lateinit var nextUpProgressBar: View
+    private var nextUpVisible = false
+    private var nextUpTargetIndex = -1
+    private var nextUpDismissedForEpisode = false
+    private var showNextPopup = true
+    private var nextCountdownSecs = 6
+    private var nextUpCountdownTotalMs = 6_000L
+    private var nextUpCountdownEndAtMs = 0L
+    private var episodeThumbs: Array<String> = emptyArray()
+    private var coverUrl = ""
+    private var nextUpLastTickMs = 0L
+    private var episodeNumbers: IntArray = IntArray(0)
+    private var episodeCleanTitles: Array<String> = emptyArray()
+    private val nextUpTick = object : Runnable {
+        override fun run() {
+            tickNextUpCountdown()
+        }
+    }
+
     private var currentIndex = 0
     // The selected episode can change while the previous stream is still loaded.
     private var loadedEpisodeIndex = 0
@@ -638,6 +667,7 @@ class PhonePlayerActivity : Activity() {
             marginEnd = dp(16)
             bottomMargin = dp(56)
         })
+        initNextUpCard(stage)
         loading = findViewById(R.id.loading)
         loadingOverlay = findViewById(R.id.loading_overlay)
         loadingBackdrop = findViewById(R.id.loading_backdrop)
@@ -702,6 +732,22 @@ class PhonePlayerActivity : Activity() {
         episodeCount = intent.getIntExtra(PhonePlayerIntent.EXTRA_EP_COUNT, 1)
         episodeLabels = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_LABELS) ?: emptyArray()
         autoplayNext = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AUTOPLAY_NEXT, true)
+        showNextPopup = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SHOW_NEXT_POPUP, true)
+        nextCountdownSecs = intent.getIntExtra(PhonePlayerIntent.EXTRA_NEXT_COUNTDOWN_SECS, 6).coerceIn(3, 30)
+        episodeThumbs = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_THUMBS) ?: emptyArray()
+        coverUrl = intent.getStringExtra(PhonePlayerIntent.EXTRA_COVER).orEmpty()
+        episodeNumbers = intent.getIntArrayExtra(PhonePlayerIntent.EXTRA_EP_NUMBERS) ?: IntArray(0)
+        episodeCleanTitles = intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_EP_CLEAN_TITLES) ?: emptyArray()
+        nextUpTheme = PhoneNextUpTheme.fromIntent(
+            intent,
+            intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT, getColor(R.color.phone_player_accent)),
+        )
+        nextUpStrings = PhoneNextUpStrings.fromIntent(intent)
+        nextUpImages = PhoneWatchImages(
+            this,
+            PhonePlayerIntent.headersFromArray(intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_COVER_HEADERS)),
+        )
+        styleNextUpCard()
         ambientEnabled = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
@@ -1265,6 +1311,9 @@ class PhonePlayerActivity : Activity() {
         if (locked) {
             restoreSpeedAfterHold()
             updateSegmentButton(null)
+            if (::nextUpCard.isInitialized) nextUpCard.visibility = View.GONE
+        } else if (::nextUpCard.isInitialized && nextUpVisible) {
+            nextUpCard.visibility = View.VISIBLE
         }
         controlsLocked = locked
         if (unlockControl == null) {
@@ -1353,6 +1402,217 @@ class PhonePlayerActivity : Activity() {
     /** dp→px for the appearance-only layout tweaks below. */
     private fun dp(value: Int) =
         (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun dpF(value: Float): Float = value * resources.displayMetrics.density
+
+    // ── Up Next card ───────────────────────────────────────────────────────
+
+    private fun initNextUpCard(stage: FrameLayout) {
+        val view = layoutInflater.inflate(R.layout.phone_next_up_popup, stage, false) as ViewGroup
+        nextUpCard = view
+        nextUpThumb = view.findViewById(R.id.next_up_thumb)
+        nextUpHeaderText = view.findViewById(R.id.next_up_header)
+        nextUpTitleText = view.findViewById(R.id.next_up_title)
+        nextUpPlayBtn = view.findViewById(R.id.next_up_play)
+        nextUpCancelBtn = view.findViewById(R.id.next_up_cancel)
+        nextUpProgressBar = view.findViewById(R.id.next_up_progress)
+
+        nextUpCard.clipToOutline = true
+        nextUpCard.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, v.height / 2f)
+            }
+        }
+        nextUpCard.elevation = dpF(6f)
+        nextUpThumb.clipToOutline = true
+        nextUpThumb.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setOval(0, 0, v.width, v.height)
+            }
+        }
+        nextUpProgressBar.pivotX = 0f
+
+        val playNow = View.OnClickListener {
+            val target = nextUpTargetIndex
+            if (uiAlive() && nextUpVisible && target >= 0) advanceFromNextUp(target)
+        }
+        nextUpPlayBtn.setOnClickListener(playNow)
+        nextUpCard.setOnClickListener(playNow)
+        nextUpCancelBtn.setOnClickListener {
+            if (uiAlive()) dismissNextUp()
+        }
+
+        stage.addView(
+            nextUpCard,
+            stage.indexOfChild(findViewById<View>(R.id.loading)),
+            FrameLayout.LayoutParams(dp(256), dp(60), Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = dp(44)
+                bottomMargin = dp(24)
+            },
+        )
+    }
+
+    private fun styleNextUpCard() {
+        if (!::nextUpCard.isInitialized) return
+        nextUpCard.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dpF(999f)
+            setColor(nextUpTheme.surfaceContainerHigh)
+            setStroke(dp(1), nextUpTheme.outlineVariant)
+        }
+        nextUpThumb.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.surfaceContainerHighest)
+        }
+        nextUpHeaderText.setTextColor(nextUpTheme.primary)
+        nextUpTitleText.setTextColor(nextUpTheme.onSurface)
+        nextUpProgressBar.setBackgroundColor(nextUpTheme.primary)
+        nextUpPlayBtn.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.primary)
+        }
+        nextUpPlayBtn.imageTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
+        nextUpCancelBtn.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(nextUpTheme.surfaceContainerHighest)
+            setStroke(dp(1), nextUpTheme.outlineVariant)
+        }
+        nextUpCancelBtn.imageTintList = ColorStateList.valueOf(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(nextUpTheme.onSurface, 210),
+        )
+    }
+
+    /** Sits above the controls when they are up, and in the corner when they are not. */
+    private fun updateNextUpPlacement(animate: Boolean) {
+        if (!::nextUpCard.isInitialized) return
+        val stage = findViewById<View>(R.id.player_root) ?: return
+        val mini = isPortraitCard()
+        val controlsUp = controls.visibility == View.VISIBLE && !controlsHiding
+        val targetWidth = if (mini) {
+            minOf(dp(256), (stage.width - dp(24)).coerceAtLeast(dp(180)))
+        } else {
+            dp(256)
+        }
+        val targetStart = dp(if (mini) 12 else 44)
+        var targetBottom = dp(if (mini) (if (controlsUp) 48 else 12) else (if (controlsUp) 120 else 24))
+        if (!mini && controlsUp && timeText.height > 0 && stage.height > 0) {
+            val timeLoc = IntArray(2)
+            val stageLoc = IntArray(2)
+            timeText.getLocationInWindow(timeLoc)
+            stage.getLocationInWindow(stageLoc)
+            val measured = stageLoc[1] + stage.height - timeLoc[1] + dp(8)
+            if (measured >= dp(88)) targetBottom = measured
+        }
+        val lp = nextUpCard.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != targetWidth || lp.height != dp(60) || lp.marginStart != targetStart ||
+            lp.bottomMargin != targetBottom
+        ) {
+            lp.width = targetWidth
+            lp.height = dp(60)
+            lp.marginStart = targetStart
+            lp.bottomMargin = targetBottom
+            nextUpCard.layoutParams = lp
+        }
+        if (animate && nextUpVisible) {
+            nextUpCard.animate().cancel()
+            nextUpCard.translationY = 0f
+        }
+    }
+
+    /** Shows the card when the credits start (or near the end) and counts down. */
+    private fun syncNextUpTrigger(p: ExoPlayer, posMs: Long, durationMs: Long) {
+        if (isMovie || switching || !playbackStarted || p.playbackState != Player.STATE_READY ||
+            loadedEpisodeIndex != currentIndex || currentIndex + 1 >= episodeCount
+        ) {
+            return
+        }
+        val triggerMs = PhoneNextUpHelpers.resolveOutroTriggerMs(
+            skipSegments.filter { it.label == R.string.phone_player_skip_ending }.map { it.start },
+            durationMs,
+            nextCountdownSecs,
+        )
+        if (nextUpVisible) {
+            // Sought back before the credits: the card has no business being here.
+            if (triggerMs != null && posMs + 3_000L < triggerMs) dismissNextUp(keepDismissed = false)
+            return
+        }
+        if (!autoplayNext || !showNextPopup || sleepEndOfEpisode || nextUpDismissedForEpisode ||
+            controlsLocked || isInPictureInPictureMode || docked || !p.isPlaying
+        ) {
+            return
+        }
+        if (triggerMs != null && posMs >= triggerMs) startNextUpCountdown(currentIndex + 1)
+    }
+
+    private fun startNextUpCountdown(targetIndex: Int) {
+        if (targetIndex < 0 || targetIndex >= episodeCount || isMovie || switching) return
+        nextUpTargetIndex = targetIndex
+        nextUpVisible = true
+        nextUpCountdownTotalMs = nextCountdownSecs * 1000L
+        nextUpLastTickMs = android.os.SystemClock.elapsedRealtime()
+        nextUpCountdownEndAtMs = nextUpLastTickMs + nextUpCountdownTotalMs
+
+        val epNum = episodeNumbers.getOrNull(targetIndex) ?: (targetIndex + 1)
+        nextUpTitleText.text = PhoneNextUpHelpers.formatTitle(
+            epNumber = epNum,
+            cleanTitle = episodeCleanTitles.getOrNull(targetIndex),
+            fallbackLabel = episodeLabels.getOrNull(targetIndex),
+            showTitle = titleText.text?.toString(),
+            epPrefix = nextUpStrings.epPrefix(epNum),
+        )
+        val thumbUrl = episodeThumbs.getOrNull(targetIndex).orEmpty().ifEmpty { coverUrl }
+        if (thumbUrl.isNotEmpty()) nextUpImages.load(nextUpThumb, thumbUrl) else nextUpImages.clear(nextUpThumb)
+
+        updateNextUpPlacement(animate = false)
+        nextUpProgressBar.scaleX = 1f
+        nextUpCard.visibility = View.VISIBLE
+        nextUpCard.alpha = 0f
+        nextUpCard.animate().alpha(1f).setDuration(180L).start()
+        handler.removeCallbacks(nextUpTick)
+        handler.post(nextUpTick)
+    }
+
+    private fun tickNextUpCountdown() {
+        if (!uiAlive() || !nextUpVisible) return
+        // The card only makes sense while this episode is playing on its own.
+        if (!autoplayNext || sleepEndOfEpisode || docked || isInPictureInPictureMode || switching) {
+            hideNextUpCard()
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        // Paused, buffering or locked: the countdown waits instead of running out.
+        if (player?.isPlaying != true || controlsLocked) nextUpCountdownEndAtMs += now - nextUpLastTickMs
+        nextUpLastTickMs = now
+        val remainingMs = (nextUpCountdownEndAtMs - now).coerceAtLeast(0L)
+        nextUpHeaderText.text = nextUpStrings.header(((remainingMs + 999L) / 1000L).toInt())
+        nextUpProgressBar.scaleX = (remainingMs.toFloat() / nextUpCountdownTotalMs.toFloat()).coerceIn(0f, 1f)
+        if (remainingMs <= 0L) {
+            advanceFromNextUp(nextUpTargetIndex)
+            return
+        }
+        handler.postDelayed(nextUpTick, 50L)
+    }
+
+    /** Same switch as the end-of-episode autoplay: ask for the episode and play it. */
+    private fun advanceFromNextUp(target: Int) {
+        hideNextUpCard()
+        if (target == currentIndex + 1) loadEpisode(target)
+    }
+
+    private fun dismissNextUp(keepDismissed: Boolean = true) {
+        if (keepDismissed) nextUpDismissedForEpisode = true
+        hideNextUpCard()
+    }
+
+    private fun hideNextUpCard() {
+        handler.removeCallbacks(nextUpTick)
+        nextUpVisible = false
+        nextUpTargetIndex = -1
+        if (::nextUpCard.isInitialized) {
+            nextUpCard.animate().cancel()
+            nextUpCard.visibility = View.GONE
+        }
+    }
 
     /** Mini-card layout: the portrait watch page fits top bar + transport +
      * single action row + time + seek with no overlap (the card is only as
@@ -1633,6 +1893,7 @@ class PhonePlayerActivity : Activity() {
             applyGuideMargins()
             syncGuidePlacement(animate = false)
         }
+        if (::nextUpCard.isInitialized) updateNextUpPlacement(animate = false)
     }
 
     /** Late enrichment from Dart; session-checked in [PhonePlayerBridge]. */
@@ -1997,6 +2258,7 @@ class PhonePlayerActivity : Activity() {
     ) {
         if (loadedEpisodeIndex != currentIndex) {
             autoSkipped.clear()
+            nextUpDismissedForEpisode = false
             if (decoderOverride != null) {
                 if (decoderOverride != defaultDecoderMode) replaceDecoderPlayer(defaultDecoderMode)
                 decoderOverride = null
@@ -2098,6 +2360,7 @@ class PhonePlayerActivity : Activity() {
     /** Ask Dart for [index]'s stream, then play it. */
     private fun loadEpisode(index: Int) {
         if (index < 0 || index >= episodeCount || switching) return
+        hideNextUpCard()
         resetZoom()
         val generation = ++mediaGeneration
         attemptedUrls.clear()
@@ -4396,6 +4659,7 @@ class PhonePlayerActivity : Activity() {
         if (d > 0) {
             val pos = p.currentPosition
             syncSkipSegments(p, pos, d)
+            syncNextUpTrigger(p, pos, d)
             // The lighter section of the bar: how far ahead of you is already
             // downloaded, like the mpv player's buffered line.
             seek.secondaryProgress = (p.bufferedPosition * 1000 / d).toInt().coerceIn(0, 1000)
@@ -4461,6 +4725,7 @@ class PhonePlayerActivity : Activity() {
         controls.scaleX = 1f
         controls.scaleY = 1f
         syncGuidePlacement()
+        updateNextUpPlacement(animate = true)
         animateControlParts(show = true, durationMs = 260L)
         controls.animate()
             .alpha(1f)
@@ -4486,6 +4751,7 @@ class PhonePlayerActivity : Activity() {
             controls.pivotY = controls.height / 2f
         }
         syncGuidePlacement()
+        updateNextUpPlacement(animate = true)
         animateControlParts(show = false, durationMs = 200L)
         controls.animate()
             .alpha(0f)
@@ -4692,10 +4958,12 @@ class PhonePlayerActivity : Activity() {
             pip.applyParams()
             // Only the system window chrome should be visible in PiP.
             updateSegmentButton(null)
+            hideNextUpCard()
             parentalGuide.hideNow()
             controls.visibility = View.GONE
         } else {
             bumpControls()
+            updateNextUpPlacement(animate = false)
         }
     }
 
@@ -4715,6 +4983,8 @@ class PhonePlayerActivity : Activity() {
         sleepRunnable?.let(handler::removeCallbacks)
         guideShift?.cancel()
         handler.removeCallbacks(speedTick)
+        handler.removeCallbacks(nextUpTick)
+        if (::nextUpImages.isInitialized) nextUpImages.close()
         cancelDockHandoff()
         if (::seekPreview.isInitialized) seekPreview.close()
         segmentTimer.cancel()

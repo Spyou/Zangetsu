@@ -74,11 +74,11 @@ internal object NextEpisodePrecache {
         if (uri.scheme != "http" && uri.scheme != "https") return
         cancel()
         val mine = generation
+        warmedUrl = url
         val thread = Thread({
             try {
                 val store = cache(app)
                 store.keys.toList().forEach { store.removeResource(it) }
-                warmedUrl = url
                 run(store, mine, url, headers, mime)
             } catch (error: Exception) {
                 Log.i(TAG, "stopped: ${error.javaClass.simpleName}")
@@ -110,6 +110,8 @@ internal object NextEpisodePrecache {
 
     private fun run(store: SimpleCache, mine: Int, url: String, headers: Map<String, String>, mime: String?) {
         val started = System.currentTimeMillis()
+        // A DASH manifest can be live; never keep a frozen copy of one.
+        if (mime?.contains("dash", ignoreCase = true) == true || url.lowercase().contains(".mpd")) return
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
@@ -179,6 +181,11 @@ internal object NextEpisodePrecache {
         // bytes themselves (a playlist starts with #EXTM3U).
         val hinted = mime?.contains("mpegurl", ignoreCase = true) == true || url.lowercase().contains(".m3u8")
         val sniffed = if (hinted) null else readText(url)
+        if (sniffed?.trimStart()?.startsWith("<") == true) {
+            // XML (a manifest), not media: drop what the sniff stored.
+            store.removeResource(url)
+            return
+        }
         val isPlaylist = hinted || sniffed?.trimStart()?.startsWith("#EXTM3U") == true
         if (!isPlaylist) {
             Log.i(TAG, "progressive on ${Uri.parse(url).host}")

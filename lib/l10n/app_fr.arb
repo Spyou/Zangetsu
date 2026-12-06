@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "Retour arrière — appuyez deux fois sur la touche retour pour quitter",
 	"closeConfirmAskLabel": "Confirmation de fermeture — demandez avant de partir",
 	"closeConfirmExitImmediatelyLabel": "Fermer directement — sortir immédiatement",
-	"bufferSectionPrefetch": "Préchargement & pré-mise en cache"
+	"bufferSectionPrefetch": "Préchargement & pré-mise en cache",
+	"nextUpHeader": "À SUIVRE · {seconds}s",
+	"nextUpEpisodePrefix": "Ép {number}",
+	"nextEpisodeCountdown": "Compte à rebours de l'épisode suivant",
+	"showNextEpisodePopup": "Afficher la fenêtre Épisode suivant"
 }

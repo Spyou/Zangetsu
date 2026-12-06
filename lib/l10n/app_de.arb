@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "Zurück – zweimal die Zurück-Taste drücken, um das Programm zu beenden",
 	"closeConfirmAskLabel": "Abschlussbestätigung – vor dem Verlassen des Hauses nachfragen.",
 	"closeConfirmExitImmediatelyLabel": "Direkt schließen – sofort verlassen",
-	"bufferSectionPrefetch": "Vorabruf & Pre-Caching"
+	"bufferSectionPrefetch": "Vorabruf & Pre-Caching",
+	"nextUpHeader": "ALS NÄCHSTES · {seconds}s",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"nextEpisodeCountdown": "Countdown für nächste Folge",
+	"showNextEpisodePopup": "„Nächste Folge“-Popup anzeigen"
 }

@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "Indietro due volte per uscire",
 	"closeConfirmAskLabel": "Conferma di chiusura: chiedi prima di uscire",
 	"closeConfirmExitImmediatelyLabel": "Chiudi direttamente — esci immediatamente",
-	"bufferSectionPrefetch": "Precaricamento link & pre-caching"
+	"bufferSectionPrefetch": "Precaricamento link & pre-caching",
+	"nextUpHeader": "PROSSIMO · {seconds}s",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"nextEpisodeCountdown": "Conto alla rovescia episodio successivo",
+	"showNextEpisodePopup": "Mostra popup Episodio successivo"
 }

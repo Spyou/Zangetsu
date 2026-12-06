@@ -3014,5 +3014,9 @@
 	"export": "Dışa aktar",
 	"keepDownloadsPrivate": "İndirilenleri gizli tut",
 	"keepDownloadsPrivateSubtitle": "Yeni video indirmeleri İndirilenler klasörü yerine Zangetsu içinde kalır. Zangetsu'yu kaldırdığında silinirler. Kitap bölümleri ve dışa aktarmalar etkilenmez.",
-	"bufferSectionPrefetch": "Ön getirme ve ön önbellekleme"
+	"bufferSectionPrefetch": "Ön getirme ve ön önbellekleme",
+	"nextUpHeader": "SIRADAKİ · {seconds}sn",
+	"nextUpEpisodePrefix": "Bölüm {number}",
+	"nextEpisodeCountdown": "Sonraki Bölüm geri sayımı",
+	"showNextEpisodePopup": "Sonraki Bölüm açılır penceresini göster"
 }

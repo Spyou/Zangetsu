@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "返回 — 按兩次返回鍵退出",
 	"closeConfirmAskLabel": "最後確認——離開前請再詢問",
 	"closeConfirmExitImmediatelyLabel": "直接關閉－立即出口",
-	"bufferSectionPrefetch": "預讀取與預快取"
+	"bufferSectionPrefetch": "預讀取與預快取",
+	"nextUpHeader": "即將播放 · {seconds}秒",
+	"nextUpEpisodePrefix": "第{number}集",
+	"nextEpisodeCountdown": "下一集倒數時間",
+	"showNextEpisodePopup": "顯示下一集彈窗"
 }

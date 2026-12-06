@@ -581,6 +581,91 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
 
   /// A boolean row rendered as a [SwitchListTile.adaptive] styled to sit
   /// inside a [SettingsCard] alongside the [SettingsTile] picker rows.
+  Widget _nextEpisodeCountdownRow() {
+    double val = _prefs.nextEpisodeCountdownSeconds.toDouble();
+    final slider = StatefulBuilder(
+      builder: (context, setLocal) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.timer_outlined,
+                  color: AppColors.textSecondary,
+                  size: 22,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    context.l10n.nextEpisodeCountdown,
+                    style: AppText.headline.copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                Text(
+                  context.l10n.secondsShort(val.round()),
+                  style: AppText.headline.copyWith(
+                    color: AppColors.accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Text(
+                  '${PlaybackPrefs.nextEpisodeCountdownMin}',
+                  style: AppText.caption,
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.accent,
+                      thumbColor: AppColors.accent,
+                      inactiveTrackColor: AppColors.textSecondary.withValues(
+                        alpha: 0.3,
+                      ),
+                      overlayColor: AppColors.accent.withValues(alpha: 0.2),
+                    ),
+                    child: Slider(
+                      min: PlaybackPrefs.nextEpisodeCountdownMin.toDouble(),
+                      max: PlaybackPrefs.nextEpisodeCountdownMax.toDouble(),
+                      divisions:
+                          PlaybackPrefs.nextEpisodeCountdownMax -
+                          PlaybackPrefs.nextEpisodeCountdownMin,
+                      value: val,
+                      label: context.l10n.secondsShort(val.round()),
+                      onChanged: (v) => setLocal(() => val = v),
+                      onChangeEnd: (v) async {
+                        await _prefs.setNextEpisodeCountdownSeconds(v.round());
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ),
+                ),
+                Text(
+                  '${PlaybackPrefs.nextEpisodeCountdownMax}',
+                  style: AppText.caption,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return SettingsSearchTarget.reveal(
+      context,
+      context.l10n.nextEpisodeCountdown,
+      (_) => slider,
+    );
+  }
+
   Widget _toggleRow({
     required IconData icon,
     required String title,
@@ -914,6 +999,17 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   if (mounted) setState(() {});
                 },
               ),
+              _toggleRow(
+                icon: Icons.picture_in_picture_alt_rounded,
+                title: context.l10n.showNextEpisodePopup,
+                subtitle: context.l10n.showNextEpisodePopupDescription,
+                value: _prefs.showNextEpisodePopup,
+                onChanged: (v) async {
+                  await _prefs.setShowNextEpisodePopup(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+              if (_prefs.showNextEpisodePopup) _nextEpisodeCountdownRow(),
               _toggleRow(
                 icon: Icons.fast_forward_outlined,
                 title: context.l10n.autoSkipFillerEpisodes,

@@ -3015,5 +3015,9 @@
 	"export": "Exportar",
 	"keepDownloadsPrivate": "Manter os downloads privados",
 	"keepDownloadsPrivateSubtitle": "Os novos downloads de vídeo ficam dentro do Zangetsu em vez da pasta Downloads. Eles são apagados quando você desinstala o Zangetsu. Capítulos e exportações não são afetados.",
-	"bufferSectionPrefetch": "Pré-busca e pré-cache"
+	"bufferSectionPrefetch": "Pré-busca e pré-cache",
+	"nextUpHeader": "A SEGUIR · {seconds}s",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"nextEpisodeCountdown": "Contagem regressiva do próximo episódio",
+	"showNextEpisodePopup": "Mostrar popup de Próximo Episódio"
 }

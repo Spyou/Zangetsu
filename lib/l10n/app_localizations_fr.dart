@@ -6158,5 +6158,25 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'Download the first part of the next episode near the end of this one so it starts faster. Uses a little data.';
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return 'À SUIVRE · ${seconds}s';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return 'Ép $number';
+  }
+
+  @override
+  String get nextEpisodeCountdown => 'Compte à rebours de l\'épisode suivant';
+
+  @override
+  String get showNextEpisodePopup => 'Afficher la fenêtre Épisode suivant';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
 }

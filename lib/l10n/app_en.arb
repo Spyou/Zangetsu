@@ -3356,5 +3356,24 @@
 	},
 	"bufferSectionPrefetch": "Prefetch & pre-caching",
 	"cacheNextEpisodeEarly": "Cache next episode early",
-	"cacheNextEpisodeEarlyDescription": "Download the first part of the next episode near the end of this one so it starts faster. Uses a little data."
+	"cacheNextEpisodeEarlyDescription": "Get the next episode ready near the end of this one so it starts faster. Uses a little data.",
+	"nextUpHeader": "UP NEXT · {seconds}s",
+	"@nextUpHeader": {
+		"placeholders": {
+			"seconds": {
+				"type": "int"
+			}
+		}
+	},
+	"nextUpEpisodePrefix": "Ep {number}",
+	"@nextUpEpisodePrefix": {
+		"placeholders": {
+			"number": {
+				"type": "String"
+			}
+		}
+	},
+	"nextEpisodeCountdown": "Next Episode countdown",
+	"showNextEpisodePopup": "Show Next Episode popup",
+	"showNextEpisodePopupDescription": "Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next."
 }

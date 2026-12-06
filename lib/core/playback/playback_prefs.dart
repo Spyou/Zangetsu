@@ -1303,4 +1303,31 @@ class PlaybackPrefs {
       : false;
   Future<void> setCacheNextEpisodeEarly(bool value) =>
       _box.put('cacheNextEpisodeEarly', value);
+
+  // ── Up Next card ──────────────────────────────────────────────────────────
+
+  /// Show the Up Next card near the end of an episode (needs autoplay next).
+  bool get showNextEpisodePopup => Hive.isBoxOpen(boxName)
+      ? _box.get('showNextEpisodePopup', defaultValue: true) == true
+      : true;
+  Future<void> setShowNextEpisodePopup(bool value) =>
+      _box.put('showNextEpisodePopup', value);
+
+  static const int nextEpisodeCountdownMin = 3;
+  static const int nextEpisodeCountdownMax = 30;
+  static const int nextEpisodeCountdownDefault = 6;
+
+  /// Countdown on the Up Next card, in seconds (3–30, default 6).
+  int get nextEpisodeCountdownSeconds {
+    if (!Hive.isBoxOpen(boxName)) return nextEpisodeCountdownDefault;
+    final v = _box.get('nextEpisodeCountdownSeconds');
+    return v is num && v.isFinite
+        ? v.toInt().clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax)
+        : nextEpisodeCountdownDefault;
+  }
+
+  Future<void> setNextEpisodeCountdownSeconds(int value) => _box.put(
+    'nextEpisodeCountdownSeconds',
+    value.clamp(nextEpisodeCountdownMin, nextEpisodeCountdownMax),
+  );
 }

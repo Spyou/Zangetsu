@@ -5971,7 +5971,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cacheNextEpisodeEarlyDescription =>
-      'Download the first part of the next episode near the end of this one so it starts faster. Uses a little data.';
+      'Get the next episode ready near the end of this one so it starts faster. Uses a little data.';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return '即将播放 · $seconds秒';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return '第$number集';
+  }
+
+  @override
+  String get nextEpisodeCountdown => '下一集倒计时';
+
+  @override
+  String get showNextEpisodePopup => '显示下一集弹窗';
+
+  @override
+  String get showNextEpisodePopupDescription =>
+      'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -10720,4 +10740,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get bufferSectionPrefetch => '預讀取與預快取';
+
+  @override
+  String nextUpHeader(int seconds) {
+    return '即將播放 · $seconds秒';
+  }
+
+  @override
+  String nextUpEpisodePrefix(String number) {
+    return '第$number集';
+  }
+
+  @override
+  String get nextEpisodeCountdown => '下一集倒數時間';
+
+  @override
+  String get showNextEpisodePopup => '顯示下一集彈窗';
 }

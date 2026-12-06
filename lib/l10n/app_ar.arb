@@ -3015,5 +3015,9 @@
 	"export": "تصدير",
 	"keepDownloadsPrivate": "إبقاء التنزيلات خاصة",
 	"keepDownloadsPrivateSubtitle": "تبقى تنزيلات الفيديو الجديدة داخل Zangetsu بدل مجلد التنزيلات. وتُحذف عند إلغاء تثبيت Zangetsu. أما الفصول والملفات المصدَّرة فلا تتأثر.",
-	"bufferSectionPrefetch": "الجلب المسبق والتخزين المؤقت"
+	"bufferSectionPrefetch": "الجلب المسبق والتخزين المؤقت",
+	"nextUpHeader": "التالي · {seconds}ث",
+	"nextUpEpisodePrefix": "ح {number}",
+	"nextEpisodeCountdown": "عدّاد الحلقة التالية",
+	"showNextEpisodePopup": "إظهار نافذة الحلقة التالية"
 }

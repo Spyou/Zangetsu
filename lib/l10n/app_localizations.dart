@@ -10645,8 +10645,38 @@ abstract class AppLocalizations {
   /// No description provided for @cacheNextEpisodeEarlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Download the first part of the next episode near the end of this one so it starts faster. Uses a little data.'**
+  /// **'Get the next episode ready near the end of this one so it starts faster. Uses a little data.'**
   String get cacheNextEpisodeEarlyDescription;
+
+  /// No description provided for @nextUpHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'UP NEXT · {seconds}s'**
+  String nextUpHeader(int seconds);
+
+  /// No description provided for @nextUpEpisodePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Ep {number}'**
+  String nextUpEpisodePrefix(String number);
+
+  /// No description provided for @nextEpisodeCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Episode countdown'**
+  String get nextEpisodeCountdown;
+
+  /// No description provided for @showNextEpisodePopup.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Next Episode popup'**
+  String get showNextEpisodePopup;
+
+  /// No description provided for @showNextEpisodePopupDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.'**
+  String get showNextEpisodePopupDescription;
 }
 
 class _AppLocalizationsDelegate

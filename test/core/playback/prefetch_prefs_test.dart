@@ -33,4 +33,26 @@ void main() {
     final q = PlaybackPrefs();
     expect(q.cacheNextEpisodeEarly, isTrue);
   });
+
+  test('the Up Next card is on by default with a 6 second countdown', () async {
+    await PlaybackPrefs.init();
+    final p = PlaybackPrefs();
+    expect(p.showNextEpisodePopup, isTrue);
+    expect(p.nextEpisodeCountdownSeconds, 6);
+  });
+
+  test('the countdown is kept between 3 and 30 seconds', () async {
+    await PlaybackPrefs.init();
+    final p = PlaybackPrefs();
+    await p.setNextEpisodeCountdownSeconds(99);
+    expect(p.nextEpisodeCountdownSeconds, 30);
+    await p.setNextEpisodeCountdownSeconds(1);
+    expect(p.nextEpisodeCountdownSeconds, 3);
+  });
+
+  test('the card and countdown are on and 6s before the box opens', () {
+    final p = PlaybackPrefs();
+    expect(p.showNextEpisodePopup, isTrue);
+    expect(p.nextEpisodeCountdownSeconds, 6);
+  });
 }

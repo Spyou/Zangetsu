@@ -150,6 +150,16 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.showNextEpisodePopup,
+    keywords: 'up next card popup countdown',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
+    (l) => l.nextEpisodeCountdown,
+    keywords: 'up next timer seconds delay countdown',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.autoSkipFillerEpisodes,
     keywords: 'filler tenrai',
   ),

@@ -24,6 +24,7 @@ import '../../core/discord/discord_presence.dart';
 import '../../core/share/share_link.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
+import '../../core/models/episode_title.dart' show episodeNumberInt;
 import '../../core/models/video_source.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/title_prefs.dart';
@@ -46,6 +47,7 @@ import '../../core/tracker/tracker_hub.dart';
 import '../../core/tracker/simkl_playback_session.dart';
 import '../../core/ui/global_messenger.dart';
 import 'subtitle_font_service.dart';
+import 'next_up_helpers.dart';
 import 'player_controls_config.dart';
 import 'player_engine_fallback.dart';
 import 'player_lifecycle.dart';
@@ -304,6 +306,8 @@ Map<String, dynamic> phonePlayerArgs({
   required bool autoResume,
   required bool keepScreenOn,
   required bool autoplayNext,
+  bool showNextEpisodePopup = true,
+  int nextEpisodeCountdownSeconds = PlaybackPrefs.nextEpisodeCountdownDefault,
   required int seekSeconds,
   bool isMovie = false,
   bool stremioSubtitles = false,
@@ -323,6 +327,11 @@ Map<String, dynamic> phonePlayerArgs({
   String? showDescription,
   List<String>? availableCategories,
   String category = 'sub',
+  List<String>? episodeThumbs,
+  List<int>? episodeNumbers,
+  List<String>? episodeCleanTitles,
+  Map<String, int>? nextUpColors,
+  Map<String, String>? nextUpStrings,
   int sessionId = 0,
 }) {
   final mime = source == null ? null : phoneMimeFor(source);
@@ -361,6 +370,11 @@ Map<String, dynamic> phonePlayerArgs({
     'autoPip': autoPip,
     'inAppMiniPlayer': inAppMiniPlayer,
     'autoplayNext': autoplayNext,
+    'showNextEpisodePopup': showNextEpisodePopup,
+    'nextEpisodeCountdownSeconds': nextEpisodeCountdownSeconds.clamp(
+      PlaybackPrefs.nextEpisodeCountdownMin,
+      PlaybackPrefs.nextEpisodeCountdownMax,
+    ),
     'seekSeconds': seekSeconds,
     'megaSkip': megaSkip,
     'megaSkipSeconds': megaSkipSeconds.clamp(
@@ -392,6 +406,11 @@ Map<String, dynamic> phonePlayerArgs({
     'showDescription': ?showDescription,
     'availableCategories': availableCategories ?? const <String>[],
     'category': category,
+    'episodeThumbs': ?episodeThumbs,
+    'episodeNumbers': ?episodeNumbers,
+    'episodeCleanTitles': ?episodeCleanTitles,
+    'nextUpColors': ?nextUpColors,
+    'nextUpStrings': ?nextUpStrings,
     'sessionId': sessionId,
   };
 }
@@ -543,6 +562,8 @@ Future<bool> launchPhonePlayback({
     forceInitialResume: forceInitialResume,
     onDocked: onDocked,
     onMinimizing: onMinimizing,
+    nextUpPalette: nextUpPaletteFor(context),
+    nextUpStrings: nextUpStringsMap(nextUpL10nFor(context)),
   );
 }
 
@@ -722,6 +743,8 @@ class PhoneNativePlayer {
     bool forceInitialResume = false,
     ({Widget content, VoidCallback restore})? Function()? onDocked,
     void Function(bool reveal)? onMinimizing,
+    NextUpThemePalette? nextUpPalette,
+    Map<String, String>? nextUpStrings,
   }) async {
     if (startIndex < 0 || startIndex >= episodes.length) return false;
     await closeDockedPlayback();
@@ -830,6 +853,8 @@ class PhoneNativePlayer {
       autoResume: prefs.autoResume,
       keepScreenOn: prefs.keepScreenOn,
       autoplayNext: prefs.autoplayNext,
+      showNextEpisodePopup: prefs.showNextEpisodePopup,
+      nextEpisodeCountdownSeconds: prefs.nextEpisodeCountdownSeconds,
       seekSeconds: prefs.seekSeconds,
       megaSkip: prefs.megaSkip,
       megaSkipSeconds: prefs.megaSkipSeconds,
@@ -877,6 +902,35 @@ class PhoneNativePlayer {
       showDescription: _showDescription,
       availableCategories: _availableCategories,
       category: _category,
+      // Only for the Up Next card, and the show cover is not repeated per
+      // episode (the player falls back to it), so a long series stays small.
+      episodeThumbs: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (final e in _episodes)
+                (e.thumbnail?.trim().isNotEmpty ?? false)
+                    ? e.thumbnail!.trim()
+                    : '',
+            ],
+      episodeNumbers: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (var i = 0; i < _episodes.length; i++)
+                episodeNumberInt(_episodes[i]) ?? (i + 1),
+            ],
+      episodeCleanTitles: !prefs.showNextEpisodePopup
+          ? null
+          : [
+              for (var i = 0; i < _episodes.length; i++)
+                cleanNextEpisodeTitleText(
+                  episode: _episodes[i],
+                  index: i,
+                  showTitle: _showTitle,
+                ),
+            ],
+      nextUpColors: (nextUpPalette ?? NextUpThemePalette.defaults())
+          .toNativeMap(),
+      nextUpStrings: nextUpStrings,
       sessionId: _sessionId,
     );
 

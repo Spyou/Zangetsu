@@ -2863,5 +2863,9 @@
 	"closeConfirmDoubleBackLabel": "戻る — 戻るボタンを2回押して終了します",
 	"closeConfirmAskLabel": "最終確認 - 出発前に必ず確認してください",
 	"closeConfirmExitImmediatelyLabel": "すぐに閉じて、すぐに退出してください。",
-	"bufferSectionPrefetch": "先読みと事前キャッシュ"
+	"bufferSectionPrefetch": "先読みと事前キャッシュ",
+	"nextUpHeader": "次は · {seconds}秒",
+	"nextUpEpisodePrefix": "第{number}話",
+	"nextEpisodeCountdown": "次のエピソードのカウントダウン",
+	"showNextEpisodePopup": "次のエピソードポップアップを表示"
 }

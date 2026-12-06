@@ -3015,5 +3015,9 @@
 	"export": "Ekspor",
 	"keepDownloadsPrivate": "Jaga unduhan tetap privat",
 	"keepDownloadsPrivateSubtitle": "Unduhan video baru tetap di dalam Zangetsu, bukan di folder Unduhan. Unduhan itu dihapus saat kamu mencopot Zangetsu. Bab dan hasil ekspor tidak terpengaruh.",
-	"bufferSectionPrefetch": "Prapengambilan & pra-cache"
+	"bufferSectionPrefetch": "Prapengambilan & pra-cache",
+	"nextUpHeader": "BERIKUTNYA · {seconds}d",
+	"nextUpEpisodePrefix": "Ep {number}",
+	"nextEpisodeCountdown": "Hitung mundur Episode Berikutnya",
+	"showNextEpisodePopup": "Tampilkan popup Episode Berikutnya"
 }
