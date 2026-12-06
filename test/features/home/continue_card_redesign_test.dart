@@ -164,8 +164,20 @@ void main() {
         );
         expect(progressPos.left, 10);
         expect(progressPos.right, 10);
-        expect(progressPos.bottom, 10);
-        expect(progressPos.height, 3.5);
+        expect(progressPos.bottom, 4);
+        expect(progressPos.height, 3);
+
+        final textPos = tester.widget<Positioned>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('continueCardTitle')),
+            matching: find.byType(Positioned),
+          ),
+        );
+        expect(textPos.bottom, 13);
+        expect(
+          textPos.bottom!,
+          greaterThan(progressPos.bottom! + progressPos.height!),
+        );
 
         final trackClip = tester.widget<ClipRRect>(
           find.ancestor(
@@ -233,6 +245,53 @@ void main() {
           grad.colors.first.toARGB32(),
           AppColors.defaultBg.withValues(alpha: 0.96).toARGB32(),
         );
+      },
+    );
+
+    testWidgets(
+      'custom poster hides overlay labels and keeps 3dp progress bar at 4dp bottom',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 190,
+                  height: 107,
+                  child: ContinueCard(
+                    title: 'Custom Art Show',
+                    imageUrl: 'https://custom.example/rpdb.jpg',
+                    fallbackImageUrl: 'https://example.com/thumb.jpg',
+                    progress: 0.45,
+                    position: const Duration(minutes: 10),
+                    duration: const Duration(minutes: 24),
+                    episodeNumber: 2,
+                    cellWidth: 190,
+                    paletteLoader: (_, _) async => const Color(0xFFE10600),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('continueCardScrim')), findsNothing);
+        expect(find.byKey(const ValueKey('continueCardPill')), findsNothing);
+        expect(find.byKey(const ValueKey('continueCardTitle')), findsNothing);
+        expect(find.byKey(const ValueKey('continueCardSubtitle')), findsNothing);
+
+        final progressPos = tester.widget<Positioned>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('continueCardProgressTrack')),
+            matching: find.byType(Positioned),
+          ),
+        );
+        expect(progressPos.left, 10);
+        expect(progressPos.right, 10);
+        expect(progressPos.bottom, 4);
+        expect(progressPos.height, 3);
       },
     );
 

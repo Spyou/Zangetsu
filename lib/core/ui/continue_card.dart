@@ -490,7 +490,7 @@ class _ContinueCardState extends State<ContinueCard> {
                   Positioned(
                     left: 10,
                     right: 10,
-                    bottom: 19.5,
+                    bottom: 13,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,8 +538,8 @@ class _ContinueCardState extends State<ContinueCard> {
                 Positioned(
                   left: 10,
                   right: 10,
-                  bottom: 10,
-                  height: 3.5,
+                  bottom: 4,
+                  height: 3,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(999),
                     child: Stack(
