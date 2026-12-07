@@ -246,7 +246,7 @@ final settingsLeaves = <SettingsLeaf>[
   SettingsLeaf(
     LeafParent.playback,
     (l) => l.seekbarStyle,
-    keywords: 'wavy normal aurora seek bar progress',
+    keywords: 'wavy normal seek bar progress',
   ),
   SettingsLeaf(
     LeafParent.playback,
