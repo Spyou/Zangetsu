@@ -62,10 +62,18 @@ void main() {
       expect(v.first.url, 'https://cdn.example/files/99/1080p/1080p.m3u8');
     });
 
-    test('leaves non-audio lines untouched', () {
-      final out = buildTrimmedMaster(_master, _base, keep)!;
+    test('absolutises subtitle and iframe URIs while leaving other tags intact', () {
+      const withIframe = '$_master#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=80000,URI="if/1080.m3u8"\n';
+      final out = buildTrimmedMaster(withIframe, _base, keep)!;
       expect(out, contains('#EXT-X-VERSION:3'));
-      expect(out, contains('TYPE=SUBTITLES'));
+      expect(
+        out,
+        contains('TYPE=SUBTITLES,GROUP-ID="sub",LANGUAGE="eng",NAME="English",URI="https://cdn.example/files/99/s/en.m3u8"'),
+      );
+      expect(
+        out,
+        contains('#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=80000,URI="https://cdn.example/files/99/if/1080.m3u8"'),
+      );
     });
 
     test('returns null when the wanted track is not in the playlist', () {

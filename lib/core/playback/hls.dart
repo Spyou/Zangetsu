@@ -144,13 +144,23 @@ String? buildTrimmedMaster(String playlist, String masterUrl, String keepUri) {
   var kept = false;
   for (final raw in lines) {
     final line = raw.trim();
-    if (line.startsWith('#EXT-X-MEDIA:') && hlsAttr(line, 'TYPE') == 'AUDIO') {
-      final uri = hlsAttr(line, 'URI');
-      if (uri == null) continue;
-      final abs = _resolve(uri, masterUrl);
-      if (abs != keepUri) continue; // the 17 we never play
-      out.add(line.replaceFirst('URI="$uri"', 'URI="$abs"'));
-      kept = true;
+    if (line.startsWith('#EXT-X-MEDIA:')) {
+      if (hlsAttr(line, 'TYPE') == 'AUDIO') {
+        final uri = hlsAttr(line, 'URI');
+        if (uri == null) continue;
+        final abs = _resolve(uri, masterUrl);
+        if (abs != keepUri) continue; // the 17 we never play
+        out.add(line.replaceFirst('URI="$uri"', 'URI="$abs"'));
+        kept = true;
+      } else {
+        // Keep SUBTITLES / VIDEO / CLOSED-CAPTIONS renditions intact with
+        // absolutised URIs so file:// trimmed playlists still resolve them.
+        out.add(_absolutizeUriAttr(line, masterUrl));
+      }
+      continue;
+    }
+    if (line.startsWith('#EXT-X-I-FRAME-STREAM-INF:')) {
+      out.add(_absolutizeUriAttr(line, masterUrl));
       continue;
     }
     // A bare line after a STREAM-INF is a variant URI — absolutise it.
@@ -162,6 +172,13 @@ String? buildTrimmedMaster(String playlist, String masterUrl, String keepUri) {
   }
   if (!kept) return null;
   return out.join('\n');
+}
+
+String _absolutizeUriAttr(String line, String masterUrl) {
+  final uri = hlsAttr(line, 'URI');
+  if (uri == null || uri.isEmpty) return line;
+  final abs = _resolve(uri, masterUrl);
+  return line.replaceFirst('URI="$uri"', 'URI="$abs"');
 }
 
 /// Whether [url] names a playlist by its path. Query-aware: plenty of CDNs
