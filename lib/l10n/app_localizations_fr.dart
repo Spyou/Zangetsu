@@ -6179,4 +6179,24 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get showNextEpisodePopupDescription =>
       'Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.';
+
+  @override
+  String remainingMinutesLeft(int minutes) {
+    return 'reste ${minutes}m';
+  }
+
+  @override
+  String remainingHoursMinutesLeft(int hours, int minutes) {
+    return 'reste ${hours}h ${minutes}m';
+  }
+
+  @override
+  String remainingHoursLeft(int hours) {
+    return 'reste ${hours}h';
+  }
+
+  @override
+  String continueSeasonEpisode(int season, String episode) {
+    return 'S$season E$episode';
+  }
 }

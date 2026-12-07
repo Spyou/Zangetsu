@@ -2867,5 +2867,9 @@
 	"nextUpHeader": "PROSSIMO · {seconds}s",
 	"nextUpEpisodePrefix": "Ep {number}",
 	"nextEpisodeCountdown": "Conto alla rovescia episodio successivo",
-	"showNextEpisodePopup": "Mostra popup Episodio successivo"
+	"showNextEpisodePopup": "Mostra popup Episodio successivo",
+	"remainingMinutesLeft": "{minutes}m rimasti",
+	"remainingHoursMinutesLeft": "{hours}h {minutes}m rimasti",
+	"remainingHoursLeft": "{hours}h rimaste",
+	"continueSeasonEpisode": "S{season} E{episode}"
 }

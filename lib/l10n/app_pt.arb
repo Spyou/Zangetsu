@@ -3019,5 +3019,9 @@
 	"nextUpHeader": "A SEGUIR · {seconds}s",
 	"nextUpEpisodePrefix": "Ep {number}",
 	"nextEpisodeCountdown": "Contagem regressiva do próximo episódio",
-	"showNextEpisodePopup": "Mostrar popup de Próximo Episódio"
+	"showNextEpisodePopup": "Mostrar popup de Próximo Episódio",
+	"remainingMinutesLeft": "faltam {minutes}m",
+	"remainingHoursMinutesLeft": "faltam {hours}h {minutes}m",
+	"remainingHoursLeft": "faltam {hours}h",
+	"continueSeasonEpisode": "T{season} E{episode}"
 }

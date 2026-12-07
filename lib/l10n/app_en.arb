@@ -3375,5 +3375,43 @@
 	},
 	"nextEpisodeCountdown": "Next Episode countdown",
 	"showNextEpisodePopup": "Show Next Episode popup",
-	"showNextEpisodePopupDescription": "Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next."
+	"showNextEpisodePopupDescription": "Show a countdown card near the end of an episode, before the next one starts. Needs autoplay next.",
+	"remainingMinutesLeft": "{minutes}m left",
+	"@remainingMinutesLeft": {
+		"placeholders": {
+			"minutes": {
+				"type": "int"
+			}
+		}
+	},
+	"remainingHoursMinutesLeft": "{hours}h {minutes}m left",
+	"@remainingHoursMinutesLeft": {
+		"placeholders": {
+			"hours": {
+				"type": "int"
+			},
+			"minutes": {
+				"type": "int"
+			}
+		}
+	},
+	"remainingHoursLeft": "{hours}h left",
+	"@remainingHoursLeft": {
+		"placeholders": {
+			"hours": {
+				"type": "int"
+			}
+		}
+	},
+	"continueSeasonEpisode": "S{season} E{episode}",
+	"@continueSeasonEpisode": {
+		"placeholders": {
+			"season": {
+				"type": "int"
+			},
+			"episode": {
+				"type": "String"
+			}
+		}
+	}
 }

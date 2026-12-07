@@ -3019,5 +3019,9 @@
 	"nextUpHeader": "التالي · {seconds}ث",
 	"nextUpEpisodePrefix": "ح {number}",
 	"nextEpisodeCountdown": "عدّاد الحلقة التالية",
-	"showNextEpisodePopup": "إظهار نافذة الحلقة التالية"
+	"showNextEpisodePopup": "إظهار نافذة الحلقة التالية",
+	"remainingMinutesLeft": "متبقي {minutes} د",
+	"remainingHoursMinutesLeft": "متبقي {hours} س {minutes} د",
+	"remainingHoursLeft": "متبقي {hours} س",
+	"continueSeasonEpisode": "م{season} ح{episode}"
 }

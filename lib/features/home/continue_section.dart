@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -6,6 +8,7 @@ import '../../core/di/injector.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/models/provider_info.dart';
+import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/watch_history.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/poster_source/custom_poster_source.dart';
@@ -14,6 +17,8 @@ import '../../core/ui/content_row.dart';
 import '../../core/ui/continue_card.dart';
 import '../../core/ui/disintegrating_poster.dart';
 import '../../core/ui/placement_slide.dart';
+import '../../core/ui/poster_card.dart';
+import '../../l10n/l10n.dart';
 
 /// Identity for an exiting continue card. Plain `sourceId::showId` — the set
 /// only lives for the animation inside this row, so it needs a stable string,
@@ -187,8 +192,28 @@ class ContinueSection extends StatelessWidget {
   }
 }
 
+/// Base landscape width for Continue Watching cards before applying the user's
+/// Poster Size scale multiplier.
+const double _kBaseContinueWidth = 190;
+
+double _continueScaleFor(PosterCardSize size) => switch (size) {
+  PosterCardSize.small => 0.85,
+  PosterCardSize.standard => 1.0,
+  PosterCardSize.large => 1.15,
+};
+
+PosterCardSize _continuePosterSize() {
+  try {
+    return sl.isRegistered<PlaybackPrefs>()
+        ? sl<PlaybackPrefs>().posterLandscapeSize
+        : PosterCardSize.standard;
+  } catch (_) {
+    return PosterCardSize.standard;
+  }
+}
+
 /// Continue Watching row content, given an already-resolved [history] list —
-/// no Hive access of its own. Identical chrome to the original inline row.
+/// no Hive access of its own.
 class ContinueWatchingRow extends StatelessWidget {
   const ContinueWatchingRow({
     super.key,
@@ -212,56 +237,68 @@ class ContinueWatchingRow extends StatelessWidget {
     if (history.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
+    PosterCardScope.watch(context);
     return SliverToBoxAdapter(
-      child: ContentRow(
-        title: 'Continue Watching',
-        // Compact 16:9 landscape card — same design, just smaller/tighter.
-        itemWidth: 190,
-        itemHeight: 107,
-        onSeeAll: onSeeAll,
-        itemCount: history.length,
-        itemKeys: [for (final e in history) watchGhostKey(e)],
-        itemBuilder: (c, i) {
-          final e = history[i];
-          final key = watchGhostKey(e);
-          final exiting = exitingIds.contains(key) && onExited != null;
-          final originalImage = e.thumbnail ?? e.cover;
-          Widget card = ValueListenableBuilder<int>(
-            valueListenable: CustomPosterPrefs.revision,
-            builder: (context, _, _) {
-              final customImage = CustomPosterSource.urlForHistory(
-                e,
-                surface: CustomPosterSurface.continueWatching,
-                shape: 'landscape',
+      child: ValueListenableBuilder<int>(
+        valueListenable: PlaybackPrefs.posterRevision,
+        builder: (context, _, _) {
+          final itemWidth =
+              _kBaseContinueWidth * _continueScaleFor(_continuePosterSize());
+          final itemHeight = math.max(
+            (itemWidth * 9 / 16).roundToDouble(),
+            ContinueCard.minimumHeight(MediaQuery.textScalerOf(context)),
+          );
+          return ContentRow(
+            title: context.l10n.continueWatching,
+            // Keep 16:9 until the labels need more room.
+            itemWidth: itemWidth,
+            itemHeight: itemHeight,
+            onSeeAll: onSeeAll,
+            itemCount: history.length,
+            itemKeys: [for (final e in history) watchGhostKey(e)],
+            itemBuilder: (c, i) {
+              final e = history[i];
+              final key = watchGhostKey(e);
+              final exiting = exitingIds.contains(key) && onExited != null;
+              final originalImage = e.thumbnail ?? e.cover;
+              Widget card = ValueListenableBuilder<int>(
+                valueListenable: CustomPosterPrefs.revision,
+                builder: (context, _, _) {
+                  final customImage = CustomPosterSource.urlForHistory(
+                    e,
+                    surface: CustomPosterSurface.continueWatching,
+                    shape: 'landscape',
+                  );
+                  return ContinueCard(
+                    title: e.showTitle,
+                    // Prefer the landscape episode thumbnail; fall back to the
+                    // portrait cover (older entries / sources without them).
+                    // A custom poster, when configured, replaces the art and
+                    // keeps the original for the load-error retry.
+                    imageUrl: customImage ?? originalImage,
+                    fallbackImageUrl: originalImage,
+                    headers: e.coverHeaders,
+                    progress: e.progress,
+                    position: e.position,
+                    duration: e.duration,
+                    episodeNumber: e.episodeNumber,
+                    cellWidth: itemWidth,
+                    onTap: () => onResume(e),
+                    onLongPress: () => onLongPress(e),
+                  );
+                },
               );
-              return ContinueCard(
-                title: e.showTitle,
-                // Prefer the landscape episode thumbnail; fall back to the
-                // portrait cover (older entries / sources without them).
-                // A custom poster, when configured, replaces the art and
-                // keeps the original for the load-error retry.
-                imageUrl: customImage ?? originalImage,
-                fallbackImageUrl: originalImage,
-                headers: e.coverHeaders,
-                progress: e.progress,
-                cellWidth: 190,
-                subtitle: e.episodeNumber != null
-                    ? 'Episode ${e.episodeNumber!.toInt()}'
-                    : null,
-                onTap: () => onResume(e),
-                onLongPress: () => onLongPress(e),
-              );
+              if (exiting) {
+                card = DisintegratingPoster(
+                  disintegrating: true,
+                  borderRadius: 14,
+                  onDisintegrated: () => onExited!(key),
+                  child: card,
+                );
+              }
+              return card;
             },
           );
-          if (exiting) {
-            card = DisintegratingPoster(
-              disintegrating: true,
-              borderRadius: 14,
-              onDisintegrated: () => onExited!(key),
-              child: card,
-            );
-          }
-          return card;
         },
       ),
     );

@@ -3018,5 +3018,9 @@
 	"nextUpHeader": "SIRADAKİ · {seconds}sn",
 	"nextUpEpisodePrefix": "Bölüm {number}",
 	"nextEpisodeCountdown": "Sonraki Bölüm geri sayımı",
-	"showNextEpisodePopup": "Sonraki Bölüm açılır penceresini göster"
+	"showNextEpisodePopup": "Sonraki Bölüm açılır penceresini göster",
+	"remainingMinutesLeft": "{minutes} dk kaldı",
+	"remainingHoursMinutesLeft": "{hours} sa {minutes} dk kaldı",
+	"remainingHoursLeft": "{hours} sa kaldı",
+	"continueSeasonEpisode": "S{season} B{episode}"
 }

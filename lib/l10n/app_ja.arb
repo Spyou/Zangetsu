@@ -2867,5 +2867,9 @@
 	"nextUpHeader": "次は · {seconds}秒",
 	"nextUpEpisodePrefix": "第{number}話",
 	"nextEpisodeCountdown": "次のエピソードのカウントダウン",
-	"showNextEpisodePopup": "次のエピソードポップアップを表示"
+	"showNextEpisodePopup": "次のエピソードポップアップを表示",
+	"remainingMinutesLeft": "残り{minutes}分",
+	"remainingHoursMinutesLeft": "残り{hours}時間{minutes}分",
+	"remainingHoursLeft": "残り{hours}時間",
+	"continueSeasonEpisode": "S{season} 第{episode}話"
 }
