@@ -306,6 +306,24 @@ class CloudStreamHlsFilterTest {
     }
 
     @Test
+    fun onlyConfirmedMediaPlaylistsCanBeWrapped() {
+        val master = "https://cdn.example.com/master.m3u8"
+        val child = "https://cdn.example.com/child.m3u8"
+        cache.recordMaster(CloudStreamHlsFilter.parseMaster(
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nchild.m3u8",
+            master,
+        )!!)
+        assertFalse(cache.isMediaPlaylist(master))
+        assertFalse(cache.isMediaPlaylist(child))
+
+        val body = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg.ts"
+        assertTrue(CloudStreamHlsFilter.isMediaPlaylist(body))
+        cache.recordMedia(child)
+        assertTrue(cache.isMediaPlaylist(child))
+        assertFalse(CloudStreamHlsFilter.isMediaPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nchild.m3u8"))
+    }
+
+    @Test
     fun responseCacheInterceptor_handlesHttpRedirectAndPopulatesSharedCache() {
         val masterBody = """
             #EXTM3U

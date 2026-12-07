@@ -29,6 +29,7 @@ object CloudStreamHlsFilter {
 
     private sealed class CacheEntry {
         data class Master(val info: MasterInfo) : CacheEntry()
+        object Media : CacheEntry()
         object NotMaster : CacheEntry()
     }
 
@@ -54,6 +55,13 @@ object CloudStreamHlsFilter {
                 byVariant[normalizeUrl(v)] = normalizedInfo
             }
         }
+
+        fun recordMedia(url: String) {
+            byMaster[normalizeUrl(url)] = CacheEntry.Media
+        }
+
+        fun isMediaPlaylist(url: String): Boolean =
+            byMaster[normalizeUrl(url)] == CacheEntry.Media
 
         fun recordNegative(url: String) {
             if (url.isBlank()) return
@@ -110,6 +118,9 @@ object CloudStreamHlsFilter {
         val info = parseMaster(peeked, finalUrl)
         if (info != null) {
             sharedCache.recordMaster(info, extraMasterUrl = reqUrl)
+        } else if (isMediaPlaylist(peeked)) {
+            sharedCache.recordMedia(finalUrl)
+            sharedCache.recordMedia(reqUrl)
         } else if (startsWithExtM3u(peeked)) {
             sharedCache.recordNegative(finalUrl)
             sharedCache.recordNegative(reqUrl)
@@ -341,6 +352,9 @@ object CloudStreamHlsFilter {
             path.endsWith(".m3u", ignoreCase = true) ||
             path.contains(".m3u8", ignoreCase = true)
     }
+
+    internal fun isMediaPlaylist(body: String): Boolean =
+        startsWithExtM3u(body) && body.lineSequence().any { it.trimStart().startsWith("#EXT-X-TARGETDURATION:") }
 
     private fun startsWithExtM3u(text: String): Boolean {
         val trimmed = text.removePrefix("\uFEFF").trimStart()
