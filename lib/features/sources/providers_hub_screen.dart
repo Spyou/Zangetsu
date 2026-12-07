@@ -14,6 +14,8 @@ import '../../core/provider/provider_manager.dart';
 import '../../core/provider/provider_registry.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
+import '../../core/nuvio/nuvio_manager.dart';
+import '../../core/nuvio/nuvio_provider.dart';
 import '../../core/provider/provider_repo_registry.dart';
 import '../../core/state/active_source_cubit.dart';
 import '../../core/theme/app_colors.dart';
@@ -28,6 +30,7 @@ import 'stremio_sources_screen.dart';
 import 'lnreader_sources_screen.dart';
 import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
+import 'nuvio_sources_screen.dart';
 import 'zangetsu_sources_screen.dart';
 import '../../l10n/l10n.dart';
 
@@ -92,6 +95,7 @@ class _HubPhoneView extends StatelessWidget {
         sl<MihonManager>(),
         if (mangayomi != null) mangayomi,
         if (sl.isRegistered<StremioManager>()) sl<StremioManager>(),
+        if (sl.isRegistered<NuvioManager>()) sl<NuvioManager>(),
       ]),
       builder: (context, _) => _body(context, mangayomi),
     );
@@ -234,6 +238,26 @@ class _HubPhoneView extends StatelessWidget {
               onTap: () => open(const StremioSourcesScreen()),
             ),
           ],
+          if (sl.isRegistered<NuvioManager>()) ...[
+            const SizedBox(height: 12),
+            _EcoRow(
+              icon: Icons.bolt_rounded,
+              title: context.l10n.nuvioPlugins,
+              desc: context.l10n.nuvioPluginsDesc,
+              info: context.l10n.nuvioScraperCount(
+                sl<NuvioManager>().scrapers.where((s) => s.enabled).length,
+                sl<NuvioManager>().scrapers.length,
+              ),
+              badge: context.l10n.nuvioBetaBadge,
+              active: activeId == nuvioSourceId ||
+                  activeId.startsWith(nuvioScraperPrefix) ||
+                  activeId.startsWith(nuvioRepoPrefix) ||
+                  (sl<NuvioManager>().globalEnabled &&
+                      sl<NuvioManager>().enabledScrapers.isNotEmpty),
+              updateCount: 0,
+              onTap: () => open(const NuvioSourcesScreen()),
+            ),
+          ],
           if (showCs) ...[
             const SizedBox(height: 12),
             _EcoRow(
@@ -333,6 +357,19 @@ String _activeSourceLabel(String id) {
         ? (sl<LnReaderManager>().metaFor(id.substring(4))?.name ?? id)
         : id;
   }
+  if (id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix)) {
+    final mgr = sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null;
+    if (mgr != null && id.startsWith(nuvioRepoPrefix)) {
+      return mgr.repoById(id.substring(nuvioRepoPrefix.length))?.name ?? id;
+    }
+    if (mgr != null && id.startsWith(nuvioScraperPrefix)) {
+      return mgr.scraperByUid(id.substring(nuvioScraperPrefix.length))?.name ??
+          id;
+    }
+    return 'Nuvio Plugins';
+  }
   final e = sl<ProviderRegistry>().entryFor(id);
   if (e == null) return id;
   return e.displayName.isNotEmpty ? e.displayName : e.name;
@@ -428,6 +465,7 @@ class _EcoRow extends StatelessWidget {
     required this.active,
     required this.updateCount,
     required this.onTap,
+    this.badge,
   });
 
   final IconData icon;
@@ -437,6 +475,7 @@ class _EcoRow extends StatelessWidget {
   final bool active;
   final int updateCount;
   final VoidCallback onTap;
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -476,6 +515,31 @@ class _EcoRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (badge != null) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: AppText.overline.copyWith(
+                                color: AppColors.accent,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 10,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (active) ...[
                           const SizedBox(width: 8),
                           Container(
@@ -584,6 +648,7 @@ class _HubTvViewState extends State<_HubTvView> {
         sl<MihonManager>(),
         if (mangayomi != null) mangayomi,
         if (sl.isRegistered<StremioManager>()) sl<StremioManager>(),
+        if (sl.isRegistered<NuvioManager>()) sl<NuvioManager>(),
       ]),
       builder: (context, _) => _body(context, mangayomi),
     );
@@ -602,6 +667,7 @@ class _HubTvViewState extends State<_HubTvView> {
       required String subtitle,
       required Color tint,
       required VoidCallback onTap,
+      String? badge,
     }) {
       final autofocus = !autofocusAssigned;
       autofocusAssigned = true;
@@ -635,7 +701,45 @@ class _HubTvViewState extends State<_HubTvView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title, style: AppText.headline),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: AppText.headline,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: AppColors.accent.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                badge,
+                                style: AppText.overline.copyWith(
+                                  color: AppColors.accent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 10,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 3),
                       Text(subtitle, style: AppText.caption),
                     ],
@@ -712,6 +816,20 @@ class _HubTvViewState extends State<_HubTvView> {
                             '${sl<StremioManager>().installations.length} addons',
                         tint: const Color(0xFFA78BFA),
                         onTap: () => _open(const StremioSourcesScreen()),
+                      ),
+                    if (sl.isRegistered<NuvioManager>())
+                      row(
+                        icon: Icons.bolt_rounded,
+                        title: context.l10n.nuvioPlugins,
+                        subtitle: context.l10n.nuvioScraperCount(
+                          sl<NuvioManager>().scrapers
+                              .where((s) => s.enabled)
+                              .length,
+                          sl<NuvioManager>().scrapers.length,
+                        ),
+                        tint: AppColors.accent,
+                        badge: context.l10n.nuvioBetaBadge,
+                        onTap: () => _open(const NuvioSourcesScreen()),
                       ),
                     if (showCs)
                       row(

@@ -51,6 +51,10 @@ class ProfileSources {
   static const String nsLnr = 'lnr';
   static const String nsLnrRepo = 'lnrrepo';
 
+  /// Nuvio JS scrapers (`nuvio:<repoId>:<manifestId>`) and repos (by id).
+  static const String nsNuvio = 'nuvio';
+  static const String nsNuvioRepo = 'nuviorepo';
+
   final String Function() _activeProfileId;
 
   /// Bumped on every change, so caches that depend on the lists (the source
@@ -270,6 +274,8 @@ class ProfileSources {
     nsMgRepo,
     nsLnr,
     nsLnrRepo,
+    nsNuvio,
+    nsNuvioRepo,
   ];
 
   /// Every profile's list, for a backup: which profiles keep their own list, and
@@ -349,6 +355,8 @@ class ProfileSources {
       nsMgRepo,
       nsLnr,
       nsLnrRepo,
+      nsNuvio,
+      nsNuvioRepo,
     ]) {
       for (final prefix in ['owners', 'off']) {
         final data = _read('$prefix:$ns');

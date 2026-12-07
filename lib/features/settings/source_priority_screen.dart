@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
+import '../../core/nuvio/nuvio_provider.dart';
 import '../../core/playback/source_health_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
+import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/source_switcher.dart' show categorizedSources;
 import '../../core/zmode/source_order_prefs.dart';
@@ -118,15 +120,29 @@ class _SourcePriorityScreenState extends State<SourcePriorityScreen> {
     String? reason,
   }) {
     final repo = _tags[s.id]?.repo;
+    final isNuvio =
+        s.id == nuvioSourceId ||
+        s.id.startsWith(nuvioScraperPrefix) ||
+        s.id.startsWith(nuvioRepoPrefix);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          _labelFor(s),
-          style: AppText.body.copyWith(color: color, fontSize: 14.5),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                _labelFor(s),
+                style: AppText.body.copyWith(color: color, fontSize: 14.5),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (isNuvio) ...[
+              const SizedBox(width: 6),
+              const NuvioBetaBadge(compact: true),
+            ],
+          ],
         ),
         if (repo != null) ...[
           const SizedBox(height: 2),

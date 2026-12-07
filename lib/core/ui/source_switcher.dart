@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
 
+import '../../l10n/l10n.dart';
 import '../aniyomi/aniyomi_provider.dart';
 import '../app_mode.dart';
 import '../di/injector.dart';
@@ -12,6 +12,8 @@ import '../lnreader/lnreader_manager.dart';
 import '../mangayomi/mangayomi_manager.dart';
 import '../mangayomi/mangayomi_source_id.dart';
 import '../mihon/mihon_manager.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../prefs/source_lang_prefs.dart';
 import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
@@ -29,6 +31,7 @@ import '../zmode/zmode_ids.dart';
 import '../zmode/zmode_module.dart';
 import '../zmode/zmode_prefs.dart';
 import 'states.dart';
+import 'nuvio_beta_badge.dart';
 
 /// Installed-and-enabled sources bucketed by category, each as an `(id, label)`
 /// row. Reused by the source switcher and the search source picker.
@@ -358,6 +361,50 @@ SourceBuckets categorizedSources() {
       }
     }
   }
+  if (sl.isRegistered<NuvioManager>()) {
+    final nuvio = sl<NuvioManager>();
+    if (nuvio.globalEnabled) {
+      if (nuvio.groupByRepo) {
+        for (final r in nuvio.repos) {
+          final enabledInRepo = nuvio.enabledScrapersForRepo(r.id);
+          if (enabledInRepo.isEmpty) continue;
+          final ({String id, String label, String? repo, String? icon}) row = (
+            id: '$nuvioRepoPrefix${r.id}',
+            label: 'Nuvio · ${r.name}',
+            repo: null,
+            icon: null,
+          );
+          final animeOnly = enabledInRepo.every(
+            (s) =>
+                s.supportedTypes.isNotEmpty &&
+                s.supportedTypes.every((t) => t.trim().toLowerCase() == 'anime'),
+          );
+          if (animeOnly) {
+            anime.add(row);
+          } else {
+            movies.add(row);
+          }
+        }
+      } else {
+        for (final s in nuvio.enabledScrapers) {
+          final ({String id, String label, String? repo, String? icon}) row = (
+            id: '$nuvioScraperPrefix${s.uid}',
+            label: 'Nuvio · ${s.name}',
+            repo: null,
+            icon: (s.logo != null && s.logo!.isNotEmpty) ? s.logo : null,
+          );
+          final animeOnly =
+              s.supportedTypes.isNotEmpty &&
+              s.supportedTypes.every((t) => t.trim().toLowerCase() == 'anime');
+          if (animeOnly) {
+            anime.add(row);
+          } else {
+            movies.add(row);
+          }
+        }
+      }
+    }
+  }
 
   anime.sort(byRowLabel);
   movies.sort(byRowLabel);
@@ -414,6 +461,11 @@ ProviderType sourceTypeOf(String id) {
   // watch-app-manga-novel-support). Fix then: read the loaded extension's
   // own declared type instead of assuming video-only.
   if (id.startsWith('ani:')) return ProviderType.anime; // Aniyomi is video-only
+  if (id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix)) {
+    return ProviderType.movie;
+  }
   final t = sl<ProviderRegistry>().typeOf(id);
   if (t == null) return ProviderType.anime;
   return ProviderType.values.asNameMap()[t] ?? ProviderType.anime;
@@ -443,6 +495,11 @@ ProviderType _typeOfFromMap(String id, Map<String, String> typeMap) {
     };
   }
   if (id.startsWith('ani:')) return ProviderType.anime; // Aniyomi is video-only
+  if (id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix)) {
+    return ProviderType.movie;
+  }
   final t = typeMap[id];
   if (t == null) return ProviderType.anime;
   return ProviderType.values.asNameMap()[t] ?? ProviderType.anime;
@@ -460,9 +517,14 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
   bool isCs(String id) => id.startsWith('cs:');
   bool isAni(String id) => id.startsWith('ani:');
   bool isMangayomi(String id) => id.startsWith('mg:');
+  bool isNuvio(String id) =>
+      id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix);
   final zangetsu = [
     for (final r in rows)
-      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id)) r,
+      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id) && !isNuvio(r.id))
+        r,
   ];
   final cs = [
     for (final r in rows)
@@ -476,11 +538,16 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
     for (final r in rows)
       if (isMangayomi(r.id)) r,
   ];
+  final nuvio = [
+    for (final r in rows)
+      if (isNuvio(r.id)) r,
+  ];
   return [
     if (zangetsu.isNotEmpty) (title: 'Zangetsu', rows: zangetsu),
     if (cs.isNotEmpty) (title: 'CloudStream', rows: cs),
     if (ani.isNotEmpty) (title: 'Aniyomi', rows: ani),
     if (mangayomi.isNotEmpty) (title: 'Mangayomi', rows: mangayomi),
+    if (nuvio.isNotEmpty) (title: 'Nuvio', rows: nuvio),
   ];
 }
 
@@ -601,6 +668,7 @@ class SourceSwitcher extends StatelessWidget {
   static const Color _mihonColor = Color(0xFF6FD8A8);
   static const Color _lnrColor = Color(0xFFF6A96B); // LNReader (novel) — amber
   static const Color _mgColor = Color(0xFF8B9CF6);
+  static const Color _nuvioColor = Color(0xFF4CD9B0);
 
   /// Short colored ecosystem tag + source name for the chip. The tag replaces
   /// the old "CS · " name prefix: still text (a colored dot alone was too
@@ -655,6 +723,28 @@ class SourceSwitcher extends StatelessWidget {
         'MG',
         _mgColor,
         (name != null && name.isNotEmpty) ? name : currentId,
+      );
+    }
+    if (currentId == nuvioSourceId ||
+        currentId.startsWith(nuvioScraperPrefix) ||
+        currentId.startsWith(nuvioRepoPrefix)) {
+      String? name;
+      if (sl.isRegistered<NuvioManager>()) {
+        final mgr = sl<NuvioManager>();
+        if (currentId.startsWith(nuvioRepoPrefix)) {
+          name = mgr
+              .repoById(currentId.substring(nuvioRepoPrefix.length))
+              ?.name;
+        } else if (currentId.startsWith(nuvioScraperPrefix)) {
+          name = mgr
+              .scraperByUid(currentId.substring(nuvioScraperPrefix.length))
+              ?.name;
+        }
+      }
+      return (
+        'NUVIO',
+        _nuvioColor,
+        (name != null && name.isNotEmpty) ? name : 'Nuvio Plugins',
       );
     }
     final entry = sl<ProviderRegistry>().entryFor(currentId);
@@ -878,10 +968,23 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
     bool autofocus = false,
   }) {
     final trailing = widget.trailingBuilder?.call(src.id);
+    String? repoSubtitle = src.repo;
+    if (repoSubtitle == null &&
+        src.id.startsWith(nuvioRepoPrefix) &&
+        sl.isRegistered<NuvioManager>()) {
+      final repoId = src.id.substring(nuvioRepoPrefix.length);
+      final count = sl<NuvioManager>().enabledScrapersForRepo(repoId).length;
+      repoSubtitle = context.l10n.nuvioRepoPluginCount(count);
+    }
+    final isNuvio =
+        src.id == nuvioSourceId ||
+        src.id.startsWith(nuvioScraperPrefix) ||
+        src.id.startsWith(nuvioRepoPrefix);
     final row = _SourceRow(
       label: src.label,
-      repo: src.repo,
+      repo: repoSubtitle,
       icon: src.icon,
+      showBetaBadge: isNuvio,
       isActive: !widget.autoSelected && src.id == widget.currentId,
       isPinned: PinnedSources.isPinned(src.id),
       // On TV trailing actions are siblings beside the row so D-pad can
@@ -1446,6 +1549,7 @@ class _SourceRow extends StatelessWidget {
     required this.onTap,
     this.repo,
     this.icon,
+    this.showBetaBadge = false,
     this.isPinned = false,
     this.autofocus = false,
     this.onLongPress,
@@ -1461,6 +1565,7 @@ class _SourceRow extends StatelessWidget {
   /// `categorizedSources`) → the letter tile below is the permanent look,
   /// not a loading state.
   final String? icon;
+  final bool showBetaBadge;
   final bool isActive;
   final bool isPinned;
   final bool autofocus;
@@ -1503,7 +1608,15 @@ class _SourceRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(label, style: AppText.headline),
+                  Row(
+                    children: [
+                      Flexible(child: Text(label, style: AppText.headline)),
+                      if (showBetaBadge) ...[
+                        const SizedBox(width: 6),
+                        const NuvioBetaBadge(compact: true),
+                      ],
+                    ],
+                  ),
                   if (hasRepo)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),

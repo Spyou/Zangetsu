@@ -1,12 +1,197 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:dio/dio.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 import '../di/injector.dart';
+import '../metadata/episode_metadata_service.dart';
+import '../metadata/metadata_enrichment.dart';
+import '../models/video_source.dart';
+import '../nuvio/nuvio_models.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../trailer/trailer_service.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
+
+/// Optional metadata hints passed by callers (Detail / Player) when opening
+/// Stremio links so Nuvio can resolve even addon-local Stremio items.
+class StremioNuvioHints {
+  const StremioNuvioHints({
+    this.tmdbId,
+    this.imdbId,
+    this.malId,
+    this.isTv,
+    this.season,
+    this.episode,
+    this.title,
+  });
+
+  final int? tmdbId;
+  final String? imdbId;
+  final int? malId;
+  final bool? isTv;
+  final int? season;
+  final int? episode;
+  final String? title;
+}
+
+/// Extracts optional `(season, episode)` coordinates from [ref.videoId].
+({int? season, int? episode}) parseStremioVideoCoords(StremioRef ref) {
+  final videoId = ref.videoId?.trim();
+  if (videoId == null || videoId.isEmpty || videoId == ref.itemId) {
+    return (season: null, episode: null);
+  }
+  final prefix = '${ref.itemId}:';
+  final tail = videoId.startsWith(prefix)
+      ? videoId.substring(prefix.length)
+      : videoId;
+  final parts = tail.split(':').where((s) => s.isNotEmpty).toList();
+  if (parts.length >= 2) {
+    final s = int.tryParse(parts[parts.length - 2]);
+    final e = int.tryParse(parts[parts.length - 1]);
+    if (s != null && e != null) return (season: s, episode: e);
+  }
+  if (parts.length == 1) {
+    final e = int.tryParse(parts.single);
+    if (e != null) return (season: null, episode: e);
+  }
+  return (season: null, episode: null);
+}
+
+/// Resolves a [StremioRef] (TMDB, IMDb `tt...`, MAL, AniList, Kitsu, or
+/// [hints]) into a canonical [NuvioTmdbQuery], or returns `null` when no valid
+/// TMDB mapping exists.
+Future<NuvioTmdbQuery?> resolveStremioNuvioQuery(
+  StremioRef ref, {
+  StremioNuvioHints? hints,
+  MetadataEnrichment? enrichment,
+  EpisodeMetadataService? episodeMeta,
+}) async {
+  if (isStremioChannelType(ref.type)) return null;
+  final coords = parseStremioVideoCoords(ref);
+  final rawSeason = hints?.season ?? coords.season;
+  final effectiveSeason = (rawSeason != null && rawSeason > 0)
+      ? rawSeason
+      : null;
+  final rawEpisode = hints?.episode ?? coords.episode;
+  final effectiveEpisode = (rawEpisode != null && rawEpisode > 0)
+      ? rawEpisode
+      : null;
+
+  int? tmdbId = (hints?.tmdbId != null && hints!.tmdbId! > 0)
+      ? hints.tmdbId
+      : null;
+  if (tmdbId == null && ref.itemId.startsWith('tmdb:')) {
+    tmdbId = int.tryParse(ref.itemId.substring(5).trim());
+  }
+  if (tmdbId != null && tmdbId > 0) {
+    final isTv = hints?.isTv ?? !isStremioMovieType(ref.type);
+    return NuvioTmdbQuery(
+      tmdbId: tmdbId.toString(),
+      mediaType: isTv ? 'tv' : 'movie',
+      season: isTv ? (effectiveSeason ?? 1) : null,
+      episode: isTv ? (effectiveEpisode ?? 1) : null,
+    );
+  }
+
+  final metaEnrich =
+      enrichment ??
+      (sl.isRegistered<MetadataEnrichment>() ? sl<MetadataEnrichment>() : null);
+  final rawImdb = RegExp(r'^tt\d+$').hasMatch(ref.itemId)
+      ? ref.itemId
+      : (hints?.imdbId?.trim());
+  if (rawImdb != null && rawImdb.startsWith('tt') && metaEnrich != null) {
+    final isTvHint =
+        hints?.isTv ??
+        (isStremioMovieType(ref.type)
+            ? false
+            : (ref.type.toLowerCase() == 'series' ? true : null));
+    final found = await metaEnrich.resolveTmdbFromImdb(
+      rawImdb,
+      isTvHint: isTvHint,
+    );
+    if (found != null && found.id > 0) {
+      return NuvioTmdbQuery(
+        tmdbId: found.id.toString(),
+        mediaType: found.isTv ? 'tv' : 'movie',
+        season: found.isTv ? (effectiveSeason ?? 1) : null,
+        episode: found.isTv ? (effectiveEpisode ?? 1) : null,
+      );
+    }
+  }
+
+  int? malId = (hints?.malId != null && hints!.malId! > 0)
+      ? hints.malId
+      : null;
+  int? anilistId;
+  int? kitsuId;
+  if (ref.itemId.startsWith('mal:')) {
+    malId ??= int.tryParse(ref.itemId.substring(4).trim());
+  } else if (ref.itemId.startsWith('al:')) {
+    anilistId = int.tryParse(ref.itemId.substring(3).trim());
+  } else if (ref.itemId.startsWith('anilist:')) {
+    anilistId = int.tryParse(ref.itemId.substring(8).trim());
+  } else if (ref.itemId.startsWith('kitsu:')) {
+    kitsuId = int.tryParse(ref.itemId.substring(6).trim());
+  }
+
+  if ((malId != null && malId > 0) ||
+      (anilistId != null && anilistId > 0) ||
+      (kitsuId != null && kitsuId > 0)) {
+    final epMeta =
+        episodeMeta ??
+        (sl.isRegistered<EpisodeMetadataService>()
+            ? sl<EpisodeMetadataService>()
+            : null);
+    if (epMeta == null) return null;
+    final mapped = await epMeta.resolveAnimeTmdbMapping(
+      malId: malId,
+      anilistId: anilistId,
+      kitsuId: kitsuId,
+      flatEpisode: effectiveEpisode ?? 1,
+    );
+    if (mapped == null) return null;
+    if (mapped.mediaType == 'movie') {
+      return NuvioTmdbQuery(
+        tmdbId: mapped.tmdbId.toString(),
+        mediaType: 'movie',
+      );
+    }
+    final mappedSeason = (mapped.season != null && mapped.season! > 0)
+        ? mapped.season!
+        : 1;
+    final mappedEpisode = (mapped.episode != null && mapped.episode! > 0)
+        ? mapped.episode!
+        : 1;
+    return NuvioTmdbQuery(
+      tmdbId: mapped.tmdbId.toString(),
+      mediaType: 'tv',
+      season: effectiveSeason ?? mappedSeason,
+      episode: (effectiveSeason != null && effectiveEpisode != null)
+          ? effectiveEpisode
+          : (effectiveEpisode ?? mappedEpisode),
+    );
+  }
+
+  if (hints?.title != null &&
+      hints!.title!.trim().isNotEmpty &&
+      ref.type.toLowerCase() != 'anime' &&
+      metaEnrich != null) {
+    final isTv = hints.isTv ?? !isStremioMovieType(ref.type);
+    final resolved = await metaEnrich.resolveTmdbId(hints.title!, null, isTv);
+    if (resolved != null && resolved > 0) {
+      return NuvioTmdbQuery(
+        tmdbId: resolved.toString(),
+        mediaType: isTv ? 'tv' : 'movie',
+        season: isTv ? (effectiveSeason ?? 1) : null,
+        episode: isTv ? (effectiveEpisode ?? 1) : null,
+      );
+    }
+  }
+
+  return null;
+}
 
 /// One playable row inside an addon group, carrying the complete stream so the
 /// selected response is not resolved again.
@@ -52,7 +237,14 @@ class StremioLinkSession {
     this._ref, {
     required List<StremioStream> inlineStreams,
     required this.activeLimit,
-  }) {
+    NuvioProvider? nuvioProvider,
+    Future<NuvioTmdbQuery?> Function(StremioRef ref)? nuvioQueryResolver,
+    StremioNuvioHints? nuvioHints,
+  }) : _nuvio =
+           nuvioProvider ??
+           (sl.isRegistered<NuvioProvider>() ? sl<NuvioProvider>() : null),
+       _nuvioQueryResolver = nuvioQueryResolver,
+       _nuvioHints = nuvioHints {
     final origin = _manager.byId(_ref.installationId);
     final eligible = _manager.enabled.where(
       (i) => i.supports('stream') && i.accepts(_ref.type, _ref.itemId),
@@ -83,12 +275,68 @@ class StremioLinkSession {
         _queue.add(installation);
       }
     }
+
+    final nuvio = _nuvio;
+    final nuvioScrapers = _eligibleNuvioScrapers(nuvio);
+    if (nuvio != null && nuvioScrapers.isNotEmpty) {
+      final revision = nuvio.manager.revision;
+      if (nuvio.manager.groupByRepo) {
+        final byRepo = <String, List<NuvioScraper>>{};
+        for (final scraper in nuvioScrapers) {
+          byRepo.putIfAbsent(scraper.repoId, () => <NuvioScraper>[]).add(
+            scraper,
+          );
+        }
+        final sortedRepoIds = byRepo.keys.toList()
+          ..sort((a, b) {
+            final nameA = nuvio.manager.repoById(a)?.name ?? a;
+            final nameB = nuvio.manager.repoById(b)?.name ?? b;
+            return nameA.toLowerCase().compareTo(nameB.toLowerCase());
+          });
+        for (final repoId in sortedRepoIds) {
+          final scrapers = byRepo[repoId]!;
+          final installation = _nuvioRepoInstallation(
+            repoId,
+            repo: nuvio.manager.repoById(repoId),
+            scrapers: scrapers,
+            revision: revision,
+          );
+          _revisions[installation.id] = revision;
+          _groups[installation.id] = StremioLinkGroup(
+            installation: installation,
+          );
+          _nuvioTasks.add((
+            repoId: repoId,
+            scrapers: scrapers,
+            installation: installation,
+          ));
+        }
+      } else {
+        for (final scraper in nuvioScrapers) {
+          final installation = _nuvioInstallation(
+            scraper,
+            revision: revision,
+          );
+          _revisions[installation.id] = revision;
+          _groups[installation.id] = StremioLinkGroup(
+            installation: installation,
+          );
+          _nuvioTasks.add((
+            repoId: null,
+            scrapers: [scraper],
+            installation: installation,
+          ));
+        }
+      }
+    }
+
     scheduleMicrotask(() {
       if (_disposed) return;
       for (final group in _groups.values) {
         if (group.hasPlayable) _controller.add(group);
       }
       _pump();
+      _startNuvioTasks();
     });
   }
 
@@ -97,18 +345,37 @@ class StremioLinkSession {
     StremioRef ref, {
     List<StremioStream> inlineStreams = const [],
     int activeLimit = 4,
+    NuvioProvider? nuvioProvider,
+    Future<NuvioTmdbQuery?> Function(StremioRef ref)? nuvioQueryResolver,
+    StremioNuvioHints? nuvioHints,
   }) {
     return StremioLinkSession._(
       manager,
       ref,
       inlineStreams: inlineStreams,
       activeLimit: activeLimit,
+      nuvioProvider: nuvioProvider,
+      nuvioQueryResolver: nuvioQueryResolver,
+      nuvioHints: nuvioHints,
     );
   }
 
   final StremioManager _manager;
   final StremioRef _ref;
   final int activeLimit;
+  final NuvioProvider? _nuvio;
+  final Future<NuvioTmdbQuery?> Function(StremioRef ref)? _nuvioQueryResolver;
+  final StremioNuvioHints? _nuvioHints;
+  final CancelToken _nuvioCancelToken = CancelToken();
+  final List<
+    ({
+      String? repoId,
+      List<NuvioScraper> scrapers,
+      StremioInstallation installation,
+    })
+  >
+  _nuvioTasks = [];
+  var _nuvioPending = 0;
   final LinkedHashMap<String, StremioLinkGroup> _groups = LinkedHashMap();
   final Map<String, int> _revisions = {};
   final Map<String, List<StremioLinkChoice>> _inline = {};
@@ -127,9 +394,33 @@ class StremioLinkSession {
   Future<void> get done => _done.future;
 
   bool isCurrent(StremioLinkChoice choice) {
+    if (_disposed) return false;
+    if (choice.installationId.startsWith(nuvioRepoPrefix)) {
+      final nuvio = _nuvio;
+      if (nuvio == null ||
+          !nuvio.manager.globalEnabled ||
+          !nuvio.manager.enableInStremioMode) {
+        return false;
+      }
+      final repoId = choice.installationId.substring(nuvioRepoPrefix.length);
+      return nuvio.manager.enabledScrapersForRepo(repoId).isNotEmpty &&
+          nuvio.manager.revision == _revisions[choice.installationId];
+    }
+    if (choice.installationId.startsWith(nuvioScraperPrefix)) {
+      final nuvio = _nuvio;
+      if (nuvio == null ||
+          !nuvio.manager.globalEnabled ||
+          !nuvio.manager.enableInStremioMode) {
+        return false;
+      }
+      final uid = choice.installationId.substring(nuvioScraperPrefix.length);
+      final scraper = nuvio.manager.scraperByUid(uid);
+      return scraper != null &&
+          scraper.enabled &&
+          nuvio.manager.revision == _revisions[choice.installationId];
+    }
     final current = _manager.byId(choice.installationId);
-    return !_disposed &&
-        current != null &&
+    return current != null &&
         current.enabled &&
         current.revision == _revisions[choice.installationId];
   }
@@ -138,8 +429,236 @@ class StremioLinkSession {
     if (_disposed) return;
     _disposed = true;
     _queue.clear();
+    if (!_nuvioCancelToken.isCancelled) {
+      _nuvioCancelToken.cancel('session_disposed');
+    }
     if (!_done.isCompleted) _done.complete();
     _controller.close();
+  }
+
+  List<NuvioScraper> _eligibleNuvioScrapers(NuvioProvider? nuvio) {
+    if (nuvio == null ||
+        !nuvio.manager.globalEnabled ||
+        !nuvio.manager.enableInStremioMode ||
+        !nuvio.hasEnabledScrapers ||
+        isStremioChannelType(_ref.type)) {
+      return const [];
+    }
+    final lowerType = _ref.type.trim().toLowerCase();
+    if (lowerType == 'anime') {
+      return nuvio.manager.enabledScrapers;
+    }
+    final mediaType = isStremioMovieType(_ref.type) ? 'movie' : 'tv';
+    return nuvio.manager.enabledScrapersFor(mediaType);
+  }
+
+  static StremioInstallation _nuvioRepoInstallation(
+    String repoId, {
+    NuvioRepo? repo,
+    required List<NuvioScraper> scrapers,
+    required int revision,
+  }) {
+    final repoName = (repo?.name.trim().isNotEmpty ?? false)
+        ? repo!.name.trim()
+        : repoId;
+    final logo = scrapers
+        .map((s) => s.logo)
+        .firstWhere((l) => l != null && l.isNotEmpty, orElse: () => null);
+    return StremioInstallation(
+      id: '$nuvioRepoPrefix$repoId',
+      name: 'Nuvio · $repoName',
+      version: repo?.version ?? '1.0.0',
+      manifestId: repo?.manifestUrl ?? repoId,
+      types: const [],
+      idPrefixes: const [],
+      resources: const [],
+      catalogs: const [],
+      enabled: true,
+      revision: revision,
+      createdAt: 0,
+      urlDigest: repoId,
+      logo: logo,
+    );
+  }
+
+  static StremioInstallation _nuvioInstallation(
+    NuvioScraper scraper, {
+    required int revision,
+  }) => StremioInstallation(
+    id: '$nuvioScraperPrefix${scraper.uid}',
+    name: 'Nuvio · ${scraper.name}',
+    version: scraper.version,
+    manifestId: scraper.manifestId,
+    types: const [],
+    idPrefixes: const [],
+    resources: const [],
+    catalogs: const [],
+    enabled: true,
+    revision: revision,
+    createdAt: 0,
+    urlDigest: scraper.uid,
+    logo: scraper.logo,
+  );
+
+  void _startNuvioTasks() {
+    if (_disposed || _nuvioTasks.isEmpty) {
+      _finishIfIdle();
+      return;
+    }
+    final nuvio = _nuvio!;
+    final queryFuture = _resolveNuvioQuerySafe();
+    _nuvioPending = _nuvioTasks.length;
+    for (final task in _nuvioTasks) {
+      unawaited(_runNuvioTask(nuvio, task, queryFuture));
+    }
+  }
+
+  Future<NuvioTmdbQuery?> _resolveNuvioQuerySafe() async {
+    try {
+      return await (_nuvioQueryResolver?.call(_ref) ??
+          resolveStremioNuvioQuery(_ref, hints: _nuvioHints));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _runNuvioTask(
+    NuvioProvider nuvio,
+    ({
+      String? repoId,
+      List<NuvioScraper> scrapers,
+      StremioInstallation installation,
+    })
+    task,
+    Future<NuvioTmdbQuery?> queryFuture,
+  ) async {
+    final installation = task.installation;
+    final repoId = task.repoId;
+    try {
+      final query = await queryFuture;
+      if (_disposed || _nuvioCancelToken.isCancelled) return;
+      final supported = task.scrapers.any(
+        (s) => query != null && s.supportsMediaType(query.mediaType),
+      );
+      if (query == null || !supported) {
+        _emit(
+          StremioLinkGroup(
+            installation: installation,
+            state: StremioLinkGroupState.empty,
+          ),
+        );
+        return;
+      }
+
+      final isGroupedRepo = repoId != null;
+      final fixedScraperName = isGroupedRepo ? null : task.scrapers.first.name;
+      final partialStreams = <StremioStream>[];
+
+      final sources = await nuvio.fetchStreamsForTmdb(
+        query,
+        cancelToken: _nuvioCancelToken,
+        specificRepoId: repoId,
+        specificScraperUid: isGroupedRepo ? null : task.scrapers.first.uid,
+        onPartialStreams: isGroupedRepo
+            ? (batch) {
+                if (_disposed || _nuvioCancelToken.isCancelled) return;
+                for (final src in batch) {
+                  partialStreams.add(
+                    _toStremioStream(src, scraperName: fixedScraperName),
+                  );
+                }
+                if (partialStreams.isNotEmpty) {
+                  _emit(
+                    StremioLinkGroup(
+                      installation: installation,
+                      choices: _choices(installation, partialStreams),
+                      state: StremioLinkGroupState.ready,
+                    ),
+                  );
+                }
+              }
+            : null,
+      );
+      if (_disposed || _nuvioCancelToken.isCancelled) return;
+      final streams = [
+        for (final src in sources)
+          _toStremioStream(src, scraperName: fixedScraperName),
+      ];
+      final choices = _choices(installation, streams);
+      _emit(
+        StremioLinkGroup(
+          installation: installation,
+          choices: choices,
+          state: choices.isEmpty
+              ? StremioLinkGroupState.empty
+              : StremioLinkGroupState.ready,
+        ),
+      );
+    } catch (_) {
+      if (_disposed) return;
+      _emit(
+        StremioLinkGroup(
+          installation: installation,
+          state: StremioLinkGroupState.empty,
+        ),
+      );
+    } finally {
+      _nuvioPending--;
+      _finishIfIdle();
+    }
+  }
+
+  static StremioStream _toStremioStream(
+    VideoSource src, {
+    String? scraperName,
+  }) {
+    var effectivePlugin = scraperName?.trim();
+    var description = src.label?.trim();
+    if ((effectivePlugin == null || effectivePlugin.isEmpty) &&
+        description != null &&
+        description.isNotEmpty) {
+      final idx = description.indexOf(' · ');
+      if (idx > 0) {
+        effectivePlugin = description.substring(0, idx).trim();
+        description = description.substring(idx + 3).trim();
+      } else {
+        effectivePlugin = description;
+        description = null;
+      }
+    } else if (effectivePlugin != null &&
+        effectivePlugin.isNotEmpty &&
+        description != null &&
+        description.isNotEmpty) {
+      final prefix = '$effectivePlugin · ';
+      if (description.toLowerCase().startsWith(prefix.toLowerCase())) {
+        description = description.substring(prefix.length).trim();
+      } else if (description.toLowerCase() == effectivePlugin.toLowerCase()) {
+        description = null;
+      }
+    }
+
+    final quality = src.quality?.trim();
+    final hasQuality = quality != null && quality.isNotEmpty;
+    final hasPlugin = effectivePlugin != null && effectivePlugin.isNotEmpty;
+    final headline = switch ((hasPlugin, hasQuality)) {
+      (true, true) => 'Nuvio · $effectivePlugin · $quality',
+      (true, false) => 'Nuvio · $effectivePlugin',
+      (false, true) => 'Nuvio · $quality',
+      (false, false) => 'Nuvio',
+    };
+    return StremioStream(
+      kind: StremioStreamKind.direct,
+      url: src.url,
+      name: headline,
+      description: (description != null && description.isNotEmpty)
+          ? description
+          : null,
+      headers: src.headers ?? const <String, String>{},
+      subtitles: [
+        for (final sub in src.subtitles)
+          StremioSubtitle(url: sub.url, lang: sub.lang, format: sub.format),
+      ],
+    );
   }
 
   void _pump() {
@@ -307,6 +826,8 @@ class StremioLinkSession {
 
   void _finishIfIdle() {
     if (_disposed || _done.isCompleted) return;
-    if (_active == 0 && _queue.isEmpty) _done.complete();
+    if (_active == 0 && _queue.isEmpty && _nuvioPending == 0) {
+      _done.complete();
+    }
   }
 }

@@ -101,6 +101,7 @@ import '../../core/tracker/airing_countdown.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_binding_store.dart';
 import '../../core/tracker/tracker_hub.dart';
+import '../../core/stremio/stremio_link_session.dart' show StremioNuvioHints;
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
@@ -1583,9 +1584,10 @@ class _DetailViewState extends State<_DetailView>
     }
     _stremioSheetOpen = true;
     try {
-      final title = episodes[index].title.isEmpty
+      final ep = episodes[index];
+      final title = ep.title.isEmpty
           ? detail.title
-          : '${detail.title} · ${episodes[index].title}';
+          : '${detail.title} · ${ep.title}';
       final picked = await showStremioEpisodeLinksSheet(
         context,
         manager: manager,
@@ -1593,6 +1595,15 @@ class _DetailViewState extends State<_DetailView>
         title: title,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
+        nuvioHints: StremioNuvioHints(
+          tmdbId: detail.tmdbId ?? widget.item.tmdbId,
+          imdbId: detail.imdbId ?? widget.item.imdbId,
+          malId: detail.malId ?? widget.item.malId,
+          isTv: detail.tmdbIsTv,
+          season: ep.season,
+          episode: ep.number?.toInt(),
+          title: detail.title,
+        ),
       );
       if (!mounted || picked == null) return null;
       if (!manager.canOpen(ref, revision: revision)) {

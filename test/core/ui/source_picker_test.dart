@@ -8,6 +8,9 @@ import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart' show sl;
 import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/core/mode/content_mode_cubit.dart';
+import 'package:watch_app/core/nuvio/nuvio_manager.dart';
+import 'package:watch_app/core/nuvio/nuvio_models.dart';
+import 'package:watch_app/core/nuvio/nuvio_script_store.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/provider/cloudstream_provider.dart';
 import 'package:watch_app/core/provider/provider_downloader.dart';
@@ -15,7 +18,9 @@ import 'package:watch_app/core/provider/provider_manager.dart';
 import 'package:watch_app/core/provider/provider_registry.dart';
 import 'package:watch_app/core/provider/provider_repo_registry.dart';
 import 'package:watch_app/core/state/active_source_cubit.dart';
+import 'package:watch_app/core/ui/nuvio_beta_badge.dart';
 import 'package:watch_app/core/ui/source_switcher.dart';
+import 'package:watch_app/features/shell/tv_source_picker.dart';
 import 'package:watch_app/features/sources/zangetsu_sources_screen.dart';
 
 // ---------------------------------------------------------------------------
@@ -226,6 +231,61 @@ void main() {
       expect(find.text('js:m'), findsWidgets);
       expect(find.text('No Manga sources yet'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Browse repositories'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SourceSwitcher and TvSourcePicker show subtle BETA badge on Nuvio rows',
+    (tester) async {
+      await tester.runAsync(() async {
+        final scriptStore = NuvioScriptStore(
+          directoryProvider: () async => tempDir,
+        );
+        final nuvioMgr = NuvioManager(scriptStore: scriptStore);
+        await nuvioMgr.init();
+        await Hive.box<Map>(NuvioManager.reposBoxName).put(
+          'r1',
+          const NuvioRepo(
+            id: 'r1',
+            name: 'AlphaRepo',
+            manifestUrl: 'https://r1.test/manifest.json',
+            addedAtMs: 1,
+            updatedAtMs: 1,
+          ).toMap(),
+        );
+        await Hive.box<Map>(NuvioManager.scrapersBoxName).put(
+          'r1:s1',
+          const NuvioScraper(
+            uid: 'r1:s1',
+            repoId: 'r1',
+            manifestId: 's1',
+            name: 'AlphaPlugin',
+            scriptUrl: 'https://r1.test/s1.js',
+            filename: 's1.js',
+            supportedTypes: ['movie', 'tv'],
+            enabled: true,
+            updatedAtMs: 1,
+          ).toMap(),
+        );
+        final reloaded = NuvioManager(scriptStore: scriptStore);
+        await reloaded.init();
+        expect(reloaded.groupByRepo, isTrue);
+        sl.registerSingleton<NuvioManager>(reloaded);
+      });
+
+      await pumpSwitcher(tester, currentId: '');
+      expect(find.text('Nuvio · AlphaRepo'), findsOneWidget);
+      expect(find.text('1 enabled'), findsOneWidget);
+      expect(find.byType(NuvioBetaBadge), findsWidgets);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: TvSourcePicker(currentId: '')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nuvio · AlphaRepo'), findsWidgets);
+      expect(find.byType(NuvioBetaBadge), findsWidgets);
     },
   );
 }

@@ -6054,4 +6054,153 @@ class AppLocalizationsJa extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'S$season 第$episode話';
   }
+
+  @override
+  String get nuvioPlugins => 'Nuvio プラグイン';
+
+  @override
+  String get nuvioPluginsDesc => 'マニフェストリポジトリの JS ストリームプラグイン';
+
+  @override
+  String nuvioScraperCount(int enabled, int total) {
+    return '$enabled / $total 有効';
+  }
+
+  @override
+  String get nuvioGlobalToggle => 'Nuvio プラグインを有効にする';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => 'ストリーム検索時に有効な JS スクレイパーを使用';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioManifestUrlLabel => 'マニフェスト URL';
+
+  @override
+  String get nuvioRepoEmpty => 'Nuvio リポジトリはまだ追加されていません。';
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return '更新に失敗しました: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'リポジトリを更新しました';
+
+  @override
+  String get nuvioRepoAdded => 'リポジトリを追加しました';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '「$name」とすべてのスクレイパーを削除しますか？';
+  }
+
+  @override
+  String get nuvioTestPlugin => 'プラグインをテスト';
+
+  @override
+  String get nuvioTesterTitle => 'プラグインテスター';
+
+  @override
+  String get nuvioSourceModeInstalled => 'インストール済み';
+
+  @override
+  String get nuvioSourceModeDirectUrl => '直接 .js URL';
+
+  @override
+  String get nuvioSelectScraper => 'スクレイパーを選択';
+
+  @override
+  String get nuvioScriptUrlLabel => 'スクリプト URL (.js)';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioMediaTypeTv => 'TV 番組';
+
+  @override
+  String get nuvioEpisodeLabel => 'エピソード';
+
+  @override
+  String get nuvioRunTest => 'テスト実行';
+
+  @override
+  String get nuvioRunningTest => '実行中…';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count 件のストリーム · $ms ms';
+  }
+
+  @override
+  String get nuvioNoStreamsReturned => 'ストリームが見つかりませんでした';
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'コンソールログ ($count)';
+  }
+
+  @override
+  String get nuvioNoConsoleLogs => 'コンソール出力はありません';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'ヘッダー: $headers';
+  }
+
+  @override
+  String get nuvioQualityUnknown => '自動';
+
+  @override
+  String get nuvioTimedOut => 'タイムアウト';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'リポジトリごとにプラグインをまとめる';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => 'ソース選択とStremioモードでプラグインをリポジトリごとにまとめます';
+
+  @override
+  String get nuvioStremioModeToggle => 'Stremio モードで有効化';
+
+  @override
+  String get nuvioStremioModeSubtitle => 'Stremio モードのリンク取得時に有効な Nuvio プラグインを含めます';
+
+  @override
+  String nuvioRepoPluginCount(int count) {
+    return '$count 件有効';
+  }
+
+  @override
+  String get nuvioSettingsLabel => 'プラグイン設定';
+
+  @override
+  String get nuvioReposLabel => 'リポジトリ';
+
+  @override
+  String get nuvioStatRepos => 'リポジトリ';
+
+  @override
+  String get nuvioStatActive => '有効';
+
+  @override
+  String get nuvioStatPlugins => 'プラグイン';
+
+  @override
+  String get nuvioConcurrencyToggle => '最大同時実行プラグイン数';
+
+  @override
+  String get nuvioConcurrencySubtitle => '同時に実行するNuvioプラグイン数を制限します';
+
+  @override
+  String get nuvioConcurrencyDecrease => '最大同時実行数を減らす';
+
+  @override
+  String get nuvioConcurrencyIncrease => '最大同時実行数を増やす';
 }

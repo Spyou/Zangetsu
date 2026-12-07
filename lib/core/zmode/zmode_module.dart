@@ -5,6 +5,7 @@ import '../di/injector.dart';
 import '../metadata/streaming_providers.dart';
 import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../playback/playback_prefs.dart';
 import '../profiles/viewer_profile.dart';
 import '../playback/source_health_store.dart';
@@ -99,6 +100,7 @@ Future<void> registerZangetsuMode(GetIt sl) async {
       sourcePrefs: sourcePrefs,
       health: sl<SourceHealthStore>(),
       candidates: orderedCandidates,
+      nuvioProvider: sl.isRegistered<NuvioProvider>() ? sl<NuvioProvider>() : null,
       browseKind: () =>
           browseKindFor(sl<ContentModeCubit>().state, ZModePrefs.streamKind),
     ),

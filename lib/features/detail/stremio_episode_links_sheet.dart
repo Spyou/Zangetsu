@@ -8,6 +8,7 @@ import '../../core/app_mode.dart';
 import '../../core/ui/copy_playback_link.dart';
 import '../../core/di/injector.dart';
 import '../../core/models/video_source.dart';
+import '../../core/nuvio/nuvio_provider.dart';
 import '../../core/stremio/stremio_link_session.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_addon_icon.dart';
@@ -15,6 +16,7 @@ import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/nuvio_beta_badge.dart';
 
 /// Stremio-owned titles bypass the normal extension resolver: Play, Resume
 /// and episode taps open this grouped links sheet instead.
@@ -31,6 +33,9 @@ Future<VideoSource?> showStremioEpisodeLinksSheet(
   List<StremioStream> inlineStreams = const [],
   String? bannerUrl,
   Map<String, String>? bannerHeaders,
+  NuvioProvider? nuvioProvider,
+  Future<NuvioTmdbQuery?> Function(StremioRef ref)? nuvioQueryResolver,
+  StremioNuvioHints? nuvioHints,
 }) {
   return showModalBottomSheet<VideoSource>(
     context: context,
@@ -46,6 +51,9 @@ Future<VideoSource?> showStremioEpisodeLinksSheet(
       inlineStreams: inlineStreams,
       bannerUrl: bannerUrl,
       bannerHeaders: bannerHeaders,
+      nuvioProvider: nuvioProvider,
+      nuvioQueryResolver: nuvioQueryResolver,
+      nuvioHints: nuvioHints,
     ),
   );
 }
@@ -58,6 +66,9 @@ class _StremioLinksSheet extends StatefulWidget {
     required this.inlineStreams,
     this.bannerUrl,
     this.bannerHeaders,
+    this.nuvioProvider,
+    this.nuvioQueryResolver,
+    this.nuvioHints,
   });
 
   final StremioManager manager;
@@ -68,6 +79,9 @@ class _StremioLinksSheet extends StatefulWidget {
   /// Wide header art. Display-only; null keeps the plain text header.
   final String? bannerUrl;
   final Map<String, String>? bannerHeaders;
+  final NuvioProvider? nuvioProvider;
+  final Future<NuvioTmdbQuery?> Function(StremioRef ref)? nuvioQueryResolver;
+  final StremioNuvioHints? nuvioHints;
 
   @override
   State<_StremioLinksSheet> createState() => _StremioLinksSheetState();
@@ -76,6 +90,8 @@ class _StremioLinksSheet extends StatefulWidget {
 class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   StremioLinkSession? _session;
   StreamSubscription<StremioLinkGroup>? _subscription;
+  final Map<String, StremioLinkGroup> _pendingGroupUpdates = {};
+  Timer? _batchTimer;
   List<StremioLinkGroup> _groups = const [];
   var _done = false;
   var _picked = false;
@@ -88,35 +104,65 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   }
 
   void _start() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+    _pendingGroupUpdates.clear();
     _subscription?.cancel();
     _session?.dispose();
     final session = widget.manager.openLinks(
       widget.ref,
       inlineStreams: widget.inlineStreams,
+      nuvioProvider: widget.nuvioProvider,
+      nuvioQueryResolver: widget.nuvioQueryResolver,
+      nuvioHints: widget.nuvioHints,
     );
     _session = session;
     _groups = session.currentGroups;
     _done = false;
     _subscription = session.groups.listen((group) {
-      if (!mounted) return;
-      setState(() {
-        _groups = [
-          for (final current in _groups)
-            if (current.installation.id == group.installation.id)
-              group
-            else
-              current,
-        ];
-      });
+      if (!mounted || !identical(_session, session)) return;
+      _pendingGroupUpdates[group.installation.id] = group;
+      if (_batchTimer == null || !_batchTimer!.isActive) {
+        _batchTimer = Timer(
+          const Duration(milliseconds: 80),
+          _flushGroupUpdates,
+        );
+      }
     });
     session.done.then((_) {
-      if (mounted && identical(_session, session)) setState(() => _done = true);
+      if (mounted && identical(_session, session)) {
+        _flushGroupUpdates(markDone: true);
+      }
+    });
+  }
+
+  void _flushGroupUpdates({bool markDone = false}) {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+    if (!mounted) {
+      _pendingGroupUpdates.clear();
+      return;
+    }
+    if (_pendingGroupUpdates.isEmpty && !markDone) return;
+    final pending = Map<String, StremioLinkGroup>.from(_pendingGroupUpdates);
+    _pendingGroupUpdates.clear();
+    setState(() {
+      if (pending.isNotEmpty) {
+        _groups = [
+          for (final current in _groups)
+            pending[current.installation.id] ?? current,
+        ];
+      }
+      if (markDone) _done = true;
     });
   }
 
   @override
   void dispose() {
     _dismissed = true;
+    _batchTimer?.cancel();
+    _batchTimer = null;
+    _pendingGroupUpdates.clear();
     _subscription?.cancel();
     _session?.dispose();
     super.dispose();
@@ -134,9 +180,15 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
     if (stremioVideoSource(choice, allowTorrent: _allowTorrent) == null) {
       return;
     }
+    final groupName = _groups
+        .where((g) => g.installation.id == choice.installationId)
+        .firstOrNull
+        ?.installation
+        .name;
     final source = stremioVideoSource(
       choice,
-      streamAddonName: widget.manager.byId(choice.installationId)?.name,
+      streamAddonName:
+          widget.manager.byId(choice.installationId)?.name ?? groupName,
       allowTorrent: _allowTorrent,
     );
     if (source == null) {
@@ -647,6 +699,11 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final installId = group.installation.id;
+    final isNuvio =
+        installId == nuvioSourceId ||
+        installId.startsWith(nuvioScraperPrefix) ||
+        installId.startsWith(nuvioRepoPrefix);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
       child: Row(
@@ -654,14 +711,27 @@ class _SectionHeader extends StatelessWidget {
           StremioAddonIcon(url: group.installation.logo, size: 18),
           const SizedBox(width: 7),
           Expanded(
-            child: Text(
-              group.installation.name.toUpperCase(),
-              style: AppText.caption.copyWith(
-                fontWeight: FontWeight.w800,
-                color: AppColors.textTertiary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    group.installation.name.toUpperCase(),
+                    style: AppText.caption.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textTertiary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (isNuvio) ...[
+                  const SizedBox(width: 6),
+                  const NuvioBetaBadge(
+                    key: Key('stremio_nuvio_beta_badge'),
+                    compact: true,
+                  ),
+                ],
+              ],
             ),
           ),
           if (group.state == StremioLinkGroupState.pending && count == 0)

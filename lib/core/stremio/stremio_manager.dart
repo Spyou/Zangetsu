@@ -11,6 +11,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 import '../hive/safe_box.dart';
+import '../nuvio/nuvio_provider.dart';
 import 'stremio_link_session.dart';
 import 'stremio_ref.dart';
 
@@ -698,11 +699,17 @@ class StremioManager extends ChangeNotifier {
     StremioRef ref, {
     List<StremioStream> inlineStreams = const [],
     int activeLimit = 4,
+    NuvioProvider? nuvioProvider,
+    Future<NuvioTmdbQuery?> Function(StremioRef ref)? nuvioQueryResolver,
+    StremioNuvioHints? nuvioHints,
   }) => StremioLinkSession.start(
     this,
     ref,
     inlineStreams: inlineStreams,
     activeLimit: activeLimit,
+    nuvioProvider: nuvioProvider,
+    nuvioQueryResolver: nuvioQueryResolver,
+    nuvioHints: nuvioHints,
   );
 
   Future<void> remove(String id) => _write(() => _remove(id));

@@ -11,6 +11,7 @@ import '../../../core/models/media_item.dart';
 import '../../../core/playback/search_history.dart';
 import '../../../core/playback/search_prefs.dart';
 import '../../../core/playback/search_source_prefs.dart';
+import '../../../core/nuvio/nuvio_provider.dart';
 import '../../../core/playback/source_health_store.dart';
 import '../../../core/repository/catalogue_repository.dart';
 import '../../../core/search/title_suggestion_service.dart';
@@ -155,6 +156,9 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     return [
       for (final s in _repo.loadedSources)
         if (s.id != stremioSourceId &&
+            s.id != nuvioSourceId &&
+            !s.id.startsWith(nuvioScraperPrefix) &&
+            !s.id.startsWith(nuvioRepoPrefix) &&
             (mode == null || sourceIdMatchesContentMode(s.id, mode)))
           (id: s.id, name: s.name),
     ];
@@ -207,7 +211,13 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
   List<({String id, String name})> _modeSources() {
     final mode = forceMode ?? sl<ContentModeCubit>().state;
     return filterSourcesForMode(
-      {for (final s in _repo.loadedSources) s.id: s},
+      {
+        for (final s in _repo.loadedSources)
+          if (s.id != nuvioSourceId &&
+              !s.id.startsWith(nuvioScraperPrefix) &&
+              !s.id.startsWith(nuvioRepoPrefix))
+            s.id: s,
+      },
       mode,
       (s) => sourceTypeOf(s.id),
     ).values.toList();

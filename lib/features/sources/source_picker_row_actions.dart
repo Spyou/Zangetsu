@@ -36,7 +36,10 @@ class SourcePickerRowActions extends StatelessWidget {
         !sourceId.startsWith('mihon:') &&
         !sourceId.startsWith('cs:') &&
         !sourceId.startsWith('lnr:') &&
-        !sourceId.startsWith('mg:');
+        !sourceId.startsWith('mg:') &&
+        !sourceId.startsWith('nuvio:') &&
+        !sourceId.startsWith('nuvio_repo:') &&
+        sourceId != 'nuvio';
 
     return FutureBuilder<bool>(
       future: source_actions.hasSourceSettings(sourceId),

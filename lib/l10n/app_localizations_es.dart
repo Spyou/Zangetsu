@@ -6190,4 +6190,153 @@ class AppLocalizationsEs extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'S$season E$episode';
   }
+
+  @override
+  String get nuvioPlugins => 'Complementos Nuvio';
+
+  @override
+  String get nuvioPluginsDesc => 'Complementos JS de transmisión desde repositorios';
+
+  @override
+  String nuvioScraperCount(int enabled, int total) {
+    return '$enabled / $total activos';
+  }
+
+  @override
+  String get nuvioGlobalToggle => 'Activar complementos Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => 'Permitir extractores JS activos al buscar fuentes';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioManifestUrlLabel => 'URL del manifiesto';
+
+  @override
+  String get nuvioRepoEmpty => 'Aún no se han añadido repositorios Nuvio.';
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Error al actualizar: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repositorio actualizado';
+
+  @override
+  String get nuvioRepoAdded => 'Repositorio añadido';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '¿Eliminar "$name" y todos sus extractores?';
+  }
+
+  @override
+  String get nuvioTestPlugin => 'Probar complemento';
+
+  @override
+  String get nuvioTesterTitle => 'Probador de complementos';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Extractor instalado';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'URL .js directa';
+
+  @override
+  String get nuvioSelectScraper => 'Seleccionar extractor';
+
+  @override
+  String get nuvioScriptUrlLabel => 'URL del script (.js)';
+
+  @override
+  String get nuvioTmdbIdLabel => 'ID de TMDB';
+
+  @override
+  String get nuvioMediaTypeTv => 'Serie';
+
+  @override
+  String get nuvioEpisodeLabel => 'Episodio';
+
+  @override
+  String get nuvioRunTest => 'Ejecutar prueba';
+
+  @override
+  String get nuvioRunningTest => 'Ejecutando…';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count transmisión(es) · $ms ms';
+  }
+
+  @override
+  String get nuvioNoStreamsReturned => 'No se devolvieron transmisiones';
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Registros de consola ($count)';
+  }
+
+  @override
+  String get nuvioNoConsoleLogs => 'Sin salida de consola';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Cabeceras: $headers';
+  }
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioTimedOut => 'Tiempo agotado';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Agrupar complementos por repositorio';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => 'Agrupar complementos por repositorio en el selector y en el modo Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'Activar en modo Stremio';
+
+  @override
+  String get nuvioStremioModeSubtitle => 'Incluir los complementos Nuvio activados al obtener enlaces de Stremio';
+
+  @override
+  String nuvioRepoPluginCount(int count) {
+    return '$count activos';
+  }
+
+  @override
+  String get nuvioSettingsLabel => 'AJUSTES DE COMPLEMENTOS';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORIOS';
+
+  @override
+  String get nuvioStatRepos => 'Repos';
+
+  @override
+  String get nuvioStatActive => 'Activos';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Máximo de plugins simultáneos';
+
+  @override
+  String get nuvioConcurrencySubtitle => 'Limitar cuántos plugins de Nuvio se ejecutan a la vez';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Reducir máximo de plugins simultáneos';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Aumentar máximo de plugins simultáneos';
 }

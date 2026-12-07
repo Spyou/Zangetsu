@@ -47,6 +47,7 @@ import '../../core/models/video_source.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/tv_track_helpers.dart' show tvEpisodeUrl;
 import '../../core/ui/episode_player_sheet.dart' show showMirrorSheet;
+import '../../core/stremio/stremio_link_session.dart' show StremioNuvioHints;
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
@@ -3676,6 +3677,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         manager: manager,
         ref: ref,
         title: ep.title.isEmpty ? (widget.showTitle ?? '') : ep.title,
+        nuvioHints: StremioNuvioHints(
+          tmdbId: widget.tmdbId,
+          imdbId: widget.imdbId,
+          malId: widget.malId,
+          isTv: widget.tmdbIsTv,
+          season: ep.season,
+          episode: ep.number?.toInt(),
+          title: widget.showTitle,
+        ),
       );
       if (stremioPick == null ||
           !mounted ||
@@ -4287,6 +4297,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       manager: sl<StremioManager>(),
       ref: StremioRef.parse(episode.url),
       title: episode.title,
+      nuvioHints: StremioNuvioHints(
+        tmdbId: widget.tmdbId,
+        imdbId: widget.imdbId,
+        malId: widget.malId,
+        isTv: widget.tmdbIsTv,
+        season: episode.season,
+        episode: episode.number?.toInt(),
+        title: widget.showTitle,
+      ),
     );
     if (picked == null ||
         !mounted ||

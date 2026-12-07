@@ -4,6 +4,8 @@ import '../di/injector.dart';
 import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
 import '../mangayomi/mangayomi_manager.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../provider/provider_registry.dart';
 import '../repository/source_repository.dart';
 import '../zmode/source_matcher.dart';
@@ -93,10 +95,20 @@ bool hasInstalledPlaybackSources(ContentMode mode) {
       ? sl<MangayomiManager>().installed.map((item) => item.source.key)
       : const <String>[];
 
+  final hasNuvio =
+      sl.isRegistered<NuvioManager>() &&
+      sl<NuvioManager>().globalEnabled &&
+      sl<NuvioManager>().enabledScrapers.isNotEmpty;
+
   // Merge: runtime + registry (deduplicated). This covers both the normal
   // phone path (runtime has everything) and the TV path (registry has what
   // the runtime doesn't because loadAll was skipped).
-  final allIds = <String>{...runtimeIds, ...registryIds, ...mangayomiIds};
+  final allIds = <String>{
+    ...runtimeIds,
+    ...registryIds,
+    ...mangayomiIds,
+    if (hasNuvio) nuvioSourceId,
+  };
 
   debugPrint(
     '[tv-playback] hasInstalledPlaybackSources · mode=$mode · '

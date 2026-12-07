@@ -403,9 +403,10 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
     }
     _stremioSheetOpen = true;
     try {
-      final title = episodes[index].title.isEmpty
+      final ep = episodes[index];
+      final title = ep.title.isEmpty
           ? detail.title
-          : '${detail.title} · ${episodes[index].title}';
+          : '${detail.title} · ${ep.title}';
       final picked = await showStremioEpisodeLinksSheet(
         context,
         manager: manager,
@@ -413,6 +414,15 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
         title: title,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
+        nuvioHints: StremioNuvioHints(
+          tmdbId: detail.tmdbId ?? widget.item.tmdbId,
+          imdbId: detail.imdbId ?? widget.item.imdbId,
+          malId: detail.malId ?? widget.item.malId,
+          isTv: detail.tmdbIsTv,
+          season: ep.season,
+          episode: ep.number?.toInt(),
+          title: detail.title,
+        ),
       );
       if (!mounted || picked == null) return null;
       if (!manager.canOpen(ref, revision: revision)) {

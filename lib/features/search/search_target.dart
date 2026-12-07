@@ -1,6 +1,7 @@
 import '../../core/di/injector.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
+import '../../core/nuvio/nuvio_provider.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
@@ -123,6 +124,9 @@ List<SearchTarget> tvSearchTargets({
     if (includeAllSources) const SearchTarget.allSources(),
     for (final s in sources)
       if (s.id != stremioSourceId &&
+          s.id != nuvioSourceId &&
+          !s.id.startsWith(nuvioScraperPrefix) &&
+          !s.id.startsWith(nuvioRepoPrefix) &&
           (contentMode == null ||
               sourceIdMatchesContentMode(s.id, contentMode)))
         SearchTarget.source(s.id),

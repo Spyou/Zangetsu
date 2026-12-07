@@ -24,6 +24,9 @@ import '../logging/log_report_service.dart';
 import '../mangayomi/mangayomi_manager.dart';
 import '../announce/announcement_service.dart';
 import '../cache/app_image_cache.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_provider.dart';
+import '../nuvio/nuvio_runtime.dart';
 import '../platform/apple_tv.dart';
 import '../platform/app_paths.dart';
 import '../playback/category_store.dart';
@@ -842,6 +845,20 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await mangayomiManager.init();
   sl.registerSingleton<MangayomiManager>(mangayomiManager);
 
+  final nuvioManager = NuvioManager(dio: dio, profiles: profileSources);
+  await nuvioManager.init();
+  sl.registerSingleton<NuvioManager>(nuvioManager);
+  final nuvioRuntime = NuvioRuntime(
+    dio: dio,
+    maxConcurrentProvider: () => nuvioManager.maxConcurrentPlugins,
+  );
+  sl.registerSingleton<NuvioRuntime>(nuvioRuntime);
+  final nuvioProvider = NuvioProvider(
+    manager: nuvioManager,
+    runtime: nuvioRuntime,
+  );
+  sl.registerSingleton<NuvioProvider>(nuvioProvider);
+
   // --- Provider registry data layer ---------------------------------
   await ProviderReposRegistry.init();
   await ProviderRegistry.init();
@@ -867,6 +884,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         mihon: MihonExtensionService(),
         lnreader: lnrService,
         mangayomi: mangayomiManager,
+        nuvio: sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null,
       ),
       LibraryBackup(),
       SettingsBackup(),
@@ -1128,6 +1146,8 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       mihonManager: mihonManager,
       lnrManager: lnrManager,
       mangayomiManager: mangayomiManager,
+      nuvioManager: nuvioManager,
+      nuvioProvider: nuvioProvider,
       activeSource: sl<ActiveSourceCubit>(),
       prefs: sl<PlaybackPrefs>(),
       // The language sets the sources screens already filter their lists by.
