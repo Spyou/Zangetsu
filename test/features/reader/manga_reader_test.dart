@@ -1847,6 +1847,48 @@ void main() {
     // claimed the two-finger gesture before the scale recognizer could, so
     // the pinch was a no-op — the Transform stayed at scale 1. This asserts
     // the strip actually zooms now.
+    testWidgets(
+      'vertical: double-tap zooms in and resets on the next double-tap',
+      (tester) async {
+        await tester.runAsync(() => sl<ReaderPrefs>().setDirection('vertical'));
+        await tester.runAsync(() => sl<ReaderPrefs>().setShowPageNumber(false));
+        ani.register(_FakeReadingProvider('ani:m', {'u1': pages(20)}));
+
+        await tester.pumpWidget(harness());
+        await settle(tester);
+
+        Future<void> doubleTap() async {
+          const point = Offset(320, 240);
+          await tester.tapAt(point);
+          await tester.pump(const Duration(milliseconds: 80));
+          await tester.tapAt(point);
+          await tester.pump();
+        }
+
+        await doubleTap();
+        expect(_webtoonScale(tester), closeTo(1, 0.001));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(_webtoonScale(tester), inExclusiveRange(1.0, 2.0));
+        await settle(tester);
+        expect(_webtoonScale(tester), closeTo(2, 0.001));
+        expect(
+          tester
+              .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+              .map((widget) => widget.opacity),
+          everyElement(0.0),
+        );
+
+        await doubleTap();
+        expect(_webtoonScale(tester), closeTo(2, 0.001));
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(_webtoonScale(tester), inExclusiveRange(1.0, 2.0));
+        await settle(tester);
+        expect(_webtoonScale(tester), closeTo(1, 0.001));
+
+        await disposeHarness(tester);
+      },
+    );
+
     testWidgets('a two-finger pinch zooms the webtoon strip', (tester) async {
       await tester.runAsync(() => sl<ReaderPrefs>().setDirection('vertical'));
       ani.register(_FakeReadingProvider('ani:m', {'u1': pages(20)}));
