@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -242,10 +244,13 @@ class ContinueWatchingRow extends StatelessWidget {
         builder: (context, _, _) {
           final itemWidth =
               _kBaseContinueWidth * _continueScaleFor(_continuePosterSize());
-          final itemHeight = (itemWidth * 9 / 16).roundToDouble();
+          final itemHeight = math.max(
+            (itemWidth * 9 / 16).roundToDouble(),
+            ContinueCard.minimumHeight(MediaQuery.textScalerOf(context)),
+          );
           return ContentRow(
             title: context.l10n.continueWatching,
-            // Compact 16:9 landscape card scaled proportionally with Poster Size.
+            // Keep 16:9 until the labels need more room.
             itemWidth: itemWidth,
             itemHeight: itemHeight,
             onSeeAll: onSeeAll,

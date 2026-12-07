@@ -373,6 +373,8 @@ void main() {
     testWidgets(
       'scales 16:9 card dimensions proportionally across small, standard, and large without overflow',
       (tester) async {
+        final textScale = ValueNotifier<double>(1.3);
+        addTearDown(textScale.dispose);
         HistoryEntry? tapped;
         HistoryEntry? longPressed;
         final entry = HistoryEntry(
@@ -393,10 +395,14 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: buildAppTheme(),
-            home: MediaQuery(
-              data: const MediaQueryData(
-                size: Size(400, 800),
-                textScaler: TextScaler.linear(1.3),
+            home: ValueListenableBuilder<double>(
+              valueListenable: textScale,
+              builder: (_, scale, child) => MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(400, 800),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: child!,
               ),
               child: PosterCardScope(
                 child: Scaffold(
@@ -445,6 +451,28 @@ void main() {
         expect(row.itemWidth, closeTo(218.5, 0.01));
         expect(row.itemHeight, 123.0);
         expect(row.itemWidth / row.itemHeight, closeTo(16 / 9, 0.01));
+
+        await setLandscapeSize(PosterCardSize.small);
+        textScale.value = 2;
+        await tester.pumpAndSettle();
+        final title = find.byKey(const ValueKey('continueCardTitle'));
+        final subtitle = find.byKey(const ValueKey('continueCardSubtitle'));
+        final badge = find.byKey(const ValueKey('continueCardPill'));
+        final fill = find.byKey(const ValueKey('continueCardProgressTrack'));
+        final titleText = tester.widget<Text>(title);
+        final scaler =
+            titleText.textScaler ??
+            MediaQuery.textScalerOf(tester.element(title));
+        expect(scaler.scale(14.5), 29);
+        expect(
+          tester.getBottomLeft(badge).dy,
+          lessThan(tester.getTopLeft(title).dy),
+        );
+        expect(
+          tester.getBottomLeft(subtitle).dy,
+          lessThan(tester.getTopLeft(fill).dy),
+        );
+        expect(tester.takeException(), isNull);
 
         // Preserve tap and long-press actions across scaling.
         await tester.tap(find.byType(ContinueCard));

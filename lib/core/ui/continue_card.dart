@@ -192,6 +192,18 @@ class ContinueCard extends StatefulWidget {
   final VoidCallback? onLongPress;
   final double cellWidth;
 
+  static const _badgeFontSize = 10.0;
+  static const _titleFontSize = 14.5;
+  static const _subtitleFontSize = 11.5;
+
+  /// Height for a one-line badge, title and subtitle at the system text size.
+  static double minimumHeight(TextScaler scaler) =>
+      (36 +
+              scaler.scale(_badgeFontSize) * 1.1 +
+              (scaler.scale(_titleFontSize) + scaler.scale(_subtitleFontSize)) *
+                  1.15)
+          .ceilToDouble();
+
   @override
   State<ContinueCard> createState() => _ContinueCardState();
 
@@ -287,7 +299,9 @@ class _ContinueCardState extends State<ContinueCard> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _resolvedArtUrl != url) return;
-      unawaited(_loadPalette(url, headers: usingCustom ? null : widget.headers));
+      unawaited(
+        _loadPalette(url, headers: usingCustom ? null : widget.headers),
+      );
     });
   }
 
@@ -335,11 +349,6 @@ class _ContinueCardState extends State<ContinueCard> {
       episodeNumber: widget.episodeNumber,
       episodeTitle: widget.episodeTitle,
     );
-    final clampedScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1.0).clamp(0.85, 1.15);
-    final cardTextScaler = TextScaler.linear(clampedScale);
-
     Widget artwork(String url, [Set<String> failedUrls = const {}]) {
       final fallbackUrl =
           widget.fallbackImageUrl != null &&
@@ -471,11 +480,10 @@ class _ContinueCardState extends State<ContinueCard> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             softWrap: false,
-                            textScaler: cardTextScaler,
                             style: TextStyle(
                               fontFamily: AppText.fontFamily,
                               fontFamilyFallback: AppText.fontFamilyFallback,
-                              fontSize: 10,
+                              fontSize: ContinueCard._badgeFontSize,
                               height: 1.1,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.1,
@@ -500,10 +508,9 @@ class _ContinueCardState extends State<ContinueCard> {
                           key: const ValueKey('continueCardTitle'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textScaler: cardTextScaler,
                           style: AppText.body.copyWith(
                             color: Colors.white,
-                            fontSize: 14.5,
+                            fontSize: ContinueCard._titleFontSize,
                             height: 1.15,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.15,
@@ -517,10 +524,9 @@ class _ContinueCardState extends State<ContinueCard> {
                             key: const ValueKey('continueCardSubtitle'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textScaler: cardTextScaler,
                             style: AppText.caption.copyWith(
                               color: colors.subtitleColor,
-                              fontSize: 11.5,
+                              fontSize: ContinueCard._subtitleFontSize,
                               height: 1.15,
                               fontWeight: FontWeight.w600,
                             ),
