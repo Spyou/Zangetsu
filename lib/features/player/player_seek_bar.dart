@@ -7,12 +7,14 @@ class PlayerSeekBar extends StatefulWidget {
     required this.controller,
     required this.duration,
     required this.onInteract,
+    this.hudVisible = true,
     this.trailing,
   });
 
   final PlayerCubit controller;
   final Duration duration;
   final VoidCallback onInteract;
+  final bool hudVisible;
 
   /// Sits at the far end of the timestamp's line (the MegaSkip pill). Riding
   /// the same row costs no extra height — it used to own a line to itself,
@@ -120,6 +122,40 @@ class _SeekRowState extends State<PlayerSeekBar> {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
+  Stream<bool> _playingStream() {
+    try {
+      return widget.controller.player.stream.playing;
+    } catch (_) {
+      return Stream<bool>.value(widget.controller.player.state.playing);
+    }
+  }
+
+  bool get _useWavySeekbar {
+    if (!sl.isRegistered<PlaybackPrefs>()) return false;
+    return sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy;
+  }
+
+  void _onSeekStart(double v) {
+    _ensurePreview();
+    setState(() => _dragMs = v);
+    _requestPreview(v);
+    widget.onInteract();
+  }
+
+  void _onSeekChanged(double v) {
+    setState(() => _dragMs = v);
+    _requestPreview(v);
+    widget.onInteract();
+  }
+
+  void _onSeekEnd(double v) {
+    final position = Duration(milliseconds: v.round());
+    widget.controller.seekTo(position);
+    setState(() => _dragMs = null);
+    _warmPreview(position);
+    widget.onInteract();
+  }
+
   @override
   Widget build(BuildContext context) {
     _maybePrewarm();
@@ -221,6 +257,55 @@ class _SeekRowState extends State<PlayerSeekBar> {
                               final bufferedFrac = totalMs > 0
                                   ? (bufMs / totalMs).clamp(0.0, 1.0)
                                   : 0.0;
+                              final skipEnabled =
+                                  sl.isRegistered<PlaybackPrefs>() &&
+                                  sl<PlaybackPrefs>().skipIntro;
+                              final marks = <double>[
+                                if (totalMs > 0 && skipEnabled)
+                                  for (final iv
+                                      in widget.controller.currentSkips) ...[
+                                    (iv.start.inMilliseconds / totalMs).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                    (iv.end.inMilliseconds / totalMs).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                  ],
+                              ];
+                              if (_useWavySeekbar) {
+                                final primary = resolveWavyPrimaryColor(
+                                  context,
+                                );
+                                return StreamBuilder<bool>(
+                                  stream: _playingStream(),
+                                  initialData:
+                                      widget.controller.player.state.playing,
+                                  builder: (context, playSnap) {
+                                    return WavySeekbar(
+                                      min: 0,
+                                      max: max,
+                                      value: value,
+                                      buffered: bufferedFrac,
+                                      primaryColor: primary,
+                                      isPlaying: playSnap.data ?? false,
+                                      hudVisible: widget.hudVisible,
+                                      isScrubbing: _dragMs != null,
+                                      marks: marks,
+                                      onChangeStart: totalMs <= 0
+                                          ? null
+                                          : _onSeekStart,
+                                      onChanged: totalMs <= 0
+                                          ? null
+                                          : _onSeekChanged,
+                                      onChangeEnd: totalMs <= 0
+                                          ? null
+                                          : _onSeekEnd,
+                                    );
+                                  },
+                                );
+                              }
                               return SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
                                   activeTrackColor: AppColors.accent,
@@ -230,19 +315,7 @@ class _SeekRowState extends State<PlayerSeekBar> {
                                     bufferedColor: Colors.white.withValues(
                                       alpha: 0.55,
                                     ),
-                                    marks: [
-                                      if (totalMs > 0 &&
-                                          sl<PlaybackPrefs>().skipIntro)
-                                        for (final iv
-                                            in widget
-                                                .controller
-                                                .currentSkips) ...[
-                                          (iv.start.inMilliseconds / totalMs)
-                                              .clamp(0.0, 1.0),
-                                          (iv.end.inMilliseconds / totalMs)
-                                              .clamp(0.0, 1.0),
-                                        ],
-                                    ],
+                                    marks: marks,
                                   ),
                                   thumbColor: Colors.white,
                                   overlayColor: AppColors.accentSoft,
@@ -274,30 +347,11 @@ class _SeekRowState extends State<PlayerSeekBar> {
                                   ),
                                   onChangeStart: totalMs <= 0
                                       ? null
-                                      : (v) {
-                                          _ensurePreview();
-                                          setState(() => _dragMs = v);
-                                          _requestPreview(v);
-                                          widget.onInteract();
-                                        },
+                                      : _onSeekStart,
                                   onChanged: totalMs <= 0
                                       ? null
-                                      : (v) {
-                                          setState(() => _dragMs = v);
-                                          _requestPreview(v);
-                                          widget.onInteract();
-                                        },
-                                  onChangeEnd: totalMs <= 0
-                                      ? null
-                                      : (v) {
-                                          final position = Duration(
-                                            milliseconds: v.round(),
-                                          );
-                                          widget.controller.seekTo(position);
-                                          setState(() => _dragMs = null);
-                                          _warmPreview(position);
-                                          widget.onInteract();
-                                        },
+                                      : _onSeekChanged,
+                                  onChangeEnd: totalMs <= 0 ? null : _onSeekEnd,
                                 ),
                               );
                             },

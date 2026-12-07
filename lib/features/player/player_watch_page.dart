@@ -19,6 +19,7 @@ import 'in_app_mini_player.dart';
 import 'seek_preview.dart';
 import 'watch_page_info.dart';
 import 'watch_page_motion.dart';
+import 'wavy_seekbar.dart';
 
 /// Portrait watch page: the stable video surface on top, episode info below.
 ///
@@ -41,7 +42,9 @@ class PlayerWatchPage extends StatefulWidget {
     this.initialFirstFrame = 0,
     this.ambientFrameStream,
     this.ambientEnabled = true,
+    this.wavySeekbar = false,
     required this.positionStream,
+    this.bufferStream,
     required this.durationStream,
     required this.playingStream,
     required this.initialPlaying,
@@ -118,7 +121,9 @@ class PlayerWatchPage extends StatefulWidget {
   /// Off hides the glow entirely (also skips the cover-art sample below) —
   /// the "Ambient player screen" setting.
   final bool ambientEnabled;
+  final bool wavySeekbar;
   final Stream<Duration> positionStream;
+  final Stream<Duration>? bufferStream;
   final Stream<Duration?> durationStream;
   final Stream<bool> playingStream;
   final bool initialPlaying;
@@ -1187,6 +1192,22 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                   final value = (_dragMs ?? pos.inMilliseconds.toDouble())
                       .clamp(0.0, maxMs);
                   final shown = Duration(milliseconds: value.round());
+                  void onStart(double v) {
+                    _startPreview();
+                    setState(() => _dragMs = v);
+                    _preview?.request(Duration(milliseconds: v.round()));
+                  }
+
+                  void onChange(double v) {
+                    setState(() => _dragMs = v);
+                    _preview?.request(Duration(milliseconds: v.round()));
+                  }
+
+                  void onEnd(double v) {
+                    widget.onSeek(Duration(milliseconds: v.round()));
+                    setState(() => _dragMs = null);
+                  }
+
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                     child: Column(
@@ -1195,51 +1216,69 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                         Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            SizedBox(
-                              height: 24,
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor: AppColors.accent,
-                                  inactiveTrackColor: Colors.white.withValues(
-                                    alpha: 0.35,
+                            if (widget.wavySeekbar)
+                              StreamBuilder<Duration>(
+                                stream: widget.bufferStream,
+                                initialData: Duration.zero,
+                                builder: (context, bufSnap) {
+                                  final bufMs =
+                                      (bufSnap.data ?? Duration.zero)
+                                          .inMilliseconds;
+                                  final bufferedFrac = total.inMilliseconds > 0
+                                      ? (bufMs / total.inMilliseconds).clamp(
+                                          0.0,
+                                          1.0,
+                                        )
+                                      : 0.0;
+                                  return WavySeekbar(
+                                    min: 0,
+                                    max: maxMs,
+                                    value: value,
+                                    buffered: bufferedFrac,
+                                    primaryColor: resolveWavyPrimaryColor(
+                                      context,
+                                    ),
+                                    isPlaying: _playing,
+                                    hudVisible: _controlsVisible,
+                                    isScrubbing: _dragMs != null,
+                                    height: 24.0,
+                                    onChangeStart: onStart,
+                                    onChanged: onChange,
+                                    onChangeEnd: onEnd,
+                                  );
+                                },
+                              )
+                            else
+                              SizedBox(
+                                height: 24,
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    activeTrackColor: AppColors.accent,
+                                    inactiveTrackColor: Colors.white.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    thumbColor: AppColors.accent,
+                                    thumbShape: const RoundSliderThumbShape(
+                                      enabledThumbRadius: 5,
+                                    ),
+                                    overlayShape:
+                                        const RoundSliderOverlayShape(
+                                          overlayRadius: 10,
+                                        ),
+                                    trackHeight: 3,
+                                    trackShape:
+                                        const RectangularSliderTrackShape(),
                                   ),
-                                  thumbColor: AppColors.accent,
-                                  thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 5,
+                                  child: Slider(
+                                    padding: EdgeInsets.zero,
+                                    value: value,
+                                    max: maxMs,
+                                    onChangeStart: onStart,
+                                    onChanged: onChange,
+                                    onChangeEnd: onEnd,
                                   ),
-                                  overlayShape: const RoundSliderOverlayShape(
-                                    overlayRadius: 10,
-                                  ),
-                                  trackHeight: 3,
-                                  trackShape:
-                                      const RectangularSliderTrackShape(),
-                                ),
-                                child: Slider(
-                                  padding: EdgeInsets.zero,
-                                  value: value,
-                                  max: maxMs,
-                                  onChangeStart: (v) {
-                                    _startPreview();
-                                    setState(() => _dragMs = v);
-                                    _preview?.request(
-                                      Duration(milliseconds: v.round()),
-                                    );
-                                  },
-                                  onChanged: (v) {
-                                    setState(() => _dragMs = v);
-                                    _preview?.request(
-                                      Duration(milliseconds: v.round()),
-                                    );
-                                  },
-                                  onChangeEnd: (v) {
-                                    widget.onSeek(
-                                      Duration(milliseconds: v.round()),
-                                    );
-                                    setState(() => _dragMs = null);
-                                  },
                                 ),
                               ),
-                            ),
                             if (_dragMs != null)
                               Positioned(
                                 left:

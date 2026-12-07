@@ -3023,5 +3023,8 @@
 	"remainingMinutesLeft": "sisa {minutes}m",
 	"remainingHoursMinutesLeft": "sisa {hours}j {minutes}m",
 	"remainingHoursLeft": "sisa {hours}j",
-	"continueSeasonEpisode": "S{season} E{episode}"
+	"continueSeasonEpisode": "S{season} E{episode}",
+	"seekbarStyle": "Gaya bilah pencari",
+	"seekbarStyleWavy": "Bergelombang",
+	"seekbarStyleNormal": "Normal"
 }

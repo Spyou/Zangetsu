@@ -6234,4 +6234,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'م$season ح$episode';
   }
+
+  @override
+  String get seekbarStyle => 'نمط شريط التمرير';
+
+  @override
+  String get seekbarStyleWavy => 'متموج';
+
+  @override
+  String get seekbarStyleNormal => 'عادي';
 }

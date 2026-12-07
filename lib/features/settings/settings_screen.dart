@@ -43,6 +43,7 @@ import '../history/history_screen.dart';
 import 'app_face_screen.dart';
 import 'appearance_screen.dart';
 import 'poster_card_settings_screen.dart';
+import 'seekbar_style_picker.dart';
 import 'home_rows_screen.dart';
 import 'nav_tabs_screen.dart';
 import 'reader_settings_screen.dart';

@@ -6199,4 +6199,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'S$season E$episode';
   }
+
+  @override
+  String get seekbarStyle => 'Style de la barre de progression';
+
+  @override
+  String get seekbarStyleWavy => 'Ondulé';
+
+  @override
+  String get seekbarStyleNormal => 'Normal';
 }

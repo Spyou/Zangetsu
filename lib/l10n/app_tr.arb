@@ -3022,5 +3022,8 @@
 	"remainingMinutesLeft": "{minutes} dk kaldı",
 	"remainingHoursMinutesLeft": "{hours} sa {minutes} dk kaldı",
 	"remainingHoursLeft": "{hours} sa kaldı",
-	"continueSeasonEpisode": "S{season} B{episode}"
+	"continueSeasonEpisode": "S{season} B{episode}",
+	"seekbarStyle": "Arama çubuğu stili",
+	"seekbarStyleWavy": "Dalgalı",
+	"seekbarStyleNormal": "Normal"
 }

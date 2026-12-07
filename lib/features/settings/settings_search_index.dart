@@ -245,6 +245,11 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.seekbarStyle,
+    keywords: 'wavy normal seek bar progress',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.doubleTapSkip,
     keywords: 'seek seconds gesture',
   ),

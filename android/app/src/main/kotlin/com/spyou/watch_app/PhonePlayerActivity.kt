@@ -156,6 +156,7 @@ class PhonePlayerActivity : Activity() {
     private val hideRunnable = Runnable { hideControls() }
     private var scrubbing = false
     private var controlsHiding = false
+    private var wavySeekbar = false
 
     // ── MPV-parity touch gestures ──────────────────────────────────────────
     // Same set as the MPV player: tap toggles chrome; double-tap sides seek
@@ -756,6 +757,8 @@ class PhonePlayerActivity : Activity() {
         )
         styleNextUpCard()
         ambientEnabled = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        val seekbarStyleExtra = intent.getStringExtra(PhonePlayerIntent.EXTRA_SEEKBAR_STYLE)
+        wavySeekbar = seekbarStyleExtra == "wavy"
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
         subtitlePreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_SUB_PREFERENCE).orEmpty()
@@ -814,6 +817,7 @@ class PhonePlayerActivity : Activity() {
 
             override fun onStartTrackingTouch(sb: android.widget.SeekBar) {
                 scrubbing = true
+                (sb as? WavySeekBar)?.setScrubbing(true)
                 // Cancel the auto-hide: a slow scrub must not lose the bar.
                 restoreControls()
                 handler.removeCallbacks(hideRunnable)
@@ -826,6 +830,7 @@ class PhonePlayerActivity : Activity() {
 
             override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
                 scrubbing = false
+                (sb as? WavySeekBar)?.setScrubbing(false)
                 seekPreview.hide()
                 val d = player?.duration ?: 0L
                 if (d > 0) player?.seekTo(d * sb.progress / 1000)
@@ -1048,6 +1053,7 @@ class PhonePlayerActivity : Activity() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                (seek as? WavySeekBar)?.setPlayingState(isPlaying)
                 sendDiscordPresence()
                 updateKeepScreenOn()
                 syncPlayIcon()
@@ -1871,22 +1877,46 @@ class PhonePlayerActivity : Activity() {
         val seekParams = seekBar.layoutParams
         seekParams.height = dp(if (mini) 24 else 26)
         seekBar.layoutParams = seekParams
-        seek.thumb = getDrawable(if (mini) R.drawable.phone_watch_seek_thumb else R.drawable.phone_player_seek_thumb)
-        seek.progressDrawable = getDrawable(if (mini) R.drawable.phone_watch_seek_track else R.drawable.phone_player_seek_track)
-        // The buffered line, drawn rounded at both ends (the XML clip cut it flat).
-        (seek.progressDrawable.mutate() as? android.graphics.drawable.LayerDrawable)
-            ?.setDrawableByLayerId(
-                android.R.id.secondaryProgress,
-                RoundedLevelDrawable(getColor(R.color.phone_player_buffered), dp(if (mini) 3 else 6)),
-            )
-        val radius = seek.thumb.intrinsicWidth / 2
-        seek.setPadding(radius, dp(if (mini) 7 else 6), radius, dp(if (mini) 7 else 6))
-        seek.thumbOffset = radius
-        val accent = ColorStateList.valueOf(
-            intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT, getColor(R.color.phone_player_accent)),
-        )
-        seek.thumbTintList = accent
-        seek.progressTintList = accent
+        val accentInt = intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT, getColor(R.color.phone_player_accent))
+        val wavySeek = seek as? WavySeekBar
+        if (wavySeekbar && wavySeek != null) {
+            val haloDiameter = dp(20)
+            seek.thumb = android.graphics.drawable.ShapeDrawable(
+                android.graphics.drawable.shapes.OvalShape(),
+            ).apply {
+                intrinsicWidth = haloDiameter
+                intrinsicHeight = haloDiameter
+                alpha = 0
+            }
+            seek.progressDrawable = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            val radius = seek.thumb.intrinsicWidth / 2
+            seek.setPadding(radius, 0, radius, 0)
+            seek.thumbOffset = radius
+            seek.splitTrack = false
+            seek.thumbTintList = null
+            seek.progressTintList = null
+            wavySeek.setAccentColor(accentInt)
+            wavySeek.setWavyEnabled(true)
+            wavySeek.setPlayingState(player?.isPlaying == true)
+            wavySeek.setHudVisible(controls.visibility == View.VISIBLE && !controlsHiding)
+            wavySeek.setScrubbing(scrubbing)
+        } else {
+            wavySeek?.setWavyEnabled(false)
+            seek.thumb = getDrawable(if (mini) R.drawable.phone_watch_seek_thumb else R.drawable.phone_player_seek_thumb)
+            seek.progressDrawable = getDrawable(if (mini) R.drawable.phone_watch_seek_track else R.drawable.phone_player_seek_track)
+            // The buffered line, drawn rounded at both ends (the XML clip cut it flat).
+            (seek.progressDrawable.mutate() as? android.graphics.drawable.LayerDrawable)
+                ?.setDrawableByLayerId(
+                    android.R.id.secondaryProgress,
+                    RoundedLevelDrawable(getColor(R.color.phone_player_buffered), dp(if (mini) 3 else 6)),
+                )
+            val radius = seek.thumb.intrinsicWidth / 2
+            seek.setPadding(radius, dp(if (mini) 7 else 6), radius, dp(if (mini) 7 else 6))
+            seek.thumbOffset = radius
+            val accent = ColorStateList.valueOf(accentInt)
+            seek.thumbTintList = accent
+            seek.progressTintList = accent
+        }
         val timeRow = timeText.parent as ViewGroup
         val bar = bottomBar as ViewGroup
         bar.removeView(timeRow)
@@ -4734,6 +4764,7 @@ class PhonePlayerActivity : Activity() {
 
     private fun syncProgress() {
         val p = player ?: return
+        (seek as? WavySeekBar)?.setPlayingState(p.isPlaying)
         val live = p.isCurrentMediaItemLive
         if (live != liveStream) {
             liveStream = live
@@ -4764,6 +4795,7 @@ class PhonePlayerActivity : Activity() {
         controlsHiding = false
         controls.animate().cancel()
         controls.visibility = View.VISIBLE
+        (seek as? WavySeekBar)?.setHudVisible(true)
         controls.alpha = 1f
         controls.scaleX = 1f
         controls.scaleY = 1f
@@ -4803,6 +4835,7 @@ class PhonePlayerActivity : Activity() {
         controlsHiding = false
         controls.animate().cancel()
         controls.visibility = View.VISIBLE
+        (seek as? WavySeekBar)?.setHudVisible(true)
         if (controls.width > 0 && controls.height > 0) {
             controls.pivotX = controls.width / 2f
             controls.pivotY = controls.height / 2f
@@ -4833,6 +4866,7 @@ class PhonePlayerActivity : Activity() {
     private fun hideControls() {
         if (scrubbing) return
         controlsHiding = true
+        (seek as? WavySeekBar)?.setHudVisible(false)
         controls.animate().cancel()
         if (controls.width > 0 && controls.height > 0) {
             controls.pivotX = controls.width / 2f

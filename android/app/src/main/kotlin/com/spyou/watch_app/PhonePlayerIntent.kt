@@ -81,6 +81,7 @@ object PhonePlayerIntent {
     const val EXTRA_SESSION = "sessionId" // Dart session; guards late updates
     const val EXTRA_AUTO_ENGINE_FALLBACK = "autoPlayerFallback"
     const val EXTRA_AMBIENT_ENABLED = "ambientPlayer"
+    const val EXTRA_SEEKBAR_STYLE = "seekbarStyle"
 
     // Reported over the channel on close, not via setResult — the phone player
     // is started with startActivity, so there is no onActivityResult to hook.

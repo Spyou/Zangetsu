@@ -31,6 +31,7 @@ import 'phone_playback_launch.dart';
 import 'episode_player_route.dart';
 import 'in_app_mini_player.dart';
 import 'player_engine_fallback.dart';
+import 'wavy_seekbar.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_record.dart';
 import '../downloads/episode_download_icon.dart';
@@ -3912,7 +3913,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       initialFirstFrame: _c.player.state.width ?? 0,
       ambientFrameStream: _ambientFrames.stream,
       ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
+      wavySeekbar:
+          sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy,
       positionStream: _c.player.stream.position,
+      bufferStream: _c.player.stream.buffer,
       loadingOverlay: _loadingBackdropBody(
         state.torrentPhase ??
             (state.loadingSources ? 'Finding streams…' : 'Starting playback…'),

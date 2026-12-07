@@ -6054,4 +6054,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'S$season 第$episode話';
   }
+
+  @override
+  String get seekbarStyle => 'シークバーのスタイル';
+
+  @override
+  String get seekbarStyleWavy => 'ウェーブ';
+
+  @override
+  String get seekbarStyleNormal => '標準';
 }

@@ -6174,4 +6174,13 @@ class AppLocalizationsId extends AppLocalizations {
   String continueSeasonEpisode(int season, String episode) {
     return 'S$season E$episode';
   }
+
+  @override
+  String get seekbarStyle => 'Gaya bilah pencari';
+
+  @override
+  String get seekbarStyleWavy => 'Bergelombang';
+
+  @override
+  String get seekbarStyleNormal => 'Normal';
 }
