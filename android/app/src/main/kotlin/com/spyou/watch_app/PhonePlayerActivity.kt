@@ -282,6 +282,8 @@ class PhonePlayerActivity : Activity() {
     private var nextUpVisible = false
     private var nextUpTargetIndex = -1
     private var nextUpDismissedForEpisode = false
+    /** The card was opened by tapping Next, not by the credits. */
+    private var nextUpManual = false
     private var showNextPopup = true
     private var nextCountdownSecs = 6
     private var nextUpCountdownTotalMs = 6_000L
@@ -782,7 +784,7 @@ class PhonePlayerActivity : Activity() {
         }
         findViewById<View>(R.id.btn_next).setOnClickListener {
             bumpControls()
-            loadEpisode(currentIndex + 1)
+            onNextTapped()
         }
         findViewById<View>(R.id.btn_more).setOnClickListener {
             bumpControls()
@@ -1444,7 +1446,8 @@ class PhonePlayerActivity : Activity() {
         nextUpPlayBtn.setOnClickListener(playNow)
         nextUpCard.setOnClickListener(playNow)
         nextUpCancelBtn.setOnClickListener {
-            if (uiAlive()) dismissNextUp()
+            // Cancelling a card Next opened must not silence the end-of-episode one.
+            if (uiAlive()) dismissNextUp(keepDismissed = !nextUpManual)
         }
 
         stage.addView(
@@ -1538,7 +1541,9 @@ class PhonePlayerActivity : Activity() {
         )
         if (nextUpVisible) {
             // Sought back before the credits: the card has no business being here.
-            if (triggerMs != null && posMs + 3_000L < triggerMs) dismissNextUp(keepDismissed = false)
+            if (!nextUpManual && triggerMs != null && posMs + 3_000L < triggerMs) {
+                dismissNextUp(keepDismissed = false)
+            }
             return
         }
         if (!autoplayNext || !showNextPopup || sleepEndOfEpisode || nextUpDismissedForEpisode ||
@@ -1549,8 +1554,31 @@ class PhonePlayerActivity : Activity() {
         if (triggerMs != null && posMs >= triggerMs) startNextUpCountdown(currentIndex + 1)
     }
 
-    private fun startNextUpCountdown(targetIndex: Int) {
+    /**
+     * Next button: with the Up Next card on, open the card first and play when
+     * its countdown ends (or Play is tapped). A second tap while a Next card is
+     * already counting does nothing; a card the credits opened plays at once.
+     */
+    private fun onNextTapped() {
+        val target = currentIndex + 1
+        if (nextUpVisible) {
+            if (!nextUpManual) loadEpisode(target)
+            return
+        }
+        if (!showNextPopup || isMovie || controlsLocked || sleepEndOfEpisode || docked ||
+            isInPictureInPictureMode || target >= episodeCount || switching
+        ) {
+            loadEpisode(target)
+            return
+        }
+        // Warm the next episode's links while the card counts down.
+        PhonePlayerBridge.channel?.invokeMethod("preheatNext", mapOf("index" to currentIndex))
+        startNextUpCountdown(target, manual = true)
+    }
+
+    private fun startNextUpCountdown(targetIndex: Int, manual: Boolean = false) {
         if (targetIndex < 0 || targetIndex >= episodeCount || isMovie || switching) return
+        nextUpManual = manual
         nextUpTargetIndex = targetIndex
         nextUpVisible = true
         nextUpCountdownTotalMs = nextCountdownSecs * 1000L
@@ -1580,13 +1608,18 @@ class PhonePlayerActivity : Activity() {
     private fun tickNextUpCountdown() {
         if (!uiAlive() || !nextUpVisible) return
         // The card only makes sense while this episode is playing on its own.
-        if (!autoplayNext || sleepEndOfEpisode || docked || isInPictureInPictureMode || switching) {
+        if ((!autoplayNext && !nextUpManual) || sleepEndOfEpisode || docked ||
+            isInPictureInPictureMode || switching
+        ) {
             hideNextUpCard()
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        // Paused, buffering or locked: the countdown waits instead of running out.
-        if (player?.isPlaying != true || controlsLocked) nextUpCountdownEndAtMs += now - nextUpLastTickMs
+        // Paused, buffering or locked: the end-of-episode countdown waits instead
+        // of running out. A card Next opened runs straight through.
+        if (!nextUpManual && (player?.isPlaying != true || controlsLocked)) {
+            nextUpCountdownEndAtMs += now - nextUpLastTickMs
+        }
         nextUpLastTickMs = now
         val remainingMs = (nextUpCountdownEndAtMs - now).coerceAtLeast(0L)
         nextUpHeaderText.text = nextUpStrings.header(((remainingMs + 999L) / 1000L).toInt())
@@ -1612,6 +1645,7 @@ class PhonePlayerActivity : Activity() {
     private fun hideNextUpCard() {
         handler.removeCallbacks(nextUpTick)
         nextUpVisible = false
+        nextUpManual = false
         nextUpTargetIndex = -1
         if (::nextUpCard.isInitialized) {
             nextUpCard.animate().cancel()

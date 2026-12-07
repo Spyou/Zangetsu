@@ -663,6 +663,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _pillDismissedIndex = -1;
   bool _pillShown = false;
 
+  /// The card was opened by tapping Next (not by the credits): it ignores
+  /// pause and the credits position, and cancelling it does not stop the
+  /// end-of-episode card.
+  bool _pillManual = false;
+
   // Sleep timer.
   Timer? _sleepTimer;
   bool _sleepActive = false; // a timer or end-of-episode stop is armed
@@ -2884,7 +2889,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return;
       }
       final trigger = _pillTrigger();
-      if (trigger != null && pos.inMilliseconds + 3000 < trigger) {
+      if (!_pillManual &&
+          trigger != null &&
+          pos.inMilliseconds + 3000 < trigger) {
         _hideNextUpPill();
       }
       return;
@@ -2905,8 +2912,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     countdownSeconds: sl<PlaybackPrefs>().nextEpisodeCountdownSeconds,
   );
 
-  void _showNextUpPill(int index) {
+  void _showNextUpPill(int index, {bool manual = false}) {
     _pillIndex = index;
+    _pillManual = manual;
     _pillTotalMs = sl<PlaybackPrefs>().nextEpisodeCountdownSeconds * 1000;
     _pillEndAtMs = DateTime.now().millisecondsSinceEpoch + _pillTotalMs;
     _pillRemainingMs.value = _pillTotalMs;
@@ -2924,7 +2932,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return;
       }
       // Paused, locked or buffering: the countdown waits instead of running out.
-      if (_locked || !_c.player.state.playing) {
+      if (!_pillManual && (_locked || !_c.player.state.playing)) {
         _pillEndAtMs += 100;
         return;
       }
@@ -2939,6 +2947,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _hideNextUpPill() {
     _pillTimer?.cancel();
+    _pillManual = false;
     if (_pillShown && mounted) setState(() => _pillShown = false);
   }
 
@@ -2950,7 +2959,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _dismissNextUpPill() {
-    _pillDismissedIndex = _pillIndex;
+    if (!_pillManual) _pillDismissedIndex = _pillIndex;
     _hideNextUpPill();
   }
 
@@ -2991,6 +3000,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
     bottom: _controlsVisible ? 110 : 24,
     child: SafeArea(child: _buildNextUpPill()),
   );
+
+  /// Next button: with the Up Next card on, it opens the card first and plays
+  /// when its countdown ends (or Play is tapped); otherwise it skips at once.
+  void _onNextTap() {
+    if (_upNext) {
+      // The older 5s "Up next" countdown is running: Next means now.
+      _playUpNext();
+      return;
+    }
+    if (_pillShown) {
+      // A card the credits opened: Next means "now". A card Next opened is
+      // already on its way, so a second tap does nothing.
+      if (!_pillManual) _c.playNext();
+      return;
+    }
+    final prefs = sl<PlaybackPrefs>();
+    if (!prefs.showNextEpisodePopup ||
+        sl<AppMode>().isTv ||
+        _sleepEndOfEpisode ||
+        _locked ||
+        !_c.hasPlayableNext) {
+      _c.playNext();
+      return;
+    }
+    _c.prefetchNextNow();
+    _showNextUpPill(_c.state.currentIndex, manual: true);
+  }
 
   void _playUpNext() {
     _upNextTimer?.cancel();
@@ -3427,7 +3463,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           bottom: 16,
           right: 16,
           child: GestureDetector(
-            onTap: _playUpNext,
+            onTap: _onNextTap,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
@@ -3947,7 +3983,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               }
             },
       onPrevious: () => _c.playPrevious(),
-      onNext: () => _c.playNext(),
+      onNext: _onNextTap,
       onFullscreen: _enterFullscreen,
       onMinimize: _minimizeAction == null
           ? null
@@ -4759,7 +4795,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _c.mediaVideoTracks.length > 1,
                         onSources: _openSourceSheet,
                         onFit: _cycleFit,
-                        onNext: _c.hasPlayableNext ? () => _c.playNext() : null,
+                        onNext: _c.hasPlayableNext ? _onNextTap : null,
                         onBack: () => Navigator.of(context).maybePop(),
                         onInfo: _infoFields.isEmpty
                             ? null
@@ -5138,6 +5174,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onEpisodes: _c.episodes.length > 1
                               ? _openEpisodesPanel
                               : null,
+                          onNext: _onNextTap,
                           onPrev: _c.state.currentIndex > 0
                               ? () {
                                   _c.playPrevious();

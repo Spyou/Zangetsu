@@ -1211,7 +1211,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (_prefetchedNextForIndex != idx &&
             idx + 1 < episodes.length &&
             _lastDur > Duration.zero &&
-            p >= _lastDur * 0.85) {
+            (_prefetchNextForIdx == idx || p >= _lastDur * 0.85)) {
           _prefetchedNextForIndex = idx;
           final nextUrl = _episodeUrl(episodes[idx + 1]);
           if (sourceId == stremioSourceId &&
@@ -3794,6 +3794,12 @@ class PlayerCubit extends Cubit<PlayerState> {
   // following episode's stream is already resolved when binge-advancing. Tracks
   // the index it fired for so it re-arms whenever the episode/index changes.
   int _prefetchedNextForIndex = -1;
+
+  /// The episode the viewer tapped Next on: its next-episode prefetch runs on
+  /// the next position tick instead of waiting for 85%. Tied to the index, so
+  /// it can't carry over to another episode.
+  int _prefetchNextForIdx = -1;
+  void prefetchNextNow() => _prefetchNextForIdx = state.currentIndex;
 
   /// Optional early start: once the next episode's links are in, send a tiny
   /// request to the link Play will pick (same picker) so the server and DNS
