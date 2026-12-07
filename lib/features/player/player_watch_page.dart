@@ -42,7 +42,7 @@ class PlayerWatchPage extends StatefulWidget {
     this.initialFirstFrame = 0,
     this.ambientFrameStream,
     this.ambientEnabled = true,
-    this.wavySeekbar = true,
+    this.wavySeekbar = false,
     required this.positionStream,
     this.bufferStream,
     required this.durationStream,

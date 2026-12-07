@@ -11,7 +11,7 @@ import 'package:watch_app/l10n/app_localizations.dart';
 /// taps do not issue real Hive disk I/O inside `FakeAsync` (real Hive writes
 /// are covered in `test/core/playback/seekbar_style_pref_test.dart`).
 class _FakePlaybackPrefs extends PlaybackPrefs {
-  String _seekbarStyle = PlaybackPrefs.seekbarStyleWavy;
+  String _seekbarStyle = PlaybackPrefs.seekbarStyleNormal;
 
   @override
   String get defaultQuality => 'auto';
@@ -263,10 +263,6 @@ void main() {
     await tester.ensureVisible(normalCard);
     await tester.pumpAndSettle();
 
-    expect(prefs.seekbarStyle, PlaybackPrefs.seekbarStyleWavy);
-
-    await tester.tap(normalCard);
-    await tester.pumpAndSettle();
     expect(prefs.seekbarStyle, PlaybackPrefs.seekbarStyleNormal);
 
     await tester.ensureVisible(wavyCard);

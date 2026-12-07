@@ -156,7 +156,7 @@ class PhonePlayerActivity : Activity() {
     private val hideRunnable = Runnable { hideControls() }
     private var scrubbing = false
     private var controlsHiding = false
-    private var wavySeekbar = true
+    private var wavySeekbar = false
 
     // ── MPV-parity touch gestures ──────────────────────────────────────────
     // Same set as the MPV player: tap toggles chrome; double-tap sides seek
@@ -758,7 +758,7 @@ class PhonePlayerActivity : Activity() {
         styleNextUpCard()
         ambientEnabled = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
         val seekbarStyleExtra = intent.getStringExtra(PhonePlayerIntent.EXTRA_SEEKBAR_STYLE)
-        wavySeekbar = seekbarStyleExtra != "normal" && seekbarStyleExtra != "default"
+        wavySeekbar = seekbarStyleExtra == "wavy"
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
         subtitlePreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_SUB_PREFERENCE).orEmpty()

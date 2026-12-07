@@ -313,7 +313,7 @@ Map<String, dynamic> phonePlayerArgs({
   bool stremioSubtitles = false,
   bool autoPlayerFallback = false,
   bool ambientPlayer = true,
-  String seekbarStyle = PlaybackPrefs.seekbarStyleWavy,
+  String seekbarStyle = PlaybackPrefs.seekbarStyleNormal,
   bool megaSkip = true,
   int megaSkipSeconds = 85,
   String? subtitleFontPath,

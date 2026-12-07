@@ -3914,7 +3914,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ambientFrameStream: _ambientFrames.stream,
       ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
       wavySeekbar:
-          sl<PlaybackPrefs>().seekbarStyle != PlaybackPrefs.seekbarStyleNormal,
+          sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy,
       positionStream: _c.player.stream.position,
       bufferStream: _c.player.stream.buffer,
       loadingOverlay: _loadingBackdropBody(

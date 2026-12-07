@@ -478,7 +478,7 @@ object PhonePlayerBridge {
             )
             i.putExtra(
                 PhonePlayerIntent.EXTRA_SEEKBAR_STYLE,
-                call.argument<String>("seekbarStyle") ?: "wavy",
+                call.argument<String>("seekbarStyle") ?: "normal",
             )
             i.putExtra(PhonePlayerIntent.EXTRA_PORTRAIT_VIDEO_EDGE_TO_EDGE,
                 call.argument<Boolean>("portraitVideoEdgeToEdge") ?: false)

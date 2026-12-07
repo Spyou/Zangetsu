@@ -131,8 +131,8 @@ class _SeekRowState extends State<PlayerSeekBar> {
   }
 
   bool get _useWavySeekbar {
-    if (!sl.isRegistered<PlaybackPrefs>()) return true;
-    return sl<PlaybackPrefs>().seekbarStyle != PlaybackPrefs.seekbarStyleNormal;
+    if (!sl.isRegistered<PlaybackPrefs>()) return false;
+    return sl<PlaybackPrefs>().seekbarStyle == PlaybackPrefs.seekbarStyleWavy;
   }
 
   void _onSeekStart(double v) {
