@@ -102,6 +102,13 @@ Future<void> launchTvPlayback({
   List<String> cast = const [],
   bool skipOverlay = false,
 
+  /// Where the watch history says the [startIndex] episode was left. It is
+  /// written as this device's resume mark when there is none (another audio
+  /// version or entry) or when it differs (the episode was played on another
+  /// device since). A mark the viewer set to "watched" by hand is kept.
+  Duration? startPosition,
+  Duration? startDuration,
+
   /// How many dead sources this attempt has already walked past. 0 is a fresh
   /// play; anything higher is an automatic hop and must NOT reset what we
   /// just learned. See the invalidateWinner guard below.
@@ -130,6 +137,21 @@ Future<void> launchTvPlayback({
   final mode = playbackContentMode(showUrl: showUrl);
   if (!await ensureTvPlaybackSourcesOrPrompt(context, showUrl: showUrl)) {
     return;
+  }
+  if (sourceHop == 0 &&
+      startPosition != null &&
+      startPosition > Duration.zero &&
+      startIndex >= 0 &&
+      startIndex < episodes.length) {
+    await _seedResumeMark(
+      resume,
+      sourceId: sourceId,
+      showId: showUrl ?? sourceId,
+      episodeId: episodes[startIndex].id,
+      position: startPosition,
+      duration: startDuration ?? Duration.zero,
+    );
+    if (!context.mounted) return;
   }
 
   // First hop only — a source retry is the same play, not a new title.
@@ -436,6 +458,34 @@ Future<void> launchTvPlayback({
   } finally {
     dismissLoading?.call();
   }
+}
+
+/// Writes a resume mark at [position] for [episodeId] unless one exists, so
+/// every TV player opens the episode there. Players read only the resume
+/// store, so this is how a position known from the watch history reaches them.
+Future<void> _seedResumeMark(
+  ResumeStore resume, {
+  required String sourceId,
+  required String showId,
+  required String episodeId,
+  required Duration position,
+  required Duration duration,
+}) async {
+  final mark = resume.get(sourceId, showId, episodeId);
+  if (mark != null) {
+    // A hand-set "watched" stays as the viewer left it.
+    if (mark.markedWatched) return;
+    // Resume marks live on this device only; the watch history syncs. The
+    // TV players write both at the same moment, so the history is never
+    // older than this mark: when they differ, the episode was played on
+    // another device (the phone) since, and the history has the newer spot.
+    if ((mark.position - position).abs() < const Duration(seconds: 5)) return;
+  }
+  debugPrint(
+    '[tv-playback] seeding resume mark · $episodeId @ ${position.inSeconds}s '
+    '(was ${mark?.position.inSeconds}s)',
+  );
+  await resume.save(sourceId, showId, episodeId, position, duration);
 }
 
 /// Handles a fatal playback error from the native player (the stream resolved

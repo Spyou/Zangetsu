@@ -562,10 +562,23 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       return;
     }
     var idx = episodes.indexWhere((ep) => ep.id == e.episodeId);
+    // Episode ids differ between sub and dub (and between catalogue refreshes
+    // on some sources), so an id miss used to drop the viewer on episode 1 at
+    // 0:00. Fall back to the episode number before giving up.
+    // Only a number that appears once: sources that restart numbering each
+    // season would otherwise send the viewer to season 1's episode N.
+    if (idx < 0 && e.episodeNumber != null) {
+      final hits = [
+        for (var j = 0; j < episodes.length; j++)
+          if (episodes[j].number == e.episodeNumber) j,
+      ];
+      if (hits.length == 1) idx = hits.first;
+    }
     debugPrint(
       '[tv-home] _resume · episodeId=${e.episodeId} '
       'matchedIdx=$idx episodeCount=${episodes.length}',
     );
+    final matched = idx >= 0;
     if (idx < 0) idx = 0;
     resolveSources(String u) =>
         sl<CatalogueRepository>().sources(u, sourceId: e.sourceId, fast: true);
@@ -593,6 +606,10 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
       malId: e.malId,
       scrobbleTitle: e.malId != null ? e.showTitle : null,
       skipOverlay: true, // source already worked — skip the "Finding…" cover
+      // The history entry is where the viewer actually stopped; the player
+      // only finds it on its own when the episode id still matches.
+      startPosition: matched && !e.finished ? e.position : null,
+      startDuration: e.duration,
       listItem: mediaItemForPlayback(
         sourceId: e.sourceId,
         showUrl: e.showUrl,

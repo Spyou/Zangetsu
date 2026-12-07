@@ -306,20 +306,6 @@ class _MyListTvPanelInfo extends StatelessWidget {
           ],
         ],
       ),
-      if (hasTotal) ...[
-        const SizedBox(height: 7),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: SizedBox(
-            height: 5,
-            child: LinearProgressIndicator(
-              value: (progress / total).clamp(0.0, 1.0),
-              backgroundColor: Colors.white.withValues(alpha: 0.12),
-              color: AppColors.accent,
-            ),
-          ),
-        ),
-      ],
       if (resume != null) ...[
         const SizedBox(height: 8),
         Text(
@@ -332,6 +318,21 @@ class _MyListTvPanelInfo extends StatelessWidget {
             fontWeight: FontWeight.w500,
           ),
         ),
+        // How far into that episode the viewer got, like Continue Watching.
+        if (last!.duration.inMilliseconds > 0) ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: SizedBox(
+              height: 4,
+              child: LinearProgressIndicator(
+                value: last.progress.clamp(0.0, 1.0),
+                backgroundColor: Colors.white.withValues(alpha: 0.12),
+                color: AppColors.accent,
+              ),
+            ),
+          ),
+        ],
       ],
     ];
   }
