@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1126,16 +1125,6 @@ class PluginHost(private val context: Context) {
                         }.onFailure {
                             android.util.Log.w("PluginHost", "loadLinks failed for $apiName: $it", it)
                         }
-                        val found = fresh.links.toList()
-                        // Warm the manifest cache on the resolve job. The bridge can
-                        // return ready links while these optional checks run.
-                        for (link in found) {
-                            if (!isActive) break
-                            if (needsAudioPlaylistCheck(link)) probeLinkMaster(link)
-                        }
-                        CloudStreamHlsFilter.collapseLinks(found) { candidate ->
-                            if (isActive) probeLinkMaster(candidate) else null
-                        }
                     }
                     fresh.done = true
                 }
@@ -1154,9 +1143,7 @@ class PluginHost(private val context: Context) {
                 // exactly as quick as before; the difference is only that the
                 // remaining mirrors keep resolving instead of being killed.
                 withTimeoutOrNull(LOADLINKS_FAST_CAP_MS) {
-                    while (job?.isActive == true && links.toList().none { !needsAudioPlaylistCheck(it) }) {
-                        delay(50)
-                    }
+                    while (links.isEmpty() && job?.isActive == true) delay(50)
                     if (links.isNotEmpty()) delay(LOADLINKS_FAST_GRACE_MS)
                 }
             } else {
@@ -1190,8 +1177,7 @@ class PluginHost(private val context: Context) {
         } else {
             el.url
         }
-        val finalUrl = if (!el.isDash && el.audioTracks.isNotEmpty() &&
-            CloudStreamHlsFilter.sharedCache.isMediaPlaylist(el.url)) {
+        val finalUrl = if (!el.isDash && el.audioTracks.isNotEmpty()) {
             val audioPairs = el.audioTracks.mapIndexed { i, af ->
                 val audioHdrs = af.headers?.takeIf { it.isNotEmpty() }
                     ?.let { enrichLinkHeaders(af.url, el.referer, it) }
@@ -1232,29 +1218,18 @@ class PluginHost(private val context: Context) {
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@runCatching null
-            val body = resp.peekBody(512L * 1024L).string()
-            if (CloudStreamHlsFilter.isMediaPlaylist(body)) {
-                CloudStreamHlsFilter.sharedCache.recordMedia(url)
-            }
-            CloudStreamHlsFilter.parseMaster(body, resp.request.url.toString())?.also {
-                CloudStreamHlsFilter.sharedCache.recordMaster(it, extraMasterUrl = url)
-            }
+            val body = resp.body?.string() ?: return@runCatching null
+            CloudStreamHlsFilter.parseMaster(body, resp.request.url.toString())
         }
     }.getOrNull()
-
-    private fun needsAudioPlaylistCheck(link: ExtractorLink): Boolean =
-        link.isM3u8 && !link.isDash && link.audioTracks.isNotEmpty() &&
-            !CloudStreamHlsFilter.sharedCache.hasDecision(link.url)
-
-    private fun probeLinkMaster(link: ExtractorLink): CloudStreamHlsFilter.MasterInfo? =
-        probeMasterPlaylist(link.url, enrichLinkHeaders(link.url, link.referer, link.headers))
 
     /** Serialises a session's links + subtitles for the Flutter bridge. Shared by
      *  [loadLinks] and [polledLinks] so the two can never drift apart. */
     private fun sessionResult(session: LinkSession, api: MainAPI?, done: Boolean): Map<String, Any?> {
-        val links = session.links.toList()
-        val ready = if (done) links else links.filterNot(::needsAudioPlaylistCheck)
-        val collapsed = CloudStreamHlsFilter.collapseLinks(ready)
+        val collapsed = CloudStreamHlsFilter.collapseLinks(session.links.toList()) { candidate ->
+            val hdrs = enrichLinkHeaders(candidate.url, candidate.referer, candidate.headers)
+            probeMasterPlaylist(candidate.url, hdrs)
+        }
         return mapOf(
             "sources" to collapsed.map { el ->
                 // ClearKey-DRM sources (DrmExtractorLink — e.g. CNC/PlayzTV live

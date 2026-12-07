@@ -735,6 +735,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       final resolved = await _resolveNoted(epUrl);
       if (gen != _gen) return;
       emit(state.copyWith(sources: resolved, loadingSources: false));
+      _buildQualityMenu(gen);
       // prefer: the cut we just switched TO. Without it this takes the
       // default (sub), so asking for dub on a source that returns BOTH cuts in
       // one list hands back a sub stream. Harmless where a list carries one
@@ -752,7 +753,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         return;
       }
       await _open(pick, seekTo: keepPos, gen: gen);
-      _buildQualityMenu(gen);
+      _applyDefaultQuality();
       // Same collection after a Sub/Dub switch — it resolves a different
       // episode URL, so its sheet would otherwise be short of servers too.
       unawaited(_pollForMoreSources(epUrl));
@@ -2451,6 +2452,9 @@ class PlayerCubit extends Cubit<PlayerState> {
           .toList();
     }
     emit(state.copyWith(sources: resolved, loadingSources: false));
+    _buildQualityMenu(
+      gen,
+    ); // populate Auto/1080p/720p from the HLS master, if any
     // A mirror picked on the episode list wins outright, and is consumed
     // here so it only applies to the episode it was chosen for. Matched by
     // url against this resolve, falling back to the picked source itself
@@ -2490,7 +2494,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       return false;
     }
     await _open(pick, gen: gen);
-    _buildQualityMenu(gen);
+    _applyDefaultQuality();
     // Playback is running — collect the mirrors that resolved after the fast
     // return, so the Sources sheet ends up complete. Started here rather than
     // alongside the open above so it can't compete with the stream starting.
@@ -2574,13 +2578,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   }
 
   /// Switch to a specific source (sub/dub or quality change), preserving position.
-  Future<void> switchSource(VideoSource s) async {
-    final gen = ++_gen;
-    _hlsMaster = null;
-    emit(state.copyWith(qualities: const [], activeQuality: () => null));
-    await _open(s, seekTo: _lastPos, gen: gen);
-    _buildQualityMenu(gen);
-  }
+  Future<void> switchSource(VideoSource s) => _open(s, seekTo: _lastPos);
 
   /// User explicitly picked a source from the Sources sheet — remember it for
   /// this title (by label) so the same one is preferred next time, then switch.
@@ -2660,33 +2658,94 @@ class PlayerCubit extends Cubit<PlayerState> {
   VideoSource? get hlsMasterForTest => _hlsMaster;
 
   Future<void> _probeQualityMenu(int gen) async {
-    if (gen != _gen || isClosed) return;
     emit(state.copyWith(qualities: const [], activeQuality: () => null));
     _hlsMaster = null;
 
-    // A resolution change must stay on the selected mirror and audio cut.
-    final source = state.active;
-    if (source == null ||
-        source.url.isEmpty ||
-        source.container == SourceContainer.torrent ||
-        (source.drmKid?.isNotEmpty ?? false)) {
-      return;
+    // `container` is only as good as the plugin that set it: MovieBox and
+    // friends serve a real HLS master but never set the m3u8 flag, so trusting
+    // the tag alone meant giving up before even looking and the Quality button
+    // hid itself. CloudStream doesn't notice because ExoPlayer sniffs the
+    // stream rather than reading the plugin's paperwork.
+    //
+    // So try three rungs, cheapest first, and stop at the first that yields a
+    // ladder: the tag, then the url, then an actual look at the bytes.
+    bool playable(VideoSource s) =>
+        s.container != SourceContainer.torrent &&
+        (s.drmKid == null || s.drmKid!.isEmpty);
+
+    final active = state.active;
+    final seenUrls = <String>{};
+    final candidates = <({VideoSource source, bool sniff})>[];
+
+    void addCandidate(VideoSource s, {required bool sniff}) {
+      if (!playable(s)) return;
+      if (seenUrls.add(s.url)) {
+        candidates.add((source: s, sniff: sniff));
+      }
     }
 
-    final variants = await fetchHlsVariants(
-      source.url,
-      source.headers,
-      _dio,
-      sniff:
-          source.container != SourceContainer.hls &&
-          !looksLikeHlsUrl(source.url),
-    );
-    if (gen != _gen || isClosed || state.active?.url != source.url) return;
-    if (variants.length <= 1) return;
+    // Prefer the actively playing HLS source first so the quality menu tracks
+    // its ladder, then fall through remaining HLS mirrors if an earlier link
+    // turns out to be a single-variant media playlist.
+    if (active != null && active.container == SourceContainer.hls) {
+      addCandidate(active, sniff: false);
+    }
+    for (final s in state.sources) {
+      if (s.container == SourceContainer.hls) {
+        addCandidate(s, sniff: false);
+      }
+    }
+    if (active != null && looksLikeHlsUrl(active.url)) {
+      addCandidate(active, sniff: false);
+    }
+    for (final s in state.sources) {
+      if (looksLikeHlsUrl(s.url)) {
+        addCandidate(s, sniff: false);
+      }
+    }
+    // Last resort: whatever is actually playing. Sniffed, so a non-playlist
+    // costs one ranged request and is dropped.
+    if (candidates.isEmpty) {
+      final guess = (active != null && playable(active))
+          ? active
+          : state.sources.where(playable).firstOrNull;
+      if (guess != null) addCandidate(guess, sniff: true);
+    }
+    if (candidates.isEmpty) return;
 
-    _hlsMaster = source;
-    emit(state.copyWith(qualities: variants));
-    _applyDefaultQuality();
+    for (final entry in candidates) {
+      if (gen != _gen || isClosed) return;
+      final candidate = entry.source;
+      // Once per candidate. Kept because this line (plus the status below)
+      // is what identified a DASH stream being fed to an HLS-only parser —
+      // reading the code twice had produced two wrong answers.
+      debugPrint(
+        '[quality] candidate=${candidate.label ?? candidate.url} '
+        'container=${candidate.container.name} sniff=${entry.sniff}',
+      );
+      final vs = await fetchHlsVariants(
+        candidate.url,
+        candidate.headers,
+        _dio,
+        sniff: entry.sniff,
+      );
+      debugPrint(
+        '[quality] variants=${vs.length} '
+        '${vs.map((v) => v.quality).join(",")}',
+      );
+      if (gen != _gen || isClosed) return;
+      if (vs.length > 1) {
+        _hlsMaster = candidate;
+        emit(state.copyWith(qualities: vs));
+        // Variants arrive async (after the initial open), so re-apply the
+        // default-quality pref now that the HLS ladder is known.
+        _applyDefaultQuality();
+        return;
+      }
+    }
+    // No candidate exposed a multi-variant ladder — keep _hlsMaster cleared so
+    // selectQuality never reopens a single-variant media playlist.
+    if (gen == _gen && !isClosed) _hlsMaster = null;
   }
 
   /// Switch the HLS resolution. [v] == null → Auto (highest); otherwise the
@@ -2696,7 +2755,7 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// variant would play silently. Resumes at the live position.
   Future<void> selectQuality(HlsVariant? v) async {
     final master = _hlsMaster;
-    if (master == null || state.active?.url != master.url) return;
+    if (master == null) return;
     // Target the variant by bitrate; 'max' for Auto (or when BANDWIDTH is
     // missing, since we can't pin precisely without it).
     final target = (v == null || v.bandwidth <= 0) ? 'max' : '${v.bandwidth}';
@@ -3439,8 +3498,10 @@ class PlayerCubit extends Cubit<PlayerState> {
           _preferredSource(fresh) ??
           pickDefault(fresh, preferQuality: _preferredQuality());
       if (pick == null) return false;
-      await _open(pick, seekTo: _lastPos, gen: gen);
+      await _open(pick, seekTo: _lastPos);
+      if (gen != _gen) return true;
       _buildQualityMenu(gen);
+      _applyDefaultQuality();
       return true;
     } catch (e) {
       // A sweep that finds nothing throws (EpisodeNotAvailable / NoSourceMatch)

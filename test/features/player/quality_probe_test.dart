@@ -118,7 +118,7 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  test('keeps the active mirror when it has no quality ladder', () async {
+  test('falls through a single-variant media playlist to a real master', () async {
     const mediaSource = VideoSource(
       url: 'https://cdn.test/1080/media.m3u8',
       label: 'Vidstream-1 [Sub]',
@@ -130,12 +130,15 @@ void main() {
       container: SourceContainer.hls,
     );
 
-    cubit.seedSources(const [mediaSource, masterSource], active: mediaSource);
+    cubit.seedSources(const [mediaSource, masterSource]);
     await cubit.buildQualityMenuForTest();
 
-    expect(requestedUrls, [mediaSource.url]);
-    expect(cubit.state.qualities, isEmpty);
-    expect(cubit.hlsMasterForTest, isNull);
+    expect(requestedUrls, [
+      'https://cdn.test/1080/media.m3u8',
+      'https://cdn.test/master.m3u8',
+    ]);
+    expect(cubit.state.qualities.map((v) => v.quality), ['1080p', '720p']);
+    expect(cubit.hlsMasterForTest, masterSource);
   });
 
   test('prefers active HLS source over earlier single-variant sources', () async {
