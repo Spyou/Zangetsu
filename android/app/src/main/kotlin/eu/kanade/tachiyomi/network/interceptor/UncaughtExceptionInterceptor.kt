@@ -29,6 +29,13 @@ class UncaughtExceptionInterceptor : Interceptor {
             } else {
                 throw IOException(e)
             }
+        } catch (e: LinkageError) {
+            // NoSuchMethodError / NoClassDefFoundError from an extension built against a
+            // newer host. It is an Error, so the Exception branch above misses it and
+            // OkHttp rethrows it on its dispatcher thread, which kills the whole app.
+            // Turn it into a plain failed request instead.
+            Logger.log(e)
+            throw IOException(e)
         }
     }
 }
