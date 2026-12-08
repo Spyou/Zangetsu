@@ -30,3 +30,8 @@
 -dontwarn com.google.re2j.**
 -dontwarn java.beans.**
 -dontwarn javax.script.**
+
+# Only dex-loaded Mihon extensions call QuickJs (JNI + reflection), so R8 sees no
+# user and would strip it from release builds. Keep it whole.
+-keep class app.cash.quickjs.** { *; }
+-dontwarn app.cash.quickjs.**

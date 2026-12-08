@@ -359,6 +359,12 @@ dependencies {
     // stable across all 3.x, so the plugin (built vs 3.5.0) runs fine against 3.2.x.
     // runtimeOnly: only the dex-loaded plugin uses Ktor, never our own Kotlin.
     runtimeOnly("io.ktor:ktor-http:3.2.3")
+    // Mihon/keiyoushi extensions (synchrony, Mangasusu, Komiktap, ...) import
+    // app.cash.quickjs.QuickJs and expect the HOST to provide it. We shipped none, so
+    // they died with ClassNotFoundException and took the app with them. runtimeOnly:
+    // only the dex-loaded extensions use it. Native libquickjs.so does not clash with
+    // the libfastdev_quickjs_runtime.so we already ship.
+    runtimeOnly("app.cash.quickjs:quickjs-android:0.9.2")
     // androidx.preference backs ConfigurableAnimeSource.setupPreferenceScreen (the
     // PreferenceScreen typealias). Present transitively at runtime; declared here so
     // it's also on the compile classpath. Same version already resolved.
