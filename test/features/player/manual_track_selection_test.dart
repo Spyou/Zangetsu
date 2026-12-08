@@ -6,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:media_kit/media_kit.dart' as mk;
+import 'package:watch_app/features/player/engine/z_types.dart' as mk;
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';

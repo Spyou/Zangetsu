@@ -1,14 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
-import 'package:media_kit/media_kit.dart'
-    show
-        AudioTrack,
-        Media,
-        PlayerState,
-        PlayerStream,
-        SubtitleTrack,
-        VideoTrack;
+import 'z_types.dart';
+
+export 'z_types.dart';
 
 /// Raw access to the mpv core behind a player (null when an engine has none).
 /// Only the two calls the app makes.
@@ -28,9 +23,8 @@ class ZVideoConfig {
 
 /// What the player screen and [PlayerCubit] need from a video engine.
 ///
-/// The shape follows the engine the app already used, so call sites did not
-/// change when this was introduced. `media_kit`'s state and stream classes are
-/// only used as plain data holders here.
+/// The shape follows the engine the app used before, so call sites did not
+/// change when this was introduced.
 abstract class ZPlayer {
   PlayerState get state;
   PlayerStream get stream;

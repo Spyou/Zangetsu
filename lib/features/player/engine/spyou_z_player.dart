@@ -3,16 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
-import 'package:media_kit/media_kit.dart'
-    show
-        AudioTrack,
-        Media,
-        PlayerState,
-        PlayerStream,
-        SubtitleTrack,
-        Track,
-        Tracks,
-        VideoTrack;
 import 'package:path_provider/path_provider.dart';
 import 'package:spyou_mpv/spyou_mpv.dart' as spyou;
 
@@ -22,8 +12,7 @@ import 'z_player.dart';
 ///
 /// The plugin creates its player asynchronously, the app wants one straight
 /// away, so every call waits on [_ready]. State and streams are ours, filled in
-/// from the plugin's events. media_kit's state/track classes are used only as
-/// plain data so the rest of the app did not have to change.
+/// from the plugin's events.
 class SpyouZPlayer implements ZPlayer {
   SpyouZPlayer({bool libass = false, bool audioOnly = false}) {
     _ready = _create(libass: libass, audioOnly: audioOnly);
@@ -56,31 +45,20 @@ class SpyouZPlayer implements ZPlayer {
 
   @override
   late final PlayerStream stream = PlayerStream(
-    const Stream.empty(), // playlist
-    _playing.stream,
-    _completed.stream,
-    _position.stream,
-    _duration.stream,
-    _volume.stream,
-    _rate.stream,
-    const Stream.empty(), // pitch
-    _buffering.stream,
-    const Stream.empty(), // bufferingPercentage
-    _buffer.stream,
-    const Stream.empty(), // playlistMode
-    const Stream.empty(), // audioParams
-    const Stream.empty(), // videoParams
-    const Stream.empty(), // audioBitrate
-    const Stream.empty(), // videoBitrate
-    const Stream.empty(), // audioDevice
-    const Stream.empty(), // audioDevices
-    _track.stream,
-    _tracks.stream,
-    _width.stream,
-    _height.stream,
-    _subtitle.stream,
-    const Stream.empty(), // log
-    _error.stream,
+    playing: _playing.stream,
+    completed: _completed.stream,
+    position: _position.stream,
+    duration: _duration.stream,
+    volume: _volume.stream,
+    rate: _rate.stream,
+    buffering: _buffering.stream,
+    buffer: _buffer.stream,
+    track: _track.stream,
+    tracks: _tracks.stream,
+    width: _width.stream,
+    height: _height.stream,
+    subtitle: _subtitle.stream,
+    error: _error.stream,
   );
 
   final _firstFrame = Completer<void>();

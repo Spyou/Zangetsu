@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart' show AudioTrack, Media;
+import '../player/engine/z_types.dart' show AudioTrack, Media;
 
 import '../../core/di/injector.dart';
 import '../../core/playback/playback_prefs.dart';

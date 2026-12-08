@@ -8,8 +8,6 @@ PODS:
     - Flutter
   - flutter_tts (0.0.1):
     - Flutter
-  - media_kit_libs_ios_video (1.1.4):
-    - Flutter
   - open_filex (0.0.2):
     - Flutter
 
@@ -19,7 +17,6 @@ DEPENDENCIES:
   - flutter_js (from `.symlinks/plugins/flutter_js/ios`)
   - flutter_local_notifications (from `.symlinks/plugins/flutter_local_notifications/ios`)
   - flutter_tts (from `.symlinks/plugins/flutter_tts/ios`)
-  - media_kit_libs_ios_video (from `.symlinks/plugins/media_kit_libs_ios_video/ios`)
   - open_filex (from `.symlinks/plugins/open_filex/ios`)
 
 EXTERNAL SOURCES:
@@ -33,8 +30,6 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/flutter_local_notifications/ios"
   flutter_tts:
     :path: ".symlinks/plugins/flutter_tts/ios"
-  media_kit_libs_ios_video:
-    :path: ".symlinks/plugins/media_kit_libs_ios_video/ios"
   open_filex:
     :path: ".symlinks/plugins/open_filex/ios"
 
@@ -44,7 +39,6 @@ SPEC CHECKSUMS:
   flutter_js: 867813c1830e1d9b2c5d547cdb6f61801e2f2145
   flutter_local_notifications: ad39620c743ea4c15127860f4b5641649a988100
   flutter_tts: 35ac3c7d42412733e795ea96ad2d7e05d0a75113
-  media_kit_libs_ios_video: a1907f8c4afeb1a47064dc8c7211caa3a42251c2
   open_filex: 432f3cd11432da3e39f47fcc0df2b1603854eff1
 
 PODFILE CHECKSUM: 31f9c9b3bb05c9f687e28cadf794e0045d5e44db

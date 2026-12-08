@@ -42,13 +42,6 @@ val noDiscord =
 val isNightly =
     System.getenv("ZANGETSU_NIGHTLY") == "1" || project.hasProperty("nightly")
 
-// Video on Android is played by the spyou_mpv plugin, which brings its own libmpv
-// and ffmpeg libs. media_kit ships libs under the same names (different versions),
-// so its Android lib module is left out; two copies cannot share one APK.
-configurations.configureEach {
-    exclude(group = "com.alexmercerind.media_kit_libs_android_video", module = "media_kit_libs_android_video")
-}
-
 android {
     namespace = "com.spyou.watch_app"
     compileSdk = flutter.compileSdkVersion
@@ -112,10 +105,9 @@ android {
             )
             // Extract native libs to the device's lib dir (extractNativeLibs=true).
             // The modern default (false = libs stay uncompressed inside the APK)
-            // makes media_kit's libmpv.so lookup fail on some devices (old Android
-            // 8, Fire TV) → "Cannot find libmpv.so" → media_kit never initialises
-            // → boot black-screen + gray video. Extracting makes the lib reliably
-            // findable on every device. Costs a little on-device storage; zero
+            // makes the libmpv.so lookup fail on some devices (old Android 8,
+            // Fire TV) → "Cannot find libmpv.so" → no video. Extracting makes the
+            // lib reliably findable on every device. Costs a little on-device storage; zero
             // functional change on devices that already worked.
             useLegacyPackaging = true
         }

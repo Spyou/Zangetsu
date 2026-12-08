@@ -7,8 +7,7 @@ import 'package:gal/gal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'engine/z_types.dart';
 import '../../core/platform/app_paths.dart';
 import 'package:path_provider/path_provider.dart';
 
