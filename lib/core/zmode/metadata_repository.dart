@@ -1,3 +1,4 @@
+import '../stremio/stremio_ref.dart';
 import '../error/exceptions.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:async' show unawaited;
@@ -1291,7 +1292,28 @@ class MetadataRepository implements CatalogueRepository {
       // this is the call that sits in the provider queue.
       abandoned: abandoned,
     );
-    final srcEpisodes = srcDetail.episodes;
+    var srcEpisodes = srcDetail.episodes;
+    if (c.kind == ZKind.anime &&
+        m.sourceId == stremioSourceId &&
+        srcEpisodes.any((episode) => episode.season != null)) {
+      final query = await nuvioQueryFor(c, 1);
+      if (query?.mediaType != 'movie') {
+        final byNumber = {
+          for (final episode in srcEpisodes)
+            if (episode.season != null &&
+                episode.season! > 0 &&
+                episode.season == query?.season &&
+                episode.number != null)
+              episode.number!: episode,
+        };
+        final first = query?.episode ?? 1;
+        final limit = d.episodes.isEmpty ? byNumber.length : d.episodes.length;
+        srcEpisodes = [
+          for (var i = 0; i < limit && byNumber.containsKey(first + i); i++)
+            byNumber[first + i]!,
+        ];
+      }
+    }
     AppLogger.instance.log(
       '[metadata] detail video ${m.sourceId} eps=${srcEpisodes.length} '
       '(catalogue said ${d.episodes.length}) ${sw.elapsedMilliseconds}ms',
@@ -1457,22 +1479,19 @@ class MetadataRepository implements CatalogueRepository {
     bool fast = false,
   }) async {
     final cut = _cutFor(episodeUrl);
-    if (sourceId != null &&
-        sourceId.isNotEmpty &&
-        sourceId != ZmodeIds.sourceId) {
+    final parsed = ZmodeIds.parseEpisode(episodeUrl);
+    final selected = parsed == null ? null : _matcher.sourceForTitle(parsed.show);
+    final requested = fast ? selected ?? sourceId : sourceId;
+    if (requested != null &&
+        requested.isNotEmpty &&
+        requested != ZmodeIds.sourceId) {
       final named = await _playback.sourcesFrom(
         episodeUrl,
-        sourceId,
+        requested,
         fast: fast,
         category: cut,
       );
-      final parsed = ZmodeIds.parseEpisode(episodeUrl);
-      final explicitlySelected =
-          parsed != null && _matcher.sourceForTitle(parsed.show) == sourceId;
-      if (named.isNotEmpty || explicitlySelected) return named;
-      // That source doesn't have it. Sweeping is better than nothing here —
-      // except when the viewer selected it for this title. Ordinary named
-      // lookups retain their fallback, while an explicit choice stays local.
+      if (named.isNotEmpty || selected == requested) return named;
     }
     return _playback.sources(episodeUrl, fast: fast, category: cut);
   }

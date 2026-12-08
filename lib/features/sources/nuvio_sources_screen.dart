@@ -1212,6 +1212,8 @@ class _ScraperRow extends StatelessWidget {
                     logo.host.isNotEmpty
                 ? CachedNetworkImage(
                     imageUrl: logo.toString(),
+                    memCacheWidth: 108,
+                    memCacheHeight: 108,
                     fit: BoxFit.cover,
                     placeholder: (_, _) => fallbackLogo,
                     errorWidget: (_, _, _) => fallbackLogo,

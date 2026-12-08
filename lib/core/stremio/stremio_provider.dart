@@ -1,12 +1,15 @@
 import 'dart:convert';
 
+import '../di/injector.dart';
 import '../models/episode.dart';
 import '../models/home_section.dart';
 import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/provider_info.dart';
 import '../models/video_source.dart';
+import '../nuvio/nuvio_manager.dart';
 import '../provider/base_provider.dart';
+import 'stremio_link_session.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
 import 'stremio_stream_mapping.dart';
@@ -46,20 +49,30 @@ class StremioProvider implements BaseProvider {
     String url,
     bool allowTorrent,
     int revision,
+    int nuvioRevision,
     DateTime at,
     Future<List<VideoSource>> sources,
   })?
   _prefetched;
+  final _metaHints = <(String, String, String), StremioNuvioHints>{};
+
+  static (String, String, String) _hintKey(StremioRef ref) =>
+      (ref.installationId, ref.type, ref.itemId);
+
+  int get _nuvioRevision =>
+      sl.isRegistered<NuvioManager>() ? sl<NuvioManager>().revision : 0;
 
   Future<void> prefetchVideoSources(
     String url, {
     bool allowTorrent = false,
   }) async {
     final previous = _prefetched;
+    final nuvioRev = _nuvioRevision;
     if (previous != null &&
         previous.url == url &&
         previous.allowTorrent == allowTorrent &&
         previous.revision == manager.revision &&
+        previous.nuvioRevision == nuvioRev &&
         DateTime.now().difference(previous.at) < const Duration(minutes: 2)) {
       await previous.sources;
       return;
@@ -72,6 +85,7 @@ class StremioProvider implements BaseProvider {
       url: url,
       allowTorrent: allowTorrent,
       revision: manager.revision,
+      nuvioRevision: nuvioRev,
       at: DateTime.now(),
       sources: future,
     );
@@ -362,6 +376,20 @@ class StremioProvider implements BaseProvider {
       throw const StremioInstallException('title is unavailable');
     }
     final mediaType = meta.type.isEmpty ? ref.type : meta.type;
+    final malId = int.tryParse(meta.externalId('mal') ?? '');
+    final tmdbId = int.tryParse(meta.externalId('tmdb') ?? '');
+    final imdbId = meta.externalId('imdb');
+    final isTv = !isStremioMovieType(mediaType);
+    final hintKey = _hintKey(ref);
+    _metaHints.remove(hintKey);
+    _metaHints[hintKey] = StremioNuvioHints(
+      tmdbId: tmdbId,
+      imdbId: imdbId,
+      malId: malId,
+      isTv: isTv,
+      title: meta.name,
+    );
+    if (_metaHints.length > 128) _metaHints.remove(_metaHints.keys.first);
     return MediaDetail(
       id: stremioMediaId(
         type: mediaType,
@@ -378,10 +406,10 @@ class StremioProvider implements BaseProvider {
       year: _yearOf(meta.releaseInfo),
       type: ProviderType.movie,
       sourceId: stremioSourceId,
-      malId: int.tryParse(meta.externalId('mal') ?? ''),
-      tmdbId: int.tryParse(meta.externalId('tmdb') ?? ''),
-      tmdbIsTv: !isStremioMovieType(mediaType),
-      imdbId: meta.externalId('imdb'),
+      malId: malId,
+      tmdbId: tmdbId,
+      tmdbIsTv: isTv,
+      imdbId: imdbId,
       hasScheduledVideos: meta.hasScheduledVideos,
       // TV channels are live: the Android player handles them (see detail_screen).
       isLive: isStremioChannelType(mediaType) || isStremioChannelType(ref.type),
@@ -416,14 +444,17 @@ class StremioProvider implements BaseProvider {
         warmed.allowTorrent == allowTorrent) {
       _prefetched = null;
       if (warmed.revision == manager.revision &&
+          warmed.nuvioRevision == _nuvioRevision &&
           DateTime.now().difference(warmed.at) < const Duration(minutes: 2)) {
         final cached = await warmed.sources;
-        if (warmed.revision == manager.revision && cached.isNotEmpty) {
+        if (warmed.revision == manager.revision &&
+            warmed.nuvioRevision == _nuvioRevision &&
+            cached.isNotEmpty) {
           return cached;
         }
       }
     }
-    final session = manager.openLinks(ref);
+    final session = manager.openLinks(ref, nuvioHints: _metaHints[_hintKey(ref)]);
     try {
       await session.done;
       final sources = <VideoSource>[];

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../stremio/stremio_ref.dart';
 import '../nuvio/nuvio_provider.dart';
 import '../provider/link_patience.dart';
 import '../models/episode.dart';
@@ -1958,7 +1959,29 @@ class PlaybackResolver {
       sourceId: match.sourceId,
       category: category,
     );
-    return (match, _episodeAtIndex(eps, p.episode));
+    return (match, await _episodeForSource(p, match.sourceId, eps));
+  }
+
+  Future<Episode?> _episodeForSource(
+    ({ZCanonical show, int episode}) p,
+    String sourceId,
+    List<Episode> episodes,
+  ) async {
+    if (p.show.kind != ZKind.anime || sourceId != stremioSourceId) {
+      return _episodeAtIndex(episodes, p.episode);
+    }
+    if (!episodes.any((episode) => episode.season != null)) {
+      return _episodeAtIndex(episodes, p.episode);
+    }
+    final query = await _resolveNuvioQuery(p.show, p.episode);
+    if (query?.mediaType == 'movie') return episodes.singleOrNull;
+    if (query == null || (query.season ?? 0) <= 0) return null;
+    for (final episode in episodes) {
+      if (episode.season == query.season && episode.number == query.episode) {
+        return episode;
+      }
+    }
+    return null;
   }
 
   /// Make [sourceId]'s already-probed result the one playback uses, so opening
@@ -2006,13 +2029,14 @@ class PlaybackResolver {
     }
     onTitleMatch();
 
-    final srcEp = _episodeAtIndex(
+    final srcEp = await _episodeForSource(
+      p,
+      match.sourceId,
       await _sources.episodes(
         match.showUrl,
         sourceId: match.sourceId,
         category: category,
       ),
-      p.episode,
     );
     if (srcEp == null) {
       debugPrint(

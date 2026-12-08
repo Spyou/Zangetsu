@@ -218,10 +218,17 @@ class NuvioProvider implements BaseProvider {
         if (!runToken.isCancelled) runToken.cancel('sweep_closed');
       }));
     }
+    bool isStillInstalled(NuvioScraper scraper) {
+      final current = manager.scraperByUid(scraper.uid);
+      return current != null &&
+          current.enabled &&
+          current.updatedAtMs == scraper.updatedAtMs;
+    }
+
     void sourcesChanged() {
       if (!runToken.isCancelled &&
           (!manager.globalEnabled ||
-              targets.any((s) => manager.scraperByUid(s.uid)?.enabled != true))) {
+              targets.any((scraper) => !isStillInstalled(scraper)))) {
         runToken.cancel('sources_changed');
       }
     }
@@ -245,10 +252,14 @@ class NuvioProvider implements BaseProvider {
       if (abandoned() || exec.cancelled) return;
       if (!exec.ok || exec.rawStreams.isEmpty) {
         var message = exec.error ?? 'No streams returned';
-        for (final field in scraper.settings) {
-          final value = config[field.key];
-          if (field.type == NuvioSettingType.password &&
-              value is String && value.isNotEmpty) {
+        final sensitiveKeys = scraper.settings.isEmpty
+            ? config.keys
+            : scraper.settings
+                  .where((field) => field.type == NuvioSettingType.password)
+                  .map((field) => field.key);
+        for (final key in sensitiveKeys) {
+          final value = config[key];
+          if (value is String && value.isNotEmpty) {
             message = message.replaceAll(value, '[redacted]');
           }
         }

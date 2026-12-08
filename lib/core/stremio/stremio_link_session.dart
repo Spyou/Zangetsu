@@ -170,7 +170,7 @@ Future<NuvioTmdbQuery?> resolveStremioNuvioQuery(
       season: effectiveSeason ?? mappedSeason,
       episode: (effectiveSeason != null && effectiveEpisode != null)
           ? effectiveEpisode
-          : (effectiveEpisode ?? mappedEpisode),
+          : mappedEpisode,
     );
   }
 

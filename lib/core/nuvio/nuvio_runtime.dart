@@ -209,15 +209,19 @@ class NuvioRuntime {
   String? _cachedCheerioJs;
   String? _cachedHarnessJs;
   final Map<_NuvioPoolWorker, Timer> _idleWorkers = {};
+  final _activeRuns = <CancelToken>{};
   bool _disposed = false;
 
   @visibleForTesting
   int get idleWorkerCount => _idleWorkers.length;
   int _nextRunId = 1;
 
-  /// Disposes any cached idle worker isolates.
+  /// Cancels active and queued runs and disposes cached idle workers.
   void dispose() {
     _disposed = true;
+    for (final token in _activeRuns) {
+      if (!token.isCancelled) token.cancel('runtime_disposed');
+    }
     for (final entry in _idleWorkers.entries) {
       entry.value.cancel();
       entry.key.dispose();
@@ -295,8 +299,9 @@ class NuvioRuntime {
       );
     }
 
+    _activeRuns.add(runCancel);
     try {
-      if (currentProviderLane() == CallLane.background) {
+      if (_disposed || currentProviderLane() == CallLane.background) {
         throw _NuvioCancelledException();
       }
       final userConfigJson = jsonEncode(userConfig);
@@ -366,6 +371,7 @@ class NuvioRuntime {
         error: e.toString(),
       );
     } finally {
+      _activeRuns.remove(runCancel);
       if (!runCancel.isCancelled) {
         runCancel.cancel('completed');
       }
@@ -650,6 +656,19 @@ class _NuvioPoolWorker {
   }
 
   void _onMessage(dynamic message) {
+    if (message == null || message is List) {
+      _finish(
+        _abortResult ??
+            NuvioExecutionResult(
+              rawStreams: const [],
+              elapsed: _stopwatch?.elapsed ?? Duration.zero,
+              logs: _latestLogs,
+              error: 'Nuvio worker exited unexpectedly',
+            ),
+      );
+      dispose();
+      return;
+    }
     if (message is! Map) return;
     final msgRunId = (message['runId'] as num?)?.toInt();
     if (_activeRunId == null || msgRunId != _activeRunId) return;

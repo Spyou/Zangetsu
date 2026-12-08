@@ -90,7 +90,10 @@ class SourceMatcher {
 
   void bindSourceChanged(void Function(ZCanonical) fn) => _onSourceChanged = fn;
 
-  void _sourceChanged(ZCanonical c) => _onSourceChanged?.call(c);
+  void _sourceChanged(ZCanonical c) {
+    cancelResolve(c);
+    _onSourceChanged?.call(c);
+  }
 
   /// The remembered match for this title's own source (a pin, else the kind
   /// default), without searching. Null when nothing is known yet — including
@@ -375,7 +378,16 @@ class SourceMatcher {
 
   /// Stop the current Auto Resolve title sweep after its active provider call
   /// returns. The provider API has no cancellation handle for that call.
-  void cancelResolve(ZCanonical c) => _cancelInFlight[c.key]?.call();
+  void cancelResolve(ZCanonical c) {
+    _cancelInFlight.remove(c.key)?.call();
+    _inFlight.remove(c.key);
+    _resolveProgress.remove(c.key);
+    _resolveProgressListeners.remove(c.key);
+    if (_recentResolve?.key == c.key) _recentResolve = null;
+  }
+
+  ({String key, SourceMatch match, String? selected, DateTime at})?
+  _recentResolve;
 
   Future<SourceMatch?> resolve(
     ZCanonical c, {
@@ -386,6 +398,16 @@ class SourceMatcher {
     bool Function()? abandoned,
     void Function(String sourceName, int current, int total)? onProgress,
   }) {
+    if (abandoned?.call() ?? false) return Future.value();
+    final selected = sourceForTitle(c);
+    final recent = _recentResolve;
+    if (recent != null &&
+        recent.key == c.key &&
+        recent.selected == selected &&
+        DateTime.now().difference(recent.at) < const Duration(milliseconds: 250) &&
+        _sources.hasSource(recent.match.sourceId)) {
+      return Future.value(recent.match);
+    }
     if (onProgress != null) {
       _resolveProgressListeners.putIfAbsent(c.key, () => {}).add(onProgress);
       final progress = _resolveProgress[c.key];
@@ -410,15 +432,25 @@ class SourceMatcher {
           metadataAliases: metadataAliases,
           malId: malId,
           abandoned: gone,
-          onProgress: (sourceName, current, total) =>
-              _publishProgress(c.key, sourceName, current, total),
-        ).whenComplete(() {
+          onProgress: (sourceName, current, total) {
+            if (!gone()) _publishProgress(c.key, sourceName, current, total);
+          },
+        ).then((match) {
+          if (match != null && !gone()) {
+            _recentResolve = (
+              key: c.key,
+              match: match,
+              selected: selected,
+              at: DateTime.now(),
+            );
+          }
+          return gone() ? null : match;
+        }).whenComplete(() {
+          if (!identical(_cancelInFlight[c.key], cancel)) return;
           _inFlight.remove(c.key);
           _resolveProgress.remove(c.key);
           _resolveProgressListeners.remove(c.key);
-          if (identical(_cancelInFlight[c.key], cancel)) {
-            _cancelInFlight.remove(c.key);
-          }
+          _cancelInFlight.remove(c.key);
         });
     _inFlight[c.key] = f;
     return f;
@@ -660,7 +692,6 @@ class SourceMatcher {
         pinned: true,
       );
       await _store.pin(c, pin);
-      cancelResolve(c);
       _sourceChanged(c);
       return pin;
     }

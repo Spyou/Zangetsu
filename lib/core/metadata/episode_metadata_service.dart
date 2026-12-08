@@ -472,7 +472,7 @@ class EpisodeMetadataService {
     bool? tmdbIsTv,
   }) async {
     final queries = <(String, String)>[
-      if (malId != null && malId > 0) ('mal:$malId', 'mal_id=$malId'),
+      if (malId != null && malId > 0) ('a:$malId', 'mal_id=$malId'),
       if (anilistId != null && anilistId > 0)
         ('al:$anilistId', 'anilist_id=$anilistId'),
     ];
