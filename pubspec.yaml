@@ -98,7 +98,7 @@ dependencies:
   spyou_mpv:
     git:
       url: https://github.com/Spyou/Spyou-MPV.git
-      ref: 77facd8e6bebd8cc0becd3c4ccb41e844e2f29e4
+      ref: 71d24b9efc2108e126ef9c3060005209020b5df9
   media_kit: ^1.1.11
   media_kit_video: ^1.2.5
   media_kit_libs_video: ^1.0.5
@@ -232,11 +232,10 @@ dependency_overrides:
       url: https://github.com/Predidit/media-kit.git
       ref: 11d02cb804b8faf944137834a1b0ac80880a4079
       path: ./libs/android/media_kit_libs_android_video
+  # Stand-in without media_kit's iOS libs: spyou_mpv brings its own ffmpeg and a
+  # second copy makes mpv quit at start-up.
   media_kit_libs_ios_video:
-    git:
-      url: https://github.com/Predidit/media-kit.git
-      ref: 11d02cb804b8faf944137834a1b0ac80880a4079
-      path: ./libs/ios/media_kit_libs_ios_video
+    path: third_party/media_kit_libs_ios_video
   media_kit_libs_macos_video:
     git:
       url: https://github.com/Predidit/media-kit.git

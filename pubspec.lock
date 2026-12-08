@@ -1425,11 +1425,9 @@ packages:
   media_kit_libs_ios_video:
     dependency: "direct overridden"
     description:
-      path: "libs/ios/media_kit_libs_ios_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
+      path: "third_party/media_kit_libs_ios_video"
+      relative: true
+    source: path
     version: "1.1.4"
   media_kit_libs_linux:
     dependency: "direct overridden"
@@ -2141,11 +2139,9 @@ packages:
   spyou_mpv:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "77facd8e6bebd8cc0becd3c4ccb41e844e2f29e4"
-      resolved-ref: "77facd8e6bebd8cc0becd3c4ccb41e844e2f29e4"
-      url: "https://github.com/Spyou/Spyou-MPV.git"
-    source: git
+      path: "../spyou_mpv"
+      relative: true
+    source: path
     version: "0.0.1"
   sqflite:
     dependency: transitive
@@ -2677,13 +2673,10 @@ packages:
   zangetsu_source_bridge:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "9e72a71c68f0d0bfb806477d0dd764519f4cae68"
-      resolved-ref: "9e72a71c68f0d0bfb806477d0dd764519f4cae68"
-      url: "https://github.com/Spyou/Zangetsu-Source-Bridge.git"
-    source: git
+      path: "/Volumes/Extreme SSD/Zangetsu-Source-Bridge"
+      relative: false
+    source: path
     version: "0.1.0"
-
 sdks:
-  dart: ">=3.12.2 <4.0.0"
+  dart: ">=3.12.0 <4.0.0"
   flutter: ">=3.44.0"
