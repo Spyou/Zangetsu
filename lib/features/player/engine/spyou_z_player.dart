@@ -414,7 +414,7 @@ class _SpyouVideoState extends State<_SpyouVideo> {
             _applied = widget.fit;
             p.setResizeMode(_mode(widget.fit));
           }
-          return spyou.MpvView(player: p);
+          return spyou.MpvView(player: p, fit: widget.fit);
         },
       ),
     );
