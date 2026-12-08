@@ -47,6 +47,9 @@ import java.lang.reflect.Method
 /** logcat tag for everything on the page-image path. */
 private const val PAGE_LOG = "MihonPages"
 
+private fun hostOf(url: String): String =
+    runCatching { java.net.URI(url).host }.getOrNull() ?: "?"
+
 // Serialize getMangaUpdate for a single manga. The newer extension-lib rejects
 // concurrent detail fetches ("getMangaUpdate must not be called concurrently for
 // same manga") and some sources race into an NPE — yet our getDetails and
@@ -419,13 +422,28 @@ class MihonBridge(
                         return@setMethodCallHandler
                     }
                     scope.launch(Dispatchers.IO) {
+                        val t0 = System.currentTimeMillis()
                         runCatching {
                             val response = src.client.newCall(GET(url, src.headers)).execute()
+                            // Diagnostics for #228 (blank CosmicScans pages): say what came
+                            // back, not just that something did. Status/type/size/time only.
+                            android.util.Log.i(
+                                PAGE_LOG,
+                                "getImage ${src.name} ${response.code} ${response.header("Content-Type")} " +
+                                    "${response.body?.contentLength()}B ${System.currentTimeMillis() - t0}ms " +
+                                    "final=${response.request.url.host} req=${hostOf(url)}",
+                            )
                             response.body?.bytes()
                                 ?: throw IllegalStateException("empty body for $url")
                         }.fold(
                             onSuccess = { bytes -> withContext(Dispatchers.Main) { result.success(bytes) } },
                             onFailure = { err ->
+                                android.util.Log.w(
+                                    PAGE_LOG,
+                                    "getImage ${src.name} FAILED after ${System.currentTimeMillis() - t0}ms " +
+                                        "req=${hostOf(url)}: ${err::class.java.name}: ${err.message}",
+                                    err,
+                                )
                                 withContext(Dispatchers.Main) {
                                     result.error("IMG_FETCH", "${err::class.java.simpleName}: ${err.message}", null)
                                 }
@@ -840,6 +858,15 @@ internal fun pageDeliveryJson(http: HttpSource?, page: Page): JSONObject {
     }
     if (nativeImage) {
         json.optJSONObject("headers")?.put("x-mihon-src", http.id.toString())
+    }
+    // Diagnostics for #228: which route page 0 takes (native client vs Dart fetch)
+    // and what URL host the reader will be handed.
+    if (page.index == 0) {
+        android.util.Log.i(
+            PAGE_LOG,
+            "${http.name}: page0 native=$nativeImage interceptors=${http.client.interceptors.size} " +
+                "host=${hostOf(json.optString("imageUrl"))}",
+        )
     }
     return json
 }

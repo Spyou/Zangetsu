@@ -283,7 +283,11 @@ dependencies {
     // Cloudflare Turnstile parity with Mihon: setUserAgent() uses WebSettingsCompat
     // to set Sec-CH-UA client-hint metadata matching the spoofed UA, so the hints
     // don't contradict it and flag the WebView as a bot.
-    implementation("androidx.webkit:webkit:1.11.0")
+    // 1.16.0+, not 1.11.0: newer extensions' Turnstile helper calls
+    // WebViewProviderBoundaryInterface.getJavaScriptWorld, which only exists from
+    // webkit 1.16.0. On 1.11 it died with NoSuchMethodError and every CosmicScans
+    // page image came out blank.
+    implementation("androidx.webkit:webkit:1.16.0")
     implementation("com.google.android.material:material:1.12.0")
     // SAF DocumentFile — used to check if a content:// download still exists.
     // RoundedPolygon/Morph from Material 3 Expressive shapes, used by the native

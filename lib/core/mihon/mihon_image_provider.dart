@@ -22,6 +22,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
 import '../cache/app_image_cache.dart';
+import '../logging/app_logger.dart';
 
 const MethodChannel _kMihonChannel = MethodChannel('zangetsu/mihon');
 
@@ -51,20 +52,31 @@ class MihonImage extends ImageProvider<MihonImage> {
     MihonImage key,
     ImageDecoderCallback decode,
   ) async {
-    final Uint8List? bytes = await _kMihonChannel.invokeMethod<Uint8List>(
-      'getImage',
-      {'sourceId': key.sourceId, 'url': key.url},
-    );
-    if (bytes == null || bytes.isEmpty) {
-      throw Exception(
-        'MihonImage: native getImage returned empty bytes for ${key.url}',
+    try {
+      final Uint8List? bytes = await _kMihonChannel.invokeMethod<Uint8List>(
+        'getImage',
+        {'sourceId': key.sourceId, 'url': key.url},
       );
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception(
+          'MihonImage: native getImage returned empty bytes for ${key.url}',
+        );
+      }
+      final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
+        bytes,
+      );
+      final ui.Codec codec = await decode(buffer);
+      final ui.FrameInfo frame = await codec.getNextFrame();
+      return ImageInfo(image: frame.image);
+    } catch (e) {
+      // Page images failed silently before (the reader just draws a blank), so
+      // say which source/host and why. Host only: urls can carry signed tokens.
+      AppLogger.instance.log(
+        '[mihon-image] src=${key.sourceId} host=${Uri.tryParse(key.url)?.host} failed: $e',
+        level: 'E',
+      );
+      rethrow;
     }
-    final ui.ImmutableBuffer buffer =
-        await ui.ImmutableBuffer.fromUint8List(bytes);
-    final ui.Codec codec = await decode(buffer);
-    final ui.FrameInfo frame = await codec.getNextFrame();
-    return ImageInfo(image: frame.image);
   }
 
   @override
