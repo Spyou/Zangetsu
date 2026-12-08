@@ -117,8 +117,37 @@ class _JsHost {
   /// the app instead of just its own screen.
   static const Duration maxProviderCallTimeout = Duration(seconds: 25);
 
-  _JsHost({required this.dio}) {
-    _engine = JsEngine(onChannel: _onChannel, polling: isAppleTv);
+  _JsHost({
+    required this.dio,
+    int? poolSize,
+    JsEngine Function(int index, JsChannelSink onChannel)? engineFactory,
+  }) {
+    final n = poolSize ?? jsPoolSize();
+    _scheduler = JsCallScheduler(concurrency: n);
+    _dead = List<Object?>.filled(n, null);
+    _engines = [
+      for (var i = 0; i < n; i++)
+        (engineFactory ??
+            (idx, sink) => JsEngine(onChannel: sink, polling: isAppleTv))(
+          i,
+          // Tagged with the engine it came from: a fetch or timer reply has to
+          // go back to the runtime that asked, ids are only unique per runtime.
+          (channel, payload) => _onChannel(channel, payload, i),
+        ),
+    ];
+    for (var i = 0; i < n; i++) {
+      // A boot failure is remembered, never thrown from here. Engine 0 is the
+      // one the app has always had, so loads still surface ITS failure; an
+      // extra engine that cannot start just makes its own slot fail fast.
+      _engines[i].ready.then<void>(
+        (_) {},
+        onError: (Object e) {
+          _dead[i] = e;
+        },
+      );
+    }
+    // The scheduler already times every queued call; nothing was listening.
+    JsCallScheduler.debugLog = (m) => debugPrint('[js-queue] $m');
   }
 
   /// Everything the runtime asks Dart for. Deliberately all still on THIS
@@ -126,21 +155,58 @@ class _JsHost {
   /// Cloudflare solver, the Hive clearance store and [CfSolveNeeded]; console
   /// needs the app log. A port hop costs microseconds against an HTTP request,
   /// and this way none of that has to learn about isolates.
-  void _onChannel(String channel, dynamic payload) {
+  void _onChannel(String channel, dynamic payload, int engine) {
     switch (channel) {
       case 'fetch':
-        _onFetch(payload);
+        _onFetch(payload, engine);
       case 'console':
         _onConsole(payload);
       case 'crypto':
-        _onCrypto(payload);
+        _onCrypto(payload, engine);
       case 'timer':
-        _onTimer(payload);
+        _onTimer(payload, engine);
     }
   }
 
   final Dio dio;
-  late final JsEngine _engine;
+  /// One QuickJS runtime each. Every provider, extractor and setting is loaded
+  /// into ALL of them, so any slot can serve any source; a call runs on
+  /// `_engines[JsCallScheduler.currentSlot]` and an engine never sees two calls
+  /// at once.
+  late final List<JsEngine> _engines;
+
+  /// Why engine `i` could not boot, or null. Set asynchronously from `ready`.
+  late final List<Object?> _dead;
+
+  JsEngine _engineFor(int slot) {
+    final why = _dead[slot];
+    if (why != null) {
+      throw JsRuntimeException('JS engine $slot unavailable: $why');
+    }
+    return _engines[slot];
+  }
+
+  Iterable<JsEngine> get _liveEngines => [
+    for (var i = 0; i < _engines.length; i++)
+      if (_dead[i] == null) _engines[i],
+  ];
+
+  /// Runs [op] on every engine that booted, in parallel. Engine 0 failing
+  /// still propagates, exactly as when there was only one.
+  Future<void> _onEveryEngine(Future<void> Function(JsEngine e) op) =>
+      Future.wait([
+        for (var i = 0; i < _engines.length; i++)
+          () async {
+            try {
+              await _engines[i].ready;
+            } catch (e) {
+              if (i == 0) rethrow;
+              _dead[i] = e;
+              return;
+            }
+            await op(_engines[i]);
+          }(),
+      ]);
   final Map<String, JsProvider> providers = {};
   int _providerCallSeq = 0;
 
@@ -227,27 +293,31 @@ class _JsHost {
   /// Awaits the engine so a bootstrap failure surfaces here rather than as a
   /// pile of confusing per-call errors later.
   Future<void> loadProvider(String sourceId, String jsSource) async {
-    await _engine.ready;
-    final r = await _engine.eval(wrapProviderSource(sourceId, jsSource));
-    if (r.isError) {
-      throw JsRuntimeException(
-        'Provider eval failed for $sourceId: ${r.value}',
-      );
-    }
+    await _onEveryEngine((e) async {
+      final r = await e.eval(wrapProviderSource(sourceId, jsSource));
+      if (r.isError) {
+        throw JsRuntimeException(
+          'Provider eval failed for $sourceId: ${r.value}',
+        );
+      }
+    });
   }
 
   Future<void> loadExtractor(String extractorId, String jsSource) async {
-    await _engine.ready;
-    final r = await _engine.eval(wrapExtractorSource(extractorId, jsSource));
-    if (r.isError) {
-      throw JsRuntimeException(
-        'Extractor eval failed for $extractorId: ${r.value}',
-      );
-    }
+    await _onEveryEngine((e) async {
+      final r = await e.eval(wrapExtractorSource(extractorId, jsSource));
+      if (r.isError) {
+        throw JsRuntimeException(
+          'Extractor eval failed for $extractorId: ${r.value}',
+        );
+      }
+    });
   }
 
   void removeProvider(String sourceId) {
-    _engine.post('delete globalThis.__providers[${jsonEncode(sourceId)}];');
+    for (final e in _liveEngines) {
+      e.post('delete globalThis.__providers[${jsonEncode(sourceId)}];');
+    }
   }
 
   /// Pushes [settings] into the JS runtime as `__settings[sourceId]`.
@@ -256,19 +326,21 @@ class _JsHost {
   /// too. Providers read it as `__settings[__SOURCE_ID]` inside their wrapped
   /// closure.
   void setSettings(String sourceId, Map<String, dynamic> settings) {
-    _engine
-        .eval('__settings[${jsonEncode(sourceId)}] = ${jsonEncode(settings)};')
-        .then((r) {
-          if (r.isError) {
-            debugPrint('[settings] push failed for $sourceId: ${r.value}');
-          }
-        })
-        .catchError((Object e) {
-          debugPrint('[settings] push failed for $sourceId: $e');
-        });
+    for (final engine in _liveEngines) {
+      engine
+          .eval('__settings[${jsonEncode(sourceId)}] = ${jsonEncode(settings)};')
+          .then((r) {
+            if (r.isError) {
+              debugPrint('[settings] push failed for $sourceId: ${r.value}');
+            }
+          })
+          .catchError((Object e) {
+            debugPrint('[settings] push failed for $sourceId: $e');
+          });
+    }
   }
 
-  final _scheduler = JsCallScheduler();
+  late final JsCallScheduler _scheduler;
 
   /// Reads the zone the call was scheduled in. A zone rather than a parameter
   /// because the call chain is six layers deep and threading a lane flag
@@ -344,7 +416,7 @@ class _JsHost {
       // when a source really does hang it is THIS timeout the user sees rather
       // than a raw TimeoutException from the other side of the port. The inner
       // one still matters: it stops the engine pumping a call nobody wants.
-      final resolved = await _engine
+      final resolved = await _engineFor(JsCallScheduler.currentSlot)
           .callAsync(expr, timeout + const Duration(seconds: 2))
           .timeout(
             timeout,
@@ -410,7 +482,7 @@ class _JsHost {
   return 'scheduled';
 })()
 ''';
-    final scheduled = await _engine.eval(expr);
+    final scheduled = await _engines[0].eval(expr);
     if (scheduled.isError || scheduled.value != 'scheduled') {
       throw JsRuntimeException(
         'Could not schedule $sourceId.$method: ${scheduled.value}',
@@ -426,7 +498,7 @@ class _JsHost {
   ) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
-      final requestsResult = await _engine.eval(
+      final requestsResult = await _engines[0].eval(
         'JSON.stringify(globalThis.__nativeRequests.splice(0))',
       );
       final decoded = jsonDecode(requestsResult.value);
@@ -448,7 +520,7 @@ class _JsHost {
         }
       }
 
-      final result = await _engine.eval('''
+      final result = await _engines[0].eval('''
 (function() {
   var value = globalThis.__providerResults[${jsonEncode(callId)}];
   if (!value) return '';
@@ -477,7 +549,7 @@ class _JsHost {
     );
   }
 
-  Future<void> _onFetch(dynamic raw) async {
+  Future<void> _onFetch(dynamic raw, [int engine = 0]) async {
     String? id;
     try {
       final payload = _coerceMap(raw);
@@ -582,13 +654,13 @@ class _JsHost {
         'url': resp.realUri.toString(),
         'body': resp.data?.toString() ?? '',
       });
-      _engine.post(
+      _engines[engine].post(
         '__resolveFetch(${jsonEncode(id)}, ${jsonEncode(responseJson)});',
       );
     } catch (e) {
       debugPrint('[fetch] FAILED $e');
       if (id != null) {
-        _engine.post(
+        _engines[engine].post(
           '__rejectFetch(${jsonEncode(id)}, ${jsonEncode(e.toString())});',
         );
       }
@@ -843,7 +915,7 @@ class _JsHost {
     body: resp.data?.toString() ?? '',
   );
 
-  void _onCrypto(dynamic raw) {
+  void _onCrypto(dynamic raw, [int engine = 0]) {
     String? id;
     try {
       final payload = _coerceMap(raw);
@@ -862,25 +934,25 @@ class _JsHost {
       } else {
         throw FormatException('Unknown crypto op: $op');
       }
-      _engine.post(
+      _engines[engine].post(
         '__resolveCrypto(${jsonEncode(id)}, ${jsonEncode(result)});',
       );
     } catch (e) {
       if (id != null) {
-        _engine.post(
+        _engines[engine].post(
           '__rejectCrypto(${jsonEncode(id)}, ${jsonEncode(e.toString())});',
         );
       }
     }
   }
 
-  void _onTimer(dynamic raw) {
+  void _onTimer(dynamic raw, [int engine = 0]) {
     try {
       final payload = _coerceMap(raw);
       final id = payload['id'] as String;
       final ms = (payload['ms'] as num?)?.toInt() ?? 0;
       Future<void>.delayed(Duration(milliseconds: ms < 0 ? 0 : ms), () {
-        _engine.post('__fireTimer(${jsonEncode(id)});');
+        _engines[engine].post('__fireTimer(${jsonEncode(id)});');
       });
     } catch (_) {}
   }
@@ -895,7 +967,11 @@ class _JsHost {
     } catch (_) {}
   }
 
-  void dispose() => _engine.dispose();
+  void dispose() {
+    for (final e in _engines) {
+      e.dispose();
+    }
+  }
 }
 
 /// Thin per-source wrapper. Calls route through the shared _JsHost and
@@ -1250,7 +1326,16 @@ class ProviderManager implements ProviderRuntimeLoader {
   static Future<T> inBackground<T>(Future<T> Function() body) =>
       runZoned(body, zoneValues: {backgroundKey: true});
 
-  ProviderManager({required Dio dio}) : _host = _JsHost(dio: dio);
+  ProviderManager({
+    required Dio dio,
+    int? jsPoolSize,
+    @visibleForTesting
+    JsEngine Function(int index, JsChannelSink onChannel)? engineFactory,
+  }) : _host = _JsHost(
+         dio: dio,
+         poolSize: jsPoolSize,
+         engineFactory: engineFactory,
+       );
 
   final _JsHost _host;
 
@@ -1258,6 +1343,12 @@ class ProviderManager implements ProviderRuntimeLoader {
   /// [_JsHost.asPassiveSweep].
   Future<T> asPassiveSweep<T>(Future<T> Function() body) =>
       _host.asPassiveSweep(body);
+
+  /// Raw provider call, so a test can drive the engine pool without going
+  /// through a typed [JsProvider] method.
+  @visibleForTesting
+  Future<String> debugCall(String sourceId, String method, List<Object?> args) =>
+      _host.call(sourceId, method, args);
 
   Iterable<String> get installedIds => _host.providers.keys;
   List<JsProvider> get all => _host.providers.values.toList();

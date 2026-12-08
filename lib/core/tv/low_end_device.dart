@@ -14,15 +14,25 @@ class LowEndDevice {
   static bool get isLowEnd => _cached ??= _read();
 
   static bool _read() {
-    if (!Platform.isAndroid) return false;
+    final kb = memTotalKb;
+    return kb != null && kb < 2 * 1024 * 1024;
+  }
+
+  static int? _kb;
+  static bool _kbRead = false;
+
+  /// MemTotal in kB on Android, null anywhere else or when unreadable.
+  static int? get memTotalKb {
+    if (_kbRead) return _kb;
+    _kbRead = true;
+    if (!Platform.isAndroid) return null;
     try {
       final line = File(
         '/proc/meminfo',
       ).readAsLinesSync().firstWhere((l) => l.startsWith('MemTotal:'));
-      final kb = int.parse(RegExp(r'\d+').firstMatch(line)!.group(0)!);
-      return kb < 2 * 1024 * 1024;
+      return _kb = int.parse(RegExp(r'\d+').firstMatch(line)!.group(0)!);
     } catch (_) {
-      return false;
+      return null;
     }
   }
 }

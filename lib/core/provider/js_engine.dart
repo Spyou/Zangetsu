@@ -7,10 +7,50 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_js/flutter_js.dart';
 
 import '../error/exceptions.dart';
+import '../tv/low_end_device.dart';
 import 'js_bootstrap.dart';
 
 /// The four channels the bootstrap talks back on.
 const List<String> kJsChannels = ['fetch', 'console', 'crypto', 'timer'];
+
+/// Most engines the provider host runs side by side. Each is a separate QuickJS
+/// runtime that holds every source, so each costs memory and a bootstrap.
+const int kJsPoolSize = 3;
+
+/// Engines for a device: never more than it can carry, so a weak phone stays on
+/// one engine exactly as before. [memTotalKb] is the kernel's MemTotal (reads
+/// lower than the box: a "3 GB" phone shows ~2.8 GB). Unknown RAM takes the
+/// middle, not the top.
+int jsPoolSizeFor({
+  required int? memTotalKb,
+  required int cores,
+  required bool isTv,
+}) {
+  final byRam = memTotalKb == null
+      ? 2
+      : memTotalKb < 3200000
+      ? 1
+      : memTotalKb < 4500000
+      ? 2
+      : kJsPoolSize;
+  final byCores = cores < 4
+      ? 1
+      : cores < 6
+      ? 2
+      : kJsPoolSize;
+  final byDevice = isTv ? 2 : kJsPoolSize;
+  return [byRam, byCores, byDevice].reduce((a, b) => a < b ? a : b);
+}
+
+/// The pool size for this device: 1 wherever the runtime is not on its own
+/// isolate (Apple, tests), otherwise sized by RAM, cores and TV.
+int jsPoolSize({bool isTv = false}) => JsEngine.runsOffUiIsolate
+    ? jsPoolSizeFor(
+        memTotalKb: LowEndDevice.memTotalKb,
+        cores: Platform.numberOfProcessors,
+        isTv: isTv,
+      )
+    : 1;
 
 /// One evaluation's outcome, flattened to strings so it can cross a port.
 class JsResult {

@@ -65,6 +65,7 @@ import '../playback/watch_history.dart';
 import '../provider/cf_clearance_store.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/provider_downloader.dart';
+import '../provider/js_engine.dart' show jsPoolSize;
 import '../provider/provider_manager.dart';
 import '../share/open_link_service.dart';
 import '../provider/provider_registry.dart';
@@ -682,7 +683,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // AuthCubit is global so widgets can gate on login.
   sl.registerSingleton<AuthCubit>(AuthCubit(sl<SupabaseService>()));
 
-  final manager = ProviderManager(dio: dio);
+  final manager = ProviderManager(
+    dio: dio,
+    jsPoolSize: jsPoolSize(isTv: isTv),
+  );
   sl.registerSingleton<ProviderManager>(manager);
   final downloader = ProviderDownloader(dio: dio);
   sl.registerSingleton<ProviderDownloader>(downloader);
