@@ -104,7 +104,13 @@ class JsCallScheduler {
     this.backgroundWaitCeiling = const Duration(seconds: 25),
     this.interactiveWaitCeiling = const Duration(seconds: 25),
     this.fairnessEvery = 4,
-  });
+    // How many calls may run at once. Each slot is meant to drive its OWN
+    // engine: one engine must still never see two calls at a time, so
+    // anything above 1 needs a separate engine per slot (see
+    // [JsCallScheduler.currentSlot]).
+    int concurrency = 1,
+  }) : assert(concurrency >= 1),
+       _freeSlots = [for (var i = 0; i < concurrency; i++) i];
 
   final Duration backgroundWaitCeiling;
   final Duration interactiveWaitCeiling;
@@ -113,7 +119,17 @@ class JsCallScheduler {
   final _interactive = Queue();
   final _background = Queue();
   int _sinceBackground = 0;
-  bool _draining = false;
+
+  /// Slots with no worker running. A worker owns one slot until the queues are
+  /// empty, then hands it back.
+  final List<int> _freeSlots;
+
+  static final Object _slotKey = Object();
+
+  /// The slot serving the call that is running right now, so the call can pick
+  /// its engine. 0 outside a served call, which is also the only slot a
+  /// scheduler with the default concurrency of 1 ever uses.
+  static int get currentSlot => (Zone.current[_slotKey] as int?) ?? 0;
 
   /// Logs the wait of any call that queued behind other work. Without this the
   /// next freeze is a mystery — the whole queue is otherwise invisible.
@@ -164,26 +180,30 @@ class JsCallScheduler {
     _drain();
   }
 
+  /// Starts a worker for every free slot while there is work to hand out.
   void _drain() {
-    if (_draining) return;
-    _draining = true;
-    scheduleMicrotask(_pump);
+    while (_freeSlots.isNotEmpty &&
+        (_interactive.isNotEmpty || _background.isNotEmpty)) {
+      final slot = _freeSlots.removeAt(0);
+      scheduleMicrotask(() => _work(slot));
+    }
   }
 
-  /// The ONE place the one-at-a-time guarantee lives.
-  ///
-  /// A single loop that keeps serving while work remains. It must not be a
-  /// chain of "serve one, re-schedule the next" hops: the flag would clear
-  /// before the call finished and a second pump would start alongside it —
-  /// the exact engine re-entrancy the serial queue existed to prevent.
-  Future<void> _pump() async {
+  /// One worker = one slot = one call at a time. THIS loop is where the
+  /// "an engine is never entered twice" guarantee lives: a slot has at most one
+  /// worker, and a worker awaits each call before taking the next. It must not
+  /// become a chain of "serve one, re-schedule the next" hops: the slot would
+  /// be handed out again before the call finished.
+  Future<void> _work(int slot) async {
     while (true) {
       final entry = _take();
       if (entry == null) {
-        _draining = false;
+        _freeSlots
+          ..add(slot)
+          ..sort();
         return;
       }
-      await _serve(entry);
+      await runZoned(() => _serve(entry), zoneValues: {_slotKey: slot});
     }
   }
 

@@ -20,6 +20,23 @@ void main() {
     );
   });
 
+  test('logs a call that waited over 250ms in the queue', () async {
+    final lines = <String>[];
+    JsCallScheduler.debugLog = lines.add;
+    addTearDown(() => JsCallScheduler.debugLog = null);
+
+    final slow = s.enqueue('a', 'first', () async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return 'ok';
+    });
+    final waiting = s.enqueue('b', 'second', () async => 'ok');
+    await Future.wait([slow, waiting]);
+
+    expect(lines, hasLength(1));
+    expect(lines.single, contains('b.second'));
+    expect(lines.single, contains('waited'));
+  });
+
   test('runs one call at a time — the engine cannot be re-entered', () async {
     var running = 0;
     var maxConcurrent = 0;
@@ -243,6 +260,112 @@ void main() {
       hold.complete();
       await expectLater(queued, throwsA(isA<ProviderCallAbandoned>()));
       expect(ran, isFalse, reason: 'the dropped call must not reach the source');
+    });
+  });
+
+  group('concurrency 2', () {
+    late JsCallScheduler c;
+
+    setUp(() {
+      c = JsCallScheduler(
+        concurrency: 2,
+        backgroundWaitCeiling: const Duration(seconds: 1),
+        interactiveWaitCeiling: const Duration(seconds: 1),
+      );
+    });
+
+    test('runs two calls at once and no more', () async {
+      var running = 0;
+      var maxConcurrent = 0;
+      final gates = <Completer<void>>[];
+      for (var i = 0; i < 3; i++) {
+        gates.add(Completer<void>());
+        c.enqueue('src', 'm', () async {
+          running++;
+          if (running > maxConcurrent) maxConcurrent = running;
+          await gates[i].future;
+          running--;
+          return 'ok';
+        });
+      }
+      await settle();
+      expect(maxConcurrent, 2);
+      for (final g in gates) {
+        g.complete();
+        await settle();
+      }
+    });
+
+    test('overlapping calls get different slots, and a freed slot is reused',
+        () async {
+      final seen = <String, int>{};
+      final gates = {'a': Completer<void>(), 'b': Completer<void>()};
+      for (final id in gates.keys) {
+        c.enqueue('src', id, () async {
+          seen[id] = JsCallScheduler.currentSlot;
+          await gates[id]!.future;
+          return id;
+        });
+      }
+      await settle();
+      expect({seen['a'], seen['b']}, {0, 1});
+
+      gates['a']!.complete();
+      await settle();
+      final later = c.enqueue('src', 'c', () async => JsCallScheduler.currentSlot);
+      await settle();
+      expect(await later, seen['a'], reason: 'the slot a freed should be reused');
+      gates['b']!.complete();
+    });
+
+    test('an interactive call still overtakes a waiting background one', () async {
+      final order = <String>[];
+      final hold = [Completer<void>(), Completer<void>()];
+      for (var i = 0; i < 2; i++) {
+        c.enqueue('src', 'busy$i', () async {
+          await hold[i].future;
+          return 'x';
+        });
+      }
+      await settle();
+      c.enqueue('src', 'bg', () async {
+        order.add('bg');
+        return 'x';
+      }, lane: CallLane.background);
+      c.enqueue('src', 'tap', () async {
+        order.add('tap');
+        return 'x';
+      });
+      hold[0].complete();
+      await settle();
+      await settle();
+      expect(order.first, 'tap');
+      hold[1].complete();
+      await settle();
+    });
+
+    test('a superseded caller never runs its queued call', () async {
+      var alive = true;
+      final hold = [Completer<void>(), Completer<void>()];
+      for (var i = 0; i < 2; i++) {
+        c.enqueue('src', 'busy$i', () async {
+          await hold[i].future;
+          return 'x';
+        });
+      }
+      var ran = false;
+      final queued = inProviderCaller(() async {
+        final f = c.enqueue('src', 'superseded', () async {
+          ran = true;
+          return 'x';
+        });
+        alive = false;
+        return f;
+      }, () => alive);
+      hold[0].complete();
+      await expectLater(queued, throwsA(isA<ProviderCallAbandoned>()));
+      expect(ran, isFalse);
+      hold[1].complete();
     });
   });
 }
