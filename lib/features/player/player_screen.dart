@@ -3922,7 +3922,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           return (uri: uri, headers: _c.previewHeaders, local: true);
         }
         final online =
-            Platform.isAndroid &&
+            (Platform.isAndroid || Platform.isIOS) &&
             !sl<AppMode>().isTv &&
             (uri.startsWith('http'));
         return online

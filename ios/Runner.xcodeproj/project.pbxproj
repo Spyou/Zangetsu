@@ -43,6 +43,7 @@ B37A00000000000000000026 = {isa = PBXFileReference; lastKnownFileType = text.xcc
 		B8F1170E2A2D410100000001 /* MangayomiCloudflareBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F1170E2A2D410100000002 /* MangayomiCloudflareBridge.swift */; };
 		BA77B1247E32669601720787 /* DiscordPresenceBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = E546C7D6DB42BB982082FDAB /* DiscordPresenceBridge.mm */; };
 		D9F1340E2A2D410100000001 /* PhoneVoiceSearchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F1340E2A2D410100000002 /* PhoneVoiceSearchBridge.swift */; };
+		D9F1340E2A2D4101000000A1 /* SeekPreviewBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F1340E2A2D4101000000A2 /* SeekPreviewBridge.swift */; };
 		F1A0C0DE0002GOOGLESVC02 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F1A0C0DE0001GOOGLESVC01 /* GoogleService-Info.plist */; };
 		F2A7815711DBDC43F90BF104 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E275654149C45B4B791D90E /* Pods_RunnerTests.framework */; };
 /* End PBXBuildFile section */
@@ -104,6 +105,7 @@ B37A00000000000000000026 = {isa = PBXFileReference; lastKnownFileType = text.xcc
 		C0C3AF967BF035541D547E99 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		C457B8872F2B5D5234FAB6B8 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		D9F1340E2A2D410100000002 /* PhoneVoiceSearchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneVoiceSearchBridge.swift; sourceTree = "<group>"; };
+		D9F1340E2A2D4101000000A2 /* SeekPreviewBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeekPreviewBridge.swift; sourceTree = "<group>"; };
 		E546C7D6DB42BB982082FDAB /* DiscordPresenceBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; path = DiscordPresenceBridge.mm; sourceTree = "<group>"; };
 		F081B1C679810230F812567A /* discord_partner_sdk.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = discord_partner_sdk.xcframework; path = "discord-sdk/discord_partner_sdk.xcframework"; sourceTree = "<group>"; };
 		F1A0C0DE0001GOOGLESVC01 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -210,6 +212,7 @@ B37A00000000000000000026 = {isa = PBXFileReference; lastKnownFileType = text.xcc
 				A91E7D39F31B4EED9A0D67B0 /* MangaTranslationBridge.swift */,
 				B8F1170E2A2D410100000002 /* MangayomiCloudflareBridge.swift */,
 				D9F1340E2A2D410100000002 /* PhoneVoiceSearchBridge.swift */,
+				D9F1340E2A2D4101000000A2 /* SeekPreviewBridge.swift */,
 				FA22B0AA0000000000000001,
 				FA22B0AA0000000000000002,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
@@ -473,6 +476,7 @@ B37A00000000000000000026 = {isa = PBXFileReference; lastKnownFileType = text.xcc
 				A91E7D39F31B4EED9A0D67B1 /* MangaTranslationBridge.swift in Sources */,
 				B8F1170E2A2D410100000001 /* MangayomiCloudflareBridge.swift in Sources */,
 				D9F1340E2A2D410100000001 /* PhoneVoiceSearchBridge.swift in Sources */,
+				D9F1340E2A2D4101000000A1 /* SeekPreviewBridge.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				BA77B1247E32669601720787 /* DiscordPresenceBridge.mm in Sources */,

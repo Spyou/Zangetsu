@@ -7,6 +7,7 @@ import UIKit
   private var phoneVoiceSearchBridge: PhoneVoiceSearchBridge?
   private var mpvPictureInPicture: AnyObject?
   private var discordPresenceBridge: DiscordPresenceBridge?
+  private var seekPreviewBridge: SeekPreviewBridge?
 
   override func application(
     _ application: UIApplication,
@@ -33,6 +34,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DiscordPresenceBridge") {
       discordPresenceBridge?.dispose()
       discordPresenceBridge = DiscordPresenceBridge(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SeekPreviewBridge") {
+      seekPreviewBridge = SeekPreviewBridge(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PhoneVoiceSearchBridge") {
       phoneVoiceSearchBridge?.dispose()
