@@ -5,6 +5,7 @@ import '../di/injector.dart';
 import '../metadata/streaming_providers.dart';
 import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../playback/playback_prefs.dart';
 import '../profiles/viewer_profile.dart';
 import '../playback/source_health_store.dart';
@@ -99,6 +100,7 @@ Future<void> registerZangetsuMode(GetIt sl) async {
       sourcePrefs: sourcePrefs,
       health: sl<SourceHealthStore>(),
       candidates: orderedCandidates,
+      nuvioProvider: sl.isRegistered<NuvioProvider>() ? sl<NuvioProvider>() : null,
       browseKind: () =>
           browseKindFor(sl<ContentModeCubit>().state, ZModePrefs.streamKind),
     ),
@@ -284,7 +286,10 @@ List<({String id, String name})> sweepList(ZKind kind) =>
 /// sources above the configured cap that the sweep would never attempt, under
 /// a heading claiming they were used automatically. One function, one answer.
 List<({String id, String name})> sweepCandidates(ZKind kind) {
-  final narrowed = languageNarrowedCandidates(orderedCandidates(kind), {
+  final automatic = orderedCandidates(kind)
+      .where((source) => !isNuvioSourceId(source.id))
+      .toList();
+  final narrowed = languageNarrowedCandidates(automatic, {
     for (final s in sl<SourceRepository>().loadedSources) s.id,
   });
   // Rank first, then put the sources the user placed by hand back on top.

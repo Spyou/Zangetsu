@@ -6178,4 +6178,177 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPlugins => 'Nuvio Eklentileri';
+
+  @override
+  String get nuvioPluginsDesc => 'Manifest depolarından JS akış eklentileri';
+
+  @override
+  String nuvioScraperCount(int enabled, int total) {
+    return '$enabled / $total etkin';
+  }
+
+  @override
+  String get nuvioGlobalToggle => 'Nuvio Eklentilerini Etkinleştir';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Akış araması sırasında etkin JS kazıyıcılara izin ver';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioManifestUrlLabel => 'Manifest URL\'si';
+
+  @override
+  String get nuvioRepoEmpty => 'Henüz Nuvio deposu eklenmedi.';
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Yenileme başarısız: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Depo yenilendi';
+
+  @override
+  String get nuvioRepoAdded => 'Depo eklendi';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '\"$name\" ve tüm kazıyıcıları kaldırılsın mı?';
+  }
+
+  @override
+  String get nuvioTestPlugin => 'Eklentiyi test et';
+
+  @override
+  String get nuvioTesterTitle => 'Eklenti Test Aracı';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Yüklü kazıyıcı';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'Doğrudan .js URL\'si';
+
+  @override
+  String get nuvioSelectScraper => 'Kazıyıcı seçin';
+
+  @override
+  String get nuvioScriptUrlLabel => 'Betik URL\'si (.js)';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB Kimliği';
+
+  @override
+  String get nuvioMediaTypeTv => 'Dizi';
+
+  @override
+  String get nuvioEpisodeLabel => 'Bölüm';
+
+  @override
+  String get nuvioRunTest => 'Testi çalıştır';
+
+  @override
+  String get nuvioRunningTest => 'Çalışıyor…';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count akış · $ms ms';
+  }
+
+  @override
+  String get nuvioNoStreamsReturned => 'Hiç akış döndürülmedi';
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Konsol günlükleri ($count)';
+  }
+
+  @override
+  String get nuvioNoConsoleLogs => 'Konsol çıktısı yok';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Üstbilgiler: $headers';
+  }
+
+  @override
+  String get nuvioQualityUnknown => 'Oto';
+
+  @override
+  String get nuvioTimedOut => 'Zaman aşımı';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Eklentileri Depoya Göre Grupla';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Eklentileri Kaynak Seçicide ve Stremio Modunda depoya göre grupla';
+
+  @override
+  String get nuvioStremioModeToggle => 'Stremio Modunda Etkinleştir';
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Stremio Modu bağlantıları alınırken etkin Nuvio eklentilerini dahil et';
+
+  @override
+  String nuvioRepoPluginCount(int count) {
+    return '$count etkin';
+  }
+
+  @override
+  String get nuvioSettingsLabel => 'EKLENTİ AYARLARI';
+
+  @override
+  String get nuvioReposLabel => 'DEPOLAR';
+
+  @override
+  String get nuvioStatRepos => 'Depolar';
+
+  @override
+  String get nuvioStatActive => 'Etkin';
+
+  @override
+  String get nuvioStatPlugins => 'Eklentiler';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Maks. Eşzamanlı Eklenti';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Aynı anda çalışacak Nuvio eklentisi sayısını sınırla';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Maks. eşzamanlı eklentiyi azalt';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Maks. eşzamanlı eklentiyi artır';
+
+  @override
+  String get nuvioPluginSettings => 'Eklenti ayarları';
+
+  @override
+  String get nuvioInvalidNumber => 'Geçerli bir sayı girin';
+
+  @override
+  String get nuvioLoadMore => 'Daha fazla yükle';
+
+  @override
+  String get nuvioExpandRepo => 'Depoyu genişlet';
+
+  @override
+  String get nuvioCollapseRepo => 'Depoyu daralt';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total etkin';
+  }
 }

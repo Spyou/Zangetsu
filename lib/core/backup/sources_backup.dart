@@ -11,6 +11,7 @@ import '../lnreader/lnreader_manager.dart';
 import '../mangayomi/mangayomi_manager.dart';
 import '../mihon/mihon_extension_service.dart';
 import '../mihon/mihon_repo.dart';
+import '../nuvio/nuvio_manager.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/provider_registry.dart';
 import '../provider/provider_repo_registry.dart';
@@ -45,12 +46,14 @@ class SourcesBackup {
     fetchMihonIndex,
     LnReaderExtensionService? lnreader,
     MangayomiManager? mangayomi,
+    NuvioManager? nuvio,
   }) : _ani = aniyomi,
        _fetchAniyomiIndex = fetchAniyomiIndex ?? AniyomiRepo.fetchIndex,
        _mihon = mihon,
        _fetchMihonIndex = fetchMihonIndex ?? MihonRepo.fetchIndex,
        _lnr = lnreader,
-       _mangayomi = mangayomi;
+       _mangayomi = mangayomi,
+       _nuvio = nuvio;
 
   final ProviderReposRegistry _repos;
   final ProviderRegistry _registry;
@@ -74,6 +77,7 @@ class SourcesBackup {
   final LnReaderExtensionService? _lnr;
 
   final MangayomiManager? _mangayomi;
+  final NuvioManager? _nuvio;
 
   static const String _psBoxName = 'provider_settings';
 
@@ -134,6 +138,7 @@ class SourcesBackup {
     'mangayomiSourceKeys':
         _mangayomi?.allInstalled.map((item) => item.source.key).toList() ??
         const <String>[],
+    if (_nuvio != null) 'nuvioState': _nuvio.exportBackupState(),
     'settings': _readProviderSettings(),
     // Which profiles keep their own list, and who owns what. Ids only.
     if (sl.isRegistered<ProfileSources>())
@@ -508,6 +513,16 @@ class SourcesBackup {
         if (toWrite.isNotEmpty) {
           await Hive.box<Map>(_psBoxName).putAll(toWrite);
         }
+      }
+    }
+
+    // Nuvio plugin repos & toggle state --------------------------------------
+    final nuvioState = data['nuvioState'];
+    if (_nuvio != null && nuvioState is Map) {
+      try {
+        await _nuvio.restoreBackupState(Map<String, dynamic>.from(nuvioState));
+      } catch (_) {
+        failures.add('Nuvio plugins');
       }
     }
 

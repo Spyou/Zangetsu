@@ -2,6 +2,9 @@ import '../error/exceptions.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:async' show unawaited;
 import '../logging/app_logger.dart';
+import '../metadata/episode_metadata_service.dart';
+import '../metadata/metadata_enrichment.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../provider/cf_solve_needed.dart';
 import '../models/episode.dart';
 import '../models/episode_title.dart';
@@ -51,6 +54,7 @@ class MetadataRepository implements CatalogueRepository {
     void Function(String message)? onProviderFallback,
     SourceHealthStore? health,
     List<({String id, String name})> Function(ZKind)? candidates,
+    NuvioProvider? nuvioProvider,
   }) : _al = anilist,
        _tmdb = tmdb,
        _mal = mal,
@@ -76,6 +80,7 @@ class MetadataRepository implements CatalogueRepository {
          scores: sl.isRegistered<SourceScoreStore>()
              ? sl<SourceScoreStore>()
              : null,
+         nuvioProvider: nuvioProvider,
        ) {
     _bindPlayback();
   }
@@ -97,6 +102,301 @@ class MetadataRepository implements CatalogueRepository {
 
   void _bindPlayback() {
     _playback.bindTitleLookup(titleFor);
+    _playback.bindTmdbLookup(nuvioQueryFor);
+  }
+
+  final Map<String, int> _tmdbByKey = {};
+  final Map<String, String> _imdbByKey = {};
+  final Map<String, DateTime> _startDates = {};
+  final Map<String, List<({int season, int episode})>> _episodeCoords = {};
+  final Map<String, ({int tmdbId, int season, int episodeOffset})>
+  _animeSeasonCache = {};
+
+  void _recordEpisodeCoords(ZCanonical c, List<Episode> eps) {
+    if (eps.isEmpty || c.kind != ZKind.tv) return;
+    _episodeCoords[c.key] = [
+      for (var i = 0; i < eps.length; i++)
+        () {
+          final rawSeason = eps[i].season;
+          final rawEpisode = seasonEpisodeOf(eps, eps[i]);
+          return (
+            season: (rawSeason != null && rawSeason > 0) ? rawSeason : 1,
+            episode: (rawEpisode != null && rawEpisode > 0)
+                ? rawEpisode
+                : (i + 1),
+          );
+        }(),
+    ];
+  }
+
+  /// Populates regular 1..N episodes in Anime Mode when Nuvio is active and
+  /// the anime metadata catalogue has no episode list (e.g. ongoing shows or
+  /// MAL `num_episodes == 0`), excluding TMDB Season 0 (Specials).
+  Future<MediaDetail> _populateNuvioAnimeEpisodes(
+    ZCanonical c,
+    MediaDetail d,
+  ) async {
+    if (c.kind != ZKind.anime || d.episodes.isNotEmpty) return d;
+    var count = (d.nextEpisode != null && d.nextEpisode! > 1)
+        ? d.nextEpisode! - 1
+        : 0;
+    if (sl.isRegistered<EpisodeMetadataService>()) {
+      final anilistId = c.id.startsWith('al:')
+          ? int.tryParse(c.id.substring(3))
+          : null;
+      try {
+        final resolvedCount = await sl<EpisodeMetadataService>()
+            .resolveAnimeRegularEpisodeCount(
+              malId: d.malId,
+              anilistId: anilistId,
+              tmdbId: d.tmdbId,
+              tmdbIsTv: d.tmdbIsTv,
+            );
+        if (resolvedCount != null && resolvedCount > count) {
+          count = resolvedCount;
+        }
+      } catch (_) {}
+    }
+    if (count <= 0) return d;
+    final eps = <Episode>[
+      for (var i = 1; i <= count; i++)
+        Episode(
+          id: '$i',
+          title: 'Episode $i',
+          number: i.toDouble(),
+          url: ZmodeIds.episodeUrl(c, i),
+        ),
+    ];
+    return d.copyWith(episodes: eps);
+  }
+
+  /// Resolves `(tmdbId, mediaType, season, episode)` for [c] and 1-based flat
+  /// [flatEpisode]. Supports TMDB IDs, IMDb (`tt...`), AniList (`al:...`),
+  /// MAL (`mal:...`), and title fallback for TMDB-backed movies/TV.
+  Future<NuvioTmdbQuery?> nuvioQueryFor(ZCanonical c, int flatEpisode) async {
+    if (c.kind == ZKind.anime) {
+      int? malId = c.id.startsWith('mal:')
+          ? int.tryParse(c.id.substring(4).trim())
+          : _titles[c.key]?.malId;
+      final alId = c.id.startsWith('al:')
+          ? int.tryParse(c.id.substring(3).trim())
+          : null;
+      if (malId == null && alId != null) {
+        try {
+          malId = (await titleFor(c)).malId;
+        } catch (_) {}
+      }
+      if ((malId == null || malId <= 0) && (alId == null || alId <= 0)) {
+        return null;
+      }
+      final safeEp = flatEpisode > 0 ? flatEpisode : 1;
+      final cachedSeason = _animeSeasonCache[c.key];
+      if (cachedSeason != null) {
+        final q = NuvioTmdbQuery(
+          tmdbId: cachedSeason.tmdbId.toString(),
+          mediaType: 'tv',
+          season: cachedSeason.season,
+          episode: cachedSeason.episodeOffset + safeEp,
+        );
+        AppLogger.instance.log(
+          '[nuvio] query tmdb=${q.tmdbId} type=${q.mediaType} s=${q.season} e=${q.episode}',
+        );
+        return q;
+      }
+
+      if (sl.isRegistered<EpisodeMetadataService>()) {
+        try {
+          final mapped = await sl<EpisodeMetadataService>()
+              .resolveAnimeTmdbMapping(
+                malId: malId,
+                anilistId: alId,
+                flatEpisode: flatEpisode,
+              );
+          if (mapped != null) {
+            if (mapped.mediaType == 'movie') {
+              AppLogger.instance.log(
+                '[nuvio] query tmdb=${mapped.tmdbId} type=movie',
+              );
+              return NuvioTmdbQuery(
+                tmdbId: mapped.tmdbId.toString(),
+                mediaType: 'movie',
+              );
+            }
+            final mappedSeason = (mapped.season != null && mapped.season! > 0)
+                ? mapped.season!
+                : 1;
+            final mappedEp = (mapped.episode != null && mapped.episode! > 0)
+                ? mapped.episode!
+                : safeEp;
+            AppLogger.instance.log(
+              '[nuvio] query tmdb=${mapped.tmdbId} type=${mapped.mediaType} s=$mappedSeason e=$mappedEp',
+            );
+            return NuvioTmdbQuery(
+              tmdbId: mapped.tmdbId.toString(),
+              mediaType: mapped.mediaType,
+              season: mappedSeason,
+              episode: mappedEp,
+            );
+          }
+        } catch (_) {}
+      }
+
+      // Fallback when AniZip has no TMDB mapping: resolve TMDB TV ID and
+      // match exact non-special TMDB season + cour/part episode offset.
+      var resolvedTmdb = _tmdbByKey[c.key];
+      ({String title, String? alt, int? malId})? titleInfo;
+      if (resolvedTmdb == null && sl.isRegistered<MetadataEnrichment>()) {
+        try {
+          titleInfo = await titleFor(c);
+          resolvedTmdb = await sl<MetadataEnrichment>().resolveTmdbId(
+            titleInfo.title,
+            titleInfo.alt,
+            true,
+          );
+          if (resolvedTmdb != null && resolvedTmdb > 0) {
+            _tmdbByKey[c.key] = resolvedTmdb;
+          }
+        } catch (_) {}
+      }
+      if (resolvedTmdb != null && resolvedTmdb > 0) {
+        var season = 1;
+        var offset = 0;
+        if (sl.isRegistered<EpisodeMetadataService>()) {
+          titleInfo ??= _titles[c.key];
+          if (titleInfo == null || _startDates[c.key] == null) {
+            try {
+              titleInfo = await titleFor(c, requireStartDate: true);
+            } catch (_) {}
+          }
+          final seasonInfo = await sl<EpisodeMetadataService>()
+              .resolveSeasonAndOffsetForAnime(
+                tmdbId: resolvedTmdb,
+                title: titleInfo?.title,
+                altTitle: titleInfo?.alt,
+                startDate: _startDates[c.key],
+              );
+          season = seasonInfo.season;
+          offset = seasonInfo.episodeOffset;
+        }
+        _animeSeasonCache[c.key] = (
+          tmdbId: resolvedTmdb,
+          season: season,
+          episodeOffset: offset,
+        );
+        final q = NuvioTmdbQuery(
+          tmdbId: resolvedTmdb.toString(),
+          mediaType: 'tv',
+          season: season,
+          episode: offset + safeEp,
+        );
+        AppLogger.instance.log(
+          '[nuvio] query tmdb=${q.tmdbId} type=${q.mediaType} s=${q.season} e=${q.episode}',
+        );
+        return q;
+      }
+      return null;
+    }
+
+    if (c.kind != ZKind.movie && c.kind != ZKind.tv) return null;
+    String? tmdbId;
+    var isTv = c.kind == ZKind.tv;
+    if (c.id.startsWith('tmdb:')) {
+      final raw = c.id.substring(5).trim();
+      if (raw.isNotEmpty) tmdbId = raw;
+    }
+    tmdbId ??= _tmdbByKey[c.key]?.toString();
+
+    String? imdbId;
+    if (c.id.startsWith('tt')) {
+      imdbId = c.id.trim();
+    } else if (c.id.startsWith('imdb:')) {
+      imdbId = c.id.substring(5).trim();
+    } else {
+      imdbId = _imdbByKey[c.key];
+    }
+
+    if (tmdbId == null &&
+        imdbId != null &&
+        imdbId.startsWith('tt') &&
+        sl.isRegistered<MetadataEnrichment>()) {
+      try {
+        final found = await sl<MetadataEnrichment>().resolveTmdbFromImdb(
+          imdbId,
+          isTvHint: isTv,
+        );
+        if (found != null && found.id > 0) {
+          _tmdbByKey[c.key] = found.id;
+          tmdbId = found.id.toString();
+          isTv = found.isTv;
+        }
+      } catch (_) {}
+    }
+
+    if (tmdbId == null && _isTmdb(c.kind)) {
+      try {
+        final d = await _viaVideo((x) => x.detail(c));
+        if (d.tmdbId != null && d.tmdbId! > 0) {
+          _tmdbByKey[c.key] = d.tmdbId!;
+          tmdbId = d.tmdbId.toString();
+        }
+        if (d.imdbId != null && d.imdbId!.startsWith('tt')) {
+          _imdbByKey[c.key] = d.imdbId!;
+          if (tmdbId == null && sl.isRegistered<MetadataEnrichment>()) {
+            final found = await sl<MetadataEnrichment>().resolveTmdbFromImdb(
+              d.imdbId!,
+              isTvHint: isTv,
+            );
+            if (found != null && found.id > 0) {
+              _tmdbByKey[c.key] = found.id;
+              tmdbId = found.id.toString();
+              isTv = found.isTv;
+            }
+          }
+        }
+        _recordEpisodeCoords(c, d.episodes);
+      } catch (_) {}
+    }
+
+    if (tmdbId == null && sl.isRegistered<MetadataEnrichment>()) {
+      try {
+        final t = await titleFor(c);
+        final resolved = await sl<MetadataEnrichment>().resolveTmdbId(
+          t.title,
+          null,
+          isTv,
+        );
+        if (resolved != null && resolved > 0) {
+          _tmdbByKey[c.key] = resolved;
+          tmdbId = resolved.toString();
+        }
+      } catch (_) {}
+    }
+
+    if (tmdbId == null || tmdbId.isEmpty) return null;
+    if (!isTv) {
+      return NuvioTmdbQuery(tmdbId: tmdbId, mediaType: 'movie');
+    }
+
+    var coords = _episodeCoords[c.key];
+    if (coords == null && _isTmdb(c.kind)) {
+      try {
+        final d = await _viaVideo((x) => x.detail(c));
+        _recordEpisodeCoords(c, d.episodes);
+        coords = _episodeCoords[c.key];
+      } catch (_) {}
+    }
+    final idx = flatEpisode - 1;
+    final coord = coords != null && idx >= 0 && idx < coords.length
+        ? coords[idx]
+        : (season: 1, episode: flatEpisode);
+    return NuvioTmdbQuery(
+      tmdbId: tmdbId,
+      mediaType: 'tv',
+      season: coord.season > 0 ? coord.season : 1,
+      episode: coord.episode > 0
+          ? coord.episode
+          : (flatEpisode > 0 ? flatEpisode : 1),
+    );
   }
 
   final AniListCatalogue _al;
@@ -835,6 +1135,12 @@ class MetadataRepository implements CatalogueRepository {
       ...d.synonyms,
     ];
     _titles[c.key] = (title: d.title, alt: d.englishTitle, malId: d.malId);
+    _rememberStartDate(c, d.startDate);
+    if (d.tmdbId != null && d.tmdbId! > 0) _tmdbByKey[c.key] = d.tmdbId!;
+    if (d.imdbId != null && d.imdbId!.startsWith('tt')) {
+      _imdbByKey[c.key] = d.imdbId!;
+    }
+    _recordEpisodeCoords(c, d.episodes);
     AppLogger.instance.log(
       '[metadata] detail catalogue title="${d.title}" eps=${d.episodes.length} '
       '${sw.elapsedMilliseconds}ms',
@@ -947,6 +1253,13 @@ class MetadataRepository implements CatalogueRepository {
         '[metadata] detail video no source match, keeping catalogue eps '
         '${sw.elapsedMilliseconds}ms',
       );
+      if (c.kind == ZKind.anime &&
+          d.episodes.isEmpty &&
+          sl.isRegistered<NuvioProvider>() &&
+          sl<NuvioProvider>().manager.globalEnabled &&
+          sl<NuvioProvider>().hasEnabledScrapers) {
+        return _populateNuvioAnimeEpisodes(c, d);
+      }
       return d;
     }
     // The source's DETAIL, not just its episode list — same request either
@@ -962,6 +1275,14 @@ class MetadataRepository implements CatalogueRepository {
     // list when it is missing — which is exactly why Dub never played, since
     // this argument was never sent. Aniyomi ignores it; it has no such split.
     _cuts[c.key] = category;
+    if (m.sourceId == nuvioSourceId ||
+        m.sourceId.startsWith(nuvioScraperPrefix) ||
+        m.sourceId.startsWith(nuvioRepoPrefix)) {
+      if (c.kind == ZKind.anime && d.episodes.isEmpty) {
+        return _populateNuvioAnimeEpisodes(c, d);
+      }
+      return d;
+    }
     final srcDetail = await _src.detail(
       m.showUrl,
       sourceId: m.sourceId,
@@ -1184,21 +1505,36 @@ class MetadataRepository implements CatalogueRepository {
 
   /// Title metadata for play-time resolution — cached from detail/browse.
   Future<({String title, String? alt, int? malId})> titleFor(
-    ZCanonical c,
-  ) async {
+    ZCanonical c, {
+    bool requireStartDate = false,
+  }) async {
     var t = _titles[c.key];
-    if (t != null) return t;
+    if (t != null && (!requireStartDate || _startDates.containsKey(c.key))) {
+      return t;
+    }
     final d = _isTmdb(c.kind)
         ? await _viaVideo((x) => x.detail(c))
         : await _viaAnime((x) => x.detail(c));
     t = (title: d.title, alt: d.englishTitle, malId: d.malId);
     _titles[c.key] = t;
+    _rememberStartDate(c, d.startDate);
     return t;
+  }
+
+  void _rememberStartDate(ZCanonical c, DateTime? date) {
+    if (date == null || _startDates[c.key] == date) return;
+    _startDates[c.key] = date;
+    _animeSeasonCache.remove(c.key);
   }
 
   void _remember(MediaItem i) {
     final c = ZmodeIds.parseShow(i.url);
-    if (c != null)
+    if (c != null) {
       _titles[c.key] = (title: i.title, alt: i.englishTitle, malId: i.malId);
+      if (i.tmdbId != null && i.tmdbId! > 0) _tmdbByKey[c.key] = i.tmdbId!;
+      if (i.imdbId != null && i.imdbId!.startsWith('tt')) {
+        _imdbByKey[c.key] = i.imdbId!;
+      }
+    }
   }
 }

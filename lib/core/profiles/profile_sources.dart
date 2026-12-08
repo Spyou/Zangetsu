@@ -51,6 +51,10 @@ class ProfileSources {
   static const String nsLnr = 'lnr';
   static const String nsLnrRepo = 'lnrrepo';
 
+  /// Nuvio JS scrapers (`nuvio:<repoId>:<manifestId>`) and repos (by id).
+  static const String nsNuvio = 'nuvio';
+  static const String nsNuvioRepo = 'nuviorepo';
+
   final String Function() _activeProfileId;
 
   /// Bumped on every change, so caches that depend on the lists (the source
@@ -223,12 +227,16 @@ class ProfileSources {
 
   /// Forget [key] entirely — the file is gone for everyone (account sync
   /// replacing the main list, say).
-  Future<void> dropKey(String ns, String key) => _serial(() async {
-    final owners = _read('owners:$ns')..remove(key);
-    final off = _read('off:$ns')..remove(key);
-    await _put('off:$ns', off);
-    await _write('owners:$ns', owners);
-  });
+  Future<void> dropKey(String ns, String key) =>
+      dropMatchingKeys(ns, (candidate) => candidate == key);
+
+  Future<void> dropMatchingKeys(String ns, bool Function(String) matches) =>
+      _serial(() async {
+        final owners = _read('owners:$ns')..removeWhere((key, _) => matches(key));
+        final off = _read('off:$ns')..removeWhere((key, _) => matches(key));
+        await _put('off:$ns', off);
+        await _write('owners:$ns', owners);
+      });
 
   bool isOff(String ns, String key, [String? profileId]) =>
       (_view('off:$ns')[key] ?? const []).contains(effective(profileId));
@@ -270,6 +278,8 @@ class ProfileSources {
     nsMgRepo,
     nsLnr,
     nsLnrRepo,
+    nsNuvio,
+    nsNuvioRepo,
   ];
 
   /// Every profile's list, for a backup: which profiles keep their own list, and
@@ -349,6 +359,8 @@ class ProfileSources {
       nsMgRepo,
       nsLnr,
       nsLnrRepo,
+      nsNuvio,
+      nsNuvioRepo,
     ]) {
       for (final prefix in ['owners', 'off']) {
         final data = _read('$prefix:$ns');

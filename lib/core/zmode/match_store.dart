@@ -165,6 +165,13 @@ class MatchStore {
     return played ?? any;
   }
 
+  Future<void> removeSources(bool Function(String sourceId) matches) =>
+      _box.deleteAll([
+        for (final key in _box.keys)
+          if (_box.get(key)?['sourceId'] case final String id when matches(id))
+            key,
+      ]);
+
   Future<void> forget(ZCanonical c, String sourceId) =>
       _box.delete(_key(c, sourceId));
 

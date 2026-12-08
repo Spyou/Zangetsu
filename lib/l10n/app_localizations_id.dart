@@ -6183,4 +6183,177 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPlugins => 'Plugin Nuvio';
+
+  @override
+  String get nuvioPluginsDesc => 'Plugin stream JS dari repositori manifes';
+
+  @override
+  String nuvioScraperCount(int enabled, int total) {
+    return '$enabled / $total aktif';
+  }
+
+  @override
+  String get nuvioGlobalToggle => 'Aktifkan Plugin Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Izinkan scraper JS aktif saat mencari stream';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioManifestUrlLabel => 'URL Manifes';
+
+  @override
+  String get nuvioRepoEmpty => 'Belum ada repositori Nuvio yang ditambahkan.';
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Gagal menyegarkan: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repositori disegarkan';
+
+  @override
+  String get nuvioRepoAdded => 'Repositori ditambahkan';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'Hapus \"$name\" beserta semua scrapernya?';
+  }
+
+  @override
+  String get nuvioTestPlugin => 'Uji plugin';
+
+  @override
+  String get nuvioTesterTitle => 'Penguji Plugin';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Scraper terpasang';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'URL .js langsung';
+
+  @override
+  String get nuvioSelectScraper => 'Pilih scraper';
+
+  @override
+  String get nuvioScriptUrlLabel => 'URL Skrip (.js)';
+
+  @override
+  String get nuvioTmdbIdLabel => 'ID TMDB';
+
+  @override
+  String get nuvioMediaTypeTv => 'Serial TV';
+
+  @override
+  String get nuvioEpisodeLabel => 'Episode';
+
+  @override
+  String get nuvioRunTest => 'Jalankan uji';
+
+  @override
+  String get nuvioRunningTest => 'Berjalan…';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count stream · $ms md';
+  }
+
+  @override
+  String get nuvioNoStreamsReturned => 'Tidak ada stream yang dikembalikan';
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Log konsol ($count)';
+  }
+
+  @override
+  String get nuvioNoConsoleLogs => 'Tidak ada keluaran konsol';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Header: $headers';
+  }
+
+  @override
+  String get nuvioQualityUnknown => 'Otomatis';
+
+  @override
+  String get nuvioTimedOut => 'Waktu habis';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Kelompokkan Plugin per Repositori';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Kelompokkan plugin per repositori di Pemilih Sumber dan Mode Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'Aktifkan di Mode Stremio';
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Sertakan plugin Nuvio yang aktif saat mengambil tautan Mode Stremio';
+
+  @override
+  String nuvioRepoPluginCount(int count) {
+    return '$count aktif';
+  }
+
+  @override
+  String get nuvioSettingsLabel => 'PENGATURAN PLUGIN';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORI';
+
+  @override
+  String get nuvioStatRepos => 'Repo';
+
+  @override
+  String get nuvioStatActive => 'Aktif';
+
+  @override
+  String get nuvioStatPlugins => 'Plugin';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Maksimal Plugin Bersamaan';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Batasi jumlah plugin Nuvio yang berjalan bersamaan';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Kurangi batas plugin bersamaan';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Tambah batas plugin bersamaan';
+
+  @override
+  String get nuvioPluginSettings => 'Setelan plugin';
+
+  @override
+  String get nuvioInvalidNumber => 'Masukkan angka yang valid';
+
+  @override
+  String get nuvioLoadMore => 'Muat lainnya';
+
+  @override
+  String get nuvioExpandRepo => 'Perluas repositori';
+
+  @override
+  String get nuvioCollapseRepo => 'Ciutkan repositori';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total aktif';
+  }
 }

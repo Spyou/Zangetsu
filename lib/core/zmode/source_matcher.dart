@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../error/exceptions.dart';
 import '../models/media_item.dart';
+import '../nuvio/nuvio_provider.dart'
+    show nuvioRepoPrefix, nuvioScraperPrefix, nuvioSourceId;
 import '../provider/cf_solve_needed.dart';
 import '../repository/source_repository.dart';
 import 'match_store.dart';
@@ -277,6 +279,27 @@ class SourceMatcher {
     bool Function()? abandoned,
   }) async {
     if (abandoned?.call() ?? false) return null;
+    if (_isNuvioSource(sourceId)) {
+      if (!_sources.hasSource(sourceId) ||
+          (c.kind != ZKind.movie &&
+              c.kind != ZKind.tv &&
+              c.kind != ZKind.anime)) {
+        return null;
+      }
+      final saved = _store.get(c, sourceId);
+      final explicitlyChosen =
+          (saved != null && saved.pinned) || _prefs.get(c.kind) == sourceId;
+      if (!explicitlyChosen) return null;
+      return SourceMatch(
+        sourceId: sourceId,
+        showUrl: ZmodeIds.showUrl(c),
+        showId: c.id,
+        showTitle: (saved != null && saved.showTitle.isNotEmpty)
+            ? saved.showTitle
+            : title,
+        pinned: saved?.pinned ?? false,
+      );
+    }
     final saved = _store.get(c, sourceId);
     // An empty showUrl is a pin with no match behind it — the user picked a
     // source that didn't have the title. It is a real choice, so it keeps
@@ -501,6 +524,7 @@ class SourceMatcher {
     );
     for (var i = 0; i < sweep.length; i++) {
       final s = sweep[i];
+      if (_isNuvioSource(s.id)) continue;
       // The viewer left: stop before the next source. Going back out of a detail
       // screen used to leave this sweep running, so tapping titles quickly piled
       // up one live search per screen and each new tap waited behind all the
@@ -576,7 +600,12 @@ class SourceMatcher {
   /// from another is the exact confusion this whole area keeps producing.
   String? sourceForTitle(ZCanonical c) {
     final chosen = pinnedSource(c) ?? selectedFor(c.kind);
-    if (chosen != null) return chosen;
+    if (chosen != null) {
+      if (_isNuvioSource(chosen) && !_sources.hasSource(chosen)) {
+        return null;
+      }
+      return chosen;
+    }
     if (c.kind != ZKind.manga && c.kind != ZKind.novel) return null;
     final remembered = _prefs.lastGood(c.kind);
     // Uninstalled or switched off since: fall back to Auto Resolve rather than
@@ -605,6 +634,11 @@ class SourceMatcher {
   /// without touching any other title of this kind or the kind default. Null
   /// when [sourceId] genuinely doesn't have this title — nothing is pinned,
   /// so the next resolve falls back to the kind default / Auto Resolve.
+  static bool _isNuvioSource(String id) =>
+      id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix);
+
   Future<SourceMatch?> pinTitleToSource(
     ZCanonical c,
     String sourceId, {
@@ -613,6 +647,23 @@ class SourceMatcher {
     List<String> metadataAliases = const [],
     int? malId,
   }) async {
+    if (_isNuvioSource(sourceId) &&
+        _sources.hasSource(sourceId) &&
+        (c.kind == ZKind.movie ||
+            c.kind == ZKind.tv ||
+            c.kind == ZKind.anime)) {
+      final pin = SourceMatch(
+        sourceId: sourceId,
+        showUrl: ZmodeIds.showUrl(c),
+        showId: c.id,
+        showTitle: title,
+        pinned: true,
+      );
+      await _store.pin(c, pin);
+      cancelResolve(c);
+      _sourceChanged(c);
+      return pin;
+    }
     final m = await matchOn(
       c,
       sourceId,

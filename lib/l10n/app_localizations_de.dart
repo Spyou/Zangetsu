@@ -6207,4 +6207,178 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPlugins => 'Nuvio-Plugins';
+
+  @override
+  String get nuvioPluginsDesc => 'JS-Stream-Plugins aus Manifest-Repositories';
+
+  @override
+  String nuvioScraperCount(int enabled, int total) {
+    return '$enabled / $total aktiv';
+  }
+
+  @override
+  String get nuvioGlobalToggle => 'Nuvio-Plugins aktivieren';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Aktivierte JS-Scraper bei der Streamsuche zulassen';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioManifestUrlLabel => 'Manifest-URL';
+
+  @override
+  String get nuvioRepoEmpty => 'Noch keine Nuvio-Repositories hinzugefügt.';
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Aktualisierung fehlgeschlagen: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repository aktualisiert';
+
+  @override
+  String get nuvioRepoAdded => 'Repository hinzugefügt';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '„$name“ und alle zugehörigen Scraper entfernen?';
+  }
+
+  @override
+  String get nuvioTestPlugin => 'Plugin testen';
+
+  @override
+  String get nuvioTesterTitle => 'Plugin-Tester';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Installierter Scraper';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'Direkte .js-URL';
+
+  @override
+  String get nuvioSelectScraper => 'Scraper auswählen';
+
+  @override
+  String get nuvioScriptUrlLabel => 'Skript-URL (.js)';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB-ID';
+
+  @override
+  String get nuvioMediaTypeTv => 'Serie';
+
+  @override
+  String get nuvioEpisodeLabel => 'Folge';
+
+  @override
+  String get nuvioRunTest => 'Test ausführen';
+
+  @override
+  String get nuvioRunningTest => 'Wird ausgeführt…';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count Stream(s) · $ms ms';
+  }
+
+  @override
+  String get nuvioNoStreamsReturned => 'Keine Streams zurückgegeben';
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Konsolenprotokolle ($count)';
+  }
+
+  @override
+  String get nuvioNoConsoleLogs => 'Keine Konsolenausgabe';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Header: $headers';
+  }
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioTimedOut => 'Zeitüberschreitung';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Plugins nach Repository gruppieren';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Plugins in der Quellenauswahl und im Stremio-Modus nach Repository gruppieren';
+
+  @override
+  String get nuvioStremioModeToggle => 'Im Stremio-Modus aktivieren';
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Aktivierte Nuvio-Plugins beim Laden von Stremio-Links einbeziehen';
+
+  @override
+  String nuvioRepoPluginCount(int count) {
+    return '$count aktiv';
+  }
+
+  @override
+  String get nuvioSettingsLabel => 'PLUGIN-EINSTELLUNGEN';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORIES';
+
+  @override
+  String get nuvioStatRepos => 'Repos';
+
+  @override
+  String get nuvioStatActive => 'Aktiv';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Max. gleichzeitige Plugins';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Begrenzen, wie viele Nuvio-Plugins gleichzeitig laufen';
+
+  @override
+  String get nuvioConcurrencyDecrease =>
+      'Max. gleichzeitige Plugins verringern';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Max. gleichzeitige Plugins erhöhen';
+
+  @override
+  String get nuvioPluginSettings => 'Plugin-Einstellungen';
+
+  @override
+  String get nuvioInvalidNumber => 'Gib eine gültige Zahl ein';
+
+  @override
+  String get nuvioLoadMore => 'Mehr laden';
+
+  @override
+  String get nuvioExpandRepo => 'Repository ausklappen';
+
+  @override
+  String get nuvioCollapseRepo => 'Repository einklappen';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total aktiviert';
+  }
 }

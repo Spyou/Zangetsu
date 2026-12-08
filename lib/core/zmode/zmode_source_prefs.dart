@@ -42,6 +42,12 @@ class ZSourcePrefs {
   Future<void> set(ZKind kind, String sourceId) =>
       _box.put(bucketOf(kind), sourceId);
 
+  Future<void> removeSources(bool Function(String sourceId) matches) =>
+      _box.deleteAll([
+        for (final key in _box.keys)
+          if (_box.get(key) case final String id when matches(id.trim())) key,
+      ]);
+
   Future<void> clear(ZKind kind) => _box.delete(bucketOf(kind));
 
   // ── The soft one ────────────────────────────────────────────────────────

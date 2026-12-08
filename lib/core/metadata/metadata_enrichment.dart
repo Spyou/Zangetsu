@@ -578,6 +578,54 @@ class MetadataEnrichment {
     );
   }
 
+  /// Resolves an IMDb ID (`tt...`) to `(id, isTv)` via TMDB `/find/`.
+  /// Positive matches are memoized for the session; misses/failures are not
+  /// negatively cached.
+  Future<({int id, bool isTv})?> resolveTmdbFromImdb(
+    String imdbId, {
+    bool? isTvHint,
+  }) {
+    var clean = imdbId.trim();
+    if (clean.startsWith('imdb:')) clean = clean.substring(5).trim();
+    if (!RegExp(r'^tt\d+$').hasMatch(clean)) return Future.value(null);
+    final key = '$clean|${isTvHint ?? ''}';
+    final cached = _imdbTmdbCache[key];
+    if (cached != null) return cached;
+    final run = () async {
+      final res = await _get('$_tmdbBase/find/$clean', {
+        'external_source': 'imdb_id',
+      });
+      if (res == null) return null;
+      if (isTvHint != null) {
+        int? firstId(Object? list) {
+          if (list is! List || list.isEmpty) return null;
+          final first = list.first;
+          return first is Map ? (first['id'] as num?)?.toInt() : null;
+        }
+        if (isTvHint) {
+          final tv = firstId(res['tv_results']);
+          if (tv != null) return (id: tv, isTv: true);
+        } else {
+          final movie = firstId(res['movie_results']);
+          if (movie != null) return (id: movie, isTv: false);
+        }
+      }
+      return tmdbFromFind(res);
+    }();
+    _imdbTmdbCache[key] = run;
+    unawaited(
+      run.then(
+        (v) {
+          if (v == null) _imdbTmdbCache.remove(key);
+        },
+        onError: (_) => _imdbTmdbCache.remove(key),
+      ),
+    );
+    return run;
+  }
+
+  final Map<String, Future<({int id, bool isTv})?>> _imdbTmdbCache = {};
+
   Future<Map<String, dynamic>?> _get(
     String url, [
     Map<String, dynamic>? query,

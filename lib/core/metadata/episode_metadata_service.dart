@@ -112,6 +112,66 @@ class EpisodeMetadataService {
 
   /// malId -> season number, 0 meaning "AniZip has no mapping".
   final Map<int, int> _seasonCache = {};
+  final Map<String, Object?> _aniZipRawCache = {};
+  final Map<String, Future<Object?>> _aniZipInflight = {};
+
+  /// Resolves AniList / MAL / Kitsu IDs + 1-based [flatEpisode] to TMDB
+  /// coordinates via AniZip mappings. Returns null when no valid TMDB mapping
+  /// exists (never throws or guesses wrong episodes).
+  Future<({int tmdbId, String mediaType, int? season, int? episode})?>
+  resolveAnimeTmdbMapping({
+    int? malId,
+    int? anilistId,
+    int? kitsuId,
+    required int flatEpisode,
+  }) async {
+    final queries = <(String cacheKey, String queryParam)>[
+      if (malId != null && malId > 0) ('a:$malId', 'mal_id=$malId'),
+      if (anilistId != null && anilistId > 0)
+        ('al:$anilistId', 'anilist_id=$anilistId'),
+      if (kitsuId != null && kitsuId > 0) ('k:$kitsuId', 'kitsu_id=$kitsuId'),
+    ];
+    for (final (cacheKey, queryParam) in queries) {
+      final raw = await _fetchAniZipRaw(cacheKey, queryParam);
+      final mapped = parseAniZipTmdbMapping(raw, flatEpisode: flatEpisode);
+      if (mapped != null) return mapped;
+    }
+    return null;
+  }
+
+  Future<Object?> _fetchAniZipRaw(String cacheKey, String queryParam) {
+    if (_aniZipRawCache.containsKey(cacheKey)) {
+      return Future.value(_aniZipRawCache[cacheKey]);
+    }
+    return _aniZipInflight.putIfAbsent(cacheKey, () {
+      final f = () async {
+        final disk = await _readDisk(cacheKey);
+        if (disk != null) {
+          _aniZipRawCache[cacheKey] = disk;
+          return disk;
+        }
+        try {
+          final res = await _dio
+              .get<dynamic>(
+                'https://api.ani.zip/mappings?$queryParam',
+                options: Options(validateStatus: (s) => s != null && s < 500),
+              )
+              .timeout(const Duration(seconds: 6));
+          final data = res.data;
+          if (data is Map) {
+            if (parseAniZip(data).isNotEmpty || parseAniZipTmdbId(data) != null) {
+              await _writeDisk(cacheKey, data);
+            }
+            _aniZipRawCache[cacheKey] = data;
+            return data;
+          }
+        } catch (_) {}
+        return null;
+      }();
+      f.whenComplete(() => _aniZipInflight.remove(cacheKey));
+      return f;
+    });
+  }
 
   /// AniZip only attaches stills to early episodes on long shows (Shippuden:
   /// 1–32). Later range chips then fall back to the show poster. AniZip's
@@ -324,6 +384,257 @@ class EpisodeMetadataService {
     final id = mappings['themoviedb_id'];
     if (id is num) return id.toInt();
     return int.tryParse('$id');
+  }
+
+  /// Extracts `(tmdbId, mediaType, season, episode)` from an AniZip mappings
+  /// payload for 1-based [flatEpisode]. Returns null if no valid TMDB mapping
+  /// is present.
+  static ({int tmdbId, String mediaType, int? season, int? episode})?
+  parseAniZipTmdbMapping(Object? data, {required int flatEpisode}) {
+    final tmdbId = parseAniZipTmdbId(data);
+    if (tmdbId == null || tmdbId <= 0 || data is! Map) return null;
+    final mappings = data['mappings'];
+    final rawType = mappings is Map
+        ? mappings['type']?.toString().trim().toUpperCase()
+        : null;
+    if (rawType == 'MOVIE') {
+      return (
+        tmdbId: tmdbId,
+        mediaType: 'movie',
+        season: null,
+        episode: null,
+      );
+    }
+
+    final epNumFallback = flatEpisode > 0 ? flatEpisode : 1;
+    final episodes = data['episodes'];
+    if (episodes is Map) {
+      final rawEp = episodes['$epNumFallback'] ?? episodes[epNumFallback];
+      if (rawEp is Map) {
+        final s = (rawEp['seasonNumber'] as num?)?.toInt();
+        final e = (rawEp['episodeNumber'] as num?)?.toInt();
+        // Never map regular anime episodes to TMDB Season 0 (Specials).
+        final fallbackSeason = parseAniZipSeason(data);
+        final resolvedSeason = (s != null && s > 0)
+            ? s
+            : ((fallbackSeason != null && fallbackSeason > 0)
+                  ? fallbackSeason
+                  : 1);
+        final resolvedEpisode = (s != null && s > 0 && e != null && e > 0)
+            ? e
+            : epNumFallback;
+        return (
+          tmdbId: tmdbId,
+          mediaType: 'tv',
+          season: resolvedSeason,
+          episode: resolvedEpisode,
+        );
+      }
+    }
+
+    final season = parseAniZipSeason(data);
+    return (
+      tmdbId: tmdbId,
+      mediaType: 'tv',
+      season: (season != null && season > 0) ? season : 1,
+      episode: epNumFallback,
+    );
+  }
+
+  /// Counts regular (non-special) episodes reported by AniZip (`episodes` map
+  /// with positive numeric keys whose `seasonNumber` is not `0`). Returns
+  /// `null` when AniZip has no regular episode entries.
+  static int? parseAniZipRegularEpisodeCount(Object? data) {
+    if (data is! Map) return null;
+    final episodes = data['episodes'];
+    if (episodes is! Map || episodes.isEmpty) return null;
+    var maxEp = 0;
+    for (final entry in episodes.entries) {
+      final numKey = int.tryParse(entry.key.toString().trim());
+      if (numKey == null || numKey <= 0) continue;
+      final val = entry.value;
+      if (val is Map) {
+        final s = (val['seasonNumber'] as num?)?.toInt();
+        if (s != null && s <= 0) continue;
+      }
+      if (numKey > maxEp) maxEp = numKey;
+    }
+    return maxEp > 0 ? maxEp : null;
+  }
+
+  /// Resolves regular anime episode count for metadata catalogues without an
+  /// episode list (e.g. Nuvio in Anime Mode, where there is no source episode
+  /// API and MAL/AniList may return `0` episodes for ongoing shows).
+  Future<int?> resolveAnimeRegularEpisodeCount({
+    int? malId,
+    int? anilistId,
+    int? tmdbId,
+    bool? tmdbIsTv,
+  }) async {
+    final queries = <(String, String)>[
+      if (malId != null && malId > 0) ('mal:$malId', 'mal_id=$malId'),
+      if (anilistId != null && anilistId > 0)
+        ('al:$anilistId', 'anilist_id=$anilistId'),
+    ];
+    Object? data;
+    for (final (cacheKey, queryParam) in queries) {
+      final raw = await _fetchAniZipRaw(cacheKey, queryParam);
+      final aniCount = parseAniZipRegularEpisodeCount(raw);
+      if (aniCount != null && aniCount > 0) return aniCount;
+      data ??= raw;
+    }
+
+    final resolvedTmdbId = tmdbId ?? parseAniZipTmdbId(data);
+    final mappings = data is Map ? data['mappings'] : null;
+    final rawType = mappings is Map
+        ? mappings['type']?.toString().trim().toUpperCase()
+        : null;
+    if (rawType == 'MOVIE' || tmdbIsTv == false) {
+      return 1;
+    }
+    if (resolvedTmdbId != null && resolvedTmdbId > 0) {
+      try {
+        final res = await _dio
+            .get<dynamic>(
+              '$_tmdbBase/tv/$resolvedTmdbId',
+              options: Options(validateStatus: (s) => s != null && s < 500),
+            )
+            .timeout(const Duration(seconds: 6));
+        final seasons = (res.data is Map) ? res.data['seasons'] : null;
+        if (seasons is List) {
+          var total = 0;
+          for (final s in seasons) {
+            if (s is! Map) continue;
+            final number = (s['season_number'] as num?)?.toInt() ?? 0;
+            final count = (s['episode_count'] as num?)?.toInt() ?? 0;
+            if (number > 0 && count > 0) {
+              total += count;
+            }
+          }
+          if (total > 0) return total;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  /// Extracts an explicit season number from an anime title (e.g.,
+  /// `Season 3`, `3rd Season`, `2nd Season`, `S3`), returning `null` if none.
+  static int? parseTitleSeasonNumber(String? title) {
+    if (title == null || title.trim().isEmpty) return null;
+    final m1 = RegExp(
+      r'\bSeason\s+(\d+)\b',
+      caseSensitive: false,
+    ).firstMatch(title);
+    if (m1 != null) {
+      final n = int.tryParse(m1.group(1)!);
+      if (n != null && n > 0) return n;
+    }
+    final m2 = RegExp(
+      r'\b(\d+)(?:st|nd|rd|th)\s+Season\b',
+      caseSensitive: false,
+    ).firstMatch(title);
+    if (m2 != null) {
+      final n = int.tryParse(m2.group(1)!);
+      if (n != null && n > 0) return n;
+    }
+    return null;
+  }
+
+  /// Resolves `(season, episodeOffset)` for an anime on a multi-season TMDB TV
+  /// show using explicit title season cues and TMDB season/episode air dates
+  /// (including Part 2 / Cour 2 episode offsets within a single TMDB season).
+  Future<({int season, int episodeOffset})> resolveSeasonAndOffsetForAnime({
+    required int tmdbId,
+    String? title,
+    String? altTitle,
+    DateTime? startDate,
+  }) async {
+    final titleSeason =
+        parseTitleSeasonNumber(title) ?? parseTitleSeasonNumber(altTitle);
+    try {
+      final res = await _dio
+          .get<dynamic>(
+            '$_tmdbBase/tv/$tmdbId',
+            options: Options(validateStatus: (s) => s != null && s < 500),
+          )
+          .timeout(const Duration(seconds: 6));
+      final rawSeasons = (res.data is Map) ? res.data['seasons'] : null;
+      if (rawSeasons is List) {
+        final seasons = <({int number, DateTime? airDate, int count})>[
+          for (final s in rawSeasons)
+            if (s is Map && ((s['season_number'] as num?)?.toInt() ?? 0) > 0)
+              (
+                number: (s['season_number'] as num).toInt(),
+                airDate: DateTime.tryParse(
+                  s['air_date']?.toString() ?? '',
+                ),
+                count: (s['episode_count'] as num?)?.toInt() ?? 0,
+              ),
+        ]..sort((a, b) => a.number.compareTo(b.number));
+
+        if (seasons.isNotEmpty) {
+          final titled = seasons.where((s) => s.number == titleSeason)
+              .firstOrNull;
+          if (startDate == null && titled != null) {
+            return (season: titled.number, episodeOffset: 0);
+          }
+          if (startDate != null) {
+            final cutoff = startDate.add(const Duration(days: 7));
+            var best = titled;
+            if (best == null) {
+              for (final season in seasons) {
+                final airDate = season.airDate;
+                if (airDate != null &&
+                    !airDate.isAfter(cutoff) &&
+                    (best?.airDate == null || airDate.isAfter(best!.airDate!))) {
+                  best = season;
+                }
+              }
+            }
+            if (best != null) {
+              var offset = 0;
+              if (best.airDate != null &&
+                  startDate.difference(best.airDate!).inDays > 30) {
+                // Likely Part 2 / Cour 2 within the same TMDB season.
+                try {
+                  final sRes = await _dio
+                      .get<dynamic>(
+                        '$_tmdbBase/tv/$tmdbId/season/${best.number}',
+                        options: Options(
+                          validateStatus: (s) => s != null && s < 500,
+                        ),
+                      )
+                      .timeout(const Duration(seconds: 6));
+                  final eps = (sRes.data is Map) ? sRes.data['episodes'] : null;
+                  if (eps is List) {
+                    final cutoff = startDate.subtract(const Duration(days: 7));
+                    for (final ep in eps) {
+                      if (ep is! Map) continue;
+                      final epAir = DateTime.tryParse(
+                        ep['air_date']?.toString() ?? '',
+                      );
+                      final number = (ep['episode_number'] as num?)?.toInt();
+                      if (epAir != null &&
+                          epAir.isBefore(cutoff) &&
+                          number != null &&
+                          number > offset) {
+                        offset = number;
+                      }
+                    }
+                  }
+                } catch (_) {
+                  // Keep the season selected from the show-level dates.
+                }
+              }
+              return (season: best.number, episodeOffset: offset);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    return (season: titleSeason ?? 1, episodeOffset: 0);
   }
 
   /// The TVDB/TMDB season this title belongs to, from an AniZip payload.

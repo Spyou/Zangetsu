@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../nuvio/nuvio_provider.dart';
 import '../provider/link_patience.dart';
 import '../models/episode.dart';
 import '../models/video_source.dart';
@@ -10,6 +12,7 @@ import '../di/injector.dart';
 import '../provider/cf_solve_needed.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/js_engine.dart';
+import '../provider/js_call_scheduler.dart';
 import '../provider/provider_manager.dart';
 import '../repository/source_repository.dart';
 import 'match_store.dart';
@@ -173,6 +176,7 @@ class PlaybackResolver {
     /// Counts a play against the source that served it. Optional — see
     /// [_scores].
     SourceScoreStore? scores,
+    NuvioProvider? nuvioProvider,
   }) : _budget = perSourceBudget ?? defaultPerSourceBudget,
        _chosenBudget = chosenBudget ?? chosenSourceBudget,
        _relaxedBudget =
@@ -183,7 +187,8 @@ class PlaybackResolver {
        _prefs = prefs,
        _health = health,
        _candidates = candidates,
-       _scores = scores;
+       _scores = scores,
+       _nuvio = nuvioProvider;
 
   final SourceMatcher _matcher;
   final SourceRepository _sources;
@@ -196,14 +201,103 @@ class PlaybackResolver {
   /// on what has actually worked. Optional: every existing test builds this
   /// resolver without one, and a missing store simply means nothing is counted.
   final SourceScoreStore? _scores;
+  final NuvioProvider? _nuvio;
   late Future<({String title, String? alt, int? malId})> Function(ZCanonical c)
   _titleLookup;
+  Future<NuvioTmdbQuery?> Function(ZCanonical c, int episode)? _tmdbLookup;
 
   /// Wired by [MetadataRepository] after construction to break the cycle.
   void bindTitleLookup(
     Future<({String title, String? alt, int? malId})> Function(ZCanonical c) fn,
   ) {
     _titleLookup = fn;
+  }
+
+  /// Resolves canonical Z-Mode episodes to `(tmdbId, mediaType, season, episode)`
+  /// for Nuvio JS scrapers.
+  void bindTmdbLookup(
+    Future<NuvioTmdbQuery?> Function(ZCanonical c, int episode) fn,
+  ) {
+    _tmdbLookup = fn;
+  }
+
+  NuvioProvider? get _effectiveNuvio =>
+      _nuvio ?? (sl.isRegistered<NuvioProvider>() ? sl<NuvioProvider>() : null);
+
+  static bool _isNuvioId(String id) =>
+      id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix);
+
+  static String? _nuvioScraperUid(String id) =>
+      id.startsWith(nuvioScraperPrefix)
+      ? id.substring(nuvioScraperPrefix.length)
+      : null;
+
+  static String? _nuvioRepoId(String id) =>
+      id.startsWith(nuvioRepoPrefix)
+      ? id.substring(nuvioRepoPrefix.length)
+      : null;
+
+  static bool _isNuvioTargetEnabled(NuvioProvider nuvio, String sourceId) {
+    if (!nuvio.manager.globalEnabled || !nuvio.hasEnabledScrapers) {
+      return false;
+    }
+    final uid = _nuvioScraperUid(sourceId);
+    if (uid != null) {
+      final scraper = nuvio.manager.scraperByUid(uid);
+      return scraper != null && scraper.enabled;
+    }
+    final repoId = _nuvioRepoId(sourceId);
+    if (repoId != null) {
+      return nuvio.manager.enabledScrapersForRepo(repoId).isNotEmpty;
+    }
+    return true;
+  }
+
+  bool get _background => currentProviderLane() == CallLane.background;
+
+  bool _canTryNuvio(ZCanonical show) {
+    if (_background) return false;
+    final nuvio = _effectiveNuvio;
+    return nuvio != null &&
+        nuvio.hasEnabledScrapers &&
+        (show.kind == ZKind.movie ||
+            show.kind == ZKind.tv ||
+            show.kind == ZKind.anime);
+  }
+
+  bool _willTryNuvioFor(ZCanonical show) {
+    if (!_canTryNuvio(show)) return false;
+    final selected = _matcher.sourceForTitle(show);
+    return selected != null && _isNuvioId(selected);
+  }
+
+  Future<NuvioTmdbQuery?> _resolveNuvioQuery(ZCanonical show, int episode) async {
+    final lookup = _tmdbLookup;
+    if (lookup != null) return lookup(show, episode);
+    if (show.id.startsWith('tmdb:') &&
+        (show.kind == ZKind.movie || show.kind == ZKind.tv)) {
+      final tmdbId = show.id.substring(5).trim();
+      if (tmdbId.isNotEmpty) {
+        return NuvioTmdbQuery(
+          tmdbId: tmdbId,
+          mediaType: show.kind == ZKind.tv ? 'tv' : 'movie',
+          season: show.kind == ZKind.tv ? 1 : null,
+          episode: show.kind == ZKind.tv ? episode : null,
+        );
+      }
+    }
+    return null;
+  }
+
+  final Map<CancelToken, String> _activeSweeps = {};
+  final Map<String, ({List<VideoSource> streams, bool done})> _nuvioLive = {};
+
+  void _recordNuvioLive(String key, List<VideoSource> streams, {required bool done}) {
+    _nuvioLive.remove(key);
+    _nuvioLive[key] = (streams: List<VideoSource>.of(streams), done: done);
+    if (_nuvioLive.length > 16) _nuvioLive.remove(_nuvioLive.keys.first);
   }
 
   /// Cached winning source episode url per `zm://…/ep/n` for poll/prefetch.
@@ -360,43 +454,19 @@ class PlaybackResolver {
   int unplayableCount(String zmEpisodeUrl, {String category = 'sub'}) =>
       _unplayable[_winKey(zmEpisodeUrl, category)]?.length ?? 0;
 
-  /// Bumped by [abortSweeps]. A sweep captures this before its loop and stops
-  /// as soon as it no longer matches.
-  int _sweepGen = 0;
-
-  /// Stop the playback sweeps that are running right now, at their next
-  /// candidate. Called when the viewer leaves the player.
-  ///
-  /// A sweep walks every installed source at up to [defaultPerSourceBudget]
-  /// each, and nothing used to end it early. `.timeout` only stops WAITING:
-  /// the JS call underneath keeps the single provider queue — and with it the
-  /// UI isolate — busy until its own 15s limit. So backing out while the sweep
-  /// was still going left every remaining candidate queueing up behind a
-  /// screen nobody could touch, which is what "the app froze" was.
-  ///
-  /// The candidate already in flight cannot be called back; it finishes either
-  /// way. This stops the ones after it, which is where the time went.
-  ///
-  /// Playback sweeps only. A filtered sweep (downloading) is nobody's
-  /// foreground wait — closing the player must not cancel a download.
+  /// Stops foreground playback sweeps when the player closes.
   void abortSweeps() {
-    _sweepGen++;
-    // Moving the generation only stops the NEXT candidate — the loop reads it
-    // between candidates. The one already in flight was still waited out, up
-    // to its whole budget, and at the 25s a chosen source gets that reads as a
-    // frozen app. Waking the sweep is what makes leaving immediate.
-    if (!_abortSignal.isCompleted) _abortSignal.complete();
-    // Fresh signal, so a sweep started after this one isn't born aborted.
-    _abortSignal = Completer<void>();
+    for (final token in _activeSweeps.keys.toList()) {
+      if (!token.isCancelled) token.cancel('aborted');
+    }
+    _inFlight.clear();
+    _inFlightSourcesFrom.removeWhere((key, _) => key.endsWith('|true'));
+    _nuvioLive.clear();
     // The native hunt behind the in-flight candidate is uncancellable from
     // here by waiting — tell it to stop so dead servers stop holding a pool
     // thread to their cap after the screen is gone.
     unawaited(CloudStreamProvider.cancelInFlightLinks());
   }
-
-  /// Completed by [abortSweeps] to wake a sweep blocked on a candidate.
-  /// Rotated there, so each abort only wakes the sweeps that were running.
-  Completer<void> _abortSignal = Completer<void>();
 
   /// Sweeps that ended with nothing able to serve the episode, and when.
   ///
@@ -413,6 +483,7 @@ class PlaybackResolver {
   static const Duration noSourceCooldown = Duration(minutes: 5);
 
   bool _recentlyOverBudget(String id) {
+    if (id.startsWith(nuvioRepoPrefix)) return false;
     final at = _overBudget[id];
     if (at == null) return false;
     if (DateTime.now().difference(at) < overBudgetCooldown) return true;
@@ -432,12 +503,16 @@ class PlaybackResolver {
     // by, nor become, the shared in-flight future.
     // In-flight dedupe is per category too — a dub request must not be
     // answered by a sub resolve already running for the same url.
-    final flightKey = _winKey(zmEpisodeUrl, category);
+    final key = _winKey(zmEpisodeUrl, category);
+    final flightKey = '$key|${currentProviderLane().name}|$fast';
+    final parsedShow = ZmodeIds.parseEpisode(zmEpisodeUrl);
+    final bypassNoSourceCache =
+        parsedShow != null && _willTryNuvioFor(parsedShow.show);
     if (accept == null) {
       final running = _inFlight[flightKey];
       if (running != null) return running;
     }
-    final miss = _noSource[flightKey];
+    final miss = _background || bypassNoSourceCache ? null : _noSource[key];
     if (miss != null) {
       if (DateTime.now().difference(miss.at) < noSourceCooldown) {
         debugPrint(
@@ -461,10 +536,10 @@ class PlaybackResolver {
         accept: accept,
       );
     }
-    final f = _resolve(zmEpisodeUrl, fast: fast, category: category)
-        .whenComplete(() {
-          _inFlight.remove(flightKey);
-        });
+    late final Future<ResolvedPlayback> f;
+    f = _resolve(zmEpisodeUrl, fast: fast, category: category).whenComplete(() {
+      if (identical(_inFlight[flightKey], f)) _inFlight.remove(flightKey);
+    });
     _inFlight[flightKey] = f;
     return f;
   }
@@ -494,294 +569,478 @@ class PlaybackResolver {
     String zmEpisodeUrl, {
     String category = 'sub',
     bool stopAfterFirstWave = false,
+  }) => Stream<ProgressiveResolve>.multi((out) {
+    final token = CancelToken();
+    final settled = Completer<void>();
+    var cancelled = false;
+    final subscription = _resolveProgressive(
+      zmEpisodeUrl,
+      category: category,
+      stopAfterFirstWave: stopAfterFirstWave,
+      sweepNuvioToken: token,
+    ).listen(
+      (event) {
+        if (!cancelled) out.addSync(event);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!cancelled) out.addErrorSync(error, stack);
+      },
+      onDone: () {
+        settled.complete();
+        if (!cancelled) out.closeSync();
+      },
+    );
+    out.onPause = subscription.pause;
+    out.onResume = subscription.resume;
+    out.onCancel = () {
+      cancelled = true;
+      if (!token.isCancelled) token.cancel('subscription_closed');
+      // Wake the generator and let it reach its finally block. Cancelling the
+      // inner subscription here would surface its abort as a cancel() error.
+      if (subscription.isPaused) subscription.resume();
+      return settled.future;
+    };
+  });
+
+  Stream<ProgressiveResolve> _resolveProgressive(
+    String zmEpisodeUrl, {
+    required String category,
+    required bool stopAfterFirstWave,
+    required CancelToken sweepNuvioToken,
   }) async* {
-    // Read FIRST, before any await — same reason as [_resolve]: a generation
-    // taken after one reads whatever an abort already set, so the sweep it
-    // was meant to stop never sees a change.
-    final gen = _sweepGen;
-    // Derived ONCE per sweep, not per candidate — same reason as [_resolve].
-    final abortFuture = _abortSignal.future.then<_Attempt?>((_) => null);
     final p = ZmodeIds.parseEpisode(zmEpisodeUrl);
     if (p == null) {
       throw ArgumentError('not a metadata episode url: $zmEpisodeUrl');
     }
-    // A sweep that found nothing is remembered by the full path; a replay
-    // through here answers from that memory instead of paying the sweep again.
-    final flightKey = _winKey(zmEpisodeUrl, category);
-    final miss = _noSource[flightKey];
-    if (miss != null) {
-      if (DateTime.now().difference(miss.at) < noSourceCooldown) {
-        if (!miss.hadTitleMatch) throw NoSourceMatch(p.show);
-        throw EpisodeNotAvailable(p.show, p.episode, hadTitleMatch: true);
+    _activeSweeps[sweepNuvioToken] = zmEpisodeUrl;
+    final abortFuture = sweepNuvioToken.whenCancel.then<_Attempt?>((_) => null);
+    try {
+      final nuvioCanRun = _willTryNuvioFor(p.show);
+      // A sweep that found nothing is remembered by the full path; a replay
+      // through here answers from that memory instead of paying the sweep again.
+      // Empty/failed Nuvio responses are never negatively cached.
+      final flightKey = _winKey(zmEpisodeUrl, category);
+      final miss = _background || nuvioCanRun ? null : _noSource[flightKey];
+      if (miss != null) {
+        if (DateTime.now().difference(miss.at) < noSourceCooldown) {
+          if (!miss.hadTitleMatch) throw NoSourceMatch(p.show);
+          throw EpisodeNotAvailable(p.show, p.episode, hadTitleMatch: true);
+        }
+        _noSource.remove(flightKey);
       }
-      _noSource.remove(flightKey);
-    }
-    // Winner-cache short-circuit, same as [sources]: a replay opens on the
-    // cached winner's streams immediately instead of re-sweeping. `fast: true`
-    // is what Play passes on that path today (prefetch/TTL/first-link).
-    final hit = _winners[flightKey];
-    if (hit != null) {
-      // A cached winner is resolved on the foreground Play path. Race the
-      // provider call with the sweep abort so leaving the player does not
-      // wait for a slow native/network lookup to return.
-      final streams = await Future.any<List<VideoSource>>([
-        _sources.sources(hit.episodeUrl, sourceId: hit.sourceId, fast: true),
-        abortFuture.then<List<VideoSource>>(
-          (_) => throw const PlaybackAborted(),
-        ),
-      ]);
-      if (gen != _sweepGen) throw const PlaybackAborted();
-      if (streams.isNotEmpty) {
-        yield ProgressiveResolve(
-          match: hit.match,
-          episodeUrl: hit.episodeUrl,
-          streams: streams,
-          done: true,
-        );
-        return;
+      // Winner-cache short-circuit, same as [sources]: a replay opens on the
+      // cached winner's streams immediately instead of re-sweeping. `fast: true`
+      // is what Play passes on that path today (prefetch/TTL/first-link).
+      var hit = _winners[flightKey];
+      if (hit != null && _isNuvioId(hit.sourceId) &&
+          (_background || _matcher.sourceForTitle(p.show) != hit.sourceId)) {
+        hit = null;
       }
-      // Stale winner: serves nothing anymore. Drop it and sweep fresh rather
-      // than handing playback an empty list.
-      _winners.remove(flightKey);
-    }
-    final t = await _titleLookup(p.show);
-    // Explicit per-title and kind-wide choices both mean use this source, not
-    // merely put it first in an Auto Resolve sweep.
-    final selectedSource = _matcher.sourceForTitle(p.show);
-    final ordered = _orderedCandidates(p.show);
-    if (ordered.isEmpty) {
-      throw NoSourceMatch(p.show);
-    }
-
-    final chosen = _chosenSources(p.show);
-    final dead =
-        _unplayable[_winKey(zmEpisodeUrl, category)] ?? const <String>{};
-    final outcomes = <SweepOutcome>[];
-    void note(String sourceId, SweepReason reason) => outcomes.add((
-      sourceId: sourceId,
-      name: _sources.displayName(sourceId),
-      reason: reason,
-    ));
-
-    var hadTitleMatch = false;
-
-    // One candidate, start to finish — same body as [_resolve]'s `ask`, minus
-    // the download branch: progressive is always the foreground wait.
-    Future<_Attempt?> ask(String sourceId) async {
-      _Attempt? attempt;
-      final budget = _budgetFor(sourceId, chosen);
-      try {
-        final call = runZoned(
-          () => _tryCandidate(
-            p,
-            sourceId,
-            t,
-            // Playback needs the first usable link, not every mirror. CloudStream
-            // can return early while its native link session keeps resolving;
-            // the player picks up those later links through pollSources.
-            fast: true,
-            category: category,
-            onTitleMatch: () => hadTitleMatch = true,
-            onMiss: (reason) => note(sourceId, reason),
+      if (hit != null &&
+        _isNuvioId(hit.sourceId) &&
+        !_sources.hasSource(hit.sourceId)) {
+        _winners.remove(flightKey);
+        hit = null;
+      }
+      if (hit != null) {
+        // A cached winner is resolved on the foreground Play path. Race the
+        // provider call with the sweep abort so leaving the player does not
+        // wait for a slow native/network lookup to return.
+        final streams = await Future.any<List<VideoSource>>([
+          _isNuvioId(hit.sourceId)
+              ? _sourcesFromImpl(
+                  zmEpisodeUrl,
+                  hit.sourceId,
+                  fast: true,
+                  cancelToken: sweepNuvioToken,
+                )
+              : _sources.sources(hit.episodeUrl, sourceId: hit.sourceId, fast: true),
+          abortFuture.then<List<VideoSource>>(
+            (_) => throw const PlaybackAborted(),
           ),
-          zoneValues: {patientLinksKey: chosen.contains(sourceId)},
-        ).timeout(budget);
-        // Stop WAITING when the viewer leaves; the answer underneath is
-        // dropped, exactly as for an over-budget candidate.
-        attempt = await Future.any<_Attempt?>([call, abortFuture]);
-        // The loser still completes. Swallow it, or the TimeoutException
-        // nobody is waiting for surfaces as an unhandled async error.
-        if (attempt == null) {
-          unawaited(call.then<void>((_) {}, onError: (_) {}));
-        }
-      } on TimeoutException {
-        _overBudget[sourceId] = DateTime.now();
-        note(sourceId, SweepReason.timedOut);
-      } catch (_) {
-        note(sourceId, SweepReason.failed);
-      }
-      return attempt;
-    }
-
-    // Streams known to date, in candidate order, URL-deduped. Every event
-    // carries a copy of this — never the last hit alone.
-    final acc = <VideoSource>[];
-    final seenUrls = <String>{};
-    _Attempt? firstHit;
-    var winnerWritten = false;
-
-    // Records one genuine hit and builds its event. Winner cache, last-played
-    // and score go to the FIRST genuine hit in candidate order only — the
-    // single-winner bookkeeping [_resolve] does. Late arrivals only extend
-    // the accumulated list.
-    Future<ProgressiveResolve> recordHit(_Attempt attempt) async {
-      if (!winnerWritten) {
-        winnerWritten = true;
-        firstHit = attempt;
-        _winners[_winKey(zmEpisodeUrl, category)] = (
-          episodeUrl: attempt.episodeUrl,
-          sourceId: attempt.match.sourceId,
-          match: attempt.match,
-        );
-        if (!attempt.match.pinned) {
-          await _store.rememberLastPlayed(p.show, attempt.match.sourceId);
-          await _scores?.bump(attempt.match.sourceId);
-        }
-      }
-      for (final s in attempt.streams) {
-        if (seenUrls.add(s.url)) acc.add(s);
-      }
-      return ProgressiveResolve(
-        match: attempt.match,
-        episodeUrl: attempt.episodeUrl,
-        streams: [...acc],
-        done: false,
-      );
-    }
-
-    // A manually selected source is the whole playback resolution, not merely
-    // the first wave. Finish after its fast links; the player's poll path still
-    // collects late mirrors belonging to this same winning provider.
-    if (selectedSource != null) {
-      final attempt = await ask(selectedSource);
-      if (gen != _sweepGen) throw const PlaybackAborted();
-      if (attempt != null) {
-        final event = await recordHit(attempt);
-        yield ProgressiveResolve(
-          match: event.match,
-          episodeUrl: event.episodeUrl,
-          streams: event.streams,
-          done: true,
-        );
-        return;
-      }
-    }
-
-    final remembered = selectedSource == null
-        ? _rememberedPlaybackSource(p.show, ordered)
-        : null;
-    for (final candidates in _candidateWaves(
-      selectedSource == null ? ordered : const <String>[],
-      firstAlone: remembered != null,
-    )) {
-      // Same bargain as [_resolve]: a wave already in flight cannot be
-      // recalled, so leaving stops the NEXT wave, not this one.
-      if (gen != _sweepGen) {
-        throw const PlaybackAborted();
-      }
-
-      // The cheap, synchronous rules first — same pre-filter as [_resolve],
-      // so a skipped source never occupies a slot in the wave.
-      final wave = <String>[];
-      for (final sourceId in candidates) {
-        if (dead.contains(sourceId)) {
-          note(sourceId, SweepReason.streamsDead);
-          continue;
-        }
-        if (CfSolveNeeded.sourceFlagged(sourceId)) {
-          note(sourceId, SweepReason.cloudflare);
-          continue;
-        }
-        if (_health.isSkippable(sourceId)) {
-          note(sourceId, SweepReason.unhealthy);
-          continue;
-        }
-        // A source pinned to this title by hand is never skipped for an earlier
-        // timeout: they asked for it, so it gets tried (and may fail) each time.
-        if (sourceId != _matcher.pinnedSource(p.show) &&
-            _recentlyOverBudget(sourceId)) {
-          note(sourceId, SweepReason.cooldown);
-          continue;
-        }
-        wave.add(sourceId);
-      }
-      if (wave.isEmpty) continue;
-
-      // Asked at once, yielded in candidate order: every landing is parked by
-      // candidate id and the wave drains from the front, so a hit is yielded
-      // only once all higher-priority candidates in the wave have answered.
-      final pending = <String, Future<_Attempt?>>{
-        for (final id in wave) id: ask(id),
-      };
-      final verdicts = <String, _Attempt?>{};
-      var cursor = 0;
-      while (verdicts.length < pending.length) {
-        // Fresh wrappers each round over the same ask futures; the landed
-        // VALUE carries its candidate id, so attribution can never slip no
-        // matter how many asks complete in the same microtask. Keyed by
-        // candidate id — never by list position.
-        final landed = await Future.any([
-          for (final entry in pending.entries)
-            if (!verdicts.containsKey(entry.key))
-              entry.value.then<({String id, _Attempt? attempt})>(
-                (a) => (id: entry.key, attempt: a),
-              ),
         ]);
-        verdicts[landed.id] = landed.attempt;
-        // Same post-wait check as [_resolve]: the wave races the abort
-        // signal, so a null here may mean the viewer left, not a miss.
-        if (gen != _sweepGen) {
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        if (streams.isNotEmpty) {
+          yield ProgressiveResolve(
+            match: hit.match,
+            episodeUrl: hit.episodeUrl,
+            streams: streams,
+            done: true,
+          );
+          return;
+        }
+        // Stale winner: serves nothing anymore. Drop it and sweep fresh rather
+        // than handing playback an empty list.
+        _winners.remove(flightKey);
+      }
+      final t = await Future.any([
+        _titleLookup(p.show),
+        abortFuture.then<Never>((_) => throw const PlaybackAborted()),
+      ]);
+      if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+      // Explicit per-title and kind-wide choices both mean use this source, not
+      // merely put it first in an Auto Resolve sweep.
+      final selectedSource = _matcher.sourceForTitle(p.show);
+      if (_background && selectedSource != null && _isNuvioId(selectedSource)) {
+        throw NoSourceMatch(p.show);
+      }
+      final ordered = selectedSource == null
+          ? _orderedCandidates(p.show)
+          : [selectedSource];
+      final dead =
+          _unplayable[_winKey(zmEpisodeUrl, category)] ?? const <String>{};
+      final explicitNuvio =
+          selectedSource != null && _isNuvioId(selectedSource);
+      final nuvioEligible =
+          explicitNuvio && _canTryNuvio(p.show) && !dead.contains(selectedSource);
+      if ((selectedSource == null && ordered.isEmpty) ||
+          (explicitNuvio && !nuvioEligible)) {
+        throw NoSourceMatch(
+          p.show,
+          selectedSourceName: selectedSource == null
+              ? null
+              : _sources.displayName(selectedSource),
+        );
+      }
+
+      final chosen = _chosenSources(p.show);
+      final outcomes = <SweepOutcome>[];
+      void note(String sourceId, SweepReason reason) => outcomes.add((
+        sourceId: sourceId,
+        name: _sources.displayName(sourceId),
+        reason: reason,
+      ));
+
+      var hadTitleMatch = false;
+      Future<NuvioTmdbQuery?>? sharedNuvioQuery;
+      Future<NuvioTmdbQuery?> memoizedNuvioQuery() =>
+          sharedNuvioQuery ??= _resolveNuvioQuery(p.show, p.episode);
+
+      // One candidate, start to finish — same body as [_resolve]'s `ask`, minus
+      // the download branch: progressive is always the foreground wait.
+      Future<_Attempt?> ask(String sourceId) async {
+        _Attempt? attempt;
+        final budget = _budgetFor(sourceId, chosen);
+        try {
+          final call = runZoned(
+            () => _tryCandidate(
+              p,
+              sourceId,
+              t,
+              fast: true,
+              category: category,
+              onTitleMatch: () => hadTitleMatch = true,
+              onMiss: (reason) => note(sourceId, reason),
+            ),
+            zoneValues: {patientLinksKey: chosen.contains(sourceId)},
+          ).timeout(budget);
+          attempt = await Future.any<_Attempt?>([call, abortFuture]);
+          if (attempt == null) {
+            unawaited(call.then<void>((_) {}, onError: (_) {}));
+          }
+        } on TimeoutException {
+          _overBudget[sourceId] = DateTime.now();
+          note(sourceId, SweepReason.timedOut);
+        } catch (_) {
+          note(sourceId, SweepReason.failed);
+        }
+        return attempt;
+      }
+
+      // Streams known to date, in candidate order, URL-deduped. Every event
+      // carries a copy of this — never the last hit alone.
+      final acc = <VideoSource>[];
+      final seenUrls = <String>{};
+      _Attempt? firstHit;
+      var winnerWritten = false;
+
+      // Records one genuine hit and builds its event. Winner cache, last-played
+      // and score go to the FIRST genuine hit in candidate order only — the
+      // single-winner bookkeeping [_resolve] does. Late arrivals only extend
+      // the accumulated list.
+      Future<ProgressiveResolve> recordHit(_Attempt attempt) async {
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        if (!winnerWritten) {
+          winnerWritten = true;
+          firstHit = attempt;
+          if (!_background) {
+            _winners[_winKey(zmEpisodeUrl, category)] = (
+              episodeUrl: attempt.episodeUrl,
+              sourceId: attempt.match.sourceId,
+              match: attempt.match,
+            );
+            if (!attempt.match.pinned) {
+              await _store.rememberLastPlayed(p.show, attempt.match.sourceId);
+              await _scores?.bump(attempt.match.sourceId);
+            }
+          }
+        }
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        for (final s in attempt.streams) {
+          if (seenUrls.add(s.url)) acc.add(s);
+        }
+        return ProgressiveResolve(
+          match: attempt.match,
+          episodeUrl: attempt.episodeUrl,
+          streams: [...acc],
+          done: false,
+        );
+      }
+
+      final runDirectNuvioLeg = explicitNuvio && nuvioEligible;
+      final nuvioQueue = <_Attempt>[];
+      var nuvioDone = !runDirectNuvioLeg;
+      Completer<void>? nuvioSignal;
+
+      void notifyNuvio() {
+        final s = nuvioSignal;
+        if (s != null && !s.isCompleted) s.complete();
+      }
+
+      Future<void> runNuvioLeg(String targetSourceId) async {
+        final token = sweepNuvioToken;
+        final nuvioAcc = <VideoSource>[];
+        try {
+          final nuvio = _effectiveNuvio;
+          final query = await memoizedNuvioQuery();
+          if (nuvio == null ||
+              query == null ||
+              token.isCancelled ||
+              !_isNuvioTargetEnabled(nuvio, targetSourceId)) {
+            return;
+          }
+          final uid = _nuvioScraperUid(targetSourceId);
+          final repoId = _nuvioRepoId(targetSourceId);
+          final ref = NuvioProvider.buildNuvioEpisodeRef(
+            tmdbId: query.tmdbId,
+            mediaType: query.mediaType,
+            season: query.season,
+            episode: query.episode,
+          );
+          final nuvioMatch = SourceMatch(
+            sourceId: targetSourceId,
+            showUrl: ref,
+            showId: query.tmdbId,
+            showTitle: t.title,
+            pinned: selectedSource == targetSourceId,
+          );
+          await nuvio.fetchStreamsForTmdb(
+            query,
+            stopAfterFirstStreams: true,
+            cancelToken: token,
+            specificScraperUid: uid,
+            specificRepoId: repoId,
+            onPartialStreams: (batch) {
+              if (batch.isEmpty ||
+                  token.isCancelled ||
+                  !_isNuvioTargetEnabled(nuvio, targetSourceId)) {
+                return;
+              }
+              nuvioAcc.addAll(batch);
+              _recordNuvioLive(flightKey, nuvioAcc, done: false);
+              nuvioQueue.add(
+                _Attempt(match: nuvioMatch, episodeUrl: ref, streams: batch),
+              );
+              notifyNuvio();
+            },
+          );
+        } catch (_) {
+          // Strict containment: failing Nuvio scrapers must not break waves.
+        } finally {
+          if (!token.isCancelled && nuvioAcc.isEmpty) {
+            _nuvioLive.remove(flightKey);
+          } else if (!token.isCancelled) {
+            _recordNuvioLive(flightKey, nuvioAcc, done: true);
+          }
+          nuvioDone = true;
+          notifyNuvio();
+        }
+      }
+
+      if (explicitNuvio && nuvioEligible) {
+        unawaited(runNuvioLeg(selectedSource));
+      }
+
+      // A manually selected non-Nuvio source is the whole playback resolution.
+      if (selectedSource != null && !explicitNuvio) {
+        final attempt = await ask(selectedSource);
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        if (attempt != null) {
+          final event = await recordHit(attempt);
+          yield ProgressiveResolve(
+            match: event.match,
+            episodeUrl: event.episodeUrl,
+            streams: event.streams,
+            done: true,
+          );
+          return;
+        }
+      }
+
+      final remembered = selectedSource == null
+          ? _rememberedPlaybackSource(p.show, ordered)
+          : null;
+      final waveSource = selectedSource == null ? ordered : const <String>[];
+      for (final candidates in _candidateWaves(
+        waveSource,
+        firstAlone: remembered != null,
+      )) {
+        while (nuvioQueue.isNotEmpty) {
+          yield await recordHit(nuvioQueue.removeAt(0));
+        }
+        // Same bargain as [_resolve]: a wave already in flight cannot be
+        // recalled, so leaving stops the NEXT wave, not this one.
+        if (sweepNuvioToken.isCancelled) {
           throw const PlaybackAborted();
         }
-        while (cursor < wave.length && verdicts.containsKey(wave[cursor])) {
-          final id = wave[cursor++];
-          final attempt = verdicts[id];
-          if (attempt == null) continue;
-          yield await recordHit(attempt);
+
+        // The cheap, synchronous rules first — same pre-filter as [_resolve],
+        // so a skipped source never occupies a slot in the wave.
+        final wave = <String>[];
+        for (final sourceId in candidates) {
+          if (dead.contains(sourceId)) {
+            note(sourceId, SweepReason.streamsDead);
+            continue;
+          }
+          if (CfSolveNeeded.sourceFlagged(sourceId)) {
+            note(sourceId, SweepReason.cloudflare);
+            continue;
+          }
+          if (_health.isSkippable(sourceId)) {
+            note(sourceId, SweepReason.unhealthy);
+            continue;
+          }
+          // A source pinned to this title by hand is never skipped for an earlier
+          // timeout: they asked for it, so it gets tried (and may fail) each time.
+          if (sourceId != _matcher.pinnedSource(p.show) &&
+              _recentlyOverBudget(sourceId)) {
+            note(sourceId, SweepReason.cooldown);
+            continue;
+          }
+          wave.add(sourceId);
+        }
+        if (wave.isEmpty) continue;
+
+        // Asked at once, yielded in candidate order: every landing is parked by
+        // candidate id and the wave drains from the front, so a hit is yielded
+        // only once all higher-priority candidates in the wave have answered.
+        final pending = <String, Future<_Attempt?>>{
+          for (final id in wave) id: ask(id),
+        };
+        final verdicts = <String, _Attempt?>{};
+        var cursor = 0;
+        while (verdicts.length < pending.length) {
+          while (nuvioQueue.isNotEmpty) {
+            yield await recordHit(nuvioQueue.removeAt(0));
+          }
+          if (!nuvioDone) {
+            nuvioSignal ??= Completer<void>();
+          }
+          final signal = nuvioSignal;
+          final landed = await Future.any([
+            for (final entry in pending.entries)
+              if (!verdicts.containsKey(entry.key))
+                entry.value.then<({String id, _Attempt? attempt})?>(
+                  (a) => (id: entry.key, attempt: a),
+                ),
+            if (signal != null)
+              signal.future.then<({String id, _Attempt? attempt})?>(
+                (_) => null,
+              ),
+          ]);
+          if (landed != null) {
+            verdicts[landed.id] = landed.attempt;
+          } else {
+            nuvioSignal = null;
+          }
+          // Same post-wait check as [_resolve]: the wave races the abort
+          // signal, so a null here may mean the viewer left, not a miss.
+          if (sweepNuvioToken.isCancelled) {
+            throw const PlaybackAborted();
+          }
+          while (cursor < wave.length && verdicts.containsKey(wave[cursor])) {
+            final id = wave[cursor++];
+            final attempt = verdicts[id];
+            if (attempt == null) continue;
+            yield await recordHit(attempt);
+          }
+        }
+        while (nuvioQueue.isNotEmpty) {
+          yield await recordHit(nuvioQueue.removeAt(0));
+        }
+        // A remembered show needs only its own source's mirrors; polling still
+        // collects late links. A failed remembered source falls through normally.
+        if (firstHit != null &&
+            (stopAfterFirstWave ||
+                (remembered != null && candidates.singleOrNull == remembered))) {
+          break;
         }
       }
-      // A remembered show needs only its own source's mirrors; polling still
-      // collects late links. A failed remembered source falls through normally.
-      if (firstHit != null &&
-          (stopAfterFirstWave ||
-              (remembered != null && candidates.singleOrNull == remembered))) {
-        break;
-      }
-    }
 
-    final done = firstHit;
-    if (done == null) {
-      // Nothing answered — the same verdicts the full sweep reports, and
-      // the same short-lived memory so the next tap answers instantly.
-      final blocked = _matcher.cfBlockedUrl(p.show.kind);
-      if (blocked != null && !hadTitleMatch) {
-        debugPrint(
-          '[playback] resolveProgressive · CF blocked for kind=${p.show.kind} '
-          'url=$blocked',
-        );
+      // Drain remaining Nuvio scrapers when waves complete before Nuvio settles.
+      while (!nuvioDone || nuvioQueue.isNotEmpty) {
+        while (nuvioQueue.isNotEmpty) {
+          yield await recordHit(nuvioQueue.removeAt(0));
+          if (stopAfterFirstWave && firstHit != null) break;
+        }
+        if (stopAfterFirstWave && firstHit != null) break;
+        if (nuvioDone) break;
+        final waitSignal = nuvioSignal ??= Completer<void>();
+        await Future.any([waitSignal.future, abortFuture]);
+        nuvioSignal = null;
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
       }
-      _noSource[_winKey(zmEpisodeUrl, category)] = (
-        at: DateTime.now(),
-        hadTitleMatch: hadTitleMatch,
-      );
-      if (hadTitleMatch) {
-        throw EpisodeNotAvailable(
+
+      if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+      final done = firstHit;
+      if (done == null) {
+        // Nothing answered — the same verdicts the full sweep reports, and
+        // the same short-lived memory so the next tap answers instantly.
+        final blocked = _matcher.cfBlockedUrl(p.show.kind);
+        if (blocked != null && !hadTitleMatch) {
+          debugPrint(
+            '[playback] resolveProgressive · CF blocked for kind=${p.show.kind} '
+            'url=$blocked',
+          );
+        }
+        if (!_background && !nuvioEligible) {
+          _noSource[flightKey] = (
+            at: DateTime.now(),
+            hadTitleMatch: hadTitleMatch,
+          );
+        }
+        if (hadTitleMatch) {
+          throw EpisodeNotAvailable(
+            p.show,
+            p.episode,
+            hadTitleMatch: true,
+            outcomes: outcomes,
+            selectedSourceName: selectedSource == null
+                ? null
+                : _sources.displayName(selectedSource),
+          );
+        }
+        throw NoSourceMatch(
           p.show,
-          p.episode,
-          hadTitleMatch: true,
           outcomes: outcomes,
           selectedSourceName: selectedSource == null
               ? null
               : _sources.displayName(selectedSource),
         );
       }
-      throw NoSourceMatch(
-        p.show,
-        outcomes: outcomes,
-        selectedSourceName: selectedSource == null
-            ? null
-            : _sources.displayName(selectedSource),
+      // The full accumulation in candidate order — not the last hit alone.
+      // `match` is the recorded winner: the first genuine hit, i.e. what the
+      // full sweep would have returned.
+      yield ProgressiveResolve(
+        match: done.match,
+        episodeUrl: done.episodeUrl,
+        streams: [...acc],
+        done: true,
       );
+    } finally {
+      _activeSweeps.remove(sweepNuvioToken);
+      if (!sweepNuvioToken.isCancelled) sweepNuvioToken.cancel('sweep_closed');
     }
-    // The full accumulation in candidate order — not the last hit alone.
-    // `match` is the recorded winner: the first genuine hit, i.e. what the
-    // full sweep would have returned.
-    yield ProgressiveResolve(
-      match: done.match,
-      episodeUrl: done.episodeUrl,
-      streams: [...acc],
-      done: true,
-    );
   }
 
   Future<ResolvedPlayback> _resolve(
@@ -790,243 +1049,317 @@ class PlaybackResolver {
     String category = 'sub',
     bool Function(List<VideoSource> streams)? accept,
   }) async {
-    // Read FIRST, before any await. Taken after one and it reads whatever the
-    // abort already set, so the sweep it was meant to stop never sees a change
-    // and runs to the end — which is the bug, silently reintroduced.
-    final gen = _sweepGen;
-    // Derived ONCE per sweep, not per candidate: every `then` registers a
-    // listener on the completer, and one per candidate would pile up 37 of
-    // them each sweep on a signal that usually never fires.
-    final abortFuture = _abortSignal.future.then<_Attempt?>((_) => null);
     final p = ZmodeIds.parseEpisode(zmEpisodeUrl);
     if (p == null) {
       debugPrint('[playback] _resolve → ArgumentError: not a zm episode url');
       throw ArgumentError('not a metadata episode url: $zmEpisodeUrl');
     }
-    debugPrint(
-      '[playback] _resolve · url=$zmEpisodeUrl episode=${p.episode} '
-      'show=${p.show.kind}/${p.show.id} fast=$fast',
-    );
-    final t = await _titleLookup(p.show);
-    debugPrint(
-      '[playback] _resolve · titleLookup → "${t.title}" '
-      '(alt="${t.alt}" malId=${t.malId})',
-    );
-    // The source the viewer pinned to THIS title by hand — stronger than the
-    // mode-wide preference in [_chosenSources], and the only one that stops
-    // the sweep below.
-    final pinned = _matcher.pinnedSource(p.show);
-    final ordered = _orderedCandidates(p.show);
-    debugPrint(
-      '[playback] _resolve · ${ordered.length} ordered candidates '
-      '(${ordered.join(", ")})',
-    );
-    if (ordered.isEmpty) {
-      debugPrint('[playback] _resolve → NoSourceMatch (no candidates)');
-      throw NoSourceMatch(p.show);
-    }
+    final sweepNuvioToken = CancelToken();
+    if (accept == null) _activeSweeps[sweepNuvioToken] = zmEpisodeUrl;
+    final abortFuture = sweepNuvioToken.whenCancel.then<_Attempt?>((_) => null);
+    try {
+      debugPrint(
+        '[playback] _resolve · url=$zmEpisodeUrl episode=${p.episode} '
+        'show=${p.show.kind}/${p.show.id} fast=$fast',
+      );
+      final t = await Future.any([
+        _titleLookup(p.show),
+        abortFuture.then<Never>((_) => throw const PlaybackAborted()),
+      ]);
+      if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+      debugPrint(
+        '[playback] _resolve · titleLookup → "${t.title}" '
+        '(alt="${t.alt}" malId=${t.malId})',
+      );
+      // The source the viewer pinned to THIS title by hand — stronger than the
+      // mode-wide preference in [_chosenSources], and the only one that stops
+      // the sweep below.
+      final pinned = _matcher.pinnedSource(p.show);
+      final selected = _matcher.sourceForTitle(p.show);
+      if (_background && selected != null && _isNuvioId(selected)) {
+        throw NoSourceMatch(p.show);
+      }
+      final dead =
+          _unplayable[_winKey(zmEpisodeUrl, category)] ?? const <String>{};
+      // Native playback can ask for recovery after a non-Nuvio source
+      // actually supplied dead links. A pinned plugin stays source-specific.
+      final ordered = [
+        if (pinned != null && !_isNuvioId(pinned) && !dead.contains(pinned))
+          pinned
+        else if (selected != null && _isNuvioId(selected))
+          selected
+        else
+          ..._orderedCandidates(p.show),
+      ];
+      final explicitNuvio = selected != null && _isNuvioId(selected);
+      final nuvioEligible =
+          explicitNuvio && _canTryNuvio(p.show) && !dead.contains(selected);
+      debugPrint(
+        '[playback] _resolve · ${ordered.length} ordered candidates '
+        '(${ordered.join(", ")}), nuvio=$nuvioEligible',
+      );
+      if ((selected == null && ordered.isEmpty) ||
+          (explicitNuvio && !nuvioEligible)) {
+        debugPrint('[playback] _resolve → NoSourceMatch (no candidates)');
+        throw NoSourceMatch(
+          p.show,
+          selectedSourceName: selected == null
+              ? null
+              : _sources.displayName(selected),
+        );
+      }
 
-    final chosen = _chosenSources(p.show);
-    final dead =
-        _unplayable[_winKey(zmEpisodeUrl, category)] ?? const <String>{};
-    final outcomes = <SweepOutcome>[];
-    void note(String sourceId, SweepReason reason) => outcomes.add((
-      sourceId: sourceId,
-      name: _sources.displayName(sourceId),
-      reason: reason,
-    ));
+      final chosen = _chosenSources(p.show);
+      final outcomes = <SweepOutcome>[];
+      void note(String sourceId, SweepReason reason) => outcomes.add((
+        sourceId: sourceId,
+        name: _sources.displayName(sourceId),
+        reason: reason,
+      ));
 
-    var hadTitleMatch = false;
+      var hadTitleMatch = false;
+      Future<NuvioTmdbQuery?>? sharedNuvioQuery;
+      Future<NuvioTmdbQuery?> memoizedNuvioQuery() =>
+          sharedNuvioQuery ??= _resolveNuvioQuery(p.show, p.episode);
 
-    // One candidate, start to finish. Lifted out of the loop VERBATIM so the
-    // sweep can run several at once without the per-source rules changing: the
-    // try/catch is still per candidate, so one source throwing ("no sources in
-    // response") or hanging cannot kill the others.
-    Future<_Attempt?> ask(String sourceId) async {
-      debugPrint('[playback] _resolve · trying $sourceId');
-      _Attempt? attempt;
-      final budget = _budgetFor(sourceId, chosen);
-      try {
-        final call = runZoned(
-          () => _tryCandidate(
-            p,
-            sourceId,
-            t,
-            fast: fast,
-            category: category,
-            onTitleMatch: () => hadTitleMatch = true,
-            onMiss: (reason) => note(sourceId, reason),
-          ),
-          zoneValues: {patientLinksKey: chosen.contains(sourceId)},
-        ).timeout(budget);
-        if (accept == null) {
-          // Stop WAITING when the viewer leaves. The request underneath is not
-          // cancellable, so it finishes in the background and its answer is
-          // dropped — exactly what already happens to an over-budget one.
-          attempt = await Future.any<_Attempt?>([call, abortFuture]);
-          // The loser still completes. Swallow it, or the TimeoutException
-          // nobody is waiting for surfaces as an unhandled async error.
-          if (attempt == null) {
-            unawaited(call.then<void>((_) {}, onError: (_) {}));
+      // One candidate, start to finish. Lifted out of the loop VERBATIM so the
+      // sweep can run several at once without the per-source rules changing: the
+      // try/catch is still per candidate, so one source throwing ("no sources in
+      // response") or hanging cannot kill the others.
+      Future<_Attempt?> ask(String sourceId) async {
+        debugPrint('[playback] _resolve · trying $sourceId');
+        _Attempt? attempt;
+        final budget = _budgetFor(sourceId, chosen);
+        try {
+          final call = runZoned(
+            () => _tryCandidate(
+              p,
+              sourceId,
+              t,
+              fast: fast,
+              category: category,
+              onTitleMatch: () => hadTitleMatch = true,
+              onMiss: (reason) => note(sourceId, reason),
+            ),
+            zoneValues: {patientLinksKey: chosen.contains(sourceId)},
+          ).timeout(budget);
+          if (accept == null) {
+            attempt = await Future.any<_Attempt?>([call, abortFuture]);
+            if (attempt == null) {
+              unawaited(call.then<void>((_) {}, onError: (_) {}));
+            }
+          } else {
+            attempt = await call;
           }
-        } else {
-          // A filtered sweep (downloading) is nobody's foreground wait, and
-          // abortSweeps deliberately leaves it alone — see its doc. Closing
-          // the player must not cancel a download.
-          attempt = await call;
-        }
-      } on TimeoutException {
-        _overBudget[sourceId] = DateTime.now();
-        note(sourceId, SweepReason.timedOut);
-        debugPrint(
-          '[playback] _resolve · $sourceId → over ${budget.inSeconds}s '
-          'budget, skipping it for ${overBudgetCooldown.inMinutes}m',
-        );
-      } catch (e) {
-        note(sourceId, SweepReason.failed);
-        debugPrint(
-          '[playback] _resolve · $sourceId → error during resolution: $e',
-        );
-      }
-      return attempt;
-    }
-
-    // Walked in WAVES rather than one at a time. A sweep that finds nothing
-    // used to be the sum of every candidate's wait; now it is the sum of each
-    // wave's slowest member, which is what a failing Play tap actually costs.
-    //
-    // Deliberately small. The sweep stops at the first source that answers, so
-    // a wave of ten would fire ten requests where one would have done on every
-    // title that works — paying on the common case to speed up the rare one.
-    // Three is enough to cut the wait meaningfully and small enough that the
-    // waste is a rounding error.
-    //
-    // Results are read back in CANDIDATE order, never completion order: the
-    // list is the viewer's own priority, and letting whichever source answers
-    // first win would quietly replace their ordering with a race.
-    final remembered = accept == null
-        ? _rememberedPlaybackSource(p.show, ordered)
-        : null;
-    outer:
-    for (final candidates in _candidateWaves(
-      ordered,
-      firstAlone: remembered != null,
-    )) {
-      // Once per wave rather than once per candidate. A wave already in flight
-      // cannot be recalled — the requests underneath are not cancellable — so
-      // leaving stops the NEXT wave, not this one. That is the same bargain as
-      // before, just measured in threes.
-      if (accept == null && gen != _sweepGen) {
-        debugPrint(
-          '[playback] _resolve · abandoned before source wave — '
-          'the viewer left',
-        );
-        throw const PlaybackAborted();
-      }
-
-      // The cheap, synchronous rules first, so a skipped source never occupies
-      // a slot in the wave. Each still notes its own reason, and still only
-      // for candidates the sweep actually reached — pre-filtering the whole
-      // list would report sources it never got to.
-      final wave = <String>[];
-      for (final sourceId in candidates) {
-        // Asked already this episode, and its links would not play. Handing
-        // them back a second time is how "every source failed (tried 1)"
-        // happened with twenty more sources sitting untouched.
-        if (dead.contains(sourceId)) {
+        } on TimeoutException {
+          _overBudget[sourceId] = DateTime.now();
           debugPrint(
-            '[playback] _resolve · skip $sourceId (its links did not play)',
+            '[playback] _resolve · $sourceId → over ${budget.inSeconds}s '
+            'budget, skipping it for ${overBudgetCooldown.inMinutes}m',
           );
-          note(sourceId, SweepReason.streamsDead);
-          continue;
-        }
-        if (CfSolveNeeded.sourceFlagged(sourceId)) {
-          debugPrint('[playback] _resolve · skip $sourceId (CF blocked)');
-          note(sourceId, SweepReason.cloudflare);
-          continue;
-        }
-        if (_health.isSkippable(sourceId)) {
-          debugPrint('[playback] _resolve · skip $sourceId (unhealthy)');
-          note(sourceId, SweepReason.unhealthy);
-          continue;
-        }
-        // A source pinned to this title by hand is never skipped for an earlier
-        // timeout: they asked for it, so it gets tried (and may fail) each time.
-        if (sourceId != _matcher.pinnedSource(p.show) &&
-            _recentlyOverBudget(sourceId)) {
+          note(sourceId, SweepReason.timedOut);
+        } catch (e) {
+          note(sourceId, SweepReason.failed);
           debugPrint(
-            '[playback] _resolve · skip $sourceId (over budget recently)',
+            '[playback] _resolve · $sourceId → error during resolution: $e',
           );
-          note(sourceId, SweepReason.cooldown);
-          continue;
         }
-        wave.add(sourceId);
-      }
-      if (wave.isEmpty) continue;
-
-      // `ask` never throws — every failure inside it is caught and returns
-      // null — so one bad source in a wave cannot take the others down.
-      final answers = await Future.wait([for (final id in wave) ask(id)]);
-
-      // Again on the way out, not only on the way in. Every candidate in the
-      // wave races the abort signal and comes back null the moment it fires,
-      // so the wave itself ends promptly — but if this was the LAST wave the
-      // loop would then fall through to the bottom and report "nothing has
-      // this episode", which is not what happened. The viewer left.
-      if (accept == null && gen != _sweepGen) {
-        debugPrint(
-          '[playback] _resolve · abandoned mid source wave — '
-          'the viewer left',
-        );
-        throw const PlaybackAborted();
+        return attempt;
       }
 
-      for (var i = 0; i < wave.length; i++) {
-        final sourceId = wave[i];
-        final attempt = answers[i];
-        if (attempt == null) {
-          // A source the viewer PICKED by hand is not a candidate among others.
-          // Walking past it to whatever answers next meant pinning AnimePahe and
-          // silently getting Netflix 25 seconds later — the substitution was
-          // never mentioned, so it read as the pin being ignored. Stop here and
-          // let the failure say what happened to the source they chose.
-          //
-          // Playback only (accept == null): a download sweep is looking for a
-          // file any source can provide, not honouring a viewing choice. And
-          // only when it FAILED — a pin that answers still hands off to the
-          // player's own dead-link failover, which is a different question.
-          // gen check first: the viewer LEAVING is not the pin failing, and the
-          // top of the loop still has to throw PlaybackAborted for it.
-          if (accept == null && sourceId == pinned && gen == _sweepGen) {
-            debugPrint(
-              '[playback] _resolve · $sourceId was pinned by hand and did not '
-              'answer — not substituting another source',
-            );
-            // The whole sweep, not just this wave: the point is that no OTHER
-            // source gets substituted, and the rest of the wave is other
-            // sources. Their answers are discarded with the loop.
-            break outer;
+      Future<_Attempt?> runDirectNuvio(String targetSourceId) async {
+        final token = sweepNuvioToken;
+        try {
+          final nuvio = _effectiveNuvio;
+          final query = await memoizedNuvioQuery();
+          if (nuvio == null ||
+              query == null ||
+              token.isCancelled ||
+              !_isNuvioTargetEnabled(nuvio, targetSourceId)) {
+            return null;
           }
-          continue;
-        }
-
-        // The caller can require more than "has streams". Downloading does: a
-        // source can play perfectly and still hand back only DASH manifests,
-        // which never become a file. Asking here keeps it to ONE sweep that
-        // walks every candidate — the alternative was re-running the whole
-        // sweep per rejected source, which is quadratic and froze the app.
-        if (accept != null && !accept(attempt.streams)) {
-          debugPrint(
-            '[playback] _resolve · ${attempt.match.sourceId} answered but the '
-            'caller rejected its streams — next candidate',
+          final uid = _nuvioScraperUid(targetSourceId);
+          final repoId = _nuvioRepoId(targetSourceId);
+          final ref = NuvioProvider.buildNuvioEpisodeRef(
+            tmdbId: query.tmdbId,
+            mediaType: query.mediaType,
+            season: query.season,
+            episode: query.episode,
           );
-          continue;
+          final streams = await nuvio.fetchStreamsForTmdb(
+            query,
+            stopAfterFirstStreams: accept == null && fast,
+            cancelToken: token,
+            specificScraperUid: uid,
+            specificRepoId: repoId,
+          );
+          if (streams.isEmpty || token.isCancelled) return null;
+          return _Attempt(
+            match: SourceMatch(
+              sourceId: targetSourceId,
+              showUrl: ref,
+              showId: query.tmdbId,
+              showTitle: t.title,
+              pinned: pinned == targetSourceId,
+            ),
+            episodeUrl: ref,
+            streams: streams,
+          );
+        } catch (_) {
+          return null;
         }
+      }
 
-        // A filtered sweep answers a narrower question, so it must not become
-        // the remembered winner: playback would inherit a source picked for
-        // being downloadable rather than for playing well.
+      Future<ResolvedPlayback?> acceptNuvio(_Attempt? nuvioAttempt) async {
+        if (nuvioAttempt == null) return null;
+        if (accept != null && !accept(nuvioAttempt.streams)) return null;
         if (accept != null) {
+          return ResolvedPlayback(
+            match: nuvioAttempt.match,
+            episodeUrl: nuvioAttempt.episodeUrl,
+            streams: nuvioAttempt.streams,
+            show: p.show,
+            episode: p.episode,
+          );
+        }
+        _winners[_winKey(zmEpisodeUrl, category)] = (
+          episodeUrl: nuvioAttempt.episodeUrl,
+          sourceId: nuvioAttempt.match.sourceId,
+          match: nuvioAttempt.match,
+        );
+        return ResolvedPlayback(
+          match: nuvioAttempt.match,
+          episodeUrl: nuvioAttempt.episodeUrl,
+          streams: nuvioAttempt.streams,
+          show: p.show,
+          episode: p.episode,
+        );
+      }
+
+      if (explicitNuvio) {
+        final future = runDirectNuvio(selected);
+        final attempt = accept == null
+            ? await Future.any<_Attempt?>([future, abortFuture])
+            : await future;
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        final resolvedNuvio = await acceptNuvio(attempt);
+        if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+        if (resolvedNuvio != null) return resolvedNuvio;
+        throw NoSourceMatch(
+          p.show,
+          outcomes: outcomes,
+          selectedSourceName: _sources.displayName(selected),
+        );
+      }
+
+      final remembered = (accept == null && selected == null)
+          ? _rememberedPlaybackSource(p.show, ordered)
+          : null;
+      final waveSource = selected == null
+          ? ordered
+          : ordered.where((id) => !_isNuvioId(id)).toList();
+      outer:
+      for (final candidates in _candidateWaves(
+        waveSource,
+        firstAlone: remembered != null,
+      )) {
+        if (sweepNuvioToken.isCancelled) {
+          debugPrint(
+            '[playback] _resolve · abandoned before source wave — '
+            'the viewer left',
+          );
+          throw const PlaybackAborted();
+        }
+
+        final wave = <String>[];
+        for (final sourceId in candidates) {
+          if (dead.contains(sourceId)) {
+            debugPrint(
+              '[playback] _resolve · skip $sourceId (its links did not play)',
+            );
+            note(sourceId, SweepReason.streamsDead);
+            continue;
+          }
+          if (CfSolveNeeded.sourceFlagged(sourceId)) {
+            debugPrint('[playback] _resolve · skip $sourceId (CF blocked)');
+            note(sourceId, SweepReason.cloudflare);
+            continue;
+          }
+          if (_health.isSkippable(sourceId)) {
+            debugPrint('[playback] _resolve · skip $sourceId (unhealthy)');
+            note(sourceId, SweepReason.unhealthy);
+            continue;
+          }
+          if (sourceId != _matcher.pinnedSource(p.show) &&
+              _recentlyOverBudget(sourceId)) {
+            debugPrint(
+              '[playback] _resolve · skip $sourceId (over budget recently)',
+            );
+            note(sourceId, SweepReason.cooldown);
+            continue;
+          }
+          wave.add(sourceId);
+        }
+        if (wave.isEmpty) continue;
+
+        final answers = await Future.wait([for (final id in wave) ask(id)]);
+
+        if (sweepNuvioToken.isCancelled) {
+          debugPrint(
+            '[playback] _resolve · abandoned mid source wave — '
+            'the viewer left',
+          );
+          throw const PlaybackAborted();
+        }
+
+        for (var i = 0; i < wave.length; i++) {
+          final sourceId = wave[i];
+          final attempt = answers[i];
+          if (attempt == null) {
+            if (accept == null && sourceId == pinned) {
+              debugPrint(
+                '[playback] _resolve · $sourceId was pinned by hand and did not '
+                'answer — not substituting another source',
+              );
+              break outer;
+            }
+            continue;
+          }
+
+          if (accept != null && !accept(attempt.streams)) {
+            debugPrint(
+              '[playback] _resolve · ${attempt.match.sourceId} answered but the '
+              'caller rejected its streams — next candidate',
+            );
+            continue;
+          }
+
+          if (accept != null) {
+            return ResolvedPlayback(
+              match: attempt.match,
+              episodeUrl: attempt.episodeUrl,
+              streams: attempt.streams,
+              show: p.show,
+              episode: p.episode,
+            );
+          }
+
+          if (!_background) {
+            _winners[_winKey(zmEpisodeUrl, category)] = (
+              episodeUrl: attempt.episodeUrl,
+              sourceId: attempt.match.sourceId,
+              match: attempt.match,
+            );
+            if (!attempt.match.pinned) {
+              await _store.rememberLastPlayed(p.show, attempt.match.sourceId);
+              await _scores?.bump(attempt.match.sourceId);
+            }
+          }
+          if (sweepNuvioToken.isCancelled) throw const PlaybackAborted();
+          debugPrint(
+            '[playback] $zmEpisodeUrl -> ${attempt.match.sourceId} '
+            '(${attempt.streams.length} streams)',
+          );
           return ResolvedPlayback(
             match: attempt.match,
             episodeUrl: attempt.episodeUrl,
@@ -1035,70 +1368,43 @@ class PlaybackResolver {
             episode: p.episode,
           );
         }
+      }
 
-        // Written here rather than inside _tryCandidate so an abandoned
-        // (timed-out) candidate that finishes later can never overwrite the
-        // winner of the source we actually settled on.
-        _winners[_winKey(zmEpisodeUrl, category)] = (
-          episodeUrl: attempt.episodeUrl,
-          sourceId: attempt.match.sourceId,
-          match: attempt.match,
-        );
-        // Per-title only — remembered for THIS show's own re-ranking (see
-        // `_orderedCandidates`). This must never write the kind-wide
-        // `ZSourcePrefs` default: that's an explicit, rare user choice (the
-        // "source went quiet" recovery picker), and a single successful
-        // Auto Resolve play silently promoting itself to play EVERY title of
-        // the kind is exactly the bug this design fixes.
-        if (!attempt.match.pinned) {
-          await _store.rememberLastPlayed(p.show, attempt.match.sourceId);
-          await _scores?.bump(attempt.match.sourceId);
-        }
+      final blocked = _matcher.cfBlockedUrl(p.show.kind);
+      if (blocked != null && !hadTitleMatch) {
         debugPrint(
-          '[playback] $zmEpisodeUrl -> ${attempt.match.sourceId} '
-          '(${attempt.streams.length} streams)',
-        );
-        return ResolvedPlayback(
-          match: attempt.match,
-          episodeUrl: attempt.episodeUrl,
-          streams: attempt.streams,
-          show: p.show,
-          episode: p.episode,
+          '[playback] _resolve · CF blocked for kind=${p.show.kind} '
+          'url=$blocked',
         );
       }
-    }
 
-    final blocked = _matcher.cfBlockedUrl(p.show.kind);
-    if (blocked != null && !hadTitleMatch) {
+      if (!_background && !nuvioEligible) {
+        _noSource[_winKey(zmEpisodeUrl, category)] = (
+          at: DateTime.now(),
+          hadTitleMatch: hadTitleMatch,
+        );
+      }
+      if (hadTitleMatch) {
+        debugPrint(
+          '[playback] _resolve → EpisodeNotAvailable '
+          '(hadTitleMatch=true, episode=${p.episode})',
+        );
+        throw EpisodeNotAvailable(
+          p.show,
+          p.episode,
+          hadTitleMatch: true,
+          outcomes: outcomes,
+        );
+      }
       debugPrint(
-        '[playback] _resolve · CF blocked for kind=${p.show.kind} '
-        'url=$blocked',
+        '[playback] _resolve → NoSourceMatch · '
+        '${sweepFailureDetail(outcomes) ?? "every source answered"}',
       );
-      // Let CloudflareRequiredException propagate from SourceRepository if thrown;
-      // cfBlockedUrl covers suppressed searches.
+      throw NoSourceMatch(p.show, outcomes: outcomes);
+    } finally {
+      _activeSweeps.remove(sweepNuvioToken);
+      if (!sweepNuvioToken.isCancelled) sweepNuvioToken.cancel('sweep_closed');
     }
-
-    _noSource[_winKey(zmEpisodeUrl, category)] = (
-      at: DateTime.now(),
-      hadTitleMatch: hadTitleMatch,
-    );
-    if (hadTitleMatch) {
-      debugPrint(
-        '[playback] _resolve → EpisodeNotAvailable '
-        '(hadTitleMatch=true, episode=${p.episode})',
-      );
-      throw EpisodeNotAvailable(
-        p.show,
-        p.episode,
-        hadTitleMatch: true,
-        outcomes: outcomes,
-      );
-    }
-    debugPrint(
-      '[playback] _resolve → NoSourceMatch · '
-      '${sweepFailureDetail(outcomes) ?? "every source answered"}',
-    );
-    throw NoSourceMatch(p.show, outcomes: outcomes);
   }
 
   /// Returns streams for [zmEpisodeUrl], sweeping sources when needed.
@@ -1114,8 +1420,24 @@ class PlaybackResolver {
     bool fast = false,
     String category = 'sub',
   }) async {
-    final hit = _winners[_winKey(zmEpisodeUrl, category)];
+    final winKey = _winKey(zmEpisodeUrl, category);
+    var hit = _winners[winKey];
+    if (hit != null && _isNuvioId(hit.sourceId)) {
+      final show = ZmodeIds.parseEpisode(zmEpisodeUrl)?.show;
+      if (_background || show == null || _matcher.sourceForTitle(show) != hit.sourceId) {
+        hit = null;
+      }
+    }
+    if (hit != null &&
+        _isNuvioId(hit.sourceId) &&
+        !_sources.hasSource(hit.sourceId)) {
+      _winners.remove(winKey);
+      hit = null;
+    }
     if (hit != null) {
+      if (_isNuvioId(hit.sourceId)) {
+        return sourcesFrom(zmEpisodeUrl, hit.sourceId, fast: fast, category: category);
+      }
       return _sources.sources(
         hit.episodeUrl,
         sourceId: hit.sourceId,
@@ -1134,13 +1456,20 @@ class PlaybackResolver {
     String category = 'sub',
   }) async {
     final key = _winKey(zmEpisodeUrl, category);
-    var winner = _winners[key];
+    final live = _nuvioLive[key];
+    final winner = _winners[key];
     if (winner == null) {
-      await resolveForPlayback(zmEpisodeUrl, category: category);
-      winner = _winners[key];
+      return (sources: const <VideoSource>[], done: live?.done ?? true);
     }
-    if (winner == null) {
+    final nuvio = _effectiveNuvio;
+    if (_isNuvioId(winner.sourceId) &&
+        (nuvio == null || !_isNuvioTargetEnabled(nuvio, winner.sourceId))) {
+      _winners.remove(key);
+      _nuvioLive.remove(key);
       return (sources: const <VideoSource>[], done: true);
+    }
+    if (_isNuvioId(winner.sourceId) && live != null) {
+      return (sources: List<VideoSource>.of(live.streams), done: live.done);
     }
     return _sources.polledSources(winner.episodeUrl, sourceId: winner.sourceId);
   }
@@ -1166,6 +1495,7 @@ class PlaybackResolver {
     // BOTH maps, independently. A sweep that found nothing leaves a _noSource
     // entry and no winner at all, so walking _winners alone would clear
     // nothing and Retry would keep answering from the remembered no.
+    _cancelEpisodeSweeps(mine);
     final winners = _winners.keys.where(mine).toList();
     final misses = _noSource.keys.where(mine).toList();
     for (final k in winners) {
@@ -1177,6 +1507,9 @@ class PlaybackResolver {
     for (final k in _unplayable.keys.where(mine).toList()) {
       _unplayable.remove(k);
     }
+    for (final k in _nuvioLive.keys.where(mine).toList()) {
+      _nuvioLive.remove(k);
+    }
     final clearedBudget = _overBudget.isNotEmpty;
     if (clearedBudget) _overBudget.clear();
     if (winners.isNotEmpty || misses.isNotEmpty || clearedBudget) {
@@ -1185,6 +1518,18 @@ class PlaybackResolver {
         '(${winners.length} winner(s), ${misses.length} miss(es)'
         '${clearedBudget ? ', over-budget cleared' : ''})',
       );
+    }
+  }
+
+  void _cancelEpisodeSweeps(bool Function(String) matches) {
+    _inFlight.removeWhere((key, _) => matches(key));
+    _inFlightSourcesFrom.removeWhere(
+      (key, _) => key.endsWith('|true') && matches(key),
+    );
+    for (final entry in _activeSweeps.entries.toList()) {
+      if (matches(entry.value) && !entry.key.isCancelled) {
+        entry.key.cancel('invalidated');
+      }
     }
   }
 
@@ -1213,9 +1558,8 @@ class PlaybackResolver {
     for (final k in misses) {
       _noSource.remove(k);
     }
-    for (final k in flights) {
-      _inFlight.remove(k);
-    }
+    _cancelEpisodeSweeps((key) => key.startsWith(prefix));
+    _nuvioLive.removeWhere((key, _) => key.startsWith(prefix));
     // Source switch / CF solve — same "try again" intent as an episode tap.
     final clearedBudget = _overBudget.isNotEmpty;
     if (clearedBudget) _overBudget.clear();
@@ -1256,7 +1600,7 @@ class PlaybackResolver {
     final p = ZmodeIds.parseEpisode(zmEpisodeUrl);
     if (p == null) return const [];
     return [
-      for (final id in _orderedCandidates(p.show))
+      for (final id in _orderedCandidates(p.show, includeNuvio: true))
         (id: id, name: _sources.displayName(id)),
     ];
   }
@@ -1298,6 +1642,7 @@ class PlaybackResolver {
       final t = await _titleLookup(p.show);
       final all = _orderedCandidates(
         p.show,
+        includeNuvio: true,
       ).where((id) => !skip.contains(id)).toList();
       debugPrint(
         '[probe] ── pass start · ${all.length} to ask · '
@@ -1341,7 +1686,9 @@ class PlaybackResolver {
           ).timeout(probeBudget);
           how = srcEp != null ? 'HAS' : 'no';
         } on TimeoutException {
-          _overBudget[sourceId] = DateTime.now();
+          if (!sourceId.startsWith(nuvioRepoPrefix)) {
+            _overBudget[sourceId] = DateTime.now();
+          }
           how = 'timeout';
         } catch (e) {
           how = 'error: $e';
@@ -1445,16 +1792,72 @@ class PlaybackResolver {
   /// empty list when that source doesn't have it, rather than quietly
   /// substituting another — a download from a source you didn't choose is the
   /// bug, not the fallback.
+  final Map<String, Future<List<VideoSource>>> _inFlightSourcesFrom = {};
+
   Future<List<VideoSource>> sourcesFrom(
     String zmEpisodeUrl,
     String sourceId, {
     bool fast = false,
     String category = 'sub',
+  }) {
+    if (_background && _isNuvioId(sourceId)) return Future.value(const []);
+    final flightKey = '$zmEpisodeUrl|$sourceId|$category|${currentProviderLane().name}|$fast';
+    final existing = _inFlightSourcesFrom[flightKey];
+    if (existing != null) return existing;
+    final token = fast ? CancelToken() : null;
+    if (token != null) _activeSweeps[token] = zmEpisodeUrl;
+    late final Future<List<VideoSource>> future;
+    final lookup = _sourcesFromImpl(
+      zmEpisodeUrl,
+      sourceId,
+      fast: fast,
+      category: category,
+      cancelToken: token,
+    );
+    future = (token == null
+            ? lookup
+            : Future.any([
+                lookup,
+                token.whenCancel.then((_) => const <VideoSource>[]),
+              ]))
+        .whenComplete(() {
+          if (token != null) _activeSweeps.remove(token);
+          if (identical(_inFlightSourcesFrom[flightKey], future)) {
+            _inFlightSourcesFrom.remove(flightKey);
+          }
+        });
+    _inFlightSourcesFrom[flightKey] = future;
+    return future;
+  }
+
+  Future<List<VideoSource>> _sourcesFromImpl(
+    String zmEpisodeUrl,
+    String sourceId, {
+    bool fast = false,
+    String category = 'sub',
+    CancelToken? cancelToken,
   }) async {
     final p = ZmodeIds.parseEpisode(zmEpisodeUrl);
     if (p == null) return const [];
+    if (_isNuvioId(sourceId)) {
+      final nuvio = _effectiveNuvio;
+      if (nuvio == null || !_isNuvioTargetEnabled(nuvio, sourceId)) {
+        return const [];
+      }
+      final query = await _resolveNuvioQuery(p.show, p.episode);
+      if (query == null || (cancelToken?.isCancelled ?? false)) return const [];
+      return nuvio.fetchStreamsForTmdb(
+        query,
+        stopAfterFirstStreams: fast,
+        cancelToken: cancelToken,
+        specificScraperUid: _nuvioScraperUid(sourceId),
+        specificRepoId: _nuvioRepoId(sourceId),
+      );
+    }
     final t = await _titleLookup(p.show);
+    if (cancelToken?.isCancelled ?? false) return const [];
     final (match, ep) = await _hasEpisode(p, sourceId, t, category: category);
+    if (cancelToken?.isCancelled ?? false) return const [];
     if (match == null || ep == null) {
       debugPrint('[playback] sourcesFrom · $sourceId has no ep ${p.episode}');
       return const [];
@@ -1503,12 +1906,45 @@ class PlaybackResolver {
   /// working server — but that is the failure the player already handles with
   /// failover and an honest message, and it is worth trading for a list that
   /// answers in well under a second per source.
+  Future<({SourceMatch? match, Episode? ep})> _probeNuvioEpisode(
+    ({ZCanonical show, int episode}) p,
+    String sourceId,
+    ({String title, String? alt, int? malId}) t,
+  ) async {
+    final nuvio = _effectiveNuvio;
+    if (nuvio == null || !_isNuvioTargetEnabled(nuvio, sourceId)) {
+      return (match: null, ep: null);
+    }
+    final query = await _resolveNuvioQuery(p.show, p.episode);
+    if (query == null) return (match: null, ep: null);
+    final ref = NuvioProvider.buildNuvioEpisodeRef(
+      tmdbId: query.tmdbId,
+      mediaType: query.mediaType,
+      season: query.season,
+      episode: query.episode,
+    );
+    return (
+      match: SourceMatch(
+        sourceId: sourceId,
+        showUrl: ref,
+        showId: query.tmdbId,
+        showTitle: t.title,
+        pinned: false,
+      ),
+      ep: Episode(id: '${p.episode}', title: t.title, url: ref),
+    );
+  }
+
   Future<(SourceMatch?, Episode?)> _hasEpisode(
     ({ZCanonical show, int episode}) p,
     String sourceId,
     ({String title, String? alt, int? malId}) t, {
     String category = 'sub',
   }) async {
+    if (_isNuvioId(sourceId)) {
+      final probed = await _probeNuvioEpisode(p, sourceId, t);
+      return (probed.match, probed.ep);
+    }
     final match = await _matcher.matchOn(
       p.show,
       sourceId,
@@ -1609,6 +2045,7 @@ class PlaybackResolver {
     }
     final last = _store.lastPlayed(c);
     if (last == null || ordered.first != last) return null;
+    if (_isNuvioId(last)) return last;
     final match = _store.get(c, last);
     return match != null && match.showUrl.isNotEmpty ? last : null;
   }
@@ -1628,11 +2065,17 @@ class PlaybackResolver {
     }
   }
 
-  List<String> _orderedCandidates(ZCanonical c) {
+  List<String> _orderedCandidates(
+    ZCanonical c, {
+    bool includeNuvio = false,
+  }) {
     final all = _candidates(c.kind);
     if (all.isEmpty) return const [];
 
-    final ids = all.map((s) => s.id).toList();
+    final ids = [
+      for (final source in all)
+        if (!_isNuvioId(source.id) || (includeNuvio && !_background)) source.id,
+    ];
     final pinned = _matcher.pinnedSource(c);
     final last = _store.lastPlayed(c);
     final preferred = _prefs.get(c.kind);

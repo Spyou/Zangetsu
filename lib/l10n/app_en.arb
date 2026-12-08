@@ -3416,5 +3416,121 @@
 	},
 	"seekbarStyle": "Seekbar style",
 	"seekbarStyleWavy": "Wavy",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"nuvioPlugins": "Nuvio Plugins",
+	"nuvioPluginsDesc": "JS stream plugins from manifest repositories",
+	"nuvioScraperCount": "{enabled} / {total} active",
+	"@nuvioScraperCount": {
+		"placeholders": {
+			"enabled": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioGlobalToggle": "Enable Nuvio Plugins",
+	"nuvioGlobalToggleSubtitle": "Allow enabled JS scrapers during stream lookup",
+	"nuvioAddRepoHint": "https://…/manifest.json",
+	"nuvioManifestUrlLabel": "Manifest URL",
+	"nuvioRepoEmpty": "No Nuvio repositories added yet.",
+	"nuvioRepoRefreshFailed": "Refresh failed: {error}",
+	"@nuvioRepoRefreshFailed": {
+		"placeholders": {
+			"error": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioRepoRefreshed": "Repository refreshed",
+	"nuvioRepoAdded": "Repository added",
+	"nuvioConfirmRemoveRepo": "Remove \"{name}\" and all of its scrapers?",
+	"@nuvioConfirmRemoveRepo": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioTestPlugin": "Test plugin",
+	"nuvioTesterTitle": "Plugin Tester",
+	"nuvioSourceModeInstalled": "Installed scraper",
+	"nuvioSourceModeDirectUrl": "Direct .js URL",
+	"nuvioSelectScraper": "Select scraper",
+	"nuvioScriptUrlLabel": "Script URL (.js)",
+	"nuvioTmdbIdLabel": "TMDB ID",
+	"nuvioMediaTypeTv": "TV Series",
+	"nuvioEpisodeLabel": "Episode",
+	"nuvioRunTest": "Run test",
+	"nuvioRunningTest": "Running…",
+	"nuvioStreamsSummary": "{count} stream(s) · {ms} ms",
+	"@nuvioStreamsSummary": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			},
+			"ms": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioNoStreamsReturned": "No streams returned",
+	"nuvioConsoleLogs": "Console logs ({count})",
+	"@nuvioConsoleLogs": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioNoConsoleLogs": "No console output",
+	"nuvioHeadersLabel": "Headers: {headers}",
+	"@nuvioHeadersLabel": {
+		"placeholders": {
+			"headers": {
+				"type": "String"
+			}
+		}
+	},
+	"nuvioQualityUnknown": "Auto",
+	"nuvioTimedOut": "Timed out",
+	"nuvioBetaBadge": "BETA",
+	"nuvioGroupByRepoToggle": "Group Plugins by Repository",
+	"nuvioGroupByRepoSubtitle": "Group plugins by repository in Source Picker and Stremio Mode",
+	"nuvioStremioModeToggle": "Enable in Stremio Mode",
+	"nuvioStremioModeSubtitle": "Include enabled Nuvio plugins when fetching Stremio Mode links",
+	"nuvioRepoPluginCount": "{count} enabled",
+	"@nuvioRepoPluginCount": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"nuvioSettingsLabel": "PLUGIN SETTINGS",
+	"nuvioReposLabel": "REPOSITORIES",
+	"nuvioStatRepos": "Repos",
+	"nuvioStatActive": "Active",
+	"nuvioStatPlugins": "Plugins",
+	"nuvioConcurrencyToggle": "Max Concurrent Plugins",
+	"nuvioConcurrencySubtitle": "Limit how many Nuvio plugins run simultaneously",
+	"nuvioConcurrencyDecrease": "Decrease max concurrent plugins",
+	"nuvioConcurrencyIncrease": "Increase max concurrent plugins",
+	"nuvioPluginSettings": "Plugin settings",
+	"nuvioInvalidNumber": "Enter a valid number",
+	"nuvioLoadMore": "Load more",
+	"nuvioExpandRepo": "Expand repository",
+	"nuvioCollapseRepo": "Collapse repository",
+	"nuvioRepoEnabledCount": "{enabled}/{total} enabled",
+	"@nuvioRepoEnabledCount": {
+		"placeholders": {
+			"enabled": {
+				"type": "int"
+			},
+			"total": {
+				"type": "int"
+			}
+		}
+	}
 }

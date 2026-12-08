@@ -36,6 +36,8 @@ import '../state/active_source_cubit.dart';
 import '../stremio/stremio_manager.dart';
 import '../stremio/stremio_provider.dart';
 import '../stremio/stremio_ref.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_provider.dart';
 import 'catalogue_repository.dart';
 import 'source_domain_overrides.dart';
 
@@ -52,6 +54,8 @@ class SourceRepository implements CatalogueRepository {
     MihonManager? mihonManager,
     LnReaderManager? lnrManager,
     MangayomiManager? mangayomiManager,
+    NuvioManager? nuvioManager,
+    NuvioProvider? nuvioProvider,
     // Optional so existing tests construct this unchanged; null simply means
     // "no language filtering", which is also the behaviour for a user who has
     // never picked a language set.
@@ -78,7 +82,9 @@ class SourceRepository implements CatalogueRepository {
        // `lnr:` ids simply never resolve. The injector always passes the
        // real one.
        _lnrManager = lnrManager,
-       _mangayomiManager = mangayomiManager;
+       _mangayomiManager = mangayomiManager,
+       _nuvioManager = nuvioManager,
+       _nuvioProvider = nuvioProvider;
 
   final ProviderManager _manager;
   final CloudStreamManager _csManager;
@@ -86,6 +92,8 @@ class SourceRepository implements CatalogueRepository {
   final MihonManager _mihonManager;
   final LnReaderManager? _lnrManager;
   final MangayomiManager? _mangayomiManager;
+  final NuvioManager? _nuvioManager;
+  final NuvioProvider? _nuvioProvider;
   final ActiveSourceCubit _active;
   final PlaybackPrefs _prefs;
 
@@ -190,6 +198,13 @@ class SourceRepository implements CatalogueRepository {
   /// The one aggregator provider that owns every enabled Stremio addon.
   static bool _isStremio(String id) => id == stremioSourceId;
 
+  /// The aggregator provider or direct per-scraper / per-repo identifier for
+  /// Nuvio JS plugins.
+  static bool _isNuvio(String id) =>
+      id == nuvioSourceId ||
+      id.startsWith(nuvioScraperPrefix) ||
+      id.startsWith(nuvioRepoPrefix);
+
   /// The currently-active source identifier.
   @override
   String get sourceId => _active.state;
@@ -243,6 +258,8 @@ class SourceRepository implements CatalogueRepository {
     Object.hashAll(_mihonManager.all.map((p) => p.sourceId)),
     Object.hashAll(_lnrManager?.installedSources.map((s) => s.id) ?? const []),
     _mangayomiManager?.revision ?? 0,
+    _nuvioManager?.revision ??
+        (sl.isRegistered<NuvioManager>() ? sl<NuvioManager>().revision : 0),
     sl.isRegistered<StremioManager>() ? sl<StremioManager>().revision : 0,
     // Both NSFW prefs filter the list, so a toggle has to invalidate it.
     _prefs.showNsfwAniyomi,
@@ -420,7 +437,25 @@ class SourceRepository implements CatalogueRepository {
             (p) =>
                 (id: p.sourceId, name: p.displayName, lang: p.source.language),
           ),
+    ..._nuvioSources(),
   ];
+
+  List<({String id, String name, String? lang})> _nuvioSources() {
+    final m = _nuvioManager ??
+        (sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null);
+    if (m == null || !m.globalEnabled) return const [];
+    if (m.groupByRepo) {
+      return [
+        for (final r in m.repos)
+          if (m.enabledScrapersForRepo(r.id).isNotEmpty)
+            (id: '$nuvioRepoPrefix${r.id}', name: r.name, lang: null),
+      ];
+    }
+    return [
+      for (final s in m.enabledScrapers)
+        (id: '$nuvioScraperPrefix${s.uid}', name: s.name, lang: null),
+    ];
+  }
 
   /// Base site URL for a source. For Mihon/Aniyomi/LNReader this turns a
   /// RELATIVE item URL into an absolute web link. CloudStream/JS items are
@@ -526,6 +561,7 @@ class SourceRepository implements CatalogueRepository {
     if (_isMihon(id)) return 'Mihon';
     if (_isLnReader(id)) return 'LNReader';
     if (_isMangayomi(id)) return 'Mangayomi';
+    if (_isNuvio(id)) return 'Nuvio';
     return null;
   }
 
@@ -548,6 +584,19 @@ class SourceRepository implements CatalogueRepository {
       return _mangayomiManager?.get(sourceId)?.displayName ?? sourceId;
     }
     if (_isStremio(sourceId)) return 'Stremio';
+    if (_isNuvio(sourceId)) {
+      final m = _nuvioManager ??
+          (sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null);
+      if (sourceId.startsWith(nuvioRepoPrefix)) {
+        final repoId = sourceId.substring(nuvioRepoPrefix.length);
+        return m?.repoById(repoId)?.name ?? sourceId;
+      }
+      if (sourceId.startsWith(nuvioScraperPrefix)) {
+        final uid = sourceId.substring(nuvioScraperPrefix.length);
+        return m?.scraperByUid(uid)?.name ?? sourceId;
+      }
+      return 'Nuvio Plugins';
+    }
     return _manager.get(sourceId)?.displayName ?? sourceId;
   }
 
@@ -583,6 +632,22 @@ class SourceRepository implements CatalogueRepository {
           sl.isRegistered<StremioManager>() &&
           sl<StremioManager>().enabled.isNotEmpty;
     }
+    if (_isNuvio(sourceId)) {
+      final m = _nuvioManager ??
+          (sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null);
+      if (m == null || !m.globalEnabled) return false;
+      if (sourceId.startsWith(nuvioRepoPrefix)) {
+        if (!m.groupByRepo) return false;
+        final repoId = sourceId.substring(nuvioRepoPrefix.length);
+        return m.enabledScrapersForRepo(repoId).isNotEmpty;
+      }
+      if (sourceId.startsWith(nuvioScraperPrefix)) {
+        if (m.groupByRepo) return false;
+        final s = m.scraperByUid(sourceId.substring(nuvioScraperPrefix.length));
+        return s != null && s.enabled;
+      }
+      return m.enabledScrapers.isNotEmpty;
+    }
     // JS provider: check runtime first, then registry (TV: runtime may be
     // empty because loadAll was skipped).
     if (_manager.get(sourceId) != null) return true;
@@ -605,7 +670,8 @@ class SourceRepository implements CatalogueRepository {
         _isMihon(sourceId) ||
         _isLnReader(sourceId) ||
         _isMangayomi(sourceId) ||
-        _isStremio(sourceId)) {
+        _isStremio(sourceId) ||
+        _isNuvio(sourceId)) {
       return true; // non-JS sources are always available
     }
     if (_manager.get(sourceId) != null) return true; // already loaded
@@ -643,6 +709,9 @@ class SourceRepository implements CatalogueRepository {
       p = _mangayomiManager?.get(resolved);
     } else if (_isStremio(resolved)) {
       p = sl.isRegistered<StremioProvider>() ? sl<StremioProvider>() : null;
+    } else if (_isNuvio(resolved)) {
+      p = _nuvioProvider ??
+          (sl.isRegistered<NuvioProvider>() ? sl<NuvioProvider>() : null);
     } else {
       p = _manager.get(resolved);
     }
@@ -1047,6 +1116,8 @@ class SourceRepository implements CatalogueRepository {
     String? sourceId,
     bool fast = false,
   }) async {
+    final requested = sourceId ?? _active.state;
+    if (_isNuvio(requested) && !hasSource(requested)) return const [];
     if (fast) {
       final key = _prefetchKey(episodeUrl, sourceId);
       // 1. One-shot prefetch started on the detail screen.
@@ -1083,13 +1154,33 @@ class SourceRepository implements CatalogueRepository {
         ).timeout(fastJoinWait, onTimeout: () => const <VideoSource>[]);
         if (joined.isNotEmpty && reloads == _reloads) return joined;
       }
-      final future = provider.getVideoSources(episodeUrl, fast: true);
+      final resolved = sourceId ?? _active.state;
+      final Future<List<VideoSource>> future;
+      if ((resolved.startsWith(nuvioScraperPrefix) ||
+              resolved.startsWith(nuvioRepoPrefix)) &&
+          provider is NuvioProvider) {
+        final query = NuvioProvider.parseNuvioEpisodeRef(episodeUrl);
+        future = query == null
+            ? Future.value(const <VideoSource>[])
+            : provider.fetchStreamsForTmdb(
+                query,
+                specificScraperUid: resolved.startsWith(nuvioScraperPrefix)
+                    ? resolved.substring(nuvioScraperPrefix.length)
+                    : null,
+                specificRepoId: resolved.startsWith(nuvioRepoPrefix)
+                    ? resolved.substring(nuvioRepoPrefix.length)
+                    : null,
+              );
+      } else {
+        future = provider.getVideoSources(episodeUrl, fast: true);
+      }
       _fastLookups[key] = future;
       try {
         final fresh = await future;
         // A reload while this was running forgets it (see invalidateSources),
         // so late links from before the reload never refill the cache the
         // reload just cleared.
+        if (_isNuvio(requested) && !hasSource(requested)) return const [];
         if (fresh.isNotEmpty && identical(_fastLookups[key], future)) {
           _resolved[key] = (at: DateTime.now(), sources: fresh);
         }
@@ -1098,9 +1189,24 @@ class SourceRepository implements CatalogueRepository {
         if (identical(_fastLookups[key], future)) _fastLookups.remove(key);
       }
     }
-    return (await _providerReady(
-      sourceId,
-    )).getVideoSources(episodeUrl, fast: fast);
+    final resolved = sourceId ?? _active.state;
+    final provider = await _providerReady(sourceId);
+    if ((resolved.startsWith(nuvioScraperPrefix) ||
+            resolved.startsWith(nuvioRepoPrefix)) &&
+        provider is NuvioProvider) {
+      final query = NuvioProvider.parseNuvioEpisodeRef(episodeUrl);
+      if (query == null) return const [];
+      return provider.fetchStreamsForTmdb(
+        query,
+        specificScraperUid: resolved.startsWith(nuvioScraperPrefix)
+            ? resolved.substring(nuvioScraperPrefix.length)
+            : null,
+        specificRepoId: resolved.startsWith(nuvioRepoPrefix)
+            ? resolved.substring(nuvioRepoPrefix.length)
+            : null,
+      );
+    }
+    return provider.getVideoSources(episodeUrl, fast: fast);
   }
 
   /// Manga leaf — ordered page images for [chapterUrl]. No expiry cache here:

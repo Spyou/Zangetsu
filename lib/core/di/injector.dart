@@ -24,6 +24,9 @@ import '../logging/log_report_service.dart';
 import '../mangayomi/mangayomi_manager.dart';
 import '../announce/announcement_service.dart';
 import '../cache/app_image_cache.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_provider.dart';
+import '../nuvio/nuvio_runtime.dart';
 import '../platform/apple_tv.dart';
 import '../platform/app_paths.dart';
 import '../playback/category_store.dart';
@@ -842,6 +845,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await mangayomiManager.init();
   sl.registerSingleton<MangayomiManager>(mangayomiManager);
 
+  final nuvioManager = NuvioManager(
+    dio: dio,
+    profiles: profileSources,
+    runtimeFactory: () => sl<NuvioRuntime>(),
+  );
+  await nuvioManager.init();
+  sl.registerSingleton<NuvioManager>(nuvioManager);
+  sl.registerLazySingleton<NuvioRuntime>(
+    () => NuvioRuntime(
+      dio: dio,
+      maxConcurrentProvider: () => nuvioManager.maxConcurrentPlugins,
+    ),
+    dispose: (runtime) => runtime.dispose(),
+  );
+
   // --- Provider registry data layer ---------------------------------
   await ProviderReposRegistry.init();
   await ProviderRegistry.init();
@@ -867,6 +885,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         mihon: MihonExtensionService(),
         lnreader: lnrService,
         mangayomi: mangayomiManager,
+        nuvio: sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null,
       ),
       LibraryBackup(),
       SettingsBackup(),
@@ -1128,6 +1147,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       mihonManager: mihonManager,
       lnrManager: lnrManager,
       mangayomiManager: mangayomiManager,
+      nuvioManager: nuvioManager,
       activeSource: sl<ActiveSourceCubit>(),
       prefs: sl<PlaybackPrefs>(),
       // The language sets the sources screens already filter their lists by.
@@ -1141,6 +1161,15 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // Z Mode: the catalogue router and its metadata side. Off by default;
   // registering it costs nothing but makes the toggle instant.
   await registerZangetsuMode(sl);
+
+  // The repositories can look up the optional provider on demand. Register
+  // after their construction so boot never resolves the lazy singleton.
+  sl.registerLazySingleton<NuvioProvider>(
+    () => NuvioProvider(
+      manager: nuvioManager,
+      runtimeFactory: () => sl<NuvioRuntime>(),
+    ),
+  );
 
   // TV loads JS providers on demand. Reapply any source already available
   // when its shell opens.

@@ -31,4 +31,25 @@ abstract final class PinnedSources {
         : await openBoxSafely(boxName);
     await box.put(_key, list);
   }
+
+  /// Removes any matching [ids] from pinned sources.
+  static Future<void> removeAll(Iterable<String> ids) {
+    final toRemove = ids.toSet();
+    return toRemove.isEmpty ? Future.value() : removeMatching(toRemove.contains);
+  }
+
+  static Future<void> removeMatching(bool Function(String) matches) async {
+    final box = Hive.isBoxOpen(boxName)
+        ? Hive.box(boxName)
+        : await openBoxSafely(boxName);
+    final raw = box.get(_key);
+    if (raw is! List) return;
+    final list = raw.map((id) => '$id').toList();
+    final before = list.length;
+    list.removeWhere(matches);
+    if (list.length != before) {
+      notifier.value = list;
+      await box.put(_key, list);
+    }
+  }
 }

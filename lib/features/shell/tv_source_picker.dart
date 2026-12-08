@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/nuvio/nuvio_provider.dart';
+import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/platform/apple_tv.dart';
 import '../../core/provider/provider_manager.dart';
@@ -161,6 +163,11 @@ class TvSourcePicker extends StatelessWidget {
                   }
 
                   final isActive = !autoSelected && row.sourceId == currentId;
+                  final srcId = row.sourceId ?? '';
+                  final isNuvio =
+                      srcId == nuvioSourceId ||
+                      srcId.startsWith(nuvioScraperPrefix) ||
+                      srcId.startsWith(nuvioRepoPrefix);
 
                   return TvListFocusable(
                     // The currently-active row gets autofocus so focus lands
@@ -194,7 +201,20 @@ class TvSourcePicker extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(row.label, style: AppText.headline),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        row.label,
+                                        style: AppText.headline,
+                                      ),
+                                    ),
+                                    if (isNuvio) ...[
+                                      const SizedBox(width: 6),
+                                      const NuvioBetaBadge(compact: true),
+                                    ],
+                                  ],
+                                ),
                                 if (row.repo != null &&
                                     row.repo!.isNotEmpty)
                                   Padding(

@@ -18,6 +18,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/nuvio/nuvio_provider.dart';
+import '../../core/provider/js_call_scheduler.dart';
 import '../../core/zmode/season_chain.dart';
 import '../../core/zmode/metadata_provider_prefs.dart';
 import '../../core/ui/adaptive_layout.dart';
@@ -101,6 +103,7 @@ import '../../core/tracker/airing_countdown.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_binding_store.dart';
 import '../../core/tracker/tracker_hub.dart';
+import '../../core/stremio/stremio_link_session.dart' show StremioNuvioHints;
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
@@ -890,21 +893,27 @@ class _DetailViewState extends State<_DetailView>
   /// source is already matched, so opening a detail page never starts an
   /// Auto Resolve sweep across every installed provider.
   void _maybePrefetch(String epUrl, String sourceId) {
-    if (sourceId == stremioSourceId) return;
+    if (sourceId == stremioSourceId || isNuvioSourceId(sourceId)) return;
     if (_prefetchedEpUrl == epUrl) return;
     final zMode = sourceId == ZmodeIds.sourceId;
-    if (zMode && _zModeMatchedSource() == null) return;
+    final matched = zMode ? _zModeMatchedSource() : null;
+    if (zMode &&
+        (matched == null || isNuvioSourceId(matched.sourceId))) {
+      return;
+    }
     _prefetchedEpUrl = epUrl;
     _prefetchTimer?.cancel();
     _prefetchTimer = Timer(_prefetchStayDelay, () {
       if (!mounted) return;
       if (zMode) {
-        final matched = _zModeMatchedSource();
         ProviderManager.inBackground(
-          () => sl<CatalogueRepository>().sources(
-            epUrl,
-            sourceId: matched?.sourceId ?? sourceId,
-            fast: true,
+          () => inProviderCaller(
+            () => sl<CatalogueRepository>().sources(
+              epUrl,
+              sourceId: matched?.sourceId ?? sourceId,
+              fast: true,
+            ),
+            () => mounted && _prefetchedEpUrl == epUrl,
           ),
         ).catchError((_) => <VideoSource>[]);
         return;
@@ -1583,9 +1592,10 @@ class _DetailViewState extends State<_DetailView>
     }
     _stremioSheetOpen = true;
     try {
-      final title = episodes[index].title.isEmpty
+      final ep = episodes[index];
+      final title = ep.title.isEmpty
           ? detail.title
-          : '${detail.title} · ${episodes[index].title}';
+          : '${detail.title} · ${ep.title}';
       final picked = await showStremioEpisodeLinksSheet(
         context,
         manager: manager,
@@ -1593,6 +1603,15 @@ class _DetailViewState extends State<_DetailView>
         title: title,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
+        nuvioHints: StremioNuvioHints(
+          tmdbId: detail.tmdbId ?? widget.item.tmdbId,
+          imdbId: detail.imdbId ?? widget.item.imdbId,
+          malId: detail.malId ?? widget.item.malId,
+          isTv: detail.tmdbIsTv,
+          season: ep.season,
+          episode: ep.number?.toInt(),
+          title: detail.title,
+        ),
       );
       if (!mounted || picked == null) return null;
       if (!manager.canOpen(ref, revision: revision)) {
