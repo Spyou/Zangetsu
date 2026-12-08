@@ -1,17 +1,18 @@
 import 'dart:async';
 
-import 'package:media_kit/media_kit.dart';
+import 'engine/z_player.dart';
+import 'engine/z_player_factory.dart';
 
 /// Prepares one unused player. Played sessions are always disposed, never reused.
 class MpvPlayerPool {
-  MpvPlayerPool({Player Function(bool libass)? createPlayer})
+  MpvPlayerPool({ZPlayer Function(bool libass)? createPlayer})
     : _createPlayer = createPlayer ?? _newPlayer;
 
-  final Player Function(bool libass) _createPlayer;
-  Player? _warm;
+  final ZPlayer Function(bool libass) _createPlayer;
+  ZPlayer? _warm;
   bool? _warmLibass;
 
-  Player acquire({required bool libass}) {
+  ZPlayer acquire({required bool libass}) {
     final warm = _warm;
     final matches = _warmLibass == libass;
     _warm = null;
@@ -40,7 +41,7 @@ class MpvPlayerPool {
     if (warm != null) await _discard(warm);
   }
 
-  Future<void> _discard(Player player) async {
+  Future<void> _discard(ZPlayer player) async {
     try {
       await player.dispose();
     } catch (_) {
@@ -48,11 +49,5 @@ class MpvPlayerPool {
     }
   }
 
-  static Player _newPlayer(bool libass) => Player(
-    configuration: PlayerConfiguration(
-      libass: libass,
-      libassAndroidFont: 'assets/fonts/NotoSans-Regular.ttf',
-      libassAndroidFontName: 'Noto Sans',
-    ),
-  );
+  static ZPlayer _newPlayer(bool libass) => createZPlayer(libass: libass);
 }

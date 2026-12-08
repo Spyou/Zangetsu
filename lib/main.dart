@@ -333,12 +333,11 @@ Future<void> main() async {
       // Calling ensureInitialized here prints + throws and used to derail boot.
       // On old Android 8 / Fire TV the native libs can also fail to load; guard
       // those so the UI still comes up (playback may be unavailable there).
-      if (!appleTv) {
+      // Android plays through the spyou_mpv plugin, which loads its own libmpv,
+      // so media_kit is not started there.
+      if (!appleTv && !Platform.isAndroid) {
         try {
-          final library = Platform.isAndroid
-              ? await resolveAndroidMpvLibrary()
-              : null;
-          MediaKit.ensureInitialized(libmpv: library);
+          MediaKit.ensureInitialized();
           AppLogger.instance.log('[media] Native playback library initialized');
         } catch (e, st) {
           AppLogger.instance.logError(e, st);

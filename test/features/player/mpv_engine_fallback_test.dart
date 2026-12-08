@@ -11,15 +11,19 @@ import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/player_controller.dart';
 import 'package:watch_app/features/player/player_engine_fallback.dart';
 
-class _Player extends Fake implements mk.Player {
+class _Player extends Fake implements ZPlayer {
+  @override
+  void applyVideoConfig(ZVideoConfig Function() config) {}
+  @override
+  ZMpv? get mpv => null;
+
   final errors = StreamController<String>.broadcast();
   final opened = <String>[];
   final opens = StreamController<String>.broadcast();
-  @override
-  mk.PlatformPlayer? get platform => null;
   @override
   mk.PlayerState get state => const mk.PlayerState();
   @override

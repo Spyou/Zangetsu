@@ -32,6 +32,14 @@ Novel read-aloud
     Sam (Accenture non-binary voice), Apache-2.0
   espeak-ng data shipped with each voice, GPL-3.0
 
+Android video engine
+  spyou_mpv (Krishna Vishwakarma), GPL-3.0
+  https://github.com/Spyou/Spyou-MPV
+  mpv, GPL-2.0-or-later, https://mpv.io
+  FFmpeg, built --enable-gpl --enable-version3, GPL-3.0-or-later, https://ffmpeg.org
+  mpv-android-lib (JNI wrapper around libmpv), MIT
+  https://github.com/abdallahmehiz/mpv-android
+
 AndroidX Jetpack Compose
   https://developer.android.com/jetpack/compose
   License: Apache-2.0

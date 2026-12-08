@@ -1,4 +1,7 @@
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import java.io.FileInputStream
 
 plugins {
@@ -38,6 +41,13 @@ val noDiscord =
 // that overwrites it for release users.
 val isNightly =
     System.getenv("ZANGETSU_NIGHTLY") == "1" || project.hasProperty("nightly")
+
+// Video on Android is played by the spyou_mpv plugin, which brings its own libmpv
+// and ffmpeg libs. media_kit ships libs under the same names (different versions),
+// so its Android lib module is left out; two copies cannot share one APK.
+configurations.configureEach {
+    exclude(group = "com.alexmercerind.media_kit_libs_android_video", module = "media_kit_libs_android_video")
+}
 
 android {
     namespace = "com.spyou.watch_app"
@@ -219,6 +229,63 @@ configurations.configureEach {
         force("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
         force("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")
         force("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    }
+}
+
+// nextlib (ExoPlayer's FFmpeg audio decoders) ships FFmpeg 6 as libavcodec.so,
+// libavutil.so, libswresample.so, libswscale.so. The spyou_mpv plugin ships FFmpeg 8
+// under the very same names, and Android can load only one library per name. So the
+// nextlib copy is given its own names. Each new name is exactly as long as the old
+// one, so this is a plain byte replacement of the name strings inside the files
+// (library names and the dependency list inside libmedia3ext.so), nothing is
+// re-laid-out. Done at build time from the upstream artifact: no binaries in git.
+val nextlibRenames = mapOf(
+    "libavcodec.so" to "libnxcodec.so",
+    "libavutil.so" to "libnxutil.so",
+    "libswresample.so" to "libnxresample.so",
+    "libswscale.so" to "libnxscale.so",
+)
+val patchedNextlib = layout.buildDirectory.file("nextlib-renamed/nextlib-media3ext-renamed.aar")
+val patchNextlib = tasks.register("patchNextlibLibNames") {
+    val original = configurations.detachedConfiguration(
+        dependencies.create("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0@aar"),
+    )
+    inputs.files(original)
+    outputs.file(patchedNextlib)
+    doLast {
+        fun patch(bytes: ByteArray): ByteArray {
+            var out = bytes
+            for ((old, new) in nextlibRenames) {
+                require(old.length == new.length)
+                val from = old.toByteArray()
+                val to = new.toByteArray()
+                var i = 0
+                while (i <= out.size - from.size) {
+                    var hit = true
+                    for (j in from.indices) if (out[i + j] != from[j]) { hit = false; break }
+                    if (hit) { System.arraycopy(to, 0, out, i, to.size); i += from.size } else i++
+                }
+            }
+            return out
+        }
+        val target = patchedNextlib.get().asFile
+        target.parentFile.mkdirs()
+        ZipFile(original.singleFile).use { zin ->
+            ZipOutputStream(target.outputStream()).use { zout ->
+                for (entry in zin.entries()) {
+                    var name = entry.name
+                    var data = zin.getInputStream(entry).readBytes()
+                    if (name.startsWith("jni/") && name.endsWith(".so")) {
+                        data = patch(data)
+                        val file = name.substringAfterLast('/')
+                        nextlibRenames[file]?.let { name = name.removeSuffix(file) + it }
+                    }
+                    zout.putNextEntry(ZipEntry(name))
+                    zout.write(data)
+                    zout.closeEntry()
+                }
+            }
+        }
     }
 }
 
@@ -405,7 +472,8 @@ dependencies {
     // when the user opts into software decoding (default off, like CloudStream —
     // whose own code disables it on TV by default "because of crashes"). Never
     // touches the phone player or the Flutter platform-view player.
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
+    // Local copy with the FFmpeg libs renamed, see patchNextlib above.
+    implementation(files(patchedNextlib).builtBy(patchNextlib))
 }
 
 // google-services.json is gitignored (see android/.gitignore). Dart already
