@@ -354,7 +354,13 @@ class SpyouZPlayer implements ZPlayer {
 
   @override
   Widget buildVideo({required BoxFit fit, bool showEngineSubtitles = false}) =>
-      _SpyouVideo(player: this, fit: fit);
+      _SpyouVideo(key: _videoKey, player: this, fit: fit);
+
+  // One key per player: fullscreen, the watch page and the mini player each
+  // build the video in a different spot. With the key Flutter moves the same
+  // native view between them; without it every switch made a new view that
+  // stayed black until its first frame.
+  final _videoKey = GlobalKey();
 
   @override
   Future<void> get firstFrame => _firstFrame.future;
@@ -378,7 +384,7 @@ class _SpyouMpv implements ZMpv {
 
 /// The plugin's view, filled black behind, with the box fit applied to it.
 class _SpyouVideo extends StatefulWidget {
-  const _SpyouVideo({required this.player, required this.fit});
+  const _SpyouVideo({super.key, required this.player, required this.fit});
   final SpyouZPlayer player;
   final BoxFit fit;
 
