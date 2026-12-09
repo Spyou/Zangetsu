@@ -142,7 +142,7 @@ class NuvioManager extends ChangeNotifier {
 
   /// Scrapers grouped under their repo in the Nuvio screen and the picker.
   bool get groupByRepo =>
-      _prefs?.get('groupByRepo', defaultValue: true) == true;
+      _prefs?.get('groupByRepo', defaultValue: false) == true;
 
   /// Nuvio group in the Stremio link sheet. Off until the viewer asks for it.
   bool get enableInStremioMode =>

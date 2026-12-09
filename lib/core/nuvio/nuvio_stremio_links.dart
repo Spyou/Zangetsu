@@ -37,26 +37,57 @@ Future<NuvioQuery?> nuvioLinkQuery(StremioRef ref, StremioNuvioHints? hints) =>
       },
     );
 
-StremioInstallation nuvioLinkInstallation() => StremioInstallation(
-  id: nuvioSourceId,
-  name: sl<NuvioProvider>().displayName,
-  version: '',
-  manifestId: nuvioSourceId,
-  types: const [],
-  idPrefixes: const [],
-  resources: const [],
-  catalogs: const [],
-  enabled: true,
-  revision: 0,
-  createdAt: 0,
-  urlDigest: '',
-);
+/// One group per repo when "Group Plugins by Repository" is on, otherwise one
+/// group per enabled plugin.
+List<StremioInstallation> nuvioLinkInstallations() {
+  final manager = sl<NuvioManager>();
+  final grouped = manager.groupByRepo;
+  final found = grouped
+      ? [
+          for (final repo in manager.repos)
+            if (manager.hasTarget(nuvioRepoSourceId(repo.manifestUrl)))
+              nuvioLinkInstallation(
+                id: nuvioRepoSourceId(repo.manifestUrl),
+                name: repo.name,
+              ),
+        ]
+      : [
+          for (final scraper in manager.scrapers)
+            if (manager.hasTarget(nuvioScraperSourceId(scraper.uid)))
+              nuvioLinkInstallation(
+                id: nuvioScraperSourceId(scraper.uid),
+                name: scraper.name,
+              ),
+        ];
+  return found.isEmpty ? [nuvioLinkInstallation()] : found;
+}
+
+StremioInstallation nuvioLinkInstallation({String? id, String? name}) =>
+    StremioInstallation(
+      id: id ?? nuvioSourceId,
+      name: name ?? sl<NuvioProvider>().displayName,
+      version: '',
+      manifestId: id ?? nuvioSourceId,
+      types: const [],
+      idPrefixes: const [],
+      resources: const [],
+      catalogs: const [],
+      enabled: true,
+      revision: 0,
+      createdAt: 0,
+      urlDigest: '',
+    );
 
 Future<List<StremioStream>> nuvioLinkStreams(
   NuvioQuery query,
-  CancelToken cancel,
-) async {
-  final sources = await sl<NuvioProvider>().getLinkSheetSources(query, cancel);
+  CancelToken cancel, {
+  String? target,
+}) async {
+  final sources = await sl<NuvioProvider>().getLinkSheetSources(
+    query,
+    cancel,
+    target: target,
+  );
   return sources.map(_asStream).toList();
 }
 

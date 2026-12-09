@@ -237,11 +237,12 @@ class NuvioProvider implements BaseProvider {
 
   Future<List<VideoSource>> getLinkSheetSources(
     NuvioQuery query,
-    CancelToken cancel,
-  ) async {
+    CancelToken cancel, {
+    String? target,
+  }) async {
     final groups = await Future.wait([
       for (final scraper in orderScrapers(
-        _manager.targetScrapersFor(query.mediaType, sourceId),
+        _manager.targetScrapersFor(query.mediaType, target ?? sourceId),
       ))
         _scrape(
           scraper,

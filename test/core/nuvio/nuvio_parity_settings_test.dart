@@ -82,8 +82,8 @@ void main() {
       await dir.delete(recursive: true);
     });
 
-    test('defaults match the reference: group on, Stremio off, 3 plugins', () {
-      expect(manager.groupByRepo, isTrue);
+    test('defaults match the reference: group off, Stremio off, 3 plugins', () {
+      expect(manager.groupByRepo, isFalse);
       expect(manager.enableInStremioMode, isFalse);
       expect(manager.maxConcurrentPlugins, 3);
     });
@@ -101,20 +101,20 @@ void main() {
       'settings bump the revision and survive a backup round trip',
       () async {
         final before = manager.revision;
-        await manager.setGroupByRepo(false);
+        await manager.setGroupByRepo(true);
         await manager.setEnableInStremioMode(true);
         await manager.setMaxConcurrentPlugins(7);
         expect(manager.revision, isNot(before));
         final exported = manager.exportBackup();
-        expect(exported['groupByRepo'], false);
+        expect(exported['groupByRepo'], true);
         expect(exported['enableInStremioMode'], true);
         expect(exported['maxConcurrentPlugins'], 7);
 
-        await manager.setGroupByRepo(true);
+        await manager.setGroupByRepo(false);
         await manager.setEnableInStremioMode(false);
         await manager.setMaxConcurrentPlugins(2);
         await manager.restoreBackup({...exported, 'maxConcurrentPlugins': 500});
-        expect(manager.groupByRepo, isFalse);
+        expect(manager.groupByRepo, isTrue);
         expect(manager.enableInStremioMode, isTrue);
         expect(manager.maxConcurrentPlugins, 10);
       },

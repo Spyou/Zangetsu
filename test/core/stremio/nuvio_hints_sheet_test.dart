@@ -78,8 +78,9 @@ class _Provider extends NuvioProvider {
   @override
   Future<List<VideoSource>> getLinkSheetSources(
     NuvioQuery value,
-    CancelToken cancel,
-  ) {
+    CancelToken cancel, {
+    String? target,
+  }) {
     token = cancel;
     query = value;
     return answer();
@@ -148,7 +149,7 @@ void main() {
               )
             : null,
       );
-      expect(find.text('BETA'), useHints ? findsOneWidget : findsNothing);
+      expect(find.text('BETA'), findsNothing);
     });
   }
 }

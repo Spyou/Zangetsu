@@ -145,7 +145,7 @@ class StremioLinkSession {
   bool isCurrent(StremioLinkChoice choice) {
     if (isNuvioId(choice.installationId)) {
       return !_disposed &&
-          _groups.containsKey(nuvioSourceId) &&
+          _groups.containsKey(choice.installationId) &&
           nuvioLinksAvailable;
     }
     final current = _manager.byId(choice.installationId);
@@ -168,27 +168,45 @@ class StremioLinkSession {
     try {
       final query = await nuvioLinkQuery(_ref, hints);
       if (query == null || cancel.isCancelled || !nuvioLinksAvailable) return;
-      final installation = nuvioLinkInstallation();
-      _emit(StremioLinkGroup(installation: installation));
-      try {
-        final streams = await nuvioLinkStreams(query, cancel);
-        final choices = _choices(installation, streams);
-        _emit(StremioLinkGroup(
+      await Future.wait([
+        for (final installation in nuvioLinkInstallations())
+          _runNuvioGroup(installation, query, cancel),
+      ]);
+    } finally {
+      _nuvioCancel = null;
+      _finishIfIdle();
+    }
+  }
+
+  Future<void> _runNuvioGroup(
+    StremioInstallation installation,
+    NuvioQuery query,
+    CancelToken cancel,
+  ) async {
+    _emit(StremioLinkGroup(installation: installation));
+    try {
+      final streams = await nuvioLinkStreams(
+        query,
+        cancel,
+        target: installation.id,
+      );
+      final choices = _choices(installation, streams);
+      _emit(
+        StremioLinkGroup(
           installation: installation,
           choices: choices,
           state: choices.isEmpty
               ? StremioLinkGroupState.empty
               : StremioLinkGroupState.ready,
-        ));
-      } catch (_) {
-        _emit(StremioLinkGroup(
+        ),
+      );
+    } catch (_) {
+      _emit(
+        StremioLinkGroup(
           installation: installation,
           state: StremioLinkGroupState.error,
-        ));
-      }
-    } finally {
-      _nuvioCancel = null;
-      _finishIfIdle();
+        ),
+      );
     }
   }
 
