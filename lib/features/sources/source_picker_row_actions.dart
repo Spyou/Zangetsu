@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/mihon/mihon_extension_service.dart';
+import '../../core/nuvio/nuvio_models.dart';
 import '../../core/mangayomi/mangayomi_cloudflare.dart';
 import '../../core/provider/cf_solve_needed.dart';
 import '../../core/provider/provider_manager.dart';
@@ -9,6 +10,7 @@ import '../../core/repository/source_actions.dart' as source_actions;
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/l10n.dart';
+import 'manage_source_route.dart';
 
 /// Per-source overflow actions shared by Home and the detail source picker.
 class SourcePickerRowActions extends StatelessWidget {
@@ -25,6 +27,15 @@ class SourcePickerRowActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Nuvio rows have no Cloudflare or per-ecosystem actions, only their screen.
+    if (isNuvioId(sourceId)) {
+      return IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: context.l10n.nuvioPluginsTitle,
+        icon: const Icon(Icons.tune_rounded, size: 18),
+        onPressed: () => openManageSource(context, sourceId),
+      );
+    }
     final flaggedUrl = CfSolveNeeded.urlFor(sourceId);
     final solveTarget =
         flaggedUrl ?? sl<SourceRepository>().baseUrlFor(sourceId);

@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
@@ -17,6 +19,7 @@ import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
 import '../playback/pinned_sources.dart';
 import '../models/provider_info.dart';
+import '../nuvio/nuvio_models.dart';
 import '../playback/playback_prefs.dart';
 import '../provider/cloudstream_provider.dart';
 import '../provider/provider_manager.dart';
@@ -28,6 +31,7 @@ import '../tv/tv_list_focusable.dart';
 import '../zmode/zmode_ids.dart';
 import '../zmode/zmode_module.dart';
 import '../zmode/zmode_prefs.dart';
+import 'nuvio_beta_badge.dart';
 import 'states.dart';
 
 /// Installed-and-enabled sources bucketed by category, each as an `(id, label)`
@@ -741,9 +745,14 @@ class SourceSwitcher extends StatelessWidget {
     void Function(String id)? onPick,
     VoidCallback? onAutoResolve,
     bool autoSelected = false,
+    List<({String id, String label, String? repo, String? icon})>
+        extraMovieRows = const [],
   }) {
     final mode = sl<ContentModeCubit>().state;
     final b = filterBucketsForMode(_buckets(), mode);
+    if (!mode.isReading && extraMovieRows.isNotEmpty) {
+      b.movies.addAll(extraMovieRows);
+    }
 
     // The "All" tab is the tallest; size the sheet to it (so it's compact for a
     // few sources) but cap at 85% screen — TabBarView needs a bounded height.
@@ -880,6 +889,7 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
     final trailing = widget.trailingBuilder?.call(src.id);
     final row = _SourceRow(
       label: src.label,
+      showBeta: isNuvioId(src.id),
       repo: src.repo,
       icon: src.icon,
       isActive: !widget.autoSelected && src.id == widget.currentId,
@@ -1089,7 +1099,12 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
               rows: mode == ContentMode.manga ? b.manga : b.novel,
             ),
           ]
-        : [(title: 'Sources', rows: video), (title: 'NSFW', rows: b.nsfw)];
+        : [
+            (title: 'Sources', rows: video.where((row) => !isNuvioId(row.id)).toList()),
+            if (b.movies.any((row) => isNuvioId(row.id)))
+              (title: 'Nuvio Plugins', rows: b.movies.where((row) => isNuvioId(row.id)).toList()),
+            (title: 'NSFW', rows: b.nsfw),
+          ];
     // Pinned first (in pin order, from any bucket); drop them from the category
     // groups below so they aren't listed twice.
     final pinnedIds = PinnedSources.notifier.value;
@@ -1444,6 +1459,7 @@ class _SourceRow extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
+    this.showBeta = false,
     this.repo,
     this.icon,
     this.isPinned = false,
@@ -1453,6 +1469,7 @@ class _SourceRow extends StatelessWidget {
   });
 
   final String label;
+  final bool showBeta;
 
   /// Origin repo, shown small + dim under the name. Null/empty → not shown.
   final String? repo;
@@ -1519,6 +1536,11 @@ class _SourceRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (showBeta)
+              const Padding(
+                padding: EdgeInsetsDirectional.only(end: 8),
+                child: NuvioBetaBadge(compact: true),
+              ),
             if (isPinned)
               Padding(
                 padding: EdgeInsets.only(

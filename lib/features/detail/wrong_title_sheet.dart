@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,6 +21,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/zmode/match_store.dart';
 import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/zmode_ids.dart';
+import '../../core/nuvio/nuvio_picker_rows.dart';
 import '../../core/zmode/zmode_module.dart';
 import '../../l10n/l10n.dart';
 import '../sources/zangetsu_sources_screen.dart';
@@ -56,7 +59,12 @@ class _MatchLineState extends State<MatchLine> {
     store: sl<MatchStore>(),
     matcher: sl<SourceMatcher>(),
     canonical: widget.canonical,
-    sources: candidatesForKind(sl<SourceRepository>(), widget.canonical.kind),
+    sources: [
+      ...candidatesForKind(sl<SourceRepository>(), widget.canonical.kind),
+      if (widget.canonical.kind == ZKind.anime)
+        for (final row in nuvioPickerRows(widget.canonical, 'Nuvio Plugins').take(1))
+          (id: row.id, name: row.label),
+    ],
     title: widget.title,
     altTitle: widget.altTitle,
     malId: widget.malId,
@@ -98,6 +106,7 @@ class _MatchLineState extends State<MatchLine> {
       ),
     ).showPicker(
       context,
+      extraMovieRows: nuvioPickerRows(widget.canonical, context.l10n.nuvioPluginsTitle),
       trailingBuilder: (id) => SourcePickerRowActions(
         sourceId: id,
         onCloudflareSolved: (_) async {

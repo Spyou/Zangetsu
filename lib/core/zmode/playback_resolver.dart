@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../provider/link_patience.dart';
 import '../models/episode.dart';
 import '../models/video_source.dart';
+import '../nuvio/nuvio_models.dart';
 import '../playback/source_health_store.dart';
 import '../di/injector.dart';
 import '../provider/cf_solve_needed.dart';
@@ -220,6 +221,15 @@ class PlaybackResolver {
 
   static String _winKey(String zmEpisodeUrl, String category) =>
       '$zmEpisodeUrl|$category';
+
+  ({String episodeUrl, String sourceId, SourceMatch match})? _playbackWinner(String key) {
+    final hit = _winners[key];
+    if (hit != null && isNuvioId(hit.sourceId) && !_sources.hasSource(hit.sourceId)) {
+      _winners.remove(key);
+      return null;
+    }
+    return hit;
+  }
 
   /// In-flight resolves keyed by metadata episode url.
   final Map<String, Future<ResolvedPlayback>> _inFlight = {};
@@ -519,7 +529,7 @@ class PlaybackResolver {
     // Winner-cache short-circuit, same as [sources]: a replay opens on the
     // cached winner's streams immediately instead of re-sweeping. `fast: true`
     // is what Play passes on that path today (prefetch/TTL/first-link).
-    final hit = _winners[flightKey];
+    final hit = _playbackWinner(flightKey);
     if (hit != null) {
       // A cached winner is resolved on the foreground Play path. Race the
       // provider call with the sweep abort so leaving the player does not
@@ -750,10 +760,12 @@ class PlaybackResolver {
           'url=$blocked',
         );
       }
-      _noSource[_winKey(zmEpisodeUrl, category)] = (
-        at: DateTime.now(),
-        hadTitleMatch: hadTitleMatch,
-      );
+      if (selectedSource == null || !isNuvioId(selectedSource)) {
+        _noSource[_winKey(zmEpisodeUrl, category)] = (
+          at: DateTime.now(),
+          hadTitleMatch: hadTitleMatch,
+        );
+      }
       if (hadTitleMatch) {
         throw EpisodeNotAvailable(
           p.show,
@@ -816,7 +828,7 @@ class PlaybackResolver {
     // mode-wide preference in [_chosenSources], and the only one that stops
     // the sweep below.
     final pinned = _matcher.pinnedSource(p.show);
-    final ordered = _orderedCandidates(p.show);
+    final ordered = _orderedCandidates(p.show, playback: accept == null);
     debugPrint(
       '[playback] _resolve · ${ordered.length} ordered candidates '
       '(${ordered.join(", ")})',
@@ -1078,10 +1090,12 @@ class PlaybackResolver {
       // cfBlockedUrl covers suppressed searches.
     }
 
-    _noSource[_winKey(zmEpisodeUrl, category)] = (
-      at: DateTime.now(),
-      hadTitleMatch: hadTitleMatch,
-    );
+    if (pinned == null || !isNuvioId(pinned) || accept != null) {
+      _noSource[_winKey(zmEpisodeUrl, category)] = (
+        at: DateTime.now(),
+        hadTitleMatch: hadTitleMatch,
+      );
+    }
     if (hadTitleMatch) {
       debugPrint(
         '[playback] _resolve → EpisodeNotAvailable '
@@ -1114,7 +1128,7 @@ class PlaybackResolver {
     bool fast = false,
     String category = 'sub',
   }) async {
-    final hit = _winners[_winKey(zmEpisodeUrl, category)];
+    final hit = _playbackWinner(_winKey(zmEpisodeUrl, category));
     if (hit != null) {
       return _sources.sources(
         hit.episodeUrl,
@@ -1134,10 +1148,10 @@ class PlaybackResolver {
     String category = 'sub',
   }) async {
     final key = _winKey(zmEpisodeUrl, category);
-    var winner = _winners[key];
+    var winner = _playbackWinner(key);
     if (winner == null) {
       await resolveForPlayback(zmEpisodeUrl, category: category);
-      winner = _winners[key];
+      winner = _playbackWinner(key);
     }
     if (winner == null) {
       return (sources: const <VideoSource>[], done: true);
@@ -1568,7 +1582,7 @@ class PlaybackResolver {
       onMiss(SweepReason.noTitleMatch);
       return null;
     }
-    onTitleMatch();
+    if (!isNuvioId(sourceId)) onTitleMatch();
 
     final srcEp = _episodeAtIndex(
       await _sources.episodes(
@@ -1578,7 +1592,7 @@ class PlaybackResolver {
       ),
       p.episode,
     );
-    if (srcEp == null) {
+    if (srcEp == null || (isNuvioId(sourceId) && !srcEp.available)) {
       debugPrint(
         '[playback] _resolve · $sourceId → episode ${p.episode} not found',
       );
@@ -1628,12 +1642,13 @@ class PlaybackResolver {
     }
   }
 
-  List<String> _orderedCandidates(ZCanonical c) {
+  List<String> _orderedCandidates(ZCanonical c, {bool playback = true}) {
+    final pinned = _matcher.pinnedSource(c);
+    if (playback && pinned != null && isNuvioId(pinned)) return [pinned];
     final all = _candidates(c.kind);
     if (all.isEmpty) return const [];
 
-    final ids = all.map((s) => s.id).toList();
-    final pinned = _matcher.pinnedSource(c);
+    final ids = [for (final s in all) if (!isNuvioId(s.id)) s.id];
     final last = _store.lastPlayed(c);
     final preferred = _prefs.get(c.kind);
 

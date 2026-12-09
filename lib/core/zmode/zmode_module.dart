@@ -5,6 +5,7 @@ import '../di/injector.dart';
 import '../metadata/streaming_providers.dart';
 import '../mode/content_mode.dart';
 import '../mode/content_mode_cubit.dart';
+import '../nuvio/nuvio_models.dart';
 import '../playback/playback_prefs.dart';
 import '../profiles/viewer_profile.dart';
 import '../playback/source_health_store.dart';
@@ -163,7 +164,9 @@ List<({String id, String name})> candidatesForKind(
   };
   return [
     for (final s in all)
-      if (sourceIdMatchesContentMode(s.id, mode)) s,
+      if (isNuvioId(s.id)
+          ? kind == ZKind.movie || kind == ZKind.tv
+          : sourceIdMatchesContentMode(s.id, mode)) s,
   ];
 }
 
@@ -248,7 +251,9 @@ List<({String id, String name})> orderedCandidates(ZKind kind) {
   // `SourceOrderPrefs.excluded` still exists and still holds whatever was
   // saved; nothing reads it, so it is inert rather than lost.
   return sweepOrder(
-    candidatesForKind(sl<SourceRepository>(), kind),
+    candidatesForKind(sl<SourceRepository>(), kind)
+        .where((source) => !isNuvioId(source.id))
+        .toList(),
     kind,
     prefs.get(kind),
   );

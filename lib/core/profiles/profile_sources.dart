@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
@@ -50,6 +52,8 @@ class ProfileSources {
   static const String nsMgRepo = 'mgrepo';
   static const String nsLnr = 'lnr';
   static const String nsLnrRepo = 'lnrrepo';
+  static const String nsNuvio = 'nuvio';
+  static const String nsNuvioRepo = 'nuviorepo';
 
   final String Function() _activeProfileId;
 
@@ -270,6 +274,8 @@ class ProfileSources {
     nsMgRepo,
     nsLnr,
     nsLnrRepo,
+    nsNuvio,
+    nsNuvioRepo,
   ];
 
   /// Every profile's list, for a backup: which profiles keep their own list, and
@@ -349,6 +355,8 @@ class ProfileSources {
       nsMgRepo,
       nsLnr,
       nsLnrRepo,
+      nsNuvio,
+      nsNuvioRepo,
     ]) {
       for (final prefix in ['owners', 'off']) {
         final data = _read('$prefix:$ns');

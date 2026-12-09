@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +23,9 @@ import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/page_content.dart';
 import '../models/video_source.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_models.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../playback/playback_prefs.dart';
 import '../playback/source_selection.dart' show awaitOrEmpty;
 import '../playback/source_health_store.dart';
@@ -223,6 +228,10 @@ class SourceRepository implements CatalogueRepository {
   List<({String id, String name})>? _pickableCache;
   int? _pickableKey;
 
+  bool get _hasNuvio => sl.isRegistered<NuvioProvider>() &&
+      sl.isRegistered<NuvioManager>() &&
+      sl<NuvioManager>().hasEnabledScrapers;
+
   /// Everything [pickableSources] reads, in a form that is cheap to compute.
   ///
   /// Hashes the source IDS of each ecosystem, not their counts. Counts look
@@ -243,6 +252,7 @@ class SourceRepository implements CatalogueRepository {
     Object.hashAll(_mihonManager.all.map((p) => p.sourceId)),
     Object.hashAll(_lnrManager?.installedSources.map((s) => s.id) ?? const []),
     _mangayomiManager?.revision ?? 0,
+    if (_hasNuvio) sl<NuvioManager>().revision,
     sl.isRegistered<StremioManager>() ? sl<StremioManager>().revision : 0,
     // Both NSFW prefs filter the list, so a toggle has to invalidate it.
     _prefs.showNsfwAniyomi,
@@ -284,6 +294,9 @@ class SourceRepository implements CatalogueRepository {
 
     final merged = [...raw, ...registryOnly];
     final named = _named(merged);
+    if (_hasNuvio && !named.any((source) => isNuvioId(source.id))) {
+      named.add((id: nuvioSourceId, name: sl<NuvioProvider>().displayName));
+    }
     debugPrint(
       '[source-repo] pickableSources · '
       'js=${_manager.all.length} cs=${_csManager.enabled.length} '
@@ -532,6 +545,9 @@ class SourceRepository implements CatalogueRepository {
   /// Human-friendly name for a source id (falls back to the id itself).
   @override
   String displayName(String sourceId) {
+    if (isNuvioId(sourceId) && sl.isRegistered<NuvioManager>()) {
+      return sl<NuvioManager>().targetName(sourceId) ?? sourceId;
+    }
     if (_isCloudStream(sourceId)) {
       return _csManager.get(sourceId)?.displayName ?? sourceId;
     }
@@ -563,6 +579,7 @@ class SourceRepository implements CatalogueRepository {
   /// source of truth for what's installed+enabled; the runtime is just a cache
   /// of what's currently loaded.
   bool hasSource(String sourceId) {
+    if (isNuvioId(sourceId)) return _hasNuvio && sl<NuvioManager>().hasTarget(sourceId);
     if (_isCloudStream(sourceId)) {
       return _csManager.resolveCompatible(sourceId) != null;
     }
@@ -600,6 +617,7 @@ class SourceRepository implements CatalogueRepository {
   /// loaded successfully). Returns false on timeout or failure — callers
   /// should skip the source.
   Future<bool> ensureSourceLoaded(String sourceId) async {
+    if (isNuvioId(sourceId)) return hasSource(sourceId);
     if (_isCloudStream(sourceId) ||
         _isAniyomi(sourceId) ||
         _isMihon(sourceId) ||
@@ -631,7 +649,9 @@ class SourceRepository implements CatalogueRepository {
     // Watch Together room created on one device can't open on another that has
     // the same provider from a different repo/version.
     final BaseProvider? p;
-    if (_isCloudStream(resolved)) {
+    if (isNuvioId(resolved)) {
+      p = hasSource(resolved) ? sl<NuvioProvider>().forSource(resolved) : null;
+    } else if (_isCloudStream(resolved)) {
       p = _csManager.resolveCompatible(resolved);
     } else if (_isAniyomi(resolved)) {
       p = _aniManager.get(resolved);

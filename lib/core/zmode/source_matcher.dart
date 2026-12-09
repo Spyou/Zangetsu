@@ -1,7 +1,12 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart';
 
 import '../error/exceptions.dart';
 import '../models/media_item.dart';
+import '../nuvio/nuvio_anime_mapping.dart';
+import '../nuvio/nuvio_models.dart';
+import '../nuvio/nuvio_provider.dart';
 import '../provider/cf_solve_needed.dart';
 import '../repository/source_repository.dart';
 import 'match_store.dart';
@@ -278,6 +283,17 @@ class SourceMatcher {
   }) async {
     if (abandoned?.call() ?? false) return null;
     final saved = _store.get(c, sourceId);
+    if (isNuvioId(sourceId)) {
+      final ref = _nuvioRef(c);
+      if (ref == null || !_sources.hasSource(sourceId)) return null;
+      return SourceMatch(
+        sourceId: sourceId,
+        showUrl: ref,
+        showId: c.id,
+        showTitle: title,
+        pinned: saved?.pinned ?? false,
+      );
+    }
     // An empty showUrl is a pin with no match behind it — the user picked a
     // source that didn't have the title. It is a real choice, so it keeps
     // outranking every other source, but it is not a result: fall through and
@@ -538,9 +554,34 @@ class SourceMatcher {
     return null;
   }
 
+  String? _nuvioRef(ZCanonical c) {
+    if (c.kind == ZKind.anime && isNuvioAnimeId(c.id)) {
+      return NuvioProvider.animeRef(c.id);
+    }
+    if (!c.id.startsWith('tmdb:')) return null;
+    final id = c.id.substring('tmdb:'.length);
+    final ref = switch (c.kind) {
+      ZKind.movie => NuvioProvider.movieRef(id),
+      ZKind.tv => NuvioProvider.showRef(id),
+      _ => null,
+    };
+    return ref != null && NuvioProvider.parseRef(ref) != null ? ref : null;
+  }
+
   /// Which [sourceId] has a pinned match for [c], if any.
   String? pinnedSource(ZCanonical c) {
+    final explicit = _store.pinnedFor(c)?.sourceId;
+    if (explicit != null && explicit != nuvioSourceId &&
+        isNuvioId(explicit) && _nuvioRef(c) != null) {
+      return explicit;
+    }
+    if (_store.get(c, nuvioSourceId)?.pinned == true &&
+        _nuvioRef(c) != null &&
+        _sources.hasSource(nuvioSourceId)) {
+      return nuvioSourceId;
+    }
     for (final s in _candidates(c.kind)) {
+      if (isNuvioId(s.id)) continue;
       if (_store.get(c, s.id)?.pinned == true) return s.id;
     }
     return null;

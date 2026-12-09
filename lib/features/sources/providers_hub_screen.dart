@@ -9,6 +9,7 @@ import '../../core/lnreader/lnreader_manager.dart';
 import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/mihon/mihon_manager.dart';
 import '../../core/models/provider_info.dart';
+import '../../core/nuvio/nuvio_manager.dart';
 import '../../core/provider/cloudstream_provider.dart';
 import '../../core/provider/provider_manager.dart';
 import '../../core/provider/provider_registry.dart';
@@ -28,6 +29,7 @@ import 'stremio_sources_screen.dart';
 import 'lnreader_sources_screen.dart';
 import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
+import 'nuvio_sources_screen.dart';
 import 'zangetsu_sources_screen.dart';
 import '../../l10n/l10n.dart';
 
@@ -220,6 +222,20 @@ class _HubPhoneView extends StatelessWidget {
             updateCount: zUpdates,
             onTap: () => open(const ZangetsuSourcesScreen()),
           ),
+          if (sl.isRegistered<NuvioManager>()) ...[
+            const SizedBox(height: 12),
+            _EcoRow(
+              icon: Icons.extension_outlined,
+              title: context.l10n.nuvioPluginsTitle,
+              desc: context.l10n.nuvioRepoInstructions,
+              info: context.l10n.nuvioScraperCount(
+                sl<NuvioManager>().scrapers.length,
+              ),
+              active: false,
+              updateCount: 0,
+              onTap: () => open(const NuvioSourcesScreen()),
+            ),
+          ],
           if (sl.isRegistered<StremioManager>()) ...[
             const SizedBox(height: 12),
             _EcoRow(
@@ -704,6 +720,16 @@ class _HubTvViewState extends State<_HubTvView> {
                       tint: AppColors.accent,
                       onTap: () => _open(const ZangetsuSourcesScreen()),
                     ),
+                    if (sl.isRegistered<NuvioManager>())
+                      row(
+                        icon: Icons.extension_outlined,
+                        title: context.l10n.nuvioPluginsTitle,
+                        subtitle: context.l10n.nuvioScraperCount(
+                          sl<NuvioManager>().scrapers.length,
+                        ),
+                        tint: AppColors.accent,
+                        onTap: () => _open(const NuvioSourcesScreen()),
+                      ),
                     if (sl.isRegistered<StremioManager>())
                       row(
                         icon: Icons.movie_filter_outlined,

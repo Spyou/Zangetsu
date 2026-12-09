@@ -1,9 +1,13 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/nuvio/nuvio_models.dart';
+import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/platform/apple_tv.dart';
 import '../../core/provider/provider_manager.dart';
@@ -31,6 +35,7 @@ class TvSourcePicker extends StatelessWidget {
     this.onPick,
     this.onAutoResolve,
     this.autoSelected = false,
+    this.extraMovieRows = const [],
   });
 
   final String currentId;
@@ -47,6 +52,7 @@ class TvSourcePicker extends StatelessWidget {
   /// True when Auto Resolve is the active pick — highlights that row's check
   /// mark instead of any source row's.
   final bool autoSelected;
+  final List<({String id, String label, String? repo, String? icon})> extraMovieRows;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +71,7 @@ class TvSourcePicker extends StatelessWidget {
 
     addSection('Anime', buckets.anime);
     addSection('Movies & Series', buckets.movies);
+    addSection('Nuvio Plugins', extraMovieRows);
     addSection('NSFW', buckets.nsfw);
 
     if (rows.isEmpty) {
@@ -195,6 +202,8 @@ class TvSourcePicker extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(row.label, style: AppText.headline),
+                                if (row.sourceId != null && isNuvioId(row.sourceId!))
+                                  const NuvioBetaBadge(compact: true),
                                 if (row.repo != null &&
                                     row.repo!.isNotEmpty)
                                   Padding(
