@@ -1658,6 +1658,7 @@
 	"historyNounNovelItem": "roman",
 	"qualityAndAudio": "Kalite ve ses",
 	"sectionPlayer": "Oynatıcı",
+	"sectionPlayerAppearance": "Oynatıcı görünümü",
 	"sectionGestures": "Hareketler",
 	"sectionCache": "Önbellek",
 	"gestures": "Hareketler",
@@ -3025,5 +3026,13 @@
 	"continueSeasonEpisode": "S{season} B{episode}",
 	"seekbarStyle": "Arama çubuğu stili",
 	"seekbarStyleWavy": "Dalgalı",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"playerUiStyle": "Oynatıcı arayüzü",
+	"playerUiClassic": "Klasik",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Cam bulanıklığı",
+	"playerGlassBlurHelp": "Nuvio Larp için geçerlidir.",
+	"playerGlassLive": "Canlı",
+	"playerGlassEndsAt": "Bitiş saati {time}",
+	"playerGlassEpisode": "B{episode}"
 }

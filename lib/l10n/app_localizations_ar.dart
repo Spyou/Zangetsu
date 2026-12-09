@@ -3881,6 +3881,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get sectionPlayer => 'المشغّل';
 
   @override
+  String get sectionPlayerAppearance => 'مظهر المشغّل';
+
+  @override
   String get sectionGestures => 'الإيماءات';
 
   @override
@@ -6243,4 +6246,32 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'عادي';
+
+  @override
+  String get playerUiStyle => 'واجهة المشغل';
+
+  @override
+  String get playerUiClassic => 'كلاسيكي';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'تمويه الزجاج';
+
+  @override
+  String get playerGlassBlurHelp => 'ينطبق على Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'مباشر';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'ينتهي عند $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'الحلقة $episode';
+  }
 }

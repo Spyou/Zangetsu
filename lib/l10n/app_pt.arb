@@ -1659,6 +1659,7 @@
 	"historyNounNovelItem": "novela",
 	"qualityAndAudio": "Qualidade e áudio",
 	"sectionPlayer": "Player",
+	"sectionPlayerAppearance": "Aparência do reprodutor",
 	"sectionGestures": "Gestos",
 	"sectionCache": "Cache",
 	"gestures": "Gestos",
@@ -3026,5 +3027,13 @@
 	"continueSeasonEpisode": "T{season} E{episode}",
 	"seekbarStyle": "Estilo da barra de progresso",
 	"seekbarStyleWavy": "Ondulado",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"playerUiStyle": "Interface do leitor",
+	"playerUiClassic": "Clássica",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Desfoque do vidro",
+	"playerGlassBlurHelp": "Aplica-se a Nuvio Larp.",
+	"playerGlassLive": "Ao vivo",
+	"playerGlassEndsAt": "Termina às {time}",
+	"playerGlassEpisode": "E{episode}"
 }

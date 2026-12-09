@@ -90,6 +90,32 @@ void main() {
       expect(hits('adaptive'), contains('Adaptive colour'));
     });
 
+    test('finds Player Appearance and its controls under Playback', () {
+      final playbackLeaves = settingsLeaves
+          .where((leaf) => leaf.parentId == LeafParent.playback);
+      for (final title in [
+        en.sectionPlayerAppearance,
+        en.playerUiStyle,
+        en.playerGlassBlur,
+        en.seekbarStyle,
+        en.ambientPlayer,
+      ]) {
+        expect(
+          playbackLeaves.any((leaf) => leaf.matches(title.toLowerCase(), en)),
+          isTrue,
+          reason: title,
+        );
+      }
+
+      final fr = AppLocalizationsFr();
+      expect(
+        playbackLeaves.any(
+          (leaf) => leaf.matches(fr.sectionPlayerAppearance.toLowerCase(), fr),
+        ),
+        isTrue,
+      );
+    });
+
     test('matches synonyms nobody spells out', () {
       Iterable<String> hits(String q) => settingsLeaves
           .where((l) => l.matches(q, en))

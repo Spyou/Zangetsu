@@ -3866,6 +3866,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sectionPlayer => 'Jugador';
 
   @override
+  String get sectionPlayerAppearance => 'Apariencia del reproductor';
+
+  @override
   String get sectionGestures => 'Gestos';
 
   @override
@@ -6199,4 +6202,32 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get playerUiStyle => 'Interfaz del reproductor';
+
+  @override
+  String get playerUiClassic => 'Clásica';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Desenfoque del cristal';
+
+  @override
+  String get playerGlassBlurHelp => 'Se aplica a Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'En vivo';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Termina a las $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'E$episode';
+  }
 }

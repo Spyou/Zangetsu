@@ -55,9 +55,12 @@ class PhonePlayerDecoderTest {
             .putExtra("decoderMode", mode)
             .putExtra(PhonePlayerIntent.EXTRA_SW_DECODE, legacySoftware)
         val activity = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent).get()
-        return PhonePlayerActivity::class.java.getDeclaredMethod("renderersFactory").apply {
+        val initialMode = PhonePlayerActivity::class.java.getDeclaredMethod("initialDecoderMode").apply {
             isAccessible = true
-        }.invoke(activity) as DefaultRenderersFactory
+        }.invoke(activity) as String
+        return PhonePlayerActivity::class.java.getDeclaredMethod("renderersFactory", String::class.java).apply {
+            isAccessible = true
+        }.invoke(activity, initialMode) as DefaultRenderersFactory
     }
 
     private fun setting(factory: DefaultRenderersFactory, name: String): Any =

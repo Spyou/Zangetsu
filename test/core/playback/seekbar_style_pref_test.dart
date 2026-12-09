@@ -67,6 +67,9 @@ void main() {
       seekSeconds: 10,
     );
     expect(defaultArgs['seekbarStyle'], PlaybackPrefs.seekbarStyleNormal);
+    expect(defaultArgs['playerUiStyle'], 'classic');
+    expect(defaultArgs['playerGlassBlur'], 'auto');
+    expect(defaultArgs.containsKey('glassTitleLogo'), isFalse);
 
     final normalArgs = phonePlayerArgs(
       title: 'Show',
@@ -87,7 +90,18 @@ void main() {
       autoplayNext: true,
       seekSeconds: 10,
       seekbarStyle: PlaybackPrefs.seekbarStyleNormal,
+      playerUiStyle: 'glass_dock',
+      playerGlassBlur: 'live',
+      glassTitleLogo: true,
+      glassEpisodeLabels: const ['S1 E1 • Pilot'],
+      cover: 'https://example.org/cover.jpg',
+      loadingLogo: 'https://example.org/title.png',
+      coverHeaders: const {'Referer': 'https://example.org/'},
     );
     expect(normalArgs['seekbarStyle'], PlaybackPrefs.seekbarStyleNormal);
+    expect(normalArgs['playerUiStyle'], 'glass_dock');
+    expect(normalArgs['playerGlassBlur'], 'live');
+    expect(normalArgs['glassEpisodeLabels'], ['S1 E1 • Pilot']);
+    expect(normalArgs['glassLogoHeaders'], {'Referer': 'https://example.org/'});
   });
 }

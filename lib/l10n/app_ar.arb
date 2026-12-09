@@ -1659,6 +1659,7 @@
 	"historyNounNovelItem": "رواية",
 	"qualityAndAudio": "الجودة والصوت",
 	"sectionPlayer": "المشغّل",
+	"sectionPlayerAppearance": "مظهر المشغّل",
 	"sectionGestures": "الإيماءات",
 	"sectionCache": "ذاكرة التخزين المؤقت",
 	"gestures": "الإيماءات",
@@ -3026,5 +3027,13 @@
 	"continueSeasonEpisode": "م{season} ح{episode}",
 	"seekbarStyle": "نمط شريط التمرير",
 	"seekbarStyleWavy": "متموج",
-	"seekbarStyleNormal": "عادي"
+	"seekbarStyleNormal": "عادي",
+	"playerUiStyle": "واجهة المشغل",
+	"playerUiClassic": "كلاسيكي",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "تمويه الزجاج",
+	"playerGlassBlurHelp": "ينطبق على Nuvio Larp.",
+	"playerGlassLive": "مباشر",
+	"playerGlassEndsAt": "ينتهي عند {time}",
+	"playerGlassEpisode": "الحلقة {episode}"
 }

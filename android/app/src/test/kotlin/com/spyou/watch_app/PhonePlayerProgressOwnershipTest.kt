@@ -80,7 +80,7 @@ class PhonePlayerProgressOwnershipTest {
             if (resolve) {
                 call("applyResolved", 3, mapOf("url" to "file:///new-episode"), field("mediaGeneration").get(activity))
                 field("playbackStarted").setBoolean(activity, true)
-                call("sendProgress")
+                call("sendProgress", false)
                 assertEquals(3, messenger.calls.last { it.method == "saveProgress" }.argument<Int>("index"))
             }
             call("reportClosed", 42_000L, 100_000L)

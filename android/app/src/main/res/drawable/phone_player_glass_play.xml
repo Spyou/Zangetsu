@@ -1,0 +1,12 @@
+<!-- Google Material Symbols Rounded, Apache-2.0. https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/play_arrow/wght600fill1/24px.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M300.78-262.26v-435.48q0-23.22 15.96-38.11t37.04-14.89q6.7 0 14.18 1.78 7.47 1.78 14.17 5.92l342.96 218.3q11.82 7.7 18.02 19.8 6.2 12.11 6.2 24.94 0 12.83-6.2 24.94-6.2 12.1-18.02 19.8l-342.96 218.3q-6.7 4.14-14.17 5.92-7.48 1.78-14.18 1.78-21.08 0-37.04-14.89t-15.96-38.11Z" />
+    </group>
+</vector>

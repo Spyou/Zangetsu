@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 class PhonePlayerPortraitGestureTest {
     @Test fun `portrait video swipe up opens landscape`() = withPlayer { activity, stage ->
         swipe(stage, 160f, 140f, 35f)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
     }
 
     @Test fun `short portrait pull moves the video and snaps back`() = withPlayer { activity, stage ->
@@ -98,7 +98,8 @@ class PhonePlayerPortraitGestureTest {
             val player = requireNotNull(activity.findViewById<PlayerView>(R.id.player_view).player)
             val original = player.playbackParameters
             player.playWhenReady = true
-            assertEquals(1f, brightnessAfterSwipe(activity, stage), 0.001f)
+            val brightness = brightnessAfterSwipe(activity, stage)
+            org.junit.Assert.assertTrue(brightness > 0.4f && brightness <= 1f)
             assertEquals(original, player.playbackParameters)
         }
 

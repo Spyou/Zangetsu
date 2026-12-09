@@ -1799,6 +1799,7 @@
 	"historyNounNovelItem": "novel",
 	"qualityAndAudio": "Quality & audio",
 	"sectionPlayer": "Player",
+	"sectionPlayerAppearance": "Player Appearance",
 	"sectionGestures": "Gestures",
 	"sectionCache": "Cache",
 	"gestures": "Gestures",
@@ -3416,5 +3417,27 @@
 	},
 	"seekbarStyle": "Seekbar style",
 	"seekbarStyleWavy": "Wavy",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"playerUiStyle": "Player UI",
+	"playerUiClassic": "Classic",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Glass blur",
+	"playerGlassBlurHelp": "Applies to Nuvio Larp.",
+	"playerGlassLive": "Live",
+	"playerGlassEndsAt": "Ends at {time}",
+	"@playerGlassEndsAt": {
+		"placeholders": {
+			"time": {
+				"type": "String"
+			}
+		}
+	},
+	"playerGlassEpisode": "E{episode}",
+	"@playerGlassEpisode": {
+		"placeholders": {
+			"episode": {
+				"type": "String"
+			}
+		}
+	}
 }

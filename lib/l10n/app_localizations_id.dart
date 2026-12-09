@@ -3858,6 +3858,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get sectionPlayer => 'Pemutar';
 
   @override
+  String get sectionPlayerAppearance => 'Tampilan pemutar';
+
+  @override
   String get sectionGestures => 'Gesture';
 
   @override
@@ -6183,4 +6186,32 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get playerUiStyle => 'Antarmuka pemutar';
+
+  @override
+  String get playerUiClassic => 'Klasik';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Buram kaca';
+
+  @override
+  String get playerGlassBlurHelp => 'Berlaku untuk Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'Langsung';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Berakhir pukul $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'E$episode';
+  }
 }

@@ -1588,6 +1588,7 @@
 	"historyNounNovelItem": "小说",
 	"qualityAndAudio": "音质与音频",
 	"sectionPlayer": "玩家",
+	"sectionPlayerAppearance": "播放器外观",
 	"sectionGestures": "手势",
 	"sectionCache": "缓存",
 	"gestures": "手势",
@@ -2874,5 +2875,13 @@
 	"continueSeasonEpisode": "第{season}季 第{episode}集",
 	"seekbarStyle": "进度条样式",
 	"seekbarStyleWavy": "波浪",
-	"seekbarStyleNormal": "普通"
+	"seekbarStyleNormal": "普通",
+	"playerUiStyle": "播放器界面",
+	"playerUiClassic": "经典",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "玻璃模糊",
+	"playerGlassBlurHelp": "适用于 Nuvio Larp。",
+	"playerGlassLive": "实时",
+	"playerGlassEndsAt": "预计 {time} 结束",
+	"playerGlassEpisode": "第{episode}集"
 }

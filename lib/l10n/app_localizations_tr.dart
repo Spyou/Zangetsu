@@ -3853,6 +3853,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get sectionPlayer => 'Oynatıcı';
 
   @override
+  String get sectionPlayerAppearance => 'Oynatıcı görünümü';
+
+  @override
   String get sectionGestures => 'Hareketler';
 
   @override
@@ -6178,4 +6181,32 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get playerUiStyle => 'Oynatıcı arayüzü';
+
+  @override
+  String get playerUiClassic => 'Klasik';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Cam bulanıklığı';
+
+  @override
+  String get playerGlassBlurHelp => 'Nuvio Larp için geçerlidir.';
+
+  @override
+  String get playerGlassLive => 'Canlı';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Bitiş saati $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'B$episode';
+  }
 }

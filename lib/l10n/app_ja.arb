@@ -1588,6 +1588,7 @@
 	"historyNounNovelItem": "小説",
 	"qualityAndAudio": "品質とオーディオ",
 	"sectionPlayer": "プレーヤー",
+	"sectionPlayerAppearance": "プレーヤーの外観",
 	"sectionGestures": "ジェスチャー",
 	"sectionCache": "キャッシュ",
 	"gestures": "ジェスチャー",
@@ -2874,5 +2875,13 @@
 	"continueSeasonEpisode": "S{season} 第{episode}話",
 	"seekbarStyle": "シークバーのスタイル",
 	"seekbarStyleWavy": "ウェーブ",
-	"seekbarStyleNormal": "標準"
+	"seekbarStyleNormal": "標準",
+	"playerUiStyle": "プレーヤーの表示",
+	"playerUiClassic": "クラシック",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "ガラスのぼかし",
+	"playerGlassBlurHelp": "Nuvio Larp に適用されます。",
+	"playerGlassLive": "ライブ",
+	"playerGlassEndsAt": "終了時刻 {time}",
+	"playerGlassEpisode": "第{episode}話"
 }

@@ -1659,6 +1659,7 @@
 	"historyNounNovelItem": "novel",
 	"qualityAndAudio": "Kualitas & audio",
 	"sectionPlayer": "Pemutar",
+	"sectionPlayerAppearance": "Tampilan pemutar",
 	"sectionGestures": "Gesture",
 	"sectionCache": "Cache",
 	"gestures": "Gesture",
@@ -3026,5 +3027,13 @@
 	"continueSeasonEpisode": "S{season} E{episode}",
 	"seekbarStyle": "Gaya bilah pencari",
 	"seekbarStyleWavy": "Bergelombang",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"playerUiStyle": "Antarmuka pemutar",
+	"playerUiClassic": "Klasik",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Buram kaca",
+	"playerGlassBlurHelp": "Berlaku untuk Nuvio Larp.",
+	"playerGlassLive": "Langsung",
+	"playerGlassEndsAt": "Berakhir pukul {time}",
+	"playerGlassEpisode": "E{episode}"
 }

@@ -4,6 +4,24 @@ import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/features/player/player_screen.dart';
 
 void main() {
+  test('Nuvio Larp is used only for landscape fullscreen', () {
+    for (final style in [PlaybackPrefs.playerUiClassic, PlaybackPrefs.playerUiGlassDock]) {
+      for (final orientation in Orientation.values) {
+        for (final presentation in PlayerPresentation.values) {
+          expect(
+            useGlassDockForPresentation(
+              style: style, orientation: orientation, presentation: presentation,
+            ),
+            style == PlaybackPrefs.playerUiGlassDock &&
+                orientation == Orientation.landscape &&
+                presentation == PlayerPresentation.fullscreen,
+            reason: '$style $orientation $presentation',
+          );
+        }
+      }
+    }
+  });
+
   group('rotation presentation', () {
     test('manual portrait fullscreen stays fullscreen across size changes', () {
       expect(

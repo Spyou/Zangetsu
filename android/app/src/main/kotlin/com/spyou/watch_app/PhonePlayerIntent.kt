@@ -83,6 +83,22 @@ object PhonePlayerIntent {
     const val EXTRA_AMBIENT_ENABLED = "ambientPlayer"
     const val EXTRA_SEEKBAR_STYLE = "seekbarStyle"
 
+    const val EXTRA_PLAYER_UI_STYLE = "playerUiStyle"
+    const val EXTRA_PLAYER_GLASS_BLUR = "playerGlassBlur"
+    const val EXTRA_GLASS_TITLE_LOGO = "glassTitleLogo"
+    const val EXTRA_GLASS_LOGO_HEADERS = "glassLogoHeaders"
+    const val EXTRA_GLASS_EPISODE_LABELS = "glassEpisodeLabels"
+    const val EXTRA_GLASS_STRINGS = "glassStrings"
+
+    fun normalizePlayerUiStyle(value: Any?): String =
+        if (value == "glass_dock") "glass_dock" else "classic"
+
+    fun normalizePlayerGlassBlur(value: Any?): String = when (value) {
+        "off" -> "off"
+        "live" -> "live"
+        else -> "auto"
+    }
+
     // Reported over the channel on close, not via setResult — the phone player
     // is started with startActivity, so there is no onActivityResult to hook.
     const val RESULT_POSITION = "positionMs"

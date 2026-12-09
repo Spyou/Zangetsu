@@ -1588,6 +1588,7 @@
 	"historyNounNovelItem": "roman",
 	"qualityAndAudio": "Qualité et audio",
 	"sectionPlayer": "Joueur",
+	"sectionPlayerAppearance": "Apparence du lecteur",
 	"sectionGestures": "Gestes",
 	"sectionCache": "Caché",
 	"gestures": "Gestes",
@@ -2874,5 +2875,13 @@
 	"continueSeasonEpisode": "S{season} E{episode}",
 	"seekbarStyle": "Style de la barre de progression",
 	"seekbarStyleWavy": "Ondulé",
-	"seekbarStyleNormal": "Normal"
+	"seekbarStyleNormal": "Normal",
+	"playerUiStyle": "Interface du lecteur",
+	"playerUiClassic": "Classique",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Flou du verre",
+	"playerGlassBlurHelp": "S’applique à Nuvio Larp.",
+	"playerGlassLive": "En direct",
+	"playerGlassEndsAt": "Se termine à {time}",
+	"playerGlassEpisode": "É{episode}"
 }
