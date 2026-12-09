@@ -1,3 +1,4 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -1592,6 +1593,13 @@ class _DetailViewState extends State<_DetailView>
         manager: manager,
         ref: ref,
         title: title,
+        nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
+          tmdbId: detail.tmdbId, imdbId: detail.imdbId, malId: detail.malId,
+          isTv: detail.tmdbIsTv ? true : null,
+          season: episodes[index].season,
+          episode: seasonEpisodeOf(episodes, episodes[index]) ?? episodes[index].number?.toInt(),
+          title: detail.title,
+        ) : null,
         bannerUrl: detail.banner ?? detail.cover,
         bannerHeaders: detail.coverHeaders,
       );

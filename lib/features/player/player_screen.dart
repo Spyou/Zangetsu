@@ -1,3 +1,4 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
 import 'dart:async';
 import 'dart:io';
 
@@ -3669,6 +3670,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         manager: manager,
         ref: ref,
         title: ep.title.isEmpty ? (widget.showTitle ?? '') : ep.title,
+        nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
+          tmdbId: widget.tmdbId, imdbId: widget.imdbId, malId: widget.malId,
+          isTv: widget.tmdbIsTv ? true : null,
+          season: ep.season,
+          episode: seasonEpisodeOf(_c.episodes, ep) ?? ep.number?.toInt(),
+          title: widget.showTitle,
+        ) : null,
       );
       if (stremioPick == null ||
           !mounted ||
@@ -4283,6 +4291,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       manager: sl<StremioManager>(),
       ref: StremioRef.parse(episode.url),
       title: episode.title,
+      nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
+        tmdbId: widget.tmdbId, imdbId: widget.imdbId, malId: widget.malId,
+        isTv: widget.tmdbIsTv ? true : null,
+        season: episode.season,
+        episode: seasonEpisodeOf(_c.episodes, episode) ?? episode.number?.toInt(),
+        title: widget.showTitle,
+      ) : null,
     );
     if (picked == null ||
         !mounted ||

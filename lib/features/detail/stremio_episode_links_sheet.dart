@@ -1,3 +1,4 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
 import 'dart:async';
 import 'dart:io';
 
@@ -8,6 +9,9 @@ import '../../core/app_mode.dart';
 import '../../core/ui/copy_playback_link.dart';
 import '../../core/di/injector.dart';
 import '../../core/models/video_source.dart';
+import '../../core/nuvio/nuvio_models.dart';
+import '../../core/nuvio/nuvio_stremio_query.dart';
+import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/stremio/stremio_link_session.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_addon_icon.dart';
@@ -15,6 +19,9 @@ import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+
+export '../../core/nuvio/nuvio_stremio_query.dart' show StremioNuvioHints;
+export '../../core/nuvio/nuvio_stremio_links.dart' show nuvioLinksAvailable;
 
 /// Stremio-owned titles bypass the normal extension resolver: Play, Resume
 /// and episode taps open this grouped links sheet instead.
@@ -30,6 +37,7 @@ Future<VideoSource?> showStremioEpisodeLinksSheet(
   required String title,
   List<StremioStream> inlineStreams = const [],
   String? bannerUrl,
+  StremioNuvioHints? nuvioHints,
   Map<String, String>? bannerHeaders,
 }) {
   return showModalBottomSheet<VideoSource>(
@@ -45,6 +53,7 @@ Future<VideoSource?> showStremioEpisodeLinksSheet(
       title: title,
       inlineStreams: inlineStreams,
       bannerUrl: bannerUrl,
+      nuvioHints: nuvioHints,
       bannerHeaders: bannerHeaders,
     ),
   );
@@ -57,6 +66,7 @@ class _StremioLinksSheet extends StatefulWidget {
     required this.title,
     required this.inlineStreams,
     this.bannerUrl,
+    this.nuvioHints,
     this.bannerHeaders,
   });
 
@@ -67,6 +77,7 @@ class _StremioLinksSheet extends StatefulWidget {
 
   /// Wide header art. Display-only; null keeps the plain text header.
   final String? bannerUrl;
+  final StremioNuvioHints? nuvioHints;
   final Map<String, String>? bannerHeaders;
 
   @override
@@ -93,6 +104,8 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
     final session = widget.manager.openLinks(
       widget.ref,
       inlineStreams: widget.inlineStreams,
+      includeNuvio: true,
+      nuvioHints: widget.nuvioHints,
     );
     _session = session;
     _groups = session.currentGroups;
@@ -100,13 +113,15 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
     _subscription = session.groups.listen((group) {
       if (!mounted) return;
       setState(() {
-        _groups = [
-          for (final current in _groups)
-            if (current.installation.id == group.installation.id)
-              group
-            else
-              current,
-        ];
+        _groups = isNuvioId(group.installation.id)
+            ? session.currentGroups
+            : [
+                for (final current in _groups)
+                  if (current.installation.id == group.installation.id)
+                    group
+                  else
+                    current,
+              ];
       });
     });
     session.done.then((_) {
@@ -142,11 +157,13 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
     if (source == null) {
       return;
     }
-    widget.manager.rememberSubtitleStream(
-      choice.ref,
-      source.url,
-      choice.stream,
-    );
+    if (!isNuvioId(choice.installationId)) {
+      widget.manager.rememberSubtitleStream(
+        choice.ref,
+        source.url,
+        choice.stream,
+      );
+    }
     _picked = true;
     Navigator.of(context).pop(source);
   }
@@ -664,6 +681,8 @@ class _SectionHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (isNuvioId(group.installation.id))
+            const NuvioBetaBadge(compact: true),
           if (group.state == StremioLinkGroupState.pending && count == 0)
             const SizedBox.shrink()
           else if (group.state == StremioLinkGroupState.error ||

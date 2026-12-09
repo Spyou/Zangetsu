@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,7 @@ import '../../features/sources/providers_hub_screen.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
 import '../mode/content_mode.dart';
+import '../nuvio/nuvio_models.dart';
 import 'tv_alert_dialog.dart';
 import 'tv_playback_failure.dart';
 
@@ -33,6 +36,7 @@ Future<void> showTvPlaybackLoadError(
   TvPlaybackLoadFailure failure = const TvPlaybackLoadFailure(
     TvPlaybackLoadFailureKind.generic,
   ),
+  String? pinnedSourceId,
 }) {
   debugPrint(
     '[tv-dialog] showTvPlaybackLoadError · kind=${failure.kind} '
@@ -41,14 +45,15 @@ Future<void> showTvPlaybackLoadError(
   return showDialog<void>(
     context: context,
     barrierColor: Colors.black54,
-    builder: (ctx) => _TvPlaybackLoadErrorDialog(failure: failure),
+    builder: (ctx) => _TvPlaybackLoadErrorDialog(failure: failure, pinnedSourceId: pinnedSourceId),
   );
 }
 
 class _TvPlaybackLoadErrorDialog extends StatelessWidget {
-  const _TvPlaybackLoadErrorDialog({required this.failure});
+  const _TvPlaybackLoadErrorDialog({required this.failure, this.pinnedSourceId});
 
   final TvPlaybackLoadFailure failure;
+  final String? pinnedSourceId;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +110,7 @@ class _TvPlaybackLoadErrorDialog extends StatelessWidget {
 
     return TvAlertDialog(
       title: title,
-      body: Text(body),
+      body: Text(_withNuvioHint(context, body, pinnedSourceId)),
       actions: [
         if (showCancel)
           TvAlertAction(
@@ -144,6 +149,7 @@ Future<TvPlaybackErrorAction> showTvPlaybackErrorDialog(
   BuildContext context, {
   required String errorCode,
   required String showTitle,
+  String? pinnedSourceId,
 }) async {
   debugPrint(
     '[tv-dialog] showTvPlaybackErrorDialog · code=$errorCode show=$showTitle',
@@ -152,7 +158,7 @@ Future<TvPlaybackErrorAction> showTvPlaybackErrorDialog(
     context: context,
     barrierColor: Colors.black54,
     builder: (ctx) =>
-        _TvPlaybackErrorDialog(errorCode: errorCode, showTitle: showTitle),
+        _TvPlaybackErrorDialog(errorCode: errorCode, showTitle: showTitle, pinnedSourceId: pinnedSourceId),
   );
   return result ?? TvPlaybackErrorAction.close;
 }
@@ -161,20 +167,24 @@ class _TvPlaybackErrorDialog extends StatelessWidget {
   const _TvPlaybackErrorDialog({
     required this.errorCode,
     required this.showTitle,
+    this.pinnedSourceId,
   });
 
   final String errorCode;
   final String showTitle;
+  final String? pinnedSourceId;
 
   @override
   Widget build(BuildContext context) {
     return TvAlertDialog(
       title: "Couldn't play this source",
-      body: Text(
+      body: Text(_withNuvioHint(
+        context,
         '$showTitle failed to play. The stream was found but the '
         'player couldn\'t decode it${errorCode.isNotEmpty ? " ($errorCode)" : ""}. '
         'Try another source, or pick one manually.',
-      ),
+        pinnedSourceId,
+      )),
       actions: [
         TvAlertAction(
           label: 'Close',
@@ -195,3 +205,9 @@ class _TvPlaybackErrorDialog extends StatelessWidget {
     );
   }
 }
+
+
+String _withNuvioHint(BuildContext context, String body, String? sourceId) =>
+    sourceId != null && isNuvioId(sourceId)
+        ? '$body\n\n${context.l10n.nuvioTvPlaybackHint}'
+        : body;

@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+import '../nuvio/nuvio_stremio_query.dart';
 import '../profiles/profile_scope.dart';
 import '../profiles/profile_sources.dart';
 import 'dart:async';
@@ -698,11 +700,15 @@ class StremioManager extends ChangeNotifier {
     StremioRef ref, {
     List<StremioStream> inlineStreams = const [],
     int activeLimit = 4,
+    bool includeNuvio = false,
+    StremioNuvioHints? nuvioHints,
   }) => StremioLinkSession.start(
     this,
     ref,
     inlineStreams: inlineStreams,
     activeLimit: activeLimit,
+    includeNuvio: includeNuvio,
+    nuvioHints: nuvioHints,
   );
 
   Future<void> remove(String id) => _write(() => _remove(id));

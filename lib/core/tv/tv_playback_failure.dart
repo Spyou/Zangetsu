@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../di/injector.dart';
@@ -7,8 +9,17 @@ import '../mangayomi/mangayomi_manager.dart';
 import '../provider/provider_registry.dart';
 import '../repository/source_repository.dart';
 import '../zmode/source_matcher.dart';
+import '../zmode/match_store.dart';
+import '../nuvio/nuvio_models.dart';
 import '../zmode/playback_resolver.dart';
 import '../zmode/zmode_ids.dart';
+
+String? nuvioPinnedForTv(String? showUrl) {
+  final show = showUrl == null ? null : ZmodeIds.parseShow(showUrl);
+  if (show == null || !sl.isRegistered<MatchStore>()) return null;
+  final source = sl<MatchStore>().pinnedFor(show)?.sourceId;
+  return source != null && isNuvioId(source) ? source : null;
+}
 
 enum TvPlaybackLoadFailureKind {
   /// No streaming/manga/novel extensions installed for this mode.

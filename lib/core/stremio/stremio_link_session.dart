@@ -1,9 +1,14 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:dio/dio.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 import '../di/injector.dart';
+import '../nuvio/nuvio_models.dart';
+import '../nuvio/nuvio_stremio_links.dart';
+import '../nuvio/nuvio_stremio_query.dart';
 import '../trailer/trailer_service.dart';
 import 'stremio_manager.dart';
 import 'stremio_ref.dart';
@@ -52,6 +57,8 @@ class StremioLinkSession {
     this._ref, {
     required List<StremioStream> inlineStreams,
     required this.activeLimit,
+    required bool includeNuvio,
+    StremioNuvioHints? nuvioHints,
   }) {
     final origin = _manager.byId(_ref.installationId);
     final eligible = _manager.enabled.where(
@@ -88,6 +95,10 @@ class StremioLinkSession {
       for (final group in _groups.values) {
         if (group.hasPlayable) _controller.add(group);
       }
+      if (includeNuvio && nuvioLinksAvailable) {
+        final cancel = _nuvioCancel = CancelToken();
+        unawaited(_runNuvio(cancel, nuvioHints));
+      }
       _pump();
     });
   }
@@ -97,12 +108,16 @@ class StremioLinkSession {
     StremioRef ref, {
     List<StremioStream> inlineStreams = const [],
     int activeLimit = 4,
+    bool includeNuvio = false,
+    StremioNuvioHints? nuvioHints,
   }) {
     return StremioLinkSession._(
       manager,
       ref,
       inlineStreams: inlineStreams,
       activeLimit: activeLimit,
+      includeNuvio: includeNuvio,
+      nuvioHints: nuvioHints,
     );
   }
 
@@ -116,6 +131,7 @@ class StremioLinkSession {
   final StreamController<StremioLinkGroup> _controller =
       StreamController<StremioLinkGroup>();
   final Completer<void> _done = Completer<void>();
+  CancelToken? _nuvioCancel;
   var _active = 0;
   var _disposed = false;
 
@@ -127,6 +143,11 @@ class StremioLinkSession {
   Future<void> get done => _done.future;
 
   bool isCurrent(StremioLinkChoice choice) {
+    if (isNuvioId(choice.installationId)) {
+      return !_disposed &&
+          _groups.containsKey(nuvioSourceId) &&
+          nuvioLinksAvailable;
+    }
     final current = _manager.byId(choice.installationId);
     return !_disposed &&
         current != null &&
@@ -138,8 +159,37 @@ class StremioLinkSession {
     if (_disposed) return;
     _disposed = true;
     _queue.clear();
+    _nuvioCancel?.cancel();
     if (!_done.isCompleted) _done.complete();
     _controller.close();
+  }
+
+  Future<void> _runNuvio(CancelToken cancel, StremioNuvioHints? hints) async {
+    try {
+      final query = await nuvioLinkQuery(_ref, hints);
+      if (query == null || cancel.isCancelled || !nuvioLinksAvailable) return;
+      final installation = nuvioLinkInstallation();
+      _emit(StremioLinkGroup(installation: installation));
+      try {
+        final streams = await nuvioLinkStreams(query, cancel);
+        final choices = _choices(installation, streams);
+        _emit(StremioLinkGroup(
+          installation: installation,
+          choices: choices,
+          state: choices.isEmpty
+              ? StremioLinkGroupState.empty
+              : StremioLinkGroupState.ready,
+        ));
+      } catch (_) {
+        _emit(StremioLinkGroup(
+          installation: installation,
+          state: StremioLinkGroupState.error,
+        ));
+      }
+    } finally {
+      _nuvioCancel = null;
+      _finishIfIdle();
+    }
   }
 
   void _pump() {
@@ -307,6 +357,6 @@ class StremioLinkSession {
 
   void _finishIfIdle() {
     if (_disposed || _done.isCompleted) return;
-    if (_active == 0 && _queue.isEmpty) _done.complete();
+    if (_active == 0 && _queue.isEmpty && _nuvioCancel == null) _done.complete();
   }
 }
