@@ -207,11 +207,15 @@ class _BackupScreenState extends State<BackupScreen> {
     String? password;
     final sources = (p['bundles'] as Map?)?['sources'];
     final envelope = sources is Map ? sources['stremio'] : null;
+    final nuvioEnvelope = sources is Map ? sources['nuvioSecrets'] : null;
+    final needsAddonPassword =
+        envelope is Map && envelope['format'] == StremioBackupCipher.format;
     if (_selected.contains(BackupBundle.sources) &&
-        envelope is Map &&
-        envelope['format'] == StremioBackupCipher.format) {
+        (needsAddonPassword ||
+            (nuvioEnvelope is Map &&
+                nuvioEnvelope['format'] == StremioBackupCipher.format))) {
       password = await _addonPassword(confirm: false);
-      if (!mounted || password == null) return;
+      if (!mounted || (needsAddonPassword && password == null)) return;
     }
     setState(() => _busy = true);
     RestoreReport? report;

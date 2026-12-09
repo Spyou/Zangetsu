@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../nuvio/nuvio_manager.dart';
 import '../stremio/stremio_backup.dart';
+import '../stremio/stremio_backup_cipher.dart';
 
 import 'backup_payload.dart';
 import 'sources_backup.dart';
@@ -24,11 +26,17 @@ class BackupService {
     Future<void> Function()? authorize,
     StremioBackup Function()? stremio,
     NotificationsBackup? notifications,
+    NuvioManager? nuvio,
+    NuvioSettingsLayout? nuvioSettingsLayout,
   }) : _now = now ?? DateTime.now,
        _authorize = authorize,
        _stremio = stremio,
-       _notifications = notifications;
+       _notifications = notifications,
+       _nuvio = nuvio,
+       _nuvioSettingsLayout = nuvioSettingsLayout;
   final StremioBackup Function()? _stremio;
+  final NuvioManager? _nuvio;
+  final NuvioSettingsLayout? _nuvioSettingsLayout;
   final SourcesBackup _sources;
   final LibraryBackup _library;
   final SettingsBackup _settings;
@@ -80,6 +88,23 @@ class BackupService {
       );
       (payload['bundles']['sources'] as Map)['stremio'] = envelope;
     }
+    if (_nuvio != null && bundles.contains(BackupBundle.sources) &&
+        (forFile ? password?.isNotEmpty == true : _stremio != null)) {
+      final settings = await _nuvio.exportPasswordSettings(
+        loadLayout: _nuvioSettingsLayout,
+      );
+      if (settings.isNotEmpty) {
+        final configuration = {'nuvioPasswordSettings': settings};
+        try {
+          (payload['bundles']['sources'] as Map)['nuvioSecrets'] = forFile
+              ? await StremioBackupCipher.encrypt(configuration, password!)
+              : await _stremio!().sealNuvioSecrets(configuration);
+        } catch (e) {
+          // Optional extra: a failed seal must never fail the whole backup.
+          debugPrint('[backup] Nuvio passwords not included: $e');
+        }
+      }
+    }
     return payload;
   }
 
@@ -96,6 +121,13 @@ class BackupService {
     Map<String, dynamic>? addonConfiguration;
     Future<void> Function(Map<String, dynamic>)? restoreAddons;
     final envelope = data[BackupBundle.sources]?['stremio'];
+    final nuvioEnvelope = data[BackupBundle.sources]?['nuvioSecrets'];
+    final combinedFile = _nuvio != null &&
+        nuvioEnvelope is Map &&
+        nuvioEnvelope['format'] == StremioBackupCipher.format &&
+        envelope is Map &&
+        envelope['format'] == StremioBackupCipher.format;
+    final failures = <String>[];
     if (bundles.contains(BackupBundle.sources) && envelope != null) {
       if (_stremio == null || envelope is! Map) {
         throw const BackupFormatException(
@@ -103,13 +135,20 @@ class BackupService {
         );
       }
       restoreAddons = _stremio().guardedRestore();
-      addonConfiguration = await _stremio().decode(
-        Map<String, dynamic>.from(envelope),
-        password: password,
-      );
-      await _stremio().validate(addonConfiguration);
+      try {
+        final configuration = await _stremio().decode(
+          Map<String, dynamic>.from(envelope),
+          password: password,
+        );
+        await _stremio().validate(configuration);
+        addonConfiguration = configuration;
+      } on StremioBackupException {
+        if (!combinedFile) rethrow;
+        failures.add(
+          'Stremio addons could not be restored. Current addons were kept.',
+        );
+      }
     }
-    final failures = <String>[];
     final restored = <BackupBundle>{};
     for (final b in bundles) {
       final d = data[b];
@@ -123,6 +162,18 @@ class BackupService {
             } catch (_) {
               failures.add(
                 'Stremio addons could not be restored. Current addons were kept.',
+              );
+            }
+          }
+          if (_nuvio != null && nuvioEnvelope != null) {
+            try {
+              await _restoreNuvioSecrets(nuvioEnvelope, password);
+            } catch (_) {
+              failures.add(
+                nuvioEnvelope is Map &&
+                    nuvioEnvelope['format'] == StremioBackupCipher.format
+                    ? 'Incorrect backup password or damaged Nuvio password backup.'
+                    : 'Nuvio passwords could not be restored.',
               );
             }
           }
@@ -148,5 +199,16 @@ class BackupService {
       '· ${failures.length} failed',
     );
     return RestoreReport(restored: restored, failures: failures);
+  }
+
+  Future<void> _restoreNuvioSecrets(Object envelope, String? password) async {
+    final data = Map<String, dynamic>.from(envelope as Map);
+    final configuration = data['format'] == StremioBackupCipher.format
+        ? await StremioBackupCipher.decrypt(data, password ?? '')
+        : await _stremio!().decode(data);
+    await _nuvio!.restorePasswordSettings(
+      configuration['nuvioPasswordSettings'] as Map,
+      loadLayout: _nuvioSettingsLayout,
+    );
   }
 }

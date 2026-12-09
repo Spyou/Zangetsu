@@ -44,6 +44,16 @@ class StremioBackup {
     return envelope;
   }
 
+  Future<Map<String, dynamic>> sealNuvioSecrets(
+    Map<String, dynamic> configuration,
+  ) async {
+    final owner = _currentUserId();
+    if (owner == null) {
+      throw const StremioBackupException('Sign in to back up Nuvio passwords.');
+    }
+    return _remote.request(owner, 'seal', {'configuration': configuration});
+  }
+
   Future<Map<String, dynamic>> decode(
     Map<String, dynamic> envelope, {
     String? password,
