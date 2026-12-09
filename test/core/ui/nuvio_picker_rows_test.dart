@@ -155,7 +155,7 @@ void main() {
     await tester.tap(find.text('Extra'));
     await tester.pumpAndSettle();
     expect(sheet(find.text(extra.label)), findsOneWidget);
-    expect(sheet(find.text('BETA')), findsOneWidget);
+    expect(sheet(find.text('BETA')), findsNothing);
     await tester.tap(sheet(find.text(extra.label)));
     await tester.pumpAndSettle();
     expect(picked, extra.id);

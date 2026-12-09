@@ -11,7 +11,6 @@ import '../../core/di/injector.dart';
 import '../../core/models/video_source.dart';
 import '../../core/nuvio/nuvio_models.dart';
 import '../../core/nuvio/nuvio_stremio_query.dart';
-import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/stremio/stremio_link_session.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_addon_icon.dart';
@@ -681,8 +680,6 @@ class _SectionHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (isNuvioId(group.installation.id))
-            const NuvioBetaBadge(compact: true),
           if (group.state == StremioLinkGroupState.pending && count == 0)
             const SizedBox.shrink()
           else if (group.state == StremioLinkGroupState.error ||

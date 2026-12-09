@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di/injector.dart';
-import '../../core/nuvio/nuvio_models.dart';
-import '../../core/ui/nuvio_beta_badge.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/platform/apple_tv.dart';
 import '../../core/provider/provider_manager.dart';
@@ -202,8 +200,6 @@ class TvSourcePicker extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(row.label, style: AppText.headline),
-                                if (row.sourceId != null && isNuvioId(row.sourceId!))
-                                  const NuvioBetaBadge(compact: true),
                                 if (row.repo != null &&
                                     row.repo!.isNotEmpty)
                                   Padding(

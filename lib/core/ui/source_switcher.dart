@@ -31,7 +31,6 @@ import '../tv/tv_list_focusable.dart';
 import '../zmode/zmode_ids.dart';
 import '../zmode/zmode_module.dart';
 import '../zmode/zmode_prefs.dart';
-import 'nuvio_beta_badge.dart';
 import 'states.dart';
 
 /// Installed-and-enabled sources bucketed by category, each as an `(id, label)`
@@ -889,7 +888,6 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
     final trailing = widget.trailingBuilder?.call(src.id);
     final row = _SourceRow(
       label: src.label,
-      showBeta: isNuvioId(src.id),
       repo: src.repo,
       icon: src.icon,
       isActive: !widget.autoSelected && src.id == widget.currentId,
@@ -1459,7 +1457,6 @@ class _SourceRow extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.showBeta = false,
     this.repo,
     this.icon,
     this.isPinned = false,
@@ -1469,7 +1466,6 @@ class _SourceRow extends StatelessWidget {
   });
 
   final String label;
-  final bool showBeta;
 
   /// Origin repo, shown small + dim under the name. Null/empty → not shown.
   final String? repo;
@@ -1536,11 +1532,6 @@ class _SourceRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (showBeta)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(end: 8),
-                child: NuvioBetaBadge(compact: true),
-              ),
             if (isPinned)
               Padding(
                 padding: EdgeInsets.only(
