@@ -6210,4 +6210,254 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Beta';
+
+  @override
+  String get nuvioEnable => 'Ativar Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Recolher repositório';
+
+  @override
+  String get nuvioConcurrencyDecrease =>
+      'Diminuir máximo de plugins simultâneos';
+
+  @override
+  String get nuvioConcurrencyIncrease =>
+      'Aumentar máximo de plugins simultâneos';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Limitar quantos plugins Nuvio executam ao mesmo tempo';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Máx. de plugins simultâneos';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'Remover \"$name\" e todos os seus scrapers?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Logs do console ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Episódio';
+
+  @override
+  String get nuvioExpandRepo => 'Expandir repositório';
+
+  @override
+  String get nuvioGlobalToggle => 'Ativar plugins Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Permitir scrapers JS ativados ao buscar streams';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Agrupar plugins por repositório no seletor e no Modo Stremio';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Agrupar plugins por repositório';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Cabeçalhos: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'URL do manifesto';
+
+  @override
+  String get nuvioMediaTypeTv => 'Série';
+
+  @override
+  String get nuvioNoConsoleLogs => 'Nenhuma saída do console';
+
+  @override
+  String get nuvioNoStreamsReturned => 'Nenhum stream retornado';
+
+  @override
+  String get nuvioPluginSettings => 'Configurações do plugin';
+
+  @override
+  String get nuvioPlugins => 'Plugins Nuvio';
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioRepoAdded => 'Repositório adicionado';
+
+  @override
+  String get nuvioRepoEmpty => 'Nenhum repositório Nuvio adicionado ainda.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total ativados';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Falha ao atualizar: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repositório atualizado';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITÓRIOS';
+
+  @override
+  String get nuvioRunTest => 'Executar teste';
+
+  @override
+  String get nuvioRunningTest => 'Executando…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'URL do script (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Selecionar scraper';
+
+  @override
+  String get nuvioSettingsLabel => 'CONFIGURAÇÕES DE PLUGINS';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'URL .js direta';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Scraper instalado';
+
+  @override
+  String get nuvioStatActive => 'Ativos';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioStatRepos => 'Repos';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count stream(s) · $ms ms';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Incluir plugins Nuvio ativados ao buscar links no modo Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'Ativar no modo Stremio';
+
+  @override
+  String get nuvioTestPlugin => 'Testar plugin';
+
+  @override
+  String get nuvioTimedOut => 'Tempo esgotado';
+
+  @override
+  String get nuvioTmdbIdLabel => 'ID do TMDB';
+
+  @override
+  String get nuvioGroupByRepo => 'Agrupar scrapers por repositório';
+
+  @override
+  String get nuvioStremioMode => 'Mostrar Nuvio nos links do Stremio';
+
+  @override
+  String get nuvioMaxConcurrent => 'Máx. de plugins simultâneos';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Cole o URL de um repositório para instalar os extratores.';
+
+  @override
+  String get nuvioRepositoryUrl => 'URL do repositório';
+
+  @override
+  String get nuvioAddRepository => 'Adicionar repositório';
+
+  @override
+  String get nuvioRemoveRepository => 'Remover repositório?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'Remover $name e seus extratores?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'Não foi possível concluir a ação.';
+
+  @override
+  String get nuvioNoSettings => 'Este extrator não retornou configurações.';
+
+  @override
+  String get nuvioTestScraper => 'Testar';
+
+  @override
+  String get nuvioNoStreams => 'Nenhuma transmissão encontrada.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Transmissões: $count · Melhor qualidade: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Extratores: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return 'Há $count d';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return 'Há $count h';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return 'Há $count min';
+  }
+
+  @override
+  String get nuvioJustNow => 'Agora mesmo';
+
+  @override
+  String get nuvioScraperSettings => 'Configurações';
+
+  @override
+  String get nuvioInvalidNumber => 'Digite um número válido.';
+
+  @override
+  String get nuvioTesterTitle => 'Teste de extensões';
+
+  @override
+  String get nuvioTesterLimit => 'Limite de 15 segundos';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'Cabeçalhos: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'No Nuvio Plugins, tente outro extrator ou verifique se o repositório está atualizado.';
 }

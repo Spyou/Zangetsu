@@ -1,0 +1,248 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:watch_app/core/di/injector.dart';
+import 'package:watch_app/core/mihon/mihon_manager.dart';
+import 'package:watch_app/core/nuvio/nuvio_manager.dart';
+import 'package:watch_app/core/nuvio/nuvio_models.dart';
+import 'package:watch_app/core/nuvio/nuvio_runtime.dart';
+import 'package:watch_app/features/sources/nuvio_sources_screen.dart';
+import 'package:watch_app/features/sources/providers_hub_screen.dart';
+
+import '../../support/picker_deps.dart';
+
+const repoUrl = 'https://repo.test/manifest.json';
+
+class _Manager extends NuvioManager {
+  _Manager() : super(dio: Dio());
+
+  @override
+  List<NuvioRepo> repos = [];
+
+  @override
+  bool globalEnabled = true;
+
+  bool enabled = true;
+  bool? stremioSet;
+  int? concurrencySet;
+  (String, bool)? toggle;
+  String? removed;
+
+  @override
+  List<NuvioScraper> get scrapers => [
+    if (repos.isNotEmpty)
+      NuvioScraper(
+        uid: 'sample',
+        repoUrl: repoUrl,
+        id: 'sample',
+        name: 'Sample scraper',
+        version: '1.2.3',
+        filename: 'sample.js',
+        supportedTypes: const ['movie'],
+        enabled: enabled,
+        manifestEnabled: true,
+        hasSettings: true,
+      ),
+  ];
+
+  @override
+  Future<void> setEnableInStremioMode(bool v) async {
+    stremioSet = v;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setMaxConcurrentPlugins(int n) async {
+    concurrencySet = n;
+    notifyListeners();
+  }
+
+  @override
+  Future<NuvioRepo> addRepo(String rawUrl) async {
+    if (rawUrl != 'repo.test') {
+      throw const NuvioManifestException('Invalid test URL');
+    }
+    final repo = NuvioRepo(
+      manifestUrl: repoUrl,
+      name: 'Sample repository',
+      lastUpdatedMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    repos = [repo];
+    notifyListeners();
+    return repo;
+  }
+
+  @override
+  Future<void> setScraperEnabled(String uid, bool v) async {
+    toggle = (uid, v);
+    enabled = v;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> removeRepo(String manifestUrl) async {
+    removed = manifestUrl;
+    repos = [];
+    notifyListeners();
+  }
+
+  @override
+  Future<String?> scriptOf(String uid) async => '// Test fixture';
+
+  @override
+  Future<void> recordSettingsLayout(
+    String uid,
+    List<Map<String, dynamic>> fields,
+  ) async {}
+
+  @override
+  Map<String, dynamic> settingsOf(String uid) => {'password': 'secret-value'};
+}
+
+class _Runtime extends NuvioRuntime {
+  _Runtime() : super(fetch: (_) async => throw StateError('Unexpected fetch'));
+
+  @override
+  Future<List<Map<String, dynamic>>> settingsLayout({
+    required String code,
+    required String scraperUid,
+    Map<String, dynamic> settings = const {},
+  }) async => [
+    {'type': 'password', 'key': 'password', 'label': 'Password'},
+  ];
+}
+
+void main() {
+  late _Manager manager;
+  late Directory dir;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('nuvio_sources_');
+    Hive.init(dir.path);
+    await registerPickerDeps();
+    sl.registerSingleton<MihonManager>(MihonManager());
+    manager = _Manager();
+    sl.registerSingleton<NuvioManager>(manager);
+    sl.registerSingleton<NuvioRuntime>(_Runtime());
+  });
+
+  tearDown(() async {
+    await disposePickerDeps();
+    await sl.reset();
+    await Hive.close();
+    await dir.delete(recursive: true);
+  });
+
+  Future<void> open(WidgetTester tester) {
+    // Tall enough that the whole screen is built; no scrolling in the tests.
+    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    return tester.pumpWidget(const MaterialApp(home: NuvioSourcesScreen()));
+  }
+
+  Future<void> add(WidgetTester tester, String url) async {
+    await tester.tap(find.byKey(const Key('nuvio_add_repo_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('nuvio_add_repo_input')), url);
+    await tester.tap(find.byKey(const Key('nuvio_add_repo_submit')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(WidgetTester tester, Key key) async {
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> expand(WidgetTester tester) =>
+      tapKey(tester, Key('nuvio_expand_$repoUrl'));
+
+  testWidgets('shows the empty state, then adds a repo and its scrapers', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text('No Nuvio repositories added yet.'), findsOneWidget);
+    await add(tester, 'repo.test');
+    expect(find.text('Sample repository'), findsOneWidget);
+    await expand(tester);
+    expect(find.text('Sample scraper'), findsOneWidget);
+  });
+
+  testWidgets('shows a repo error in a banner without adding a row', (
+    tester,
+  ) async {
+    await open(tester);
+    await add(tester, 'bad URL');
+    expect(find.byKey(const Key('nuvio_error_banner')), findsOneWidget);
+    expect(find.textContaining('Invalid test URL'), findsOneWidget);
+    expect(manager.repos, isEmpty);
+  });
+
+  testWidgets('toggles a scraper and confirms removal', (tester) async {
+    await manager.addRepo('repo.test');
+    await open(tester);
+    await expand(tester);
+    await tapKey(tester, const Key('nuvio_switch_sample'));
+    expect(manager.toggle, ('sample', false));
+
+    await tapKey(tester, Key('nuvio_remove_$repoUrl'));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(manager.removed, isNull);
+    await tester.tap(find.byKey(const Key('nuvio_confirm_remove_btn')));
+    await tester.pumpAndSettle();
+    expect(manager.removed, repoUrl);
+    expect(find.text('Sample scraper'), findsNothing);
+  });
+
+  testWidgets('the three settings toggles reach the manager', (tester) async {
+    await open(tester);
+    expect(manager.enableInStremioMode, isFalse);
+    await tester.ensureVisible(
+      find.byKey(const Key('nuvio_stremio_mode_switch')),
+    );
+    await tester.tap(find.byKey(const Key('nuvio_stremio_mode_switch')));
+    await tester.pumpAndSettle();
+    expect(manager.stremioSet, isTrue);
+    await tester.ensureVisible(
+      find.byKey(const Key('nuvio_concurrency_inc_btn')),
+    );
+    await tester.tap(find.byKey(const Key('nuvio_concurrency_inc_btn')));
+    await tester.pumpAndSettle();
+    expect(manager.concurrencySet, 4);
+  });
+
+  testWidgets('password settings obscure the saved value', (tester) async {
+    await manager.addRepo('repo.test');
+    await open(tester);
+    await expand(tester);
+    await tapKey(tester, const Key('nuvio_settings_sample'));
+    final password = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(password.obscureText, isTrue);
+    expect(password.controller.text, 'secret-value');
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text && widget.data == 'secret-value' ||
+            widget is RichText && widget.text.toPlainText() == 'secret-value',
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('hub opens Nuvio management', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ProvidersHubScreen()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Nuvio Plugins'));
+    await tester.tap(find.text('Nuvio Plugins'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NuvioSourcesScreen), findsOneWidget);
+  });
+}

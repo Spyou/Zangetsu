@@ -6208,4 +6208,253 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Bêta';
+
+  @override
+  String get nuvioEnable => 'Activer Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Réduire le dépôt';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Réduire les plugins simultanés max.';
+
+  @override
+  String get nuvioConcurrencyIncrease =>
+      'Augmenter les plugins simultanés max.';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Limiter le nombre de plugins Nuvio exécutés en même temps';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Plugins simultanés max.';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'Supprimer « $name » et tous ses extracteurs ?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Journaux console ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Épisode';
+
+  @override
+  String get nuvioExpandRepo => 'Développer le dépôt';
+
+  @override
+  String get nuvioGlobalToggle => 'Activer les extensions Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Autoriser les extracteurs JS activés lors de la recherche';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Regrouper les extensions par dépôt dans le sélecteur et le mode Stremio';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Regrouper les plugins par dépôt';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'En-têtes : $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'URL du manifeste';
+
+  @override
+  String get nuvioMediaTypeTv => 'Série TV';
+
+  @override
+  String get nuvioNoConsoleLogs => 'Aucune sortie console';
+
+  @override
+  String get nuvioNoStreamsReturned => 'Aucun flux renvoyé';
+
+  @override
+  String get nuvioPluginSettings => 'Réglages du module';
+
+  @override
+  String get nuvioPlugins => 'Extensions Nuvio';
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioRepoAdded => 'Dépôt ajouté';
+
+  @override
+  String get nuvioRepoEmpty => 'Aucun dépôt Nuvio ajouté pour l\'instant.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total activés';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Échec de l\'actualisation : $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Dépôt actualisé';
+
+  @override
+  String get nuvioReposLabel => 'DÉPÔTS';
+
+  @override
+  String get nuvioRunTest => 'Lancer le test';
+
+  @override
+  String get nuvioRunningTest => 'Exécution…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'URL du script (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Sélectionner un extracteur';
+
+  @override
+  String get nuvioSettingsLabel => 'PARAMÈTRES DES PLUGINS';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'URL .js directe';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Extracteur installé';
+
+  @override
+  String get nuvioStatActive => 'Actifs';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioStatRepos => 'Dépôts';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count flux · $ms ms';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Inclure les plugins Nuvio activés lors de la recherche de liens Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'Activer en mode Stremio';
+
+  @override
+  String get nuvioTestPlugin => 'Tester l\'extension';
+
+  @override
+  String get nuvioTimedOut => 'Délai dépassé';
+
+  @override
+  String get nuvioTmdbIdLabel => 'ID TMDB';
+
+  @override
+  String get nuvioGroupByRepo => 'Grouper les scrapers par dépôt';
+
+  @override
+  String get nuvioStremioMode => 'Afficher Nuvio dans les liens Stremio';
+
+  @override
+  String get nuvioMaxConcurrent => 'Plugins simultanés max.';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Collez l’URL d’un dépôt pour installer ses extracteurs.';
+
+  @override
+  String get nuvioRepositoryUrl => 'URL du dépôt';
+
+  @override
+  String get nuvioAddRepository => 'Ajouter un dépôt';
+
+  @override
+  String get nuvioRemoveRepository => 'Supprimer le dépôt ?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'Supprimer $name et ses extracteurs ?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'Impossible de terminer l’action.';
+
+  @override
+  String get nuvioNoSettings => 'Cet extracteur n’a fourni aucun paramètre.';
+
+  @override
+  String get nuvioTestScraper => 'Tester';
+
+  @override
+  String get nuvioNoStreams => 'Aucun flux trouvé.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Flux : $count · Meilleure qualité : $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Extracteurs : $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return 'Il y a $count j';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return 'Il y a $count h';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return 'Il y a $count min';
+  }
+
+  @override
+  String get nuvioJustNow => 'À l’instant';
+
+  @override
+  String get nuvioScraperSettings => 'Paramètres';
+
+  @override
+  String get nuvioInvalidNumber => 'Saisissez un nombre valide.';
+
+  @override
+  String get nuvioTesterTitle => 'Test des extensions';
+
+  @override
+  String get nuvioTesterLimit => 'Limite de 15 secondes';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'En-têtes : $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'Dans Nuvio Plugins, essayez un autre extracteur ou vérifiez que le dépôt est à jour.';
 }

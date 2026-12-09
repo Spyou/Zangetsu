@@ -6021,6 +6021,248 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => '普通';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => '测试版';
+
+  @override
+  String get nuvioEnable => '启用 Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => '收起仓库';
+
+  @override
+  String get nuvioConcurrencyDecrease => '减少最大并发插件数';
+
+  @override
+  String get nuvioConcurrencyIncrease => '增加最大并发插件数';
+
+  @override
+  String get nuvioConcurrencySubtitle => '限制同时运行的 Nuvio 插件数量';
+
+  @override
+  String get nuvioConcurrencyToggle => '最大并发插件数';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '确定移除“$name”及其所有插件吗？';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return '控制台日志 ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => '集';
+
+  @override
+  String get nuvioExpandRepo => '展开仓库';
+
+  @override
+  String get nuvioGlobalToggle => '启用 Nuvio 插件';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => '搜索视频流时允许使用已启用的 JS 插件';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => '在片源选择器和 Stremio 模式下按仓库分组显示插件';
+
+  @override
+  String get nuvioGroupByRepoToggle => '按仓库分组插件';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return '请求头：$headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => '清单地址 (URL)';
+
+  @override
+  String get nuvioMediaTypeTv => '剧集';
+
+  @override
+  String get nuvioNoConsoleLogs => '无控制台输出';
+
+  @override
+  String get nuvioNoStreamsReturned => '未返回视频流';
+
+  @override
+  String get nuvioPluginSettings => '插件设置';
+
+  @override
+  String get nuvioPlugins => 'Nuvio 插件';
+
+  @override
+  String get nuvioQualityUnknown => '自动';
+
+  @override
+  String get nuvioRepoAdded => '已添加仓库';
+
+  @override
+  String get nuvioRepoEmpty => '尚未添加 Nuvio 插件仓库。';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '已启用 $enabled/$total';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return '刷新失败：$error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => '仓库已刷新';
+
+  @override
+  String get nuvioReposLabel => '插件仓库';
+
+  @override
+  String get nuvioRunTest => '运行测试';
+
+  @override
+  String get nuvioRunningTest => '运行中…';
+
+  @override
+  String get nuvioScriptUrlLabel => '脚本 URL (.js)';
+
+  @override
+  String get nuvioSelectScraper => '选择插件';
+
+  @override
+  String get nuvioSettingsLabel => '插件设置';
+
+  @override
+  String get nuvioSourceModeDirectUrl => '直接 .js 链接';
+
+  @override
+  String get nuvioSourceModeInstalled => '已安装插件';
+
+  @override
+  String get nuvioStatActive => '启用';
+
+  @override
+  String get nuvioStatPlugins => '插件';
+
+  @override
+  String get nuvioStatRepos => '仓库';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count 条视频流 · $ms 毫秒';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle => '获取 Stremio 模式链接时一并运行已启用的 Nuvio 插件';
+
+  @override
+  String get nuvioStremioModeToggle => '在 Stremio 模式中启用';
+
+  @override
+  String get nuvioTestPlugin => '测试插件';
+
+  @override
+  String get nuvioTimedOut => '超时';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioGroupByRepo => '按仓库分组爬取器';
+
+  @override
+  String get nuvioStremioMode => '在 Stremio 链接中显示 Nuvio';
+
+  @override
+  String get nuvioMaxConcurrent => '最大并发插件数';
+
+  @override
+  String get nuvioRepoInstructions => '粘贴仓库网址以安装其中的抓取器。';
+
+  @override
+  String get nuvioRepositoryUrl => '仓库网址';
+
+  @override
+  String get nuvioAddRepository => '添加仓库';
+
+  @override
+  String get nuvioRemoveRepository => '移除仓库？';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '要移除 $name 及其抓取器吗？';
+  }
+
+  @override
+  String get nuvioActionFailed => '无法完成操作。';
+
+  @override
+  String get nuvioNoSettings => '此抓取器未返回设置。';
+
+  @override
+  String get nuvioTestScraper => '测试';
+
+  @override
+  String get nuvioNoStreams => '未找到视频流。';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return '视频流：$count · 最高画质：$quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return '抓取器：$count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count 天前';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count 小时前';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count 分钟前';
+  }
+
+  @override
+  String get nuvioJustNow => '刚刚';
+
+  @override
+  String get nuvioScraperSettings => '设置';
+
+  @override
+  String get nuvioInvalidNumber => '请输入有效数字。';
+
+  @override
+  String get nuvioTesterTitle => '插件测试';
+
+  @override
+  String get nuvioTesterLimit => '限时 15 秒';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return '请求头：$count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中尝试其他抓取器，或检查仓库是否为最新版本。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -10814,4 +11056,246 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get seekbarStyleNormal => '一般';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => '測試版';
+
+  @override
+  String get nuvioEnable => '啟用 Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => '收合儲存庫';
+
+  @override
+  String get nuvioConcurrencyDecrease => '減少最大並行外掛數';
+
+  @override
+  String get nuvioConcurrencyIncrease => '增加最大並行外掛數';
+
+  @override
+  String get nuvioConcurrencySubtitle => '限制同時執行的 Nuvio 外掛數量';
+
+  @override
+  String get nuvioConcurrencyToggle => '最大並行外掛數';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '確定移除「$name」及其所有外掛嗎？';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return '主控台紀錄 ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => '集數';
+
+  @override
+  String get nuvioExpandRepo => '展開儲存庫';
+
+  @override
+  String get nuvioGlobalToggle => '啟用 Nuvio 外掛程式';
+
+  @override
+  String get nuvioGlobalToggleSubtitle => '搜尋串流時允許使用已啟用的 JS 外掛';
+
+  @override
+  String get nuvioGroupByRepoSubtitle => '在來源選擇器與 Stremio 模式下依儲存庫分組顯示外掛';
+
+  @override
+  String get nuvioGroupByRepoToggle => '依儲存庫分組外掛';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return '標頭：$headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => '清單網址 (URL)';
+
+  @override
+  String get nuvioMediaTypeTv => '影集';
+
+  @override
+  String get nuvioNoConsoleLogs => '無主控台輸出';
+
+  @override
+  String get nuvioNoStreamsReturned => '未傳回任何串流';
+
+  @override
+  String get nuvioPluginSettings => '外掛設定';
+
+  @override
+  String get nuvioPlugins => 'Nuvio 外掛程式';
+
+  @override
+  String get nuvioQualityUnknown => '自動';
+
+  @override
+  String get nuvioRepoAdded => '已新增儲存庫';
+
+  @override
+  String get nuvioRepoEmpty => '尚未新增 Nuvio 外掛儲存庫。';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '已啟用 $enabled/$total';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return '重新整理失敗：$error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => '儲存庫已重新整理';
+
+  @override
+  String get nuvioReposLabel => '外掛儲存庫';
+
+  @override
+  String get nuvioRunTest => '執行測試';
+
+  @override
+  String get nuvioRunningTest => '執行中…';
+
+  @override
+  String get nuvioScriptUrlLabel => '腳本網址 (.js)';
+
+  @override
+  String get nuvioSelectScraper => '選擇外掛';
+
+  @override
+  String get nuvioSettingsLabel => '外掛設定';
+
+  @override
+  String get nuvioSourceModeDirectUrl => '直接 .js 網址';
+
+  @override
+  String get nuvioSourceModeInstalled => '已安裝外掛';
+
+  @override
+  String get nuvioStatActive => '啟用';
+
+  @override
+  String get nuvioStatPlugins => '外掛';
+
+  @override
+  String get nuvioStatRepos => '儲存庫';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count 個串流 · $ms 毫秒';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle => '取得 Stremio 模式連結時一併執行已啟用的 Nuvio 外掛';
+
+  @override
+  String get nuvioStremioModeToggle => '在 Stremio 模式中啟用';
+
+  @override
+  String get nuvioTestPlugin => '測試外掛程式';
+
+  @override
+  String get nuvioTimedOut => '逾時';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioGroupByRepo => '依儲存庫分組爬取器';
+
+  @override
+  String get nuvioStremioMode => '在 Stremio 連結中顯示 Nuvio';
+
+  @override
+  String get nuvioMaxConcurrent => '最大並行外掛數';
+
+  @override
+  String get nuvioRepoInstructions => '貼上儲存庫網址以安裝其中的擷取器。';
+
+  @override
+  String get nuvioRepositoryUrl => '儲存庫網址';
+
+  @override
+  String get nuvioAddRepository => '新增儲存庫';
+
+  @override
+  String get nuvioRemoveRepository => '移除儲存庫？';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '要移除 $name 和其中的擷取器嗎？';
+  }
+
+  @override
+  String get nuvioActionFailed => '無法完成操作。';
+
+  @override
+  String get nuvioNoSettings => '此擷取器未傳回設定。';
+
+  @override
+  String get nuvioTestScraper => '測試';
+
+  @override
+  String get nuvioNoStreams => '找不到串流。';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return '串流：$count · 最高畫質：$quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return '擷取器：$count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count 天前';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count 小時前';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count 分鐘前';
+  }
+
+  @override
+  String get nuvioJustNow => '剛剛';
+
+  @override
+  String get nuvioScraperSettings => '設定';
+
+  @override
+  String get nuvioInvalidNumber => '請輸入有效數字。';
+
+  @override
+  String get nuvioTesterTitle => '外掛測試';
+
+  @override
+  String get nuvioTesterLimit => '限時 15 秒';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return '要求標頭：$count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中嘗試其他擷取器，或檢查儲存庫是否為最新版本。';
 }

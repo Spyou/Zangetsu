@@ -10719,6 +10719,438 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Normal'**
   String get seekbarStyleNormal;
+
+  /// No description provided for @nuvioPluginsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nuvio Plugins'**
+  String get nuvioPluginsTitle;
+
+  /// No description provided for @nuvioBeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Beta'**
+  String get nuvioBeta;
+
+  /// No description provided for @nuvioEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Nuvio Plugins'**
+  String get nuvioEnable;
+
+  /// No description provided for @nuvioAddRepoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://…/manifest.json'**
+  String get nuvioAddRepoHint;
+
+  /// No description provided for @nuvioBetaBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'BETA'**
+  String get nuvioBetaBadge;
+
+  /// No description provided for @nuvioCollapseRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse repository'**
+  String get nuvioCollapseRepo;
+
+  /// No description provided for @nuvioConcurrencyDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease max concurrent plugins'**
+  String get nuvioConcurrencyDecrease;
+
+  /// No description provided for @nuvioConcurrencyIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase max concurrent plugins'**
+  String get nuvioConcurrencyIncrease;
+
+  /// No description provided for @nuvioConcurrencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit how many Nuvio plugins run simultaneously'**
+  String get nuvioConcurrencySubtitle;
+
+  /// No description provided for @nuvioConcurrencyToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Concurrent Plugins'**
+  String get nuvioConcurrencyToggle;
+
+  /// No description provided for @nuvioConfirmRemoveRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{name}\" and all of its scrapers?'**
+  String nuvioConfirmRemoveRepo(String name);
+
+  /// No description provided for @nuvioConsoleLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Console logs ({count})'**
+  String nuvioConsoleLogs(int count);
+
+  /// No description provided for @nuvioEpisodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode'**
+  String get nuvioEpisodeLabel;
+
+  /// No description provided for @nuvioExpandRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand repository'**
+  String get nuvioExpandRepo;
+
+  /// No description provided for @nuvioGlobalToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Nuvio Plugins'**
+  String get nuvioGlobalToggle;
+
+  /// No description provided for @nuvioGlobalToggleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow enabled JS scrapers during stream lookup'**
+  String get nuvioGlobalToggleSubtitle;
+
+  /// No description provided for @nuvioGroupByRepoSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group plugins by repository in Source Picker and Stremio Mode'**
+  String get nuvioGroupByRepoSubtitle;
+
+  /// No description provided for @nuvioGroupByRepoToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group Plugins by Repository'**
+  String get nuvioGroupByRepoToggle;
+
+  /// No description provided for @nuvioHeadersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers: {headers}'**
+  String nuvioHeadersLabel(String headers);
+
+  /// No description provided for @nuvioManifestUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifest URL'**
+  String get nuvioManifestUrlLabel;
+
+  /// No description provided for @nuvioMediaTypeTv.
+  ///
+  /// In en, this message translates to:
+  /// **'TV Series'**
+  String get nuvioMediaTypeTv;
+
+  /// No description provided for @nuvioNoConsoleLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'No console output'**
+  String get nuvioNoConsoleLogs;
+
+  /// No description provided for @nuvioNoStreamsReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'No streams returned'**
+  String get nuvioNoStreamsReturned;
+
+  /// No description provided for @nuvioPluginSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin settings'**
+  String get nuvioPluginSettings;
+
+  /// No description provided for @nuvioPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Nuvio Plugins'**
+  String get nuvioPlugins;
+
+  /// No description provided for @nuvioQualityUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get nuvioQualityUnknown;
+
+  /// No description provided for @nuvioRepoAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository added'**
+  String get nuvioRepoAdded;
+
+  /// No description provided for @nuvioRepoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No Nuvio repositories added yet.'**
+  String get nuvioRepoEmpty;
+
+  /// No description provided for @nuvioRepoEnabledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{enabled}/{total} enabled'**
+  String nuvioRepoEnabledCount(int enabled, int total);
+
+  /// No description provided for @nuvioRepoRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh failed: {error}'**
+  String nuvioRepoRefreshFailed(String error);
+
+  /// No description provided for @nuvioRepoRefreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository refreshed'**
+  String get nuvioRepoRefreshed;
+
+  /// No description provided for @nuvioReposLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'REPOSITORIES'**
+  String get nuvioReposLabel;
+
+  /// No description provided for @nuvioRunTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Run test'**
+  String get nuvioRunTest;
+
+  /// No description provided for @nuvioRunningTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get nuvioRunningTest;
+
+  /// No description provided for @nuvioScriptUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Script URL (.js)'**
+  String get nuvioScriptUrlLabel;
+
+  /// No description provided for @nuvioSelectScraper.
+  ///
+  /// In en, this message translates to:
+  /// **'Select scraper'**
+  String get nuvioSelectScraper;
+
+  /// No description provided for @nuvioSettingsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PLUGIN SETTINGS'**
+  String get nuvioSettingsLabel;
+
+  /// No description provided for @nuvioSourceModeDirectUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct .js URL'**
+  String get nuvioSourceModeDirectUrl;
+
+  /// No description provided for @nuvioSourceModeInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed scraper'**
+  String get nuvioSourceModeInstalled;
+
+  /// No description provided for @nuvioStatActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get nuvioStatActive;
+
+  /// No description provided for @nuvioStatPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugins'**
+  String get nuvioStatPlugins;
+
+  /// No description provided for @nuvioStatRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'Repos'**
+  String get nuvioStatRepos;
+
+  /// No description provided for @nuvioStreamsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} stream(s) · {ms} ms'**
+  String nuvioStreamsSummary(int count, int ms);
+
+  /// No description provided for @nuvioStremioModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Include enabled Nuvio plugins when fetching Stremio Mode links'**
+  String get nuvioStremioModeSubtitle;
+
+  /// No description provided for @nuvioStremioModeToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable in Stremio Mode'**
+  String get nuvioStremioModeToggle;
+
+  /// No description provided for @nuvioTestPlugin.
+  ///
+  /// In en, this message translates to:
+  /// **'Test plugin'**
+  String get nuvioTestPlugin;
+
+  /// No description provided for @nuvioTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out'**
+  String get nuvioTimedOut;
+
+  /// No description provided for @nuvioTmdbIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'TMDB ID'**
+  String get nuvioTmdbIdLabel;
+
+  /// No description provided for @nuvioGroupByRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Group scrapers by repository'**
+  String get nuvioGroupByRepo;
+
+  /// No description provided for @nuvioStremioMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Nuvio in Stremio links'**
+  String get nuvioStremioMode;
+
+  /// No description provided for @nuvioMaxConcurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Max concurrent plugins'**
+  String get nuvioMaxConcurrent;
+
+  /// No description provided for @nuvioRepoInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a repository URL to install its scrapers.'**
+  String get nuvioRepoInstructions;
+
+  /// No description provided for @nuvioRepositoryUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository URL'**
+  String get nuvioRepositoryUrl;
+
+  /// No description provided for @nuvioAddRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Add repository'**
+  String get nuvioAddRepository;
+
+  /// No description provided for @nuvioRemoveRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove repository?'**
+  String get nuvioRemoveRepository;
+
+  /// No description provided for @nuvioRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} and its scrapers?'**
+  String nuvioRemoveMessage(String name);
+
+  /// No description provided for @nuvioActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete the action.'**
+  String get nuvioActionFailed;
+
+  /// No description provided for @nuvioNoSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'This scraper returned no settings.'**
+  String get nuvioNoSettings;
+
+  /// No description provided for @nuvioTestScraper.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get nuvioTestScraper;
+
+  /// No description provided for @nuvioNoStreams.
+  ///
+  /// In en, this message translates to:
+  /// **'No streams found.'**
+  String get nuvioNoStreams;
+
+  /// No description provided for @nuvioTestResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Streams: {count} · Best quality: {quality}'**
+  String nuvioTestResults(int count, String quality);
+
+  /// No description provided for @nuvioScraperCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrapers: {count}'**
+  String nuvioScraperCount(int count);
+
+  /// No description provided for @nuvioDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} d ago'**
+  String nuvioDaysAgo(int count);
+
+  /// No description provided for @nuvioHoursAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h ago'**
+  String nuvioHoursAgo(int count);
+
+  /// No description provided for @nuvioMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min ago'**
+  String nuvioMinutesAgo(int count);
+
+  /// No description provided for @nuvioJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get nuvioJustNow;
+
+  /// No description provided for @nuvioScraperSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get nuvioScraperSettings;
+
+  /// No description provided for @nuvioInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid number.'**
+  String get nuvioInvalidNumber;
+
+  /// No description provided for @nuvioTesterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin tester'**
+  String get nuvioTesterTitle;
+
+  /// No description provided for @nuvioTesterLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'15-second limit'**
+  String get nuvioTesterLimit;
+
+  /// No description provided for @nuvioTesterHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers: {count}'**
+  String nuvioTesterHeaders(int count);
+
+  /// No description provided for @nuvioTvPlaybackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In Nuvio Plugins, try another scraper or check that the repository is up to date.'**
+  String get nuvioTvPlaybackHint;
 }
 
 class _AppLocalizationsDelegate

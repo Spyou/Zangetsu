@@ -6207,4 +6207,254 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Beta';
+
+  @override
+  String get nuvioEnable => 'Nuvio Plugins aktivieren';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Repository einklappen';
+
+  @override
+  String get nuvioConcurrencyDecrease =>
+      'Max. gleichzeitige Plugins verringern';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Max. gleichzeitige Plugins erhöhen';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Begrenzen, wie viele Nuvio-Plugins gleichzeitig laufen';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Max. gleichzeitige Plugins';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return '„$name“ und alle zugehörigen Scraper entfernen?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Konsolenprotokolle ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Folge';
+
+  @override
+  String get nuvioExpandRepo => 'Repository ausklappen';
+
+  @override
+  String get nuvioGlobalToggle => 'Nuvio-Plugins aktivieren';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Aktivierte JS-Scraper bei der Streamsuche zulassen';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Plugins in der Quellenauswahl und im Stremio-Modus nach Repository gruppieren';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Plugins nach Repository gruppieren';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Header: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'Manifest-URL';
+
+  @override
+  String get nuvioMediaTypeTv => 'Serie';
+
+  @override
+  String get nuvioNoConsoleLogs => 'Keine Konsolenausgabe';
+
+  @override
+  String get nuvioNoStreamsReturned => 'Keine Streams zurückgegeben';
+
+  @override
+  String get nuvioPluginSettings => 'Plugin-Einstellungen';
+
+  @override
+  String get nuvioPlugins => 'Nuvio-Plugins';
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioRepoAdded => 'Repository hinzugefügt';
+
+  @override
+  String get nuvioRepoEmpty => 'Noch keine Nuvio-Repositories hinzugefügt.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total aktiviert';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Aktualisierung fehlgeschlagen: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repository aktualisiert';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORIES';
+
+  @override
+  String get nuvioRunTest => 'Test ausführen';
+
+  @override
+  String get nuvioRunningTest => 'Wird ausgeführt…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'Skript-URL (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Scraper auswählen';
+
+  @override
+  String get nuvioSettingsLabel => 'PLUGIN-EINSTELLUNGEN';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'Direkte .js-URL';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Installierter Scraper';
+
+  @override
+  String get nuvioStatActive => 'Aktiv';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioStatRepos => 'Repos';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count Stream(s) · $ms ms';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Aktivierte Nuvio-Plugins beim Laden von Stremio-Links einbeziehen';
+
+  @override
+  String get nuvioStremioModeToggle => 'Im Stremio-Modus aktivieren';
+
+  @override
+  String get nuvioTestPlugin => 'Plugin testen';
+
+  @override
+  String get nuvioTimedOut => 'Zeitüberschreitung';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB-ID';
+
+  @override
+  String get nuvioGroupByRepo => 'Scraper nach Repository gruppieren';
+
+  @override
+  String get nuvioStremioMode => 'Nuvio in Stremio-Links anzeigen';
+
+  @override
+  String get nuvioMaxConcurrent => 'Max. gleichzeitige Plugins';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Füge eine Repository-URL ein, um die zugehörigen Scraper zu installieren.';
+
+  @override
+  String get nuvioRepositoryUrl => 'Repository-URL';
+
+  @override
+  String get nuvioAddRepository => 'Repository hinzufügen';
+
+  @override
+  String get nuvioRemoveRepository => 'Repository entfernen?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return '$name und die zugehörigen Scraper entfernen?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'Aktion konnte nicht ausgeführt werden.';
+
+  @override
+  String get nuvioNoSettings =>
+      'Dieser Scraper hat keine Einstellungen geliefert.';
+
+  @override
+  String get nuvioTestScraper => 'Testen';
+
+  @override
+  String get nuvioNoStreams => 'Keine Streams gefunden.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Streams: $count · Beste Qualität: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Scraper: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return 'vor $count T.';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return 'vor $count Std.';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return 'vor $count Min.';
+  }
+
+  @override
+  String get nuvioJustNow => 'Gerade eben';
+
+  @override
+  String get nuvioScraperSettings => 'Einstellungen';
+
+  @override
+  String get nuvioInvalidNumber => 'Gib eine gültige Zahl ein.';
+
+  @override
+  String get nuvioTesterTitle => 'Plugin-Tester';
+
+  @override
+  String get nuvioTesterLimit => '15 Sekunden Zeitlimit';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'Header: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'Probiere in Nuvio Plugins einen anderen Scraper oder prüfe das Repository auf Updates.';
 }

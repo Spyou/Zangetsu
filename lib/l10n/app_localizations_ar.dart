@@ -6243,4 +6243,252 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'عادي';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'تجريبي';
+
+  @override
+  String get nuvioEnable => 'تفعيل إضافات Nuvio';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'طي المستودع';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'تقليل الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'زيادة الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'تحديد عدد إضافات Nuvio التي تعمل في وقت واحد';
+
+  @override
+  String get nuvioConcurrencyToggle => 'الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'إزالة \"$name\" وجميع مستخرجاته؟';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'سجلات وحدة التحكم ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'الحلقة';
+
+  @override
+  String get nuvioExpandRepo => 'توسيع المستودع';
+
+  @override
+  String get nuvioGlobalToggle => 'تفعيل إضافات Nuvio';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'السماح لمستخرجات JS المفعّلة أثناء البحث عن البث';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'تجميع الإضافات حسب المستودع في منتقي المصادر ووضع Stremio';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'تجميع الإضافات حسب المستودع';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'الترويسات: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'رابط Manifest';
+
+  @override
+  String get nuvioMediaTypeTv => 'مسلسل';
+
+  @override
+  String get nuvioNoConsoleLogs => 'لا يوجد إخراج وحدة تحكم';
+
+  @override
+  String get nuvioNoStreamsReturned => 'لم يتم إرجاع أي روابط';
+
+  @override
+  String get nuvioPluginSettings => 'إعدادات الإضافة';
+
+  @override
+  String get nuvioPlugins => 'إضافات Nuvio';
+
+  @override
+  String get nuvioQualityUnknown => 'تلقائي';
+
+  @override
+  String get nuvioRepoAdded => 'تمت إضافة المستودع';
+
+  @override
+  String get nuvioRepoEmpty => 'لم تتم إضافة مستودعات Nuvio بعد.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled من $total مفعّلة';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'فشل التحديث: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'تم تحديث المستودع';
+
+  @override
+  String get nuvioReposLabel => 'المستودعات';
+
+  @override
+  String get nuvioRunTest => 'تشغيل الاختبار';
+
+  @override
+  String get nuvioRunningTest => 'قيد التشغيل…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'رابط السكربت (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'اختر إضافة';
+
+  @override
+  String get nuvioSettingsLabel => 'إعدادات الإضافات';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'رابط .js مباشر';
+
+  @override
+  String get nuvioSourceModeInstalled => 'إضافة مثبّتة';
+
+  @override
+  String get nuvioStatActive => 'المفعّلة';
+
+  @override
+  String get nuvioStatPlugins => 'الإضافات';
+
+  @override
+  String get nuvioStatRepos => 'المستودعات';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count رابط · $ms مللي ثانية';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'تضمين إضافات Nuvio المفعلة عند جلب روابط وضع Stremio';
+
+  @override
+  String get nuvioStremioModeToggle => 'التفعيل في وضع Stremio';
+
+  @override
+  String get nuvioTestPlugin => 'اختبار الإضافة';
+
+  @override
+  String get nuvioTimedOut => 'انتهت المهلة';
+
+  @override
+  String get nuvioTmdbIdLabel => 'معرّف TMDB';
+
+  @override
+  String get nuvioGroupByRepo => 'تجميع المكوّنات حسب المستودع';
+
+  @override
+  String get nuvioStremioMode => 'إظهار Nuvio في روابط Stremio';
+
+  @override
+  String get nuvioMaxConcurrent => 'الحد الأقصى للإضافات المتزامنة';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'ألصق رابط المستودع لتثبيت أدوات الاستخراج الخاصة به.';
+
+  @override
+  String get nuvioRepositoryUrl => 'رابط المستودع';
+
+  @override
+  String get nuvioAddRepository => 'إضافة مستودع';
+
+  @override
+  String get nuvioRemoveRepository => 'إزالة المستودع؟';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'هل تريد إزالة $name وأدوات الاستخراج الخاصة به؟';
+  }
+
+  @override
+  String get nuvioActionFailed => 'تعذّر إكمال الإجراء.';
+
+  @override
+  String get nuvioNoSettings => 'لم ترجع أداة الاستخراج أي إعدادات.';
+
+  @override
+  String get nuvioTestScraper => 'اختبار';
+
+  @override
+  String get nuvioNoStreams => 'لم يُعثر على تدفقات.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'التدفقات: $count · أفضل جودة: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'أدوات الاستخراج: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return 'قبل $count يوم';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return 'قبل $count ساعة';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return 'قبل $count دقيقة';
+  }
+
+  @override
+  String get nuvioJustNow => 'الآن';
+
+  @override
+  String get nuvioScraperSettings => 'الإعدادات';
+
+  @override
+  String get nuvioInvalidNumber => 'أدخل رقمًا صالحًا.';
+
+  @override
+  String get nuvioTesterTitle => 'اختبار الإضافات';
+
+  @override
+  String get nuvioTesterLimit => 'حد 15 ثانية';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'الترويسات: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'جرّب أداة استخراج أخرى أو تحقّق من تحديث المستودع في إضافات Nuvio.';
 }

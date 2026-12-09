@@ -6157,4 +6157,252 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seekbarStyleNormal => 'Normal';
+
+  @override
+  String get nuvioPluginsTitle => 'Nuvio Plugins';
+
+  @override
+  String get nuvioBeta => 'Beta';
+
+  @override
+  String get nuvioEnable => 'Enable Nuvio Plugins';
+
+  @override
+  String get nuvioAddRepoHint => 'https://…/manifest.json';
+
+  @override
+  String get nuvioBetaBadge => 'BETA';
+
+  @override
+  String get nuvioCollapseRepo => 'Collapse repository';
+
+  @override
+  String get nuvioConcurrencyDecrease => 'Decrease max concurrent plugins';
+
+  @override
+  String get nuvioConcurrencyIncrease => 'Increase max concurrent plugins';
+
+  @override
+  String get nuvioConcurrencySubtitle =>
+      'Limit how many Nuvio plugins run simultaneously';
+
+  @override
+  String get nuvioConcurrencyToggle => 'Max Concurrent Plugins';
+
+  @override
+  String nuvioConfirmRemoveRepo(String name) {
+    return 'Remove \"$name\" and all of its scrapers?';
+  }
+
+  @override
+  String nuvioConsoleLogs(int count) {
+    return 'Console logs ($count)';
+  }
+
+  @override
+  String get nuvioEpisodeLabel => 'Episode';
+
+  @override
+  String get nuvioExpandRepo => 'Expand repository';
+
+  @override
+  String get nuvioGlobalToggle => 'Enable Nuvio Plugins';
+
+  @override
+  String get nuvioGlobalToggleSubtitle =>
+      'Allow enabled JS scrapers during stream lookup';
+
+  @override
+  String get nuvioGroupByRepoSubtitle =>
+      'Group plugins by repository in Source Picker and Stremio Mode';
+
+  @override
+  String get nuvioGroupByRepoToggle => 'Group Plugins by Repository';
+
+  @override
+  String nuvioHeadersLabel(String headers) {
+    return 'Headers: $headers';
+  }
+
+  @override
+  String get nuvioManifestUrlLabel => 'Manifest URL';
+
+  @override
+  String get nuvioMediaTypeTv => 'TV Series';
+
+  @override
+  String get nuvioNoConsoleLogs => 'No console output';
+
+  @override
+  String get nuvioNoStreamsReturned => 'No streams returned';
+
+  @override
+  String get nuvioPluginSettings => 'Plugin settings';
+
+  @override
+  String get nuvioPlugins => 'Nuvio Plugins';
+
+  @override
+  String get nuvioQualityUnknown => 'Auto';
+
+  @override
+  String get nuvioRepoAdded => 'Repository added';
+
+  @override
+  String get nuvioRepoEmpty => 'No Nuvio repositories added yet.';
+
+  @override
+  String nuvioRepoEnabledCount(int enabled, int total) {
+    return '$enabled/$total enabled';
+  }
+
+  @override
+  String nuvioRepoRefreshFailed(String error) {
+    return 'Refresh failed: $error';
+  }
+
+  @override
+  String get nuvioRepoRefreshed => 'Repository refreshed';
+
+  @override
+  String get nuvioReposLabel => 'REPOSITORIES';
+
+  @override
+  String get nuvioRunTest => 'Run test';
+
+  @override
+  String get nuvioRunningTest => 'Running…';
+
+  @override
+  String get nuvioScriptUrlLabel => 'Script URL (.js)';
+
+  @override
+  String get nuvioSelectScraper => 'Select scraper';
+
+  @override
+  String get nuvioSettingsLabel => 'PLUGIN SETTINGS';
+
+  @override
+  String get nuvioSourceModeDirectUrl => 'Direct .js URL';
+
+  @override
+  String get nuvioSourceModeInstalled => 'Installed scraper';
+
+  @override
+  String get nuvioStatActive => 'Active';
+
+  @override
+  String get nuvioStatPlugins => 'Plugins';
+
+  @override
+  String get nuvioStatRepos => 'Repos';
+
+  @override
+  String nuvioStreamsSummary(int count, int ms) {
+    return '$count stream(s) · $ms ms';
+  }
+
+  @override
+  String get nuvioStremioModeSubtitle =>
+      'Include enabled Nuvio plugins when fetching Stremio Mode links';
+
+  @override
+  String get nuvioStremioModeToggle => 'Enable in Stremio Mode';
+
+  @override
+  String get nuvioTestPlugin => 'Test plugin';
+
+  @override
+  String get nuvioTimedOut => 'Timed out';
+
+  @override
+  String get nuvioTmdbIdLabel => 'TMDB ID';
+
+  @override
+  String get nuvioGroupByRepo => 'Group scrapers by repository';
+
+  @override
+  String get nuvioStremioMode => 'Show Nuvio in Stremio links';
+
+  @override
+  String get nuvioMaxConcurrent => 'Max concurrent plugins';
+
+  @override
+  String get nuvioRepoInstructions =>
+      'Paste a repository URL to install its scrapers.';
+
+  @override
+  String get nuvioRepositoryUrl => 'Repository URL';
+
+  @override
+  String get nuvioAddRepository => 'Add repository';
+
+  @override
+  String get nuvioRemoveRepository => 'Remove repository?';
+
+  @override
+  String nuvioRemoveMessage(String name) {
+    return 'Remove $name and its scrapers?';
+  }
+
+  @override
+  String get nuvioActionFailed => 'Could not complete the action.';
+
+  @override
+  String get nuvioNoSettings => 'This scraper returned no settings.';
+
+  @override
+  String get nuvioTestScraper => 'Test';
+
+  @override
+  String get nuvioNoStreams => 'No streams found.';
+
+  @override
+  String nuvioTestResults(int count, String quality) {
+    return 'Streams: $count · Best quality: $quality';
+  }
+
+  @override
+  String nuvioScraperCount(int count) {
+    return 'Scrapers: $count';
+  }
+
+  @override
+  String nuvioDaysAgo(int count) {
+    return '$count d ago';
+  }
+
+  @override
+  String nuvioHoursAgo(int count) {
+    return '$count h ago';
+  }
+
+  @override
+  String nuvioMinutesAgo(int count) {
+    return '$count min ago';
+  }
+
+  @override
+  String get nuvioJustNow => 'Just now';
+
+  @override
+  String get nuvioScraperSettings => 'Settings';
+
+  @override
+  String get nuvioInvalidNumber => 'Enter a valid number.';
+
+  @override
+  String get nuvioTesterTitle => 'Plugin tester';
+
+  @override
+  String get nuvioTesterLimit => '15-second limit';
+
+  @override
+  String nuvioTesterHeaders(int count) {
+    return 'Headers: $count';
+  }
+
+  @override
+  String get nuvioTvPlaybackHint =>
+      'In Nuvio Plugins, try another scraper or check that the repository is up to date.';
 }
