@@ -4,11 +4,10 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack, Track;
+import 'engine/z_types.dart' show AudioTrack, SubtitleTrack, Track;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:floating/floating.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -1522,7 +1521,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_pipSupported) return;
     if (Platform.isIOS) {
       if (!_ready) return;
-      final id = _c.videoController.id.value;
+      final id = _c.player.textureId;
       if (id == null) return;
       _iosPipChannel.setMethodCallHandler((call) async {
         if (!mounted) return;
@@ -1604,9 +1603,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       return InAppMiniPlayer(
         video: video,
-        entranceReady: morphed
-            ? null
-            : _c.videoController.waitUntilFirstFrameRendered,
+        entranceReady: morphed ? null : _c.player.firstFrame,
         playing: _c.player.state.playing,
         playingChanges: _c.player.stream.playing,
         systemPipChanges: Platform.isAndroid && _pipSupported
@@ -2862,7 +2859,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (!_c.hasPlayableNext) return;
     if (!sl<PlaybackPrefs>().autoplayNext) return;
-    if (_pillShown) return; // the pill is already counting down to the same switch
+    if (_pillShown)
+      return; // the pill is already counting down to the same switch
     _upNextTimer?.cancel();
     setState(() {
       _upNext = true;
@@ -3247,13 +3245,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Video(
-                      controller: _c.videoController,
-                      controls: NoVideoControls,
-                      fit: _fits[_fitIndex].$1,
-                      subtitleViewConfiguration:
-                          const SubtitleViewConfiguration(visible: false),
-                    ),
+                    _c.player.buildVideo(fit: _fits[_fitIndex].$1),
                     if (!_c.styledSubtitlesOn)
                       StreamBuilder<List<String>>(
                         stream: _c.player.stream.subtitle,
@@ -3929,7 +3921,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           return (uri: uri, headers: _c.previewHeaders, local: true);
         }
         final online =
-            Platform.isAndroid &&
+            (Platform.isAndroid || Platform.isIOS) &&
             !sl<AppMode>().isTv &&
             (uri.startsWith('http'));
         return online
@@ -4687,10 +4679,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             // gestures, no controls. The same controller keeps the texture live.
             if (_inPip) {
               return Center(
-                child: Video(
-                  controller: _c.videoController,
-                  controls: NoVideoControls,
+                child: _c.player.buildVideo(
                   fit: BoxFit.contain,
+                  showEngineSubtitles: true,
                 ),
               );
             }

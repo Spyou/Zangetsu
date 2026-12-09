@@ -10,7 +10,6 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:http/http.dart' as http;
@@ -329,21 +328,6 @@ Future<void> main() async {
       // Boot init failed (dead/slow network) → keep retrying in the background so
       // login + cloud sync self-heal when the network returns, no restart needed.
       if (!supabaseOk) unawaited(_retrySupabaseInit());
-      // media_kit (libmpv) has no tvOS libs — Apple TV plays via AVPlayer instead.
-      // Calling ensureInitialized here prints + throws and used to derail boot.
-      // On old Android 8 / Fire TV the native libs can also fail to load; guard
-      // those so the UI still comes up (playback may be unavailable there).
-      if (!appleTv) {
-        try {
-          final library = Platform.isAndroid
-              ? await resolveAndroidMpvLibrary()
-              : null;
-          MediaKit.ensureInitialized(libmpv: library);
-          AppLogger.instance.log('[media] Native playback library initialized');
-        } catch (e, st) {
-          AppLogger.instance.logError(e, st);
-        }
-      }
       // The splash is drawn while initDependencies() is still opening boxes,
       // so the one box it reads (which animation to play) has to be open
       // before that. Tiny local file; bounded and swallowed like everything

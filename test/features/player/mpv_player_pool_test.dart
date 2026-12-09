@@ -1,14 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
 
-class _Player extends Fake implements Player {
+class _Player extends Fake implements ZPlayer {
   _Player(this.libass);
   final bool libass;
   int disposals = 0;
 
-  @override
-  PlatformPlayer? get platform => null;
   @override
   Future<void> stop() async {}
   @override

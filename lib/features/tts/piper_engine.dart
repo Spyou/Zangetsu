@@ -4,10 +4,12 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import 'package:media_kit/media_kit.dart';
+import '../player/engine/z_types.dart' show Media;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../player/engine/z_player.dart';
+import '../player/engine/z_player_factory.dart';
 import 'piper_store.dart';
 import 'tts_cubit.dart';
 
@@ -103,7 +105,7 @@ class PiperEngine {
   final String _clipDir;
   final _pending = <int, Completer<String?>>{};
   final _clips = <String, Future<String?>>{}; // "speed|text" -> wav path
-  Player? _player;
+  ZPlayer? _player;
   String? _current;
   Completer<bool>? _playing;
   int _nextId = 0;
@@ -194,9 +196,7 @@ class PiperEngine {
     final path = await _clip(text, speed);
     if (gen != _generation) return false;
     if (path == null) return null;
-    final player = _player ??= Player(
-      configuration: const PlayerConfiguration(vo: 'null'), // audio only
-    );
+    final player = _player ??= createZPlayer(audioOnly: true);
     final done = _playing = Completer<bool>();
     final sub = player.stream.completed.listen((c) {
       if (c && !done.isCompleted) done.complete(true);

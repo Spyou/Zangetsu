@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import '../player/engine/z_types.dart' show AudioTrack, Media;
 
 import '../../core/di/injector.dart';
 import '../../core/playback/playback_prefs.dart';
@@ -8,6 +7,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/trailer/trailer_service.dart';
 import '../../core/ui/brand_loader.dart';
+import '../player/engine/z_player.dart';
+import '../player/engine/z_player_factory.dart';
 
 import '../../l10n/l10n.dart';
 
@@ -26,8 +27,7 @@ class TrailerScreen extends StatefulWidget {
 }
 
 class _TrailerScreenState extends State<TrailerScreen> {
-  final Player _player = Player();
-  late final VideoController _controller = VideoController(_player);
+  final ZPlayer _player = createZPlayer();
 
   // null = resolving; true = a stream is open; false = extraction failed.
   bool? _resolved;
@@ -75,12 +75,14 @@ class _TrailerScreenState extends State<TrailerScreen> {
     try {
       Future<void> setup() async {
         await _player.open(Media(hd.video)); // unmuted, autoplay
-        final p = _player.platform;
-        if (p is NativePlayer) {
+        final p = _player.mpv;
+        if (p != null) {
           // mpv: load the audio-only stream as an external track and select it.
           try {
-            await p.command(['audio-add', hd.audio, 'select']);
-          } catch (_) {/* audio failing shouldn't sink the HD attempt */}
+            await _player.setAudioTrack(AudioTrack.uri(hd.audio));
+          } catch (_) {
+            /* audio failing shouldn't sink the HD attempt */
+          }
         }
         // Throttled 1080p stalls here — position never leaves zero.
         await _player.stream.position.firstWhere((pos) => pos > Duration.zero);
@@ -159,12 +161,109 @@ class _TrailerScreenState extends State<TrailerScreen> {
         // landscape-friendly. NO YouTube chrome.
         return AspectRatio(
           aspectRatio: 16 / 9,
-          child: Video(
-            controller: _controller,
-            controls: AdaptiveVideoControls,
-            fit: BoxFit.contain,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _player.buildVideo(fit: BoxFit.contain),
+              _TrailerControls(player: _player),
+            ],
           ),
         );
     }
+  }
+}
+
+/// Play/pause and a scrub bar over the trailer. Small on purpose: the trailer
+/// only needs these two.
+class _TrailerControls extends StatelessWidget {
+  const _TrailerControls({required this.player});
+  final ZPlayer player;
+
+  String _fmt(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(1, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Colors.black.withValues(alpha: 0.6)],
+          ),
+        ),
+        child: Row(
+          children: [
+            StreamBuilder<bool>(
+              stream: player.stream.playing,
+              initialData: player.state.playing,
+              builder: (context, snap) => IconButton(
+                icon: Icon(
+                  (snap.data ?? false)
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: player.playOrPause,
+              ),
+            ),
+            Expanded(
+              child: StreamBuilder<Duration>(
+                stream: player.stream.duration,
+                initialData: player.state.duration,
+                builder: (context, durSnap) {
+                  final total = durSnap.data ?? Duration.zero;
+                  return StreamBuilder<Duration>(
+                    stream: player.stream.position,
+                    initialData: player.state.position,
+                    builder: (context, posSnap) {
+                      final pos = posSnap.data ?? Duration.zero;
+                      final max = total.inMilliseconds.toDouble();
+                      return Row(
+                        children: [
+                          Text(
+                            _fmt(pos),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              value: max <= 0
+                                  ? 0
+                                  : pos.inMilliseconds.toDouble().clamp(0, max),
+                              max: max <= 0 ? 1 : max,
+                              onChanged: max <= 0
+                                  ? null
+                                  : (v) => player.seek(
+                                      Duration(milliseconds: v.round()),
+                                    ),
+                            ),
+                          ),
+                          Text(
+                            _fmt(total),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

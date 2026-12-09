@@ -6,6 +6,8 @@ PODS:
     - Flutter
   - flutter_local_notifications (0.0.1):
     - Flutter
+  - flutter_tts (0.0.1):
+    - Flutter
   - open_filex (0.0.2):
     - Flutter
 
@@ -14,6 +16,7 @@ DEPENDENCIES:
   - flutter_background_service_ios (from `.symlinks/plugins/flutter_background_service_ios/ios`)
   - flutter_js (from `.symlinks/plugins/flutter_js/ios`)
   - flutter_local_notifications (from `.symlinks/plugins/flutter_local_notifications/ios`)
+  - flutter_tts (from `.symlinks/plugins/flutter_tts/ios`)
   - open_filex (from `.symlinks/plugins/open_filex/ios`)
 
 EXTERNAL SOURCES:
@@ -25,16 +28,19 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/flutter_js/ios"
   flutter_local_notifications:
     :path: ".symlinks/plugins/flutter_local_notifications/ios"
+  flutter_tts:
+    :path: ".symlinks/plugins/flutter_tts/ios"
   open_filex:
     :path: ".symlinks/plugins/open_filex/ios"
 
 SPEC CHECKSUMS:
-  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   flutter_background_service_ios: 00d31bdff7b4bfe06d32375df358abe0329cf87e
   flutter_js: 867813c1830e1d9b2c5d547cdb6f61801e2f2145
   flutter_local_notifications: ad39620c743ea4c15127860f4b5641649a988100
+  flutter_tts: 35ac3c7d42412733e795ea96ad2d7e05d0a75113
   open_filex: 432f3cd11432da3e39f47fcc0df2b1603854eff1
 
-PODFILE CHECKSUM: eaba62da12d4fe28c763ed2970dc39b48bd6e4f1
+PODFILE CHECKSUM: 31f9c9b3bb05c9f687e28cadf794e0045d5e44db
 
-COCOAPODS: 1.17.0
+COCOAPODS: 1.16.2

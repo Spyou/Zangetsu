@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:media_kit/media_kit.dart' as mk;
+import 'package:watch_app/features/player/engine/z_types.dart' as mk;
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
@@ -12,11 +12,15 @@ import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/player_controller.dart';
 
-class _Player extends Fake implements mk.Player {
+class _Player extends Fake implements ZPlayer {
   @override
-  mk.PlatformPlayer? get platform => null;
+  void applyVideoConfig(ZVideoConfig Function() config) {}
+  @override
+  ZMpv? get mpv => null;
+
   @override
   Future<void> pause() async {}
   @override
@@ -30,9 +34,7 @@ class _Cubit extends PlayerCubit {
     : super(
         sourceId: 'cs:AniKoto',
         showUrl: 'show',
-        episodes: const [
-          Episode(id: '1', title: 'Episode 4', url: 'ep-4'),
-        ],
+        episodes: const [Episode(id: '1', title: 'Episode 4', url: 'ep-4')],
         resume: ResumeStore(),
         resolveSources: (_) async => [],
         dio: dio,
@@ -118,60 +120,72 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  test('falls through a single-variant media playlist to a real master', () async {
-    const mediaSource = VideoSource(
-      url: 'https://cdn.test/1080/media.m3u8',
-      label: 'Vidstream-1 [Sub]',
-      container: SourceContainer.hls,
-    );
-    const masterSource = VideoSource(
-      url: 'https://cdn.test/master.m3u8',
-      label: 'Vidstream-2 [Sub]',
-      container: SourceContainer.hls,
-    );
+  test(
+    'falls through a single-variant media playlist to a real master',
+    () async {
+      const mediaSource = VideoSource(
+        url: 'https://cdn.test/1080/media.m3u8',
+        label: 'Vidstream-1 [Sub]',
+        container: SourceContainer.hls,
+      );
+      const masterSource = VideoSource(
+        url: 'https://cdn.test/master.m3u8',
+        label: 'Vidstream-2 [Sub]',
+        container: SourceContainer.hls,
+      );
 
-    cubit.seedSources(const [mediaSource, masterSource]);
-    await cubit.buildQualityMenuForTest();
+      cubit.seedSources(const [mediaSource, masterSource]);
+      await cubit.buildQualityMenuForTest();
 
-    expect(requestedUrls, [
-      'https://cdn.test/1080/media.m3u8',
-      'https://cdn.test/master.m3u8',
-    ]);
-    expect(cubit.state.qualities.map((v) => v.quality), ['1080p', '720p']);
-    expect(cubit.hlsMasterForTest, masterSource);
-  });
+      expect(requestedUrls, [
+        'https://cdn.test/1080/media.m3u8',
+        'https://cdn.test/master.m3u8',
+      ]);
+      expect(cubit.state.qualities.map((v) => v.quality), ['1080p', '720p']);
+      expect(cubit.hlsMasterForTest, masterSource);
+    },
+  );
 
-  test('prefers active HLS source over earlier single-variant sources', () async {
-    const mediaSource = VideoSource(
-      url: 'https://cdn.test/1080/media.m3u8',
-      label: 'Mirror-1',
-      container: SourceContainer.hls,
-    );
-    const activeMaster = VideoSource(
-      url: 'https://cdn.test/master.m3u8',
-      label: 'Mirror-2',
-      container: SourceContainer.hls,
-    );
+  test(
+    'prefers active HLS source over earlier single-variant sources',
+    () async {
+      const mediaSource = VideoSource(
+        url: 'https://cdn.test/1080/media.m3u8',
+        label: 'Mirror-1',
+        container: SourceContainer.hls,
+      );
+      const activeMaster = VideoSource(
+        url: 'https://cdn.test/master.m3u8',
+        label: 'Mirror-2',
+        container: SourceContainer.hls,
+      );
 
-    cubit.seedSources(const [mediaSource, activeMaster], active: activeMaster);
-    await cubit.buildQualityMenuForTest();
+      cubit.seedSources(const [
+        mediaSource,
+        activeMaster,
+      ], active: activeMaster);
+      await cubit.buildQualityMenuForTest();
 
-    expect(requestedUrls, ['https://cdn.test/master.m3u8']);
-    expect(cubit.state.qualities.map((v) => v.quality), ['1080p', '720p']);
-    expect(cubit.hlsMasterForTest, activeMaster);
-  });
+      expect(requestedUrls, ['https://cdn.test/master.m3u8']);
+      expect(cubit.state.qualities.map((v) => v.quality), ['1080p', '720p']);
+      expect(cubit.hlsMasterForTest, activeMaster);
+    },
+  );
 
-  test('clears _hlsMaster when every HLS candidate has at most one variant', () async {
-    const single = VideoSource(
-      url: 'https://cdn.test/1080/media.m3u8',
-      label: 'SingleOnly',
-      container: SourceContainer.hls,
-    );
-    cubit.seedSources(const [single], active: single);
-    await cubit.buildQualityMenuForTest();
+  test(
+    'clears _hlsMaster when every HLS candidate has at most one variant',
+    () async {
+      const single = VideoSource(
+        url: 'https://cdn.test/1080/media.m3u8',
+        label: 'SingleOnly',
+        container: SourceContainer.hls,
+      );
+      cubit.seedSources(const [single], active: single);
+      await cubit.buildQualityMenuForTest();
 
-    expect(requestedUrls, ['https://cdn.test/1080/media.m3u8']);
-    expect(cubit.state.qualities, isEmpty);
-    expect(cubit.hlsMasterForTest, isNull);
-  });
+      expect(requestedUrls, ['https://cdn.test/1080/media.m3u8']);
+      expect(cubit.state.qualities, isEmpty);
+      expect(cubit.hlsMasterForTest, isNull);
+    },
+  );
 }

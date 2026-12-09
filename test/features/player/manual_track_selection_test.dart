@@ -6,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:media_kit/media_kit.dart' as mk;
+import 'package:watch_app/features/player/engine/z_types.dart' as mk;
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
@@ -14,16 +14,20 @@ import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/player_controller.dart';
 
-class _Player extends Fake implements mk.Player {
+class _Player extends Fake implements ZPlayer {
+  @override
+  void applyVideoConfig(ZVideoConfig Function() config) {}
+  @override
+  ZMpv? get mpv => null;
+
   final subtitles = <mk.SubtitleTrack>[];
   String? audioPreferenceAtSelection;
   String? subtitlePreferenceAtSelection;
   VoidCallback? onSubtitle;
 
-  @override
-  mk.PlatformPlayer? get platform => null;
   @override
   Future<void> setAudioTrack(mk.AudioTrack track) async {
     audioPreferenceAtSelection = sl<TitlePrefsStore>().audioTrack(

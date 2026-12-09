@@ -261,10 +261,10 @@ packages:
     dependency: transitive
     description:
       name: chewie
-      sha256: "507f7dbcb2018f45ea6297fbbc0c47a3dc51432779d32495e97a06c4bc9f728c"
+      sha256: "5b8f00a9373252ddd2296d0d734b3b754380e6b4728ba848aff40e97fabad339"
       url: "https://pub.dev"
     source: hosted
-    version: "1.15.0"
+    version: "1.14.1"
   cli_util:
     dependency: transitive
     description:
@@ -1229,7 +1229,7 @@ packages:
     source: hosted
     version: "1.0.1"
   js:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: js
       sha256: "53385261521cc4a0c4658fd0ad07a7d14591cf8fc33abbceae306ddb974888dc"
@@ -1404,87 +1404,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
-  media_kit:
-    dependency: "direct main"
-    description:
-      path: media_kit
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.1.11"
-  media_kit_libs_android_video:
-    dependency: "direct overridden"
-    description:
-      path: "libs/android/media_kit_libs_android_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.3.6"
-  media_kit_libs_ios_video:
-    dependency: "direct overridden"
-    description:
-      path: "libs/ios/media_kit_libs_ios_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.1.4"
-  media_kit_libs_linux:
-    dependency: "direct overridden"
-    description:
-      path: "libs/linux/media_kit_libs_linux"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.1.3"
-  media_kit_libs_macos_video:
-    dependency: "direct overridden"
-    description:
-      path: "libs/macos/media_kit_libs_macos_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.1.4"
-  media_kit_libs_ohos:
-    dependency: "direct overridden"
-    description:
-      path: "libs/ohos/media_kit_libs_ohos"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.0.0"
-  media_kit_libs_video:
-    dependency: "direct main"
-    description:
-      path: "libs/universal/media_kit_libs_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.0.5"
-  media_kit_libs_windows_video:
-    dependency: "direct overridden"
-    description:
-      path: "libs/windows/media_kit_libs_windows_video"
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.0.10"
-  media_kit_video:
-    dependency: "direct main"
-    description:
-      path: media_kit_video
-      ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      resolved-ref: "11d02cb804b8faf944137834a1b0ac80880a4079"
-      url: "https://github.com/Predidit/media-kit.git"
-    source: git
-    version: "1.2.5"
   meta:
     dependency: transitive
     description:
@@ -1853,14 +1772,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.28.0"
-  safe_local_storage:
-    dependency: transitive
-    description:
-      name: safe_local_storage
-      sha256: "287ea1f667c0b93cdc127dccc707158e2d81ee59fba0459c31a0c7da4d09c755"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.0.3"
   screen_brightness:
     dependency: "direct main"
     description:
@@ -2138,6 +2049,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
+  spyou_mpv:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: "71d24b9efc2108e126ef9c3060005209020b5df9"
+      resolved-ref: "71d24b9efc2108e126ef9c3060005209020b5df9"
+      url: "https://github.com/Spyou/Spyou-MPV.git"
+    source: git
+    version: "0.0.1"
   sqflite:
     dependency: transitive
     description:
@@ -2297,22 +2217,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.9"
-  universal_platform:
-    dependency: transitive
-    description:
-      name: universal_platform
-      sha256: "64e16458a0ea9b99260ceb5467a214c1f298d647c659af1bff6d3bf82536b1ec"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.1.0"
-  uri_parser:
-    dependency: transitive
-    description:
-      name: uri_parser
-      sha256: "051c62e5f693de98ca9f130ee707f8916e2266945565926be3ff20659f7853ce"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.2"
   url_launcher:
     dependency: "direct main"
     description:
@@ -2489,14 +2393,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.6.1"
-  wakelock_plus_ohos:
-    dependency: transitive
-    description:
-      name: wakelock_plus_ohos
-      sha256: b22af297411555b5ec0fe43ec2960cd5f019dd23b83853214ebe6dcc97b337bd
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.3"
   wakelock_plus_platform_interface:
     dependency: transitive
     description:
@@ -2674,7 +2570,6 @@ packages:
       url: "https://github.com/Spyou/Zangetsu-Source-Bridge.git"
     source: git
     version: "0.1.0"
-
 sdks:
   dart: ">=3.12.2 <4.0.0"
   flutter: ">=3.44.0"

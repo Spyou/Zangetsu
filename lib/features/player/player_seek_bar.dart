@@ -51,7 +51,8 @@ class _SeekRowState extends State<PlayerSeekBar> {
   String? _prewarmedUri;
 
   bool get _supportsOnlinePreview {
-    if (!Platform.isAndroid || sl<AppMode>().isTv) return false;
+    if (!(Platform.isAndroid || Platform.isIOS) || sl<AppMode>().isTv)
+      return false;
     final scheme = Uri.tryParse(widget.controller.previewUri ?? '')?.scheme;
     return scheme == 'https' || scheme == 'http';
   }

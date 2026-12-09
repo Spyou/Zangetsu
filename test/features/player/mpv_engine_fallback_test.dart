@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:media_kit/media_kit.dart' as mk;
+import 'package:watch_app/features/player/engine/z_types.dart' as mk;
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
@@ -11,48 +11,41 @@ import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/features/player/mpv_player_pool.dart';
+import 'package:watch_app/features/player/engine/z_player.dart';
 import 'package:watch_app/features/player/player_controller.dart';
 import 'package:watch_app/features/player/player_engine_fallback.dart';
 
-class _Player extends Fake implements mk.Player {
+class _Player extends Fake implements ZPlayer {
+  @override
+  void applyVideoConfig(ZVideoConfig Function() config) {}
+  @override
+  ZMpv? get mpv => null;
+
   final errors = StreamController<String>.broadcast();
   final opened = <String>[];
   final opens = StreamController<String>.broadcast();
   @override
-  mk.PlatformPlayer? get platform => null;
-  @override
   mk.PlayerState get state => const mk.PlayerState();
   @override
   late final stream = mk.PlayerStream(
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    const Stream.empty(),
-    errors.stream,
+    playing: const Stream.empty(),
+    completed: const Stream.empty(),
+    position: const Stream.empty(),
+    duration: const Stream.empty(),
+    volume: const Stream.empty(),
+    rate: const Stream.empty(),
+    buffering: const Stream.empty(),
+    buffer: const Stream.empty(),
+    track: const Stream.empty(),
+    tracks: const Stream.empty(),
+    width: const Stream.empty(),
+    height: const Stream.empty(),
+    subtitle: const Stream.empty(),
+    error: errors.stream,
   );
   @override
-  Future<void> open(mk.Playable playable, {bool play = true}) async {
-    final url = (playable as mk.Media).uri;
+  Future<void> open(mk.Media media, {bool play = true}) async {
+    final url = media.uri;
     opened.add(url);
     opens.add(url);
   }
