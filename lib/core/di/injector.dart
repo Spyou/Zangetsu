@@ -1,3 +1,5 @@
+// Adapted from PR #232 by Goutam Bohra (frmewtwo).
+
 import 'package:watch_app/core/notify/notify_sync.dart';
 import 'package:watch_app/core/notify/cs_notify.dart';
 import 'package:watch_app/core/backup/notifications_backup.dart';
@@ -22,6 +24,9 @@ import '../announce/announcement.dart';
 import '../backup/backup_cloud.dart';
 import '../logging/log_report_service.dart';
 import '../mangayomi/mangayomi_manager.dart';
+import '../nuvio/nuvio_bootstrap.dart';
+import '../nuvio/nuvio_manager.dart';
+import '../nuvio/nuvio_runtime.dart';
 import '../announce/announcement_service.dart';
 import '../cache/app_image_cache.dart';
 import '../platform/apple_tv.dart';
@@ -861,6 +866,16 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   sl.registerSingleton<ProviderReposRegistry>(repos);
   sl.registerSingleton<ProviderSettingsRepository>(settings);
   sl.registerSingleton<ProviderRegistry>(registry);
+  final nuvioNetwork = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 8),
+    receiveTimeout: const Duration(seconds: 8),
+    sendTimeout: const Duration(seconds: 8),
+  ));
+  final nuvioManager = NuvioManager(
+    dio: nuvioNetwork,
+    profiles: profileSources,
+    platform: isAppleTv ? 'tvos' : Platform.operatingSystem,
+  );
   sl.registerSingleton<BackupService>(
     BackupService(
       SourcesBackup(
@@ -871,6 +886,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         mihon: MihonExtensionService(),
         lnreader: lnrService,
         mangayomi: mangayomiManager,
+        nuvio: nuvioManager,
       ),
       LibraryBackup(),
       SettingsBackup(),
@@ -882,6 +898,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         onSubscriptionsChanged: CsNotify.sync,
       ),
       stremio: () => sl<StremioBackup>(),
+      nuvio: nuvioManager,
+      nuvioSettingsLayout: (script, uid, settings) =>
+          sl<NuvioRuntime>().settingsLayout(
+            code: script,
+            scraperUid: uid,
+            settings: settings,
+          ),
       authorize: () => (sl<ProfileLockStore>() as SyncedProfileLockStore)
           .requireBackupAccess(),
     ),
@@ -1142,6 +1165,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ),
   );
 
+  await registerNuvioDependencies(
+    sl, manager: nuvioManager, network: nuvioNetwork, catalogue: dio,
+  );
+
   // Z Mode: the catalogue router and its metadata side. Off by default;
   // registering it costs nothing but makes the toggle instant.
   await registerZangetsuMode(sl);
@@ -1288,4 +1315,5 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       debugPrint('[cloudstream] deferred load failed (non-fatal): $e\n$st');
     }
   });
+  refreshNuvioAfterBoot(nuvioManager);
 }

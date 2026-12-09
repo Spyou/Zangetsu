@@ -12,6 +12,14 @@ third-party code it incorporates, and the licenses that apply to those parts.
 Third-party components
 ────────────────────────────────────────────────────────────────────────────
 
+Nuvio plugin integration
+  Source targeting, title pickers, profile lists, plugin tester, TV recovery guidance, and anime episode mapping adapted from PR #232 by Goutam Bohra (frmewtwo).
+
+Nuvio plugin runtime
+  crypto-js 4.2.0 (Jeff Mott and Evan Vosberg), MIT
+  https://github.com/brix/crypto-js
+  Full license in assets/js/nuvio_cryptojs.js.
+
 Novel read-aloud
   audio_service and audio_session (Ryan Heise and contributors), MIT
   https://pub.dev/packages/audio_service
