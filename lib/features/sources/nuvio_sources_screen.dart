@@ -268,32 +268,62 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
 
   Future<void> _openSettings(NuvioScraper scraper) async {
     final l10n = context.l10n;
-    final code = await _manager.scriptOf(scraper.uid);
-    if (!mounted) return;
-    final fields = code == null
-        ? <Map<String, dynamic>>[]
-        : await sl<NuvioRuntime>().settingsLayout(
-            code: code,
-            scraperUid: scraper.uid,
-            settings: _manager.settingsOf(scraper.uid),
+    // Open the dialog at once; the plugin has to run to describe its
+    // settings, which can take a moment, so show a spinner meanwhile.
+    final layout = _settingsLayout(scraper);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => FutureBuilder<List<Map<String, dynamic>>>(
+        future: layout,
+        builder: (_, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Dialog(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(
+                  heightFactor: 1,
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+            );
+          }
+          final fields = snap.data ?? const <Map<String, dynamic>>[];
+          if (fields.isEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!dialogContext.mounted) return;
+              Navigator.pop(dialogContext);
+              _toast(l10n.nuvioNoSettings);
+            });
+            return const SizedBox.shrink();
+          }
+          return NuvioSettingsSheet(
+            manager: _manager,
+            scraper: scraper,
+            fields: fields,
           );
-    if (!mounted) return;
-    if (fields.isEmpty) {
-      _toast(l10n.nuvioNoSettings);
-      return;
-    }
-    await _manager.recordSettingsLayout(scraper.uid, fields);
-    if (!mounted) return;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (_) => NuvioSettingsSheet(
-          manager: _manager,
-          scraper: scraper,
-          fields: fields,
-        ),
+        },
       ),
     );
+  }
+
+  Future<List<Map<String, dynamic>>> _settingsLayout(
+    NuvioScraper scraper,
+  ) async {
+    try {
+      final code = await _manager.scriptOf(scraper.uid);
+      if (code == null) return const [];
+      final fields = await sl<NuvioRuntime>().settingsLayout(
+        code: code,
+        scraperUid: scraper.uid,
+        settings: _manager.settingsOf(scraper.uid),
+      );
+      if (fields.isNotEmpty) {
+        await _manager.recordSettingsLayout(scraper.uid, fields);
+      }
+      return fields;
+    } catch (_) {
+      return const [];
+    }
   }
 
   void _openTester({NuvioScraper? scraper}) {
