@@ -129,6 +129,20 @@ void main() {
     expect(episodes[3].url, 'nuvio://tv/42/2/1');
   });
 
+  test(
+    'detail of a pinned movie returns its episode list, not an error',
+    () async {
+      final movie = await provider.getDetail(NuvioProvider.movieRef('42'));
+      expect(movie.episodes.single.url, 'nuvio://movie/42');
+      final show = await provider.getDetail(NuvioProvider.showRef('42'));
+      expect(show.episodes[3].url, 'nuvio://tv/42/2/1');
+      await expectLater(
+        provider.getDetail('https://video.test/42'),
+        throwsUnsupportedError,
+      );
+    },
+  );
+
   test('merges results and deduplicates by URL and headers', () async {
     const differentHeaders = NuvioStream(
       url: 'https://video.test/one.m3u8',

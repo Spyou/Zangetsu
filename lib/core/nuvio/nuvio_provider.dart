@@ -126,6 +126,19 @@ class NuvioProvider implements BaseProvider {
         );
       }
     }
+    // A pinned movie or show: the catalogue owns the title and artwork, so
+    // hand back just the episode list and let Detail merge it in.
+    final query = parseRef(url);
+    if (query != null && query.episode == null) {
+      return MediaDetail(
+        id: query.tmdbId,
+        title: '',
+        url: url,
+        type: ProviderType.movie,
+        sourceId: sourceId,
+        episodes: await getEpisodes(url, category: category),
+      );
+    }
     throw UnsupportedError('Nuvio uses catalogue metadata.');
   }
 
