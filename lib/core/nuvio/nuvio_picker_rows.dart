@@ -8,7 +8,6 @@ import 'nuvio_models.dart';
 
 List<({String id, String label, String? repo, String? icon})> nuvioPickerRows(
   ZCanonical? title,
-  String label,
 ) {
   if (title == null ||
       (title.kind != ZKind.movie &&
@@ -19,18 +18,9 @@ List<({String id, String label, String? repo, String? icon})> nuvioPickerRows(
   }
   final manager = sl<NuvioManager>();
   if (!manager.hasEnabledScrapers) return [];
-  final grouped = manager.groupByRepo;
   return [
-    (id: nuvioSourceId, label: label, repo: null, icon: null),
     for (final repo in manager.repos)
       if (manager.hasTarget(nuvioRepoSourceId(repo.manifestUrl))) ...[
-        if (grouped)
-          (
-            id: nuvioRepoSourceId(repo.manifestUrl),
-            label: repo.name,
-            repo: null,
-            icon: null,
-          ),
         for (final scraper in manager.scrapers)
           if (scraper.repoUrl == repo.manifestUrl &&
               manager.hasTarget(nuvioScraperSourceId(scraper.uid)))

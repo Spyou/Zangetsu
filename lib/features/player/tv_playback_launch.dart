@@ -552,7 +552,7 @@ Future<void> _pickSourceAndRelaunch(
     barrierColor: Colors.black54,
     builder: (ctx) => TvSourcePicker(
       currentId: currentId,
-      extraMovieRows: nuvioPickerRows(canonical, context.l10n.nuvioPluginsTitle),
+      extraMovieRows: nuvioPickerRows(canonical),
       onPick: (id) async {
         // Make the picked source preferred for this title's kind so the
         // resolver ranks it first (the failed one is already dead).

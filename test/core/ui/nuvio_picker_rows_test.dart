@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/nuvio/nuvio_manager.dart';
+import 'package:watch_app/core/nuvio/nuvio_models.dart';
 import 'package:watch_app/core/playback/title_prefs.dart';
 import 'package:watch_app/core/provider/provider_manager.dart';
 import 'package:watch_app/core/repository/catalogue_repository.dart';
@@ -23,17 +24,45 @@ import '../../support/picker_deps.dart';
 
 const extra = (id: 'nuvio', label: 'Nuvio Plugins', repo: null, icon: null);
 const film = ZCanonical(ZKind.movie, 'tmdb:42');
+const plugin = NuvioScraper(
+  uid: 'p1',
+  repoUrl: 'https://r.test/m.json',
+  id: 'p1',
+  name: 'Plugin One',
+  version: '1',
+  filename: 'p1.js',
+  supportedTypes: ['movie'],
+  enabled: true,
+  manifestEnabled: true,
+  hasSettings: false,
+);
+final pluginId = nuvioScraperSourceId('p1');
 
 class _Manager extends NuvioManager {
   _Manager() : super(dio: Dio());
 
   @override
   bool get hasEnabledScrapers => true;
+
+  @override
+  List<NuvioRepo> get repos => const [
+    NuvioRepo(
+      manifestUrl: 'https://r.test/m.json',
+      name: 'Repo',
+      lastUpdatedMs: 0,
+    ),
+  ];
+
+  @override
+  List<NuvioScraper> get scrapers => const [plugin];
+
+  @override
+  bool hasTarget(String sourceId) => true;
 }
 
 class _Sources implements SourceRepository {
   @override
-  bool hasSource(String id) => id == extra.id;
+  bool hasSource(String id) => id == extra.id || id == pluginId;
 
   @override
   List<({String id, String name})> get pickableSources => [
@@ -41,7 +70,7 @@ class _Sources implements SourceRepository {
   ];
 
   @override
-  String displayName(String id) => extra.label;
+  String displayName(String id) => id == pluginId ? plugin.name : extra.label;
 
   @override
   String baseUrlFor(String id) => '';
@@ -154,9 +183,10 @@ void main() {
 
     await tester.tap(find.text('Extra'));
     await tester.pumpAndSettle();
-    expect(sheet(find.text(extra.label)), findsOneWidget);
+    // The row, plus the Nuvio tab that carries the same name.
+    expect(sheet(find.text(extra.label)), findsNWidgets(2));
     expect(sheet(find.text('BETA')), findsNothing);
-    await tester.tap(sheet(find.text(extra.label)));
+    await tester.tap(sheet(find.text(extra.label)).last);
     await tester.pumpAndSettle();
     expect(picked, extra.id);
     expect(categorizedSources().anime.map((s) => s.id), before);
@@ -182,16 +212,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto Resolve'));
     await tester.pumpAndSettle();
+    // Only individual plugins are listed, not a run-all or repo row.
+    // The one "Nuvio Plugins" text left is the tab title.
     expect(sheet(find.text(extra.label)), findsOneWidget);
+    // "Repo" appears once: the small tag under the plugin, not its own row.
+    expect(sheet(find.text('Repo')), findsOneWidget);
     await tester.runAsync(() async {
-      await tester.tap(sheet(find.text(extra.label)));
+      await tester.tap(sheet(find.text(plugin.name)));
       await Hive.box<Map>(MatchStore.boxName).flush();
     });
     await tester.pumpAndSettle();
-    expect(matcher.pinnedSource(film), extra.id);
-    expect(find.text(extra.label), findsOneWidget);
+    expect(matcher.pinnedSource(film), pluginId);
+    expect(find.text(plugin.name), findsOneWidget);
 
-    await tester.tap(find.text(extra.label));
+    await tester.tap(find.text(plugin.name));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(sheet(find.text('Auto Resolve')));
@@ -200,5 +234,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(matcher.pinnedSource(film), isNull);
     expect(find.text('Auto Resolve'), findsOneWidget);
+  });
+
+  test('Nuvio rows get their own tab, not the Zangetsu one', () {
+    const own = (id: 'js1', label: 'Own', repo: null, icon: null);
+    final tabs = ecosystemTabs([own, extra]);
+    expect(tabs.map((t) => t.title), ['Zangetsu', 'Nuvio Plugins']);
+    expect(tabs.first.rows, [own]);
+    expect(tabs.last.rows, [extra]);
   });
 }

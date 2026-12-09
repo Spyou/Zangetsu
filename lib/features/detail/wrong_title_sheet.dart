@@ -21,6 +21,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/zmode/match_store.dart';
 import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/zmode_ids.dart';
+import '../../core/nuvio/nuvio_models.dart';
 import '../../core/nuvio/nuvio_picker_rows.dart';
 import '../../core/zmode/zmode_module.dart';
 import '../../l10n/l10n.dart';
@@ -61,9 +62,11 @@ class _MatchLineState extends State<MatchLine> {
     canonical: widget.canonical,
     sources: [
       ...candidatesForKind(sl<SourceRepository>(), widget.canonical.kind),
-      if (widget.canonical.kind == ZKind.anime)
-        for (final row in nuvioPickerRows(widget.canonical, 'Nuvio Plugins').take(1))
-          (id: row.id, name: row.label),
+      // The anime matcher still needs the run-all id, though the sheet no
+      // longer lists it as a row.
+      if (widget.canonical.kind == ZKind.anime &&
+          nuvioPickerRows(widget.canonical).isNotEmpty)
+        (id: nuvioSourceId, name: 'Nuvio Plugins'),
     ],
     title: widget.title,
     altTitle: widget.altTitle,
@@ -106,7 +109,7 @@ class _MatchLineState extends State<MatchLine> {
       ),
     ).showPicker(
       context,
-      extraMovieRows: nuvioPickerRows(widget.canonical, context.l10n.nuvioPluginsTitle),
+      extraMovieRows: nuvioPickerRows(widget.canonical),
       trailingBuilder: (id) => SourcePickerRowActions(
         sourceId: id,
         onCloudflareSolved: (_) async {

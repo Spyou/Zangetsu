@@ -465,7 +465,7 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
   bool isMangayomi(String id) => id.startsWith('mg:');
   final zangetsu = [
     for (final r in rows)
-      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id)) r,
+      if (!isCs(r.id) && !isAni(r.id) && !isMangayomi(r.id) && !isNuvioId(r.id)) r,
   ];
   final cs = [
     for (final r in rows)
@@ -479,11 +479,16 @@ ecosystemTabs(List<({String id, String label, String? repo, String? icon})> rows
     for (final r in rows)
       if (isMangayomi(r.id)) r,
   ];
+  final nuvio = [
+    for (final r in rows)
+      if (isNuvioId(r.id)) r,
+  ];
   return [
     if (zangetsu.isNotEmpty) (title: 'Zangetsu', rows: zangetsu),
     if (cs.isNotEmpty) (title: 'CloudStream', rows: cs),
     if (ani.isNotEmpty) (title: 'Aniyomi', rows: ani),
     if (mangayomi.isNotEmpty) (title: 'Mangayomi', rows: mangayomi),
+    if (nuvio.isNotEmpty) (title: 'Nuvio Plugins', rows: nuvio),
   ];
 }
 
