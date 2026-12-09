@@ -6240,7 +6240,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Kelompokkan plugin per repositori di Pemilih Sumber dan Mode Stremio';
+      'Kelompokkan plugin per repositori di Mode Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'Kelompokkan Plugin per Repositori';

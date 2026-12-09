@@ -3042,7 +3042,7 @@
 	"nuvioExpandRepo": "Depoyu genişlet",
 	"nuvioGlobalToggle": "Nuvio Eklentilerini Etkinleştir",
 	"nuvioGlobalToggleSubtitle": "Akış araması sırasında etkin JS kazıyıcılara izin ver",
-	"nuvioGroupByRepoSubtitle": "Eklentileri Kaynak Seçicide ve Stremio Modunda depoya göre grupla",
+	"nuvioGroupByRepoSubtitle": "Eklentileri Stremio Modunda depoya göre grupla",
 	"nuvioGroupByRepoToggle": "Eklentileri Depoya Göre Grupla",
 	"nuvioHeadersLabel": "Üstbilgiler: {headers}",
 	"nuvioManifestUrlLabel": "Manifest URL'si",

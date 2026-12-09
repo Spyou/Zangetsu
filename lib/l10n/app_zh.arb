@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "展开仓库",
 	"nuvioGlobalToggle": "启用 Nuvio 插件",
 	"nuvioGlobalToggleSubtitle": "搜索视频流时允许使用已启用的 JS 插件",
-	"nuvioGroupByRepoSubtitle": "在片源选择器和 Stremio 模式下按仓库分组显示插件",
+	"nuvioGroupByRepoSubtitle": "在 Stremio 模式下按仓库分组显示插件",
 	"nuvioGroupByRepoToggle": "按仓库分组插件",
 	"nuvioHeadersLabel": "请求头：{headers}",
 	"nuvioManifestUrlLabel": "清单地址 (URL)",

@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "Développer le dépôt",
 	"nuvioGlobalToggle": "Activer les extensions Nuvio",
 	"nuvioGlobalToggleSubtitle": "Autoriser les extracteurs JS activés lors de la recherche",
-	"nuvioGroupByRepoSubtitle": "Regrouper les extensions par dépôt dans le sélecteur et le mode Stremio",
+	"nuvioGroupByRepoSubtitle": "Regrouper les extensions par dépôt dans le mode Stremio",
 	"nuvioGroupByRepoToggle": "Regrouper les plugins par dépôt",
 	"nuvioHeadersLabel": "En-têtes : {headers}",
 	"nuvioManifestUrlLabel": "URL du manifeste",

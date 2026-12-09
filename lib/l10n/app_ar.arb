@@ -3043,7 +3043,7 @@
 	"nuvioExpandRepo": "توسيع المستودع",
 	"nuvioGlobalToggle": "تفعيل إضافات Nuvio",
 	"nuvioGlobalToggleSubtitle": "السماح لمستخرجات JS المفعّلة أثناء البحث عن البث",
-	"nuvioGroupByRepoSubtitle": "تجميع الإضافات حسب المستودع في منتقي المصادر ووضع Stremio",
+	"nuvioGroupByRepoSubtitle": "تجميع الإضافات حسب المستودع في وضع Stremio",
 	"nuvioGroupByRepoToggle": "تجميع الإضافات حسب المستودع",
 	"nuvioHeadersLabel": "الترويسات: {headers}",
 	"nuvioManifestUrlLabel": "رابط Manifest",

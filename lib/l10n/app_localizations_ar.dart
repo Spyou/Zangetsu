@@ -6300,7 +6300,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'تجميع الإضافات حسب المستودع في منتقي المصادر ووضع Stremio';
+      'تجميع الإضافات حسب المستودع في وضع Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'تجميع الإضافات حسب المستودع';

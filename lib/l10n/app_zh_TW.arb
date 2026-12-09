@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "展開儲存庫",
 	"nuvioGlobalToggle": "啟用 Nuvio 外掛程式",
 	"nuvioGlobalToggleSubtitle": "搜尋串流時允許使用已啟用的 JS 外掛",
-	"nuvioGroupByRepoSubtitle": "在來源選擇器與 Stremio 模式下依儲存庫分組顯示外掛",
+	"nuvioGroupByRepoSubtitle": "在 Stremio 模式下依儲存庫分組顯示外掛",
 	"nuvioGroupByRepoToggle": "依儲存庫分組外掛",
 	"nuvioHeadersLabel": "標頭：{headers}",
 	"nuvioManifestUrlLabel": "清單網址 (URL)",

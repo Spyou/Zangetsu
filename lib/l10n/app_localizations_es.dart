@@ -6258,7 +6258,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Agrupar complementos por repositorio en el selector y en el modo Stremio';
+      'Agrupar complementos por repositorio en el modo Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'Agrupar complementos por repositorio';

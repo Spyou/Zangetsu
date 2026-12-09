@@ -6269,7 +6269,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Agrupar plugins por repositório no seletor e no Modo Stremio';
+      'Agrupar plugins por repositório no Modo Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'Agrupar plugins por repositório';

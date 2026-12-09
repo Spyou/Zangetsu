@@ -6266,7 +6266,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Regrouper les extensions par dépôt dans le sélecteur et le mode Stremio';
+      'Regrouper les extensions par dépôt dans le mode Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'Regrouper les plugins par dépôt';

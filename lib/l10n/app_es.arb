@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "Expandir repositorio",
 	"nuvioGlobalToggle": "Activar complementos Nuvio",
 	"nuvioGlobalToggleSubtitle": "Permitir extractores JS activos al buscar fuentes",
-	"nuvioGroupByRepoSubtitle": "Agrupar complementos por repositorio en el selector y en el modo Stremio",
+	"nuvioGroupByRepoSubtitle": "Agrupar complementos por repositorio en el modo Stremio",
 	"nuvioGroupByRepoToggle": "Agrupar complementos por repositorio",
 	"nuvioHeadersLabel": "Cabeceras: {headers}",
 	"nuvioManifestUrlLabel": "URL del manifiesto",

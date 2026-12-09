@@ -6265,7 +6265,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Plugins in der Quellenauswahl und im Stremio-Modus nach Repository gruppieren';
+      'Plugins im Stremio-Modus nach Repository gruppieren';
 
   @override
   String get nuvioGroupByRepoToggle => 'Plugins nach Repository gruppieren';

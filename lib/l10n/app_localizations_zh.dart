@@ -6075,7 +6075,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nuvioGlobalToggleSubtitle => '搜索视频流时允许使用已启用的 JS 插件';
 
   @override
-  String get nuvioGroupByRepoSubtitle => '在片源选择器和 Stremio 模式下按仓库分组显示插件';
+  String get nuvioGroupByRepoSubtitle => '在 Stremio 模式下按仓库分组显示插件';
 
   @override
   String get nuvioGroupByRepoToggle => '按仓库分组插件';
@@ -11110,7 +11110,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get nuvioGlobalToggleSubtitle => '搜尋串流時允許使用已啟用的 JS 外掛';
 
   @override
-  String get nuvioGroupByRepoSubtitle => '在來源選擇器與 Stremio 模式下依儲存庫分組顯示外掛';
+  String get nuvioGroupByRepoSubtitle => '在 Stremio 模式下依儲存庫分組顯示外掛';
 
   @override
   String get nuvioGroupByRepoToggle => '依儲存庫分組外掛';

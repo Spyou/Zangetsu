@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "リポジトリを展開",
 	"nuvioGlobalToggle": "Nuvio プラグインを有効にする",
 	"nuvioGlobalToggleSubtitle": "ストリーム検索時に有効な JS スクレイパーを使用",
-	"nuvioGroupByRepoSubtitle": "ソース選択とStremioモードでプラグインをリポジトリごとにまとめます",
+	"nuvioGroupByRepoSubtitle": "Stremioモードでプラグインをリポジトリごとにまとめます",
 	"nuvioGroupByRepoToggle": "リポジトリごとにプラグインをまとめる",
 	"nuvioHeadersLabel": "ヘッダー: {headers}",
 	"nuvioManifestUrlLabel": "マニフェスト URL",

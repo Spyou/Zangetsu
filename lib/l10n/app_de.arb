@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "Repository ausklappen",
 	"nuvioGlobalToggle": "Nuvio-Plugins aktivieren",
 	"nuvioGlobalToggleSubtitle": "Aktivierte JS-Scraper bei der Streamsuche zulassen",
-	"nuvioGroupByRepoSubtitle": "Plugins in der Quellenauswahl und im Stremio-Modus nach Repository gruppieren",
+	"nuvioGroupByRepoSubtitle": "Plugins im Stremio-Modus nach Repository gruppieren",
 	"nuvioGroupByRepoToggle": "Plugins nach Repository gruppieren",
 	"nuvioHeadersLabel": "Header: {headers}",
 	"nuvioManifestUrlLabel": "Manifest-URL",

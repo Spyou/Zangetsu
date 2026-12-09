@@ -6235,7 +6235,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Eklentileri Kaynak Seçicide ve Stremio Modunda depoya göre grupla';
+      'Eklentileri Stremio Modunda depoya göre grupla';
 
   @override
   String get nuvioGroupByRepoToggle => 'Eklentileri Depoya Göre Grupla';

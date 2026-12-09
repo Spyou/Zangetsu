@@ -3043,7 +3043,7 @@
 	"nuvioExpandRepo": "Perluas repositori",
 	"nuvioGlobalToggle": "Aktifkan Plugin Nuvio",
 	"nuvioGlobalToggleSubtitle": "Izinkan scraper JS aktif saat mencari stream",
-	"nuvioGroupByRepoSubtitle": "Kelompokkan plugin per repositori di Pemilih Sumber dan Mode Stremio",
+	"nuvioGroupByRepoSubtitle": "Kelompokkan plugin per repositori di Mode Stremio",
 	"nuvioGroupByRepoToggle": "Kelompokkan Plugin per Repositori",
 	"nuvioHeadersLabel": "Header: {headers}",
 	"nuvioManifestUrlLabel": "URL Manifes",

@@ -3043,7 +3043,7 @@
 	"nuvioExpandRepo": "Expandir repositório",
 	"nuvioGlobalToggle": "Ativar plugins Nuvio",
 	"nuvioGlobalToggleSubtitle": "Permitir scrapers JS ativados ao buscar streams",
-	"nuvioGroupByRepoSubtitle": "Agrupar plugins por repositório no seletor e no Modo Stremio",
+	"nuvioGroupByRepoSubtitle": "Agrupar plugins por repositório no Modo Stremio",
 	"nuvioGroupByRepoToggle": "Agrupar plugins por repositório",
 	"nuvioHeadersLabel": "Cabeçalhos: {headers}",
 	"nuvioManifestUrlLabel": "URL do manifesto",

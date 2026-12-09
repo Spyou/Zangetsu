@@ -2891,7 +2891,7 @@
 	"nuvioExpandRepo": "Espandi repository",
 	"nuvioGlobalToggle": "Abilita plugin Nuvio",
 	"nuvioGlobalToggleSubtitle": "Consenti gli scraper JS abilitati durante la ricerca flussi",
-	"nuvioGroupByRepoSubtitle": "Raggruppa i plugin per repository nel selettore e nella modalità Stremio",
+	"nuvioGroupByRepoSubtitle": "Raggruppa i plugin per repository nella modalità Stremio",
 	"nuvioGroupByRepoToggle": "Raggruppa plugin per repository",
 	"nuvioHeadersLabel": "Intestazioni: {headers}",
 	"nuvioManifestUrlLabel": "URL del manifest",

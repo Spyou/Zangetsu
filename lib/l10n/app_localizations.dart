@@ -10819,7 +10819,7 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioGroupByRepoSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Group plugins by repository in Source Picker and Stremio Mode'**
+  /// **'Group plugins by repository in Stremio Mode'**
   String get nuvioGroupByRepoSubtitle;
 
   /// No description provided for @nuvioGroupByRepoToggle.

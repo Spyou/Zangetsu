@@ -6117,7 +6117,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nuvioGlobalToggleSubtitle => 'ストリーム検索時に有効な JS スクレイパーを使用';
 
   @override
-  String get nuvioGroupByRepoSubtitle => 'ソース選択とStremioモードでプラグインをリポジトリごとにまとめます';
+  String get nuvioGroupByRepoSubtitle => 'Stremioモードでプラグインをリポジトリごとにまとめます';
 
   @override
   String get nuvioGroupByRepoToggle => 'リポジトリごとにプラグインをまとめる';

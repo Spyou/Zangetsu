@@ -6253,7 +6253,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get nuvioGroupByRepoSubtitle =>
-      'Raggruppa i plugin per repository nel selettore e nella modalità Stremio';
+      'Raggruppa i plugin per repository nella modalità Stremio';
 
   @override
   String get nuvioGroupByRepoToggle => 'Raggruppa plugin per repository';

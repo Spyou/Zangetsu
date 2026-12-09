@@ -3447,7 +3447,7 @@
 	"nuvioExpandRepo": "Expand repository",
 	"nuvioGlobalToggle": "Enable Nuvio Plugins",
 	"nuvioGlobalToggleSubtitle": "Allow enabled JS scrapers during stream lookup",
-	"nuvioGroupByRepoSubtitle": "Group plugins by repository in Source Picker and Stremio Mode",
+	"nuvioGroupByRepoSubtitle": "Group plugins by repository in Stremio Mode",
 	"nuvioGroupByRepoToggle": "Group Plugins by Repository",
 	"nuvioHeadersLabel": "Headers: {headers}",
 	"@nuvioHeadersLabel": {
