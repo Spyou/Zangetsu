@@ -1252,6 +1252,7 @@ class PhonePlayerActivity : Activity() {
         "fit" -> Triple(R.id.quick_display, R.string.phone_player_menu_display, { cycleDisplayMode() })
         "cast" -> if (castSupported) Triple(R.id.quick_cast, R.string.phone_player_menu_cast, { pickCast() }) else null
         "info" -> Triple(R.id.quick_info, R.string.phone_player_title_playback_info, { showInfo() })
+        "translate" -> Triple(R.id.quick_translate, R.string.phone_player_menu_translate, { translateSubtitle() })
         "lock" -> Triple(R.id.btn_controls_lock, R.string.phone_player_lock_controls, { setControlsLocked(true) })
         "settings" -> Triple(R.id.btn_controls_settings, R.string.phone_player_arrange_controls, { showControlArrangement() })
         else -> null
@@ -1290,6 +1291,7 @@ class PhonePlayerActivity : Activity() {
             "fit" -> R.drawable.phone_player_display
             "cast" -> R.drawable.phone_player_cast
             "info" -> R.drawable.phone_player_info
+            "translate" -> R.drawable.sheet_ic_translate
             "lock" -> android.R.drawable.ic_lock_lock
             else -> android.R.drawable.ic_menu_preferences
         }
@@ -1348,7 +1350,7 @@ class PhonePlayerActivity : Activity() {
 
     private fun showControlArrangement() {
         handler.removeCallbacks(hideRunnable)
-        val keys = listOf("speed", "tracks", "quality", "sources", "more", "episodes", "rotate", "fit", "cast", "info")
+        val keys = listOf("speed", "tracks", "quality", "sources", "more", "episodes", "rotate", "fit", "cast", "info", "translate")
             .filter { it != "episodes" || !isMovie }
         val labels = keys.map { key ->
             val label = when (key) {

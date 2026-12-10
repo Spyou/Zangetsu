@@ -5345,6 +5345,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                           onSwitchPlayer: _canSwitchToNative
                               ? _switchToNativePlayer
                               : null,
+                          onTranslate: _c.canTranslateSub
+                              ? _openTranslateSheet
+                              : null,
                           onSleep: _openSleepSheet,
                           sleepActive: _sleepActive,
                           decoderLabel: _shortDecoder(_c.decoderMode),

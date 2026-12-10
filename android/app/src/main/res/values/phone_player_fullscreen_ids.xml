@@ -3,6 +3,7 @@
     <item name="fullscreen_top_actions" type="id" />
     <item name="quick_more" type="id" />
     <item name="quick_cast" type="id" />
+    <item name="quick_translate" type="id" />
     <item name="quick_info" type="id" />
     <item name="btn_controls_lock" type="id" />
     <item name="btn_controls_settings" type="id" />

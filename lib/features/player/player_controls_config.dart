@@ -38,6 +38,7 @@ const List<PlayerControl> kPlayerControls = [
   PlayerControl('rotate', 'Portrait', Icons.screen_rotation_rounded),
   PlayerControl('cast', 'Cast', Icons.cast),
   PlayerControl('info', 'Playback stats', Icons.info_outline_rounded),
+  PlayerControl('translate', 'Translate subtitles', Icons.translate_rounded),
   PlayerControl('decoder', 'Decoder', Icons.memory_rounded),
   PlayerControl('enhance', 'Anime4K', Icons.auto_awesome_rounded),
   PlayerControl('colour', 'Colour', Icons.palette_outlined),

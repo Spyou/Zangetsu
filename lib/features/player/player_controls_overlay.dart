@@ -32,6 +32,7 @@ class _ControlsOverlay extends StatelessWidget {
     required this.megaSkipSeconds,
     required this.onMegaSkip,
     this.onPip,
+    this.onTranslate,
     this.onMinimize,
     this.onSwitchPlayer,
     required this.ambientActive,
@@ -76,6 +77,7 @@ class _ControlsOverlay extends StatelessWidget {
   final bool sleepActive;
   final String decoderLabel; // current decoder short label (HW/HW+/SW/AUTO)
   final VoidCallback onDecoder; // opens the in-player decoder picker
+  final VoidCallback? onTranslate; // null = nothing to translate yet
   final VoidCallback? onEpisodes; // null = single episode (no picker)
   final bool megaSkipEnabled; // MegaSkip pill above the seek bar
   final int megaSkipSeconds;
@@ -438,6 +440,9 @@ class _ControlsOverlay extends StatelessWidget {
           'Sleep timer',
           onSleep,
         );
+      case 'translate':
+        if (onTranslate == null) return null;
+        return (Icons.translate_rounded, 'Translate subtitles', onTranslate!);
       case 'pip':
         if (onPip == null) return null;
         return (

@@ -27,6 +27,7 @@
     <string name="phone_player_menu_display">Display</string>
     <string name="phone_player_menu_rotate">Rotate</string>
     <string name="phone_player_menu_cast">Cast</string>
+    <string name="phone_player_menu_translate">Translate subtitles</string>
     <string name="phone_player_menu_info">Info</string>
     <string name="phone_player_menu_switch_player">Switch to mpv</string>
     <string name="phone_player_menu_ambient_on">Ambient: On</string>
