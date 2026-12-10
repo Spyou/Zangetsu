@@ -9,6 +9,8 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import '../../core/di/injector.dart';
+import '../../core/playback/playback_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/frosted_surface.dart';
@@ -2222,6 +2224,11 @@ class WatchPlayerButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool busy;
 
+  /// Glass style pref; the shared pref box may not exist in widget tests.
+  bool get _glass =>
+      sl.isRegistered<PlaybackPrefs>() &&
+      sl<PlaybackPrefs>().playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -2242,13 +2249,33 @@ class WatchPlayerButton extends StatelessWidget {
                 child: Container(
                   width: size,
                   height: size,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
-                    ),
-                  ),
+                  decoration: _glass
+                      ? BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x4D24262E), Color(0x6614161C)],
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.35),
+                            width: 1.2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x2E000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        )
+                      : BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
+                          ),
+                        ),
                   child: Center(
                     child: busy
                         ? const SizedBox.square(
