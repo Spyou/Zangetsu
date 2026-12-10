@@ -1,3 +1,4 @@
+import 'settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -53,12 +54,9 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: Text(_t.displayName),
-      ),
+      title: _t.displayName,
       body: AnimatedBuilder(
         animation: _t,
         builder: (context, _) {
@@ -72,8 +70,12 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen> {
                   children: [
                     SettingsTile(
                       icon: Icons.link_rounded,
-                      title: _busy ? context.l10n.connectingEllipsis : context.l10n.connectTracker(_t.displayName),
-                      subtitle: _busy ? null : context.l10n.signInToLinkYourAccount,
+                      title: _busy
+                          ? context.l10n.connectingEllipsis
+                          : context.l10n.connectTracker(_t.displayName),
+                      subtitle: _busy
+                          ? null
+                          : context.l10n.signInToLinkYourAccount,
                       onTap: _busy ? null : _connect,
                       trailing: _busy
                           ? const SizedBox(
@@ -91,15 +93,20 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen> {
                     SettingsTile(
                       icon: Icons.sync_rounded,
                       title: context.l10n.autoSync,
-                      subtitle: context.l10n.updateTrackerAsYouWatch(_t.displayName),
+                      subtitle: context.l10n.updateTrackerAsYouWatch(
+                        _t.displayName,
+                      ),
                       trailing: Switch.adaptive(
                         value: _t.autoSync,
-                        activeThumbColor: AppColors.accent,
+                        activeThumbColor: useMobileSettings
+                            ? null
+                            : AppColors.accent,
                         onChanged: (v) => setState(() => _t.autoSync = v),
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
                 SettingsCard(
                   children: [
                     SettingsTile(
@@ -112,12 +119,16 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen> {
                 ),
               ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                 child: Text(
                   'When you start an anime it’s marked Watching, each '
                   'episode you finish updates the count, and a status you set on '
                   'a title is pushed to ${_t.displayName}. Anime only.',
-                  style: AppText.caption,
+                  style: AppText.caption.copyWith(
+                    color: useMobileSettings
+                        ? SettingsPresentation.subtitleColor(context)
+                        : AppColors.textTertiary,
+                  ),
                 ),
               ),
             ],
@@ -128,58 +139,94 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen> {
   }
 
   Widget _header(bool connected) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          if (connected && (_t.viewerAvatar?.isNotEmpty ?? false))
-            ClipOval(
-              child: CachedNetworkImage(
-                imageUrl: _t.viewerAvatar!,
-                width: 52,
-                height: 52,
-                fit: BoxFit.cover,
-                errorWidget: (_, _, _) => _fallbackAvatar(),
-              ),
-            )
-          else
-            _fallbackAvatar(),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  connected ? (_t.viewerName ?? _t.displayName) : _t.displayName,
-                  style: AppText.headline.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  connected ? 'Connected' : 'Not connected',
-                  style: AppText.caption.copyWith(
-                    color: connected ? AppColors.accent : AppColors.textTertiary,
-                  ),
-                ),
-              ],
-            ),
+    final mobile = useMobileSettings;
+    return Builder(
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        final cardBg = mobile
+            ? SettingsPresentation.cardColor(context)
+            : AppColors.surface;
+        final accent = mobile
+            ? SettingsPresentation.accent(context, cardBg)
+            : AppColors.accent;
+        final secondary = mobile
+            ? SettingsPresentation.subtitleColor(context)
+            : AppColors.textTertiary;
+
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(mobile ? 22 : 14),
+            border: mobile
+                ? Border.all(color: SettingsPresentation.borderColor(context))
+                : null,
           ),
-        ],
-      ),
+          child: Row(
+            children: [
+              if (connected && (_t.viewerAvatar?.isNotEmpty ?? false))
+                ClipOval(
+                  child: CachedNetworkImage(
+                    imageUrl: _t.viewerAvatar!,
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, _, _) => _fallbackAvatar(context),
+                  ),
+                )
+              else
+                _fallbackAvatar(context),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      connected
+                          ? (_t.viewerName ?? _t.displayName)
+                          : _t.displayName,
+                      style: AppText.headline.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: mobile
+                            ? scheme.onSurface
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      connected ? 'Connected' : 'Not connected',
+                      style: AppText.caption.copyWith(
+                        color: connected ? accent : secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _fallbackAvatar() => Container(
-    width: 52,
-    height: 52,
-    decoration: BoxDecoration(
-      color: AppColors.surface2,
-      shape: BoxShape.circle,
-    ),
-    child: const Icon(Icons.person_rounded, color: AppColors.textTertiary),
-  );
+  Widget _fallbackAvatar(BuildContext context) {
+    final mobile = useMobileSettings;
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: mobile
+            ? SettingsPresentation.iconBadgeFill(context)
+            : AppColors.surface2,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        Icons.person_rounded,
+        color: mobile
+            ? SettingsPresentation.iconBadgeForeground(context)
+            : AppColors.textTertiary,
+      ),
+    );
+  }
 }

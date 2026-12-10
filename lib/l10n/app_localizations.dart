@@ -10720,6 +10720,366 @@ abstract class AppLocalizations {
   /// **'Normal'**
   String get seekbarStyleNormal;
 
+  /// No description provided for @settingsAccountConnectivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & connectivity'**
+  String get settingsAccountConnectivity;
+
+  /// No description provided for @settingsContentMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Content & media'**
+  String get settingsContentMedia;
+
+  /// No description provided for @settingsPlaybackPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback & player'**
+  String get settingsPlaybackPlayer;
+
+  /// No description provided for @settingsPersonalisation.
+  ///
+  /// In en, this message translates to:
+  /// **'Personalisation'**
+  String get settingsPersonalisation;
+
+  /// No description provided for @settingsGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsGeneral;
+
+  /// No description provided for @settingsProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles'**
+  String get settingsProfiles;
+
+  /// No description provided for @settingsAccountName.
+  ///
+  /// In en, this message translates to:
+  /// **'Zangetsu account'**
+  String get settingsAccountName;
+
+  /// No description provided for @settingsConnectedServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected services'**
+  String get settingsConnectedServices;
+
+  /// No description provided for @settingsTvRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'TV remote'**
+  String get settingsTvRemote;
+
+  /// No description provided for @settingsPlayerAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Player appearance'**
+  String get settingsPlayerAppearance;
+
+  /// No description provided for @settingsGesturesControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Gestures & controls'**
+  String get settingsGesturesControls;
+
+  /// No description provided for @settingsPlayerEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Player engine'**
+  String get settingsPlayerEngine;
+
+  /// No description provided for @settingsMangaReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga reader'**
+  String get settingsMangaReader;
+
+  /// No description provided for @settingsNovelReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Novel reader'**
+  String get settingsNovelReader;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearance;
+
+  /// No description provided for @settingsPosterAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster appearance'**
+  String get settingsPosterAppearance;
+
+  /// No description provided for @settingsPrivacyAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & advanced'**
+  String get settingsPrivacyAdvanced;
+
+  /// No description provided for @settingsAutoSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-skip'**
+  String get settingsAutoSkip;
+
+  /// No description provided for @settingsEpisodeTransitions.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode transitions'**
+  String get settingsEpisodeTransitions;
+
+  /// No description provided for @settingsContentWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Content warnings'**
+  String get settingsContentWarnings;
+
+  /// No description provided for @settingsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get settingsNetwork;
+
+  /// No description provided for @settingsDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsDiagnostics;
+
+  /// No description provided for @settingsSourcePriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Source priority'**
+  String get settingsSourcePriority;
+
+  /// No description provided for @settingsAppFace.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon, splash & banner'**
+  String get settingsAppFace;
+
+  /// No description provided for @settingsBackgroundColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Background colour'**
+  String get settingsBackgroundColour;
+
+  /// No description provided for @settingsAdaptiveColour.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive colour'**
+  String get settingsAdaptiveColour;
+
+  /// No description provided for @settingsTitleArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Title artwork'**
+  String get settingsTitleArtwork;
+
+  /// No description provided for @settingsAppFont.
+  ///
+  /// In en, this message translates to:
+  /// **'App font'**
+  String get settingsAppFont;
+
+  /// No description provided for @settingsReverseEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest episodes first'**
+  String get settingsReverseEpisodes;
+
+  /// No description provided for @settingsManageDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage downloads'**
+  String get settingsManageDownloads;
+
+  /// No description provided for @settingsManageSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage sources'**
+  String get settingsManageSources;
+
+  /// No description provided for @settingsSignInToSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to sync'**
+  String get settingsSignInToSync;
+
+  /// No description provided for @settingsProfileCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current profile'**
+  String get settingsProfileCurrent;
+
+  /// No description provided for @settingsSearchKeywords.
+  ///
+  /// In en, this message translates to:
+  /// **'preferences options configure'**
+  String get settingsSearchKeywords;
+
+  /// No description provided for @settingsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get settingsPreview;
+
+  /// No description provided for @settingsPosterShape.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster shape'**
+  String get settingsPosterShape;
+
+  /// No description provided for @settingsPortraitSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait card size'**
+  String get settingsPortraitSize;
+
+  /// No description provided for @settingsLandscapeSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape card size'**
+  String get settingsLandscapeSize;
+
+  /// No description provided for @settingsTitlePlacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Title placement'**
+  String get settingsTitlePlacement;
+
+  /// No description provided for @settingsInsideImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside image'**
+  String get settingsInsideImage;
+
+  /// No description provided for @settingsBelowImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Below image'**
+  String get settingsBelowImage;
+
+  /// No description provided for @settingsPosterLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster labels'**
+  String get settingsPosterLabels;
+
+  /// No description provided for @settingsPosterAudioLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub / dub label'**
+  String get settingsPosterAudioLabel;
+
+  /// No description provided for @settingsPosterAdultLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'18+ rating'**
+  String get settingsPosterAdultLabel;
+
+  /// No description provided for @settingsPosterProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch progress'**
+  String get settingsPosterProgress;
+
+  /// No description provided for @settingsHomeBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Home banner'**
+  String get settingsHomeBanner;
+
+  /// No description provided for @settingsNavigationStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation style'**
+  String get settingsNavigationStyle;
+
+  /// No description provided for @settingsGlassQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass quality'**
+  String get settingsGlassQuality;
+
+  /// No description provided for @settingsGlassBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur background'**
+  String get settingsGlassBlur;
+
+  /// No description provided for @settingsNavVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation bar opacity'**
+  String get settingsNavVisibility;
+
+  /// No description provided for @settingsGlassTint.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass tint'**
+  String get settingsGlassTint;
+
+  /// No description provided for @settingsSourceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources to try'**
+  String get settingsSourceLimit;
+
+  /// No description provided for @settingsUnpinSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin all sources'**
+  String get settingsUnpinSources;
+
+  /// No description provided for @settingsWatchTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch tracking'**
+  String get settingsWatchTracking;
+
+  /// No description provided for @settingsContentWarningsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show available content warnings when a movie or episode starts.'**
+  String get settingsContentWarningsDescription;
+
+  /// No description provided for @settingsCreateBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a backup'**
+  String get settingsCreateBackup;
+
+  /// No description provided for @settingsRestoreBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore a backup'**
+  String get settingsRestoreBackup;
+
+  /// No description provided for @settingsProfileAskOnLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask on launch'**
+  String get settingsProfileAskOnLaunch;
+
+  /// No description provided for @settingsAddProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Add profile'**
+  String get settingsAddProfile;
+
+  /// No description provided for @settingsEditProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get settingsEditProfile;
+
   /// No description provided for @nuvioPluginsTitle.
   ///
   /// In en, this message translates to:

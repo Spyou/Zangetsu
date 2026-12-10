@@ -103,7 +103,11 @@ void main() {
     await tester.pumpAndSettle();
     final clear = find.text('Clear playback cache');
     // The page is longer now (buffer group in the middle): scroll to the row.
-    await tester.scrollUntilVisible(clear, 300);
+    await tester.scrollUntilVisible(
+      clear,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(clear);
     await tester.pumpAndSettle();
@@ -172,6 +176,11 @@ void main() {
           'Keep playback buffers in native memory instead of the Java heap, so large files can buffer further without memory pressure. Use more RAM.',
         );
         expect(tester.widget<Text>(description).maxLines, isNull);
+        await tester.scrollUntilVisible(
+          find.byType(Slider),
+          150,
+          scrollable: find.byType(Scrollable).last,
+        );
         final diskCard = find
             .ancestor(
               of: find.byType(Slider).last,
@@ -191,7 +200,7 @@ void main() {
         await tester.scrollUntilVisible(
           find.text('Clear playback cache'),
           150,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).last,
         );
         expect(
           tester.getRect(clearCard).top - tester.getRect(diskCard).bottom,

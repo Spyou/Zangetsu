@@ -6212,6 +6212,187 @@ class AppLocalizationsPt extends AppLocalizations {
   String get seekbarStyleNormal => 'Normal';
 
   @override
+  String get settingsAccountConnectivity => 'Conta e ligações';
+
+  @override
+  String get settingsContentMedia => 'Conteúdo e mídia';
+
+  @override
+  String get settingsPlaybackPlayer => 'Reprodução e player';
+
+  @override
+  String get settingsPersonalisation => 'Personalização';
+
+  @override
+  String get settingsGeneral => 'Geral';
+
+  @override
+  String get settingsProfiles => 'Perfis';
+
+  @override
+  String get settingsAccountName => 'Conta Zangetsu';
+
+  @override
+  String get settingsConnectedServices => 'Serviços conectados';
+
+  @override
+  String get settingsTvRemote => 'Controle remoto da TV';
+
+  @override
+  String get settingsPlayerAppearance => 'Aparência do player';
+
+  @override
+  String get settingsGesturesControls => 'Gestos e controles';
+
+  @override
+  String get settingsPlayerEngine => 'Motor de reprodução';
+
+  @override
+  String get settingsMangaReader => 'Leitor de mangá';
+
+  @override
+  String get settingsNovelReader => 'Leitor de romances';
+
+  @override
+  String get settingsAppearance => 'Aparência';
+
+  @override
+  String get settingsPosterAppearance => 'Aparência dos pôsteres';
+
+  @override
+  String get settingsPrivacyAdvanced => 'Privacidade e opções avançadas';
+
+  @override
+  String get settingsAutoSkip => 'Pular automaticamente';
+
+  @override
+  String get settingsEpisodeTransitions => 'Transições entre episódios';
+
+  @override
+  String get settingsContentWarnings => 'Avisos de conteúdo';
+
+  @override
+  String get settingsNetwork => 'Rede';
+
+  @override
+  String get settingsDiagnostics => 'Diagnóstico';
+
+  @override
+  String get settingsSourcePriority => 'Prioridade das fontes';
+
+  @override
+  String get settingsAppFace => 'Ícone, tela de abertura e banner';
+
+  @override
+  String get settingsBackgroundColour => 'Cor de fundo';
+
+  @override
+  String get settingsAdaptiveColour => 'Cor adaptativa';
+
+  @override
+  String get settingsTitleArtwork => 'Logotipo do título';
+
+  @override
+  String get settingsAppFont => 'Fonte do aplicativo';
+
+  @override
+  String get settingsReverseEpisodes => 'Episódios mais recentes primeiro';
+
+  @override
+  String get settingsManageDownloads => 'Gerenciar downloads';
+
+  @override
+  String get settingsManageSources => 'Gerenciar fontes';
+
+  @override
+  String get settingsSignInToSync => 'Entre para sincronizar';
+
+  @override
+  String get settingsProfileCurrent => 'Perfil atual';
+
+  @override
+  String get settingsSearchKeywords => 'preferências opções configurar';
+
+  @override
+  String get settingsPreview => 'Prévia';
+
+  @override
+  String get settingsPosterShape => 'Formato do pôster';
+
+  @override
+  String get settingsPortraitSize => 'Tamanho do cartão vertical';
+
+  @override
+  String get settingsLandscapeSize => 'Tamanho do cartão horizontal';
+
+  @override
+  String get settingsTitlePlacement => 'Posição do título';
+
+  @override
+  String get settingsInsideImage => 'Dentro da imagem';
+
+  @override
+  String get settingsBelowImage => 'Abaixo da imagem';
+
+  @override
+  String get settingsPosterLabels => 'Rótulos do pôster';
+
+  @override
+  String get settingsPosterAudioLabel => 'Rótulo de legendas e dublagem';
+
+  @override
+  String get settingsPosterAdultLabel => 'Classificação 18+';
+
+  @override
+  String get settingsPosterProgress => 'Progresso de reprodução';
+
+  @override
+  String get settingsHomeBanner => 'Banner da tela inicial';
+
+  @override
+  String get settingsNavigationStyle => 'Estilo de navegação';
+
+  @override
+  String get settingsGlassQuality => 'Qualidade do efeito de vidro';
+
+  @override
+  String get settingsGlassBlur => 'Desfocar fundo';
+
+  @override
+  String get settingsNavVisibility => 'Opacidade da barra de navegação';
+
+  @override
+  String get settingsGlassTint => 'Tonalidade do vidro';
+
+  @override
+  String get settingsSourceLimit => 'Fontes a tentar';
+
+  @override
+  String get settingsUnpinSources => 'Desafixar todas as fontes';
+
+  @override
+  String get settingsWatchTracking => 'Acompanhamento de reprodução';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'Mostra os avisos disponíveis ao iniciar um filme ou episódio.';
+
+  @override
+  String get settingsCreateBackup => 'Criar backup';
+
+  @override
+  String get settingsRestoreBackup => 'Restaurar backup';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'Perguntar ao iniciar';
+
+  @override
+  String get settingsAddProfile => 'Adicionar perfil';
+
+  @override
+  String get settingsEditProfile => 'Editar perfil';
+
+  @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';
 
   @override

@@ -6180,6 +6180,187 @@ class AppLocalizationsTr extends AppLocalizations {
   String get seekbarStyleNormal => 'Normal';
 
   @override
+  String get settingsAccountConnectivity => 'Hesap ve bağlantılar';
+
+  @override
+  String get settingsContentMedia => 'İçerik ve medya';
+
+  @override
+  String get settingsPlaybackPlayer => 'Oynatma ve oynatıcı';
+
+  @override
+  String get settingsPersonalisation => 'Kişiselleştirme';
+
+  @override
+  String get settingsGeneral => 'Genel';
+
+  @override
+  String get settingsProfiles => 'Profiller';
+
+  @override
+  String get settingsAccountName => 'Zangetsu hesabı';
+
+  @override
+  String get settingsConnectedServices => 'Bağlı hizmetler';
+
+  @override
+  String get settingsTvRemote => 'TV kumandası';
+
+  @override
+  String get settingsPlayerAppearance => 'Oynatıcı görünümü';
+
+  @override
+  String get settingsGesturesControls => 'Hareketler ve denetimler';
+
+  @override
+  String get settingsPlayerEngine => 'Oynatma motoru';
+
+  @override
+  String get settingsMangaReader => 'Manga okuyucu';
+
+  @override
+  String get settingsNovelReader => 'Roman okuyucu';
+
+  @override
+  String get settingsAppearance => 'Görünüm';
+
+  @override
+  String get settingsPosterAppearance => 'Poster görünümü';
+
+  @override
+  String get settingsPrivacyAdvanced => 'Gizlilik ve gelişmiş ayarlar';
+
+  @override
+  String get settingsAutoSkip => 'Otomatik atlama';
+
+  @override
+  String get settingsEpisodeTransitions => 'Bölüm geçişleri';
+
+  @override
+  String get settingsContentWarnings => 'İçerik uyarıları';
+
+  @override
+  String get settingsNetwork => 'Ağ';
+
+  @override
+  String get settingsDiagnostics => 'Tanılama';
+
+  @override
+  String get settingsSourcePriority => 'Kaynak önceliği';
+
+  @override
+  String get settingsAppFace => 'Simge, açılış ekranı ve afiş';
+
+  @override
+  String get settingsBackgroundColour => 'Arka plan rengi';
+
+  @override
+  String get settingsAdaptiveColour => 'Uyarlanabilir renk';
+
+  @override
+  String get settingsTitleArtwork => 'Başlık logosu';
+
+  @override
+  String get settingsAppFont => 'Uygulama yazı tipi';
+
+  @override
+  String get settingsReverseEpisodes => 'En yeni bölümler önce';
+
+  @override
+  String get settingsManageDownloads => 'İndirmeleri yönet';
+
+  @override
+  String get settingsManageSources => 'Kaynakları yönet';
+
+  @override
+  String get settingsSignInToSync => 'Eşitlemek için giriş yap';
+
+  @override
+  String get settingsProfileCurrent => 'Geçerli profil';
+
+  @override
+  String get settingsSearchKeywords => 'tercihler seçenekler yapılandırma';
+
+  @override
+  String get settingsPreview => 'Önizleme';
+
+  @override
+  String get settingsPosterShape => 'Poster biçimi';
+
+  @override
+  String get settingsPortraitSize => 'Dikey kart boyutu';
+
+  @override
+  String get settingsLandscapeSize => 'Yatay kart boyutu';
+
+  @override
+  String get settingsTitlePlacement => 'Başlık konumu';
+
+  @override
+  String get settingsInsideImage => 'Görselin içinde';
+
+  @override
+  String get settingsBelowImage => 'Görselin altında';
+
+  @override
+  String get settingsPosterLabels => 'Poster etiketleri';
+
+  @override
+  String get settingsPosterAudioLabel => 'Altyazı ve dublaj etiketi';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ derecelendirmesi';
+
+  @override
+  String get settingsPosterProgress => 'İzleme ilerlemesi';
+
+  @override
+  String get settingsHomeBanner => 'Ana sayfa afişi';
+
+  @override
+  String get settingsNavigationStyle => 'Gezinme stili';
+
+  @override
+  String get settingsGlassQuality => 'Cam efekti kalitesi';
+
+  @override
+  String get settingsGlassBlur => 'Arka planı bulanıklaştır';
+
+  @override
+  String get settingsNavVisibility => 'Gezinme çubuğu opaklığı';
+
+  @override
+  String get settingsGlassTint => 'Cam tonu';
+
+  @override
+  String get settingsSourceLimit => 'Denenecek kaynaklar';
+
+  @override
+  String get settingsUnpinSources => 'Tüm kaynakların sabitlemesini kaldır';
+
+  @override
+  String get settingsWatchTracking => 'İzleme takibi';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'Film veya bölüm başlarken mevcut içerik uyarılarını göster.';
+
+  @override
+  String get settingsCreateBackup => 'Yedek oluştur';
+
+  @override
+  String get settingsRestoreBackup => 'Yedeği geri yükle';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'Başlangıçta sor';
+
+  @override
+  String get settingsAddProfile => 'Profil ekle';
+
+  @override
+  String get settingsEditProfile => 'Profili düzenle';
+
+  @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';
 
   @override

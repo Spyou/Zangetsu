@@ -1,3 +1,5 @@
+import '../../core/ui/settings_search_target.dart';
+import 'settings_scaffold.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
@@ -87,23 +89,27 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: Text(context.l10n.playerControls),
-        actions: [
-          TextButton(
+      title: context.l10n.playerControls,
+      actions: [
+        Builder(
+          builder: (ctx) => TextButton(
             onPressed: _reset,
             child: Text(
               context.l10n.reset,
-              style: AppText.body.copyWith(color: AppColors.accent),
+              style: AppText.body.copyWith(
+                color: SettingsPresentation.accent(
+                  ctx,
+                  Theme.of(ctx).scaffoldBackgroundColor,
+                ),
+              ),
             ),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
+        ),
+      ],
+      body: SettingsSearchList(
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
         children: [
           _preview(),
           const SizedBox(height: 4),
@@ -117,11 +123,15 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
             ),
             _card(slot),
           ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
-            child: Text(
-              context.l10n.playerControlsHelp,
-              style: AppText.caption.copyWith(color: AppColors.textTertiary),
+          Builder(
+            builder: (ctx) => Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: Text(
+                context.l10n.playerControlsHelp,
+                style: AppText.caption.copyWith(
+                  color: SettingsPresentation.subtitleColor(ctx),
+                ),
+              ),
             ),
           ),
         ],
@@ -159,67 +169,74 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
       ),
     );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        height: 116,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF2B3350), Color(0xFF4A3450), Color(0xFF233042)],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: SizedBox(
+          height: 116,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF2B3350),
+                  Color(0xFF4A3450),
+                  Color(0xFF233042),
+                ],
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(
-              children: [
-                // Top bar: back, the title, then whatever's been put up here,
-                // then the fixed lock + settings.
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.arrow_back_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        context.l10n.showTitleE2,
-                        style: AppText.caption.copyWith(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                children: [
+                  // Top bar: back, the title, then whatever's been put up here,
+                  // then the fixed lock + settings.
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.arrow_back_rounded,
+                        size: 16,
+                        color: Colors.white,
                       ),
-                    ),
-                    icons(_top),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.lock_open_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.settings_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    if (_left.isNotEmpty) group(_left),
-                    const Spacer(),
-                    if (_right.isNotEmpty) group(_right),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          context.l10n.showTitleE2,
+                          style: AppText.caption.copyWith(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      icons(_top),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.lock_open_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.settings_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      if (_left.isNotEmpty) group(_left),
+                      const Spacer(),
+                      if (_right.isNotEmpty) group(_right),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -232,15 +249,19 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
     if (ids.isEmpty) {
       return SettingsCard(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Center(
-              child: Text(
-                slot == ControlSlot.hidden
-                    ? context.l10n.everyControlIsOnABar
-                    : context.l10n.nothingHereMoveControl,
-                textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(color: AppColors.textTertiary),
+          Builder(
+            builder: (ctx) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: Text(
+                  slot == ControlSlot.hidden
+                      ? context.l10n.everyControlIsOnABar
+                      : context.l10n.nothingHereMoveControl,
+                  textAlign: TextAlign.center,
+                  style: AppText.caption.copyWith(
+                    color: SettingsPresentation.subtitleColor(ctx),
+                  ),
+                ),
               ),
             ),
           ),
@@ -271,56 +292,82 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
   Widget _row(String id, ControlSlot slot, int? index) {
     final c = controlById(id)!;
     final hidden = slot == ControlSlot.hidden;
-    final tint = hidden ? AppColors.textTertiary : AppColors.textPrimary;
-    return Padding(
+    return Builder(
       key: ValueKey('${slot.name}_$id'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(
-        children: [
-          if (index != null)
-            ReorderableDragStartListener(
-              index: index,
-              child: const Padding(
-                padding: EdgeInsetsDirectional.only(end: 10),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final secondary = SettingsPresentation.subtitleColor(ctx);
+        final chevron = SettingsPresentation.chevronColor(ctx);
+        final tint = hidden ? secondary : scheme.onSurface;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              if (index != null)
+                ReorderableDragStartListener(
+                  index: index,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 10),
+                    child: Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 19,
+                      color: chevron,
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(width: 29),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: SettingsPresentation.iconBadgeFill(ctx),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 19,
-                  color: AppColors.textTertiary,
+                  c.icon,
+                  size: 20,
+                  color: hidden
+                      ? secondary
+                      : SettingsPresentation.iconBadgeForeground(ctx),
                 ),
               ),
-            )
-          else
-            const SizedBox(width: 29),
-          Icon(c.icon, size: 20, color: tint),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              c.label,
-              style: AppText.body.copyWith(color: tint, fontSize: 14.5),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  c.label,
+                  style: AppText.headline.copyWith(
+                    color: tint,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (c.pinned)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: Text(
+                    context.l10n.pinned,
+                    style: AppText.caption.copyWith(
+                      color: chevron,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              _moveMenu(ctx, id, slot, c.pinned),
+            ],
           ),
-          if (c.pinned)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: Text(
-                context.l10n.pinned,
-                style: AppText.caption.copyWith(
-                  color: AppColors.textTertiary,
-                  fontSize: 11.5,
-                ),
-              ),
-            ),
-          _moveMenu(id, slot, c.pinned),
-        ],
-      ),
+        );
+      },
     );
   }
 
   /// Four destinations means the old "send it to the other side" arrow no
   /// longer says enough, so each row picks its slot explicitly.
-  Widget _moveMenu(String id, ControlSlot from, bool pinned) {
+  Widget _moveMenu(BuildContext ctx, String id, ControlSlot from, bool pinned) {
     // A pinned control can go anywhere except away — it's the route back to
     // everything in Hidden.
     final options = [
@@ -328,10 +375,15 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
         if (s != from && !(pinned && s == ControlSlot.hidden)) s,
     ];
     final topFull = _top.length >= PlayerControlsConfig.maxTop;
+    final scheme = Theme.of(ctx).colorScheme;
+    final secondary = SettingsPresentation.subtitleColor(ctx);
     return PopupMenuButton<ControlSlot>(
       tooltip: context.l10n.move,
-      color: AppColors.surface2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+      color: SettingsPresentation.sheetColor(ctx),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: SettingsPresentation.borderColor(ctx)),
+      ),
       onSelected: (s) => _moveTo(id, s),
       itemBuilder: (c) => [
         for (final s in options)
@@ -342,20 +394,22 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
             height: 42,
             enabled: !(s == ControlSlot.top && topFull),
             child: Text(
-              s == ControlSlot.top && topFull ? context.l10n.topBarFull(s.label) : s.label,
-              style: AppText.caption.copyWith(
+              s == ControlSlot.top && topFull
+                  ? context.l10n.topBarFull(s.label)
+                  : s.label,
+              style: AppText.body.copyWith(
                 color: s == ControlSlot.top && topFull
-                    ? AppColors.textTertiary
-                    : AppColors.textSecondary,
-                fontSize: 13,
+                    ? SettingsPresentation.chevronColor(ctx)
+                    : scheme.onSurface,
+                fontSize: 13.5,
               ),
             ),
           ),
       ],
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(8),
+          color: SettingsPresentation.iconBadgeFill(ctx),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
@@ -365,16 +419,12 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
               Text(
                 context.l10n.move,
                 style: AppText.caption.copyWith(
-                  color: AppColors.textSecondary,
+                  color: secondary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const Icon(
-                Icons.expand_more_rounded,
-                size: 16,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.expand_more_rounded, size: 16, color: secondary),
             ],
           ),
         ),

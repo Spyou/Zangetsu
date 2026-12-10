@@ -579,7 +579,7 @@ void main() {
     expect(find.text('Ask who is watching on launch'), findsOneWidget);
     expect(observer.pushes, pushesBeforeManage);
 
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
     expect(find.text("Who's watching?"), findsOneWidget);
   });

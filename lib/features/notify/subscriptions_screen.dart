@@ -1,7 +1,7 @@
+import '../settings/settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/ui/app_dialog.dart';
-import '../../core/ui/settings_widgets.dart';
 
 import '../../core/announce/announcement.dart';
 import '../../core/app_mode.dart';
@@ -175,25 +175,23 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         if (!_hidden.contains(a.id)) a,
     ];
     final empty = subs.isEmpty && announcements.isEmpty;
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        context.l10n.notifications,
-        actions: [
-          if (announcements.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep_outlined),
-              tooltip: context.l10n.clearAll,
-              onPressed: _clearAnnouncements,
-            ),
-          if (subs.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: context.l10n.checkNow,
-              onPressed: _checkNow,
-            ),
-        ],
-      ),
+      title: context.l10n.notifications,
+      actions: [
+        if (announcements.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.delete_sweep_outlined),
+            tooltip: context.l10n.clearAll,
+            onPressed: _clearAnnouncements,
+          ),
+        if (subs.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: context.l10n.checkNow,
+            onPressed: _checkNow,
+          ),
+      ],
       body: empty
           ? EmptyState(
               icon: Icons.notifications_none_rounded,

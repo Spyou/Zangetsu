@@ -23,6 +23,8 @@ import 'package:watch_app/core/state/active_source_cubit.dart';
 import 'package:watch_app/core/supabase/supabase_service.dart';
 import 'package:watch_app/core/locale/locale_controller.dart';
 import 'package:watch_app/core/theme/theme_controller.dart';
+import 'package:watch_app/core/ui/settings_widgets.dart';
+import 'package:watch_app/features/settings/settings_scaffold.dart';
 import 'package:watch_app/core/tracker/mal_service.dart';
 import 'package:watch_app/core/tracker/simkl_service.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
@@ -197,41 +199,92 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'top level shows separate profile and account rows and one row per section',
-    (tester) async {
-      await _pumpSettings(tester);
+  testWidgets('mobile groups expose their destination rows', (tester) async {
+    await _pumpSettings(tester);
 
-      // Each section is now a single drill-down row.
-      for (final section in const [
-        'Connected services',
-        'Sources',
-        'Playback',
-        'Downloads',
-        'Interface',
-        'Advanced',
-        'About',
-      ]) {
-        expect(
-          find.text(section),
-          findsOneWidget,
-          reason: 'category: $section',
-        );
-      }
-      // Profile and login are two separate rows.
-      expect(find.text('Watching as Home'), findsOneWidget);
-      expect(find.text('Zangetsu account'), findsOneWidget);
-      expect(find.text('Sign in to sync'), findsOneWidget);
-      expect(find.text('Profiles'), findsOneWidget);
-      // Notifications is Android-only (its sole entry), so its category is absent
-      // on the non-Android test host.
-      expect(find.text('Notifications'), findsNothing);
-      // The individual settings live INSIDE their section now, not up top.
-      expect(find.text('Providers'), findsNothing);
-      expect(find.text('Storage'), findsNothing);
-      expect(find.text('Backup & Restore'), findsNothing);
-    },
-  );
+    // The grouped hub exposes destinations in section order.
+    const sections = [
+      'Account & connectivity',
+      'Content & media',
+      'Personalisation',
+      'Reading',
+      'Playback & player',
+      'General',
+    ];
+    var previousTop = -1.0;
+    for (final section in sections) {
+      final finder = find.text(section);
+      expect(finder, findsOneWidget, reason: 'category: $section');
+      final top = tester.getTopLeft(finder).dy;
+      expect(top, greaterThan(previousTop), reason: 'order: $section');
+      previousTop = top;
+    }
+    expect(
+      tester.getTopLeft(find.text('Player appearance')).dy,
+      greaterThan(tester.getTopLeft(find.text('Personalisation')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Player appearance')).dy,
+      lessThan(tester.getTopLeft(find.text('Reading')).dy),
+    );
+    for (final destination in const [
+      'Connected services',
+      'Sources',
+      'Playback',
+      'Downloads',
+      'Interface',
+      'Privacy & advanced',
+      'About',
+    ]) {
+      expect(
+        find.text(destination),
+        findsOneWidget,
+        reason: 'destination: $destination',
+      );
+    }
+    // Profile and login are two separate rows.
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Zangetsu account'), findsOneWidget);
+    expect(find.text('Sign in to sync'), findsOneWidget);
+    expect(find.text('Profiles'), findsOneWidget);
+    // Notifications is Android-only (its sole entry), so its category is absent
+    // on the non-Android test host.
+    expect(find.text('Notifications'), findsNothing);
+    // The individual settings live INSIDE their section now, not up top.
+    expect(find.text('Providers'), findsNothing);
+    expect(find.text('Storage'), findsNothing);
+    expect(find.text('Backup & Restore'), findsNothing);
+  });
+
+  testWidgets('Player appearance summary follows the Player UI style', (
+    tester,
+  ) async {
+    final prefs = GetIt.instance<PlaybackPrefs>();
+    await tester.runAsync(
+      () => prefs.setPlayerUiStyle(PlaybackPrefs.playerUiGlassDock),
+    );
+    await _pumpSettings(tester);
+    final row = find.byKey(const ValueKey('settings-page-playerAppearance'));
+
+    expect(
+      find.descendant(of: row, matching: find.text('Nuvio Larp')),
+      findsOneWidget,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Classic'));
+      await Hive.box(PlaybackPrefs.boxName).flush();
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: row, matching: find.text('Classic')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('route-pushed Settings shows a visible back button', (
     tester,
@@ -241,20 +294,19 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
+    // The header is a plain scroll-away title + glass buttons, not an AppBar.
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(find.text('Settings'), findsWidgets);
     expect(find.text('Settings.'), findsNothing);
 
     await tester.tap(find.text('Connected services'));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Connected services'), findsOneWidget);
-    expect(find.text('WATCH TRACKING'), findsOneWidget);
+    expect(find.text('Connected services'), findsWidgets);
+    expect(find.text('Watch tracking'), findsOneWidget);
     expect(find.text('AniList'), findsOneWidget);
     expect(find.text('Not connected'), findsNWidgets(3));
-    expect(find.text('ACTIVITY SHARING'), findsOneWidget);
-    expect(find.text('Discord'), findsOneWidget);
+    expect(find.text('Discord'), findsWidgets);
     expect(find.text('Off'), findsOneWidget);
     expect(find.text('Connections'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
@@ -269,7 +321,7 @@ void main() {
       await tester.tap(find.text('Profiles'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Profiles'), findsOneWidget);
+      expect(find.text('Profiles'), findsWidgets);
       expect(find.text('Ask on launch'), findsOneWidget);
       expect(find.text('Current profile'), findsOneWidget);
       expect(find.text('Edit profile'), findsOneWidget);
@@ -341,7 +393,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The Sources section's tiles are now on screen.
-    for (final t in const ['Providers', 'Source health']) {
+    for (final t in const ['Manage sources', 'Source health']) {
       expect(find.text(t), findsOneWidget, reason: 'tile: $t');
     }
     expect(find.text('Active source'), findsNothing);
@@ -361,15 +413,13 @@ void main() {
   ) async {
     await _pumpSettings(tester);
 
-    await tester.tap(find.text('Reading'));
-    await tester.pumpAndSettle();
-    expect(find.text('Reader'), findsOneWidget);
-
-    await tester.tap(find.text('Reader'));
+    expect(find.text('Manga reader'), findsOneWidget);
+    expect(find.text('Novel reader'), findsOneWidget);
+    await tester.tap(find.text('Manga reader'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MANGA'), findsOneWidget);
-    expect(find.text('NOVEL'), findsOneWidget);
+    expect(find.text('Manga reader'), findsWidgets);
+    expect(find.text('Novel reader'), findsNothing);
   });
 
   testWidgets('Manga page translation is configurable in Reader settings', (
@@ -402,13 +452,16 @@ void main() {
 
     await _pumpSettings(tester);
 
-    await tester.tap(find.text('Reading'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reader'));
+    await tester.tap(find.text('Manga reader'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Manga page translation'), findsOneWidget);
-    await tester.tap(find.text('Manga page translation'));
+    expect(
+      find.widgetWithText(SettingsTile, 'Manga page translation'),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.widgetWithText(SettingsTile, 'Manga page translation'),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Translate page'), findsOneWidget);
@@ -446,9 +499,7 @@ void main() {
   ) async {
     await _pumpSettings(tester);
 
-    await tester.tap(find.text('Reading'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reader'));
+    await tester.tap(find.text('Manga reader'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manga translation appearance'));
     await tester.pumpAndSettle();
@@ -476,7 +527,12 @@ void main() {
     final prefs = GetIt.instance<PlaybackPrefs>();
     final original = prefs.autoSkipEd;
 
-    await tester.enterText(find.byType(TextField), 'auto skip ending');
+    await tester.tap(find.byKey(const ValueKey('settings-search-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-search-field')),
+      'auto skip ending',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto-skip ending'));
     await tester.pumpAndSettle();
@@ -506,15 +562,80 @@ void main() {
   ) async {
     await _pumpSettings(tester);
 
-    await tester.enterText(find.byType(TextField), 'backup');
+    await tester.tap(find.byKey(const ValueKey('settings-search-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-search-field')),
+      'backup',
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Backup & Restore'), findsNothing);
-    expect(find.text('Providers'), findsNothing);
-    expect(find.text('Sources'), findsNothing);
-
-    await tester.tap(find.text('Zangetsu account'));
+    expect(find.text('Backup & Restore'), findsWidgets);
+    expect(find.text('Manage sources'), findsNothing);
+    await tester.tap(
+      find.widgetWithText(SettingsTile, 'Backup & Restore').first,
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Backup & Restore'), findsOneWidget);
+    expect(find.byType(SettingsScaffold), findsOneWidget);
+    expect(find.text('Backup & Restore'), findsWidgets);
   });
+
+  testWidgets(
+    'mobile search opens from floating glass search button and closes cleanly',
+    (tester) async {
+      await _pumpSettings(tester);
+      await tester.binding.setSurfaceSize(const Size(390, 720));
+      await tester.pumpAndSettle();
+
+      final searchButton = find.byKey(const ValueKey('settings-search-button'));
+      final field = find.byKey(const ValueKey('settings-search-field'));
+      final close = find.byKey(const ValueKey('settings-search-close'));
+      expect(searchButton, findsOneWidget);
+      expect(field, findsNothing);
+
+      await tester.timedDrag(
+        find.byType(Scrollable).first,
+        const Offset(0, -420),
+        const Duration(milliseconds: 450),
+      );
+      await tester.pumpAndSettle();
+      expect(searchButton, findsOneWidget);
+
+      await tester.tap(searchButton);
+      await tester.pumpAndSettle();
+      expect(field, findsOneWidget);
+      await tester.enterText(field, 'seekbar');
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(SettingsTile, 'Seekbar style'),
+        findsOneWidget,
+      );
+
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(searchButton, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'search opens a nested settings editor and reveals the exact field',
+    (tester) async {
+      await _pumpSettings(tester);
+      await tester.binding.setSurfaceSize(const Size(390, 720));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-search-button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-search-field')),
+        'subtitle outline width',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SettingsTile, 'Outline width'));
+      await tester.pumpAndSettle();
+      final target = find.byKey(const ValueKey('settings-search-highlight'));
+      expect(target, findsOneWidget);
+      expect(tester.getRect(target).bottom, lessThanOrEqualTo(720));
+    },
+  );
 }

@@ -119,17 +119,20 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.privacy),
+      title: context.l10n.privacy,
       body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [
+          if (useMobileSettings)
+            SettingsSectionLabel(context.l10n.privacy, first: true),
           SettingsCard(
             children: [
               SettingsTile(
                 autofocus: true,
                 icon: Icons.visibility_off_outlined,
+                searchId: 'incognitoMode',
                 title: context.l10n.incognitoMode,
                 subtitle: context.l10n.pauseHistoryTrackingDiscordPresence,
                 onTap: () => IncognitoMode.set(!IncognitoMode.on),
@@ -137,7 +140,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                   valueListenable: IncognitoMode.notifier,
                   builder: (_, on, _) => Switch.adaptive(
                     value: on,
-                    activeThumbColor: AppColors.accent,
+                    activeThumbColor: useMobileSettings
+                        ? null
+                        : AppColors.accent,
                     onChanged: (v) => IncognitoMode.set(v),
                   ),
                 ),
@@ -145,27 +150,33 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
             child: Text(
               context.l10n.incognitoModeBlurb,
-              style: AppText.caption,
+              style: AppText.caption.copyWith(
+                color: useMobileSettings
+                    ? SettingsPresentation.subtitleColor(context)
+                    : AppColors.textTertiary,
+              ),
             ),
           ),
           SettingsCard(
             children: [
               SettingsTile(
                 icon: Icons.shield_outlined,
+                searchId: 'enableNSFWSources2',
                 title: context.l10n.enableNSFWSources2,
                 subtitle: context.l10n.showSourcesMarked18,
                 onTap: () => _onNsfwChanged(!_nsfw),
                 trailing: Switch.adaptive(
                   value: _nsfw,
-                  activeThumbColor: AppColors.accent,
+                  activeThumbColor: useMobileSettings ? null : AppColors.accent,
                   onChanged: _onNsfwChanged,
                 ),
               ),
               SettingsTile(
                 icon: Icons.no_adult_content_outlined,
+                searchId: 'adultCatalogue',
                 title: context.l10n.adultCatalogue,
                 subtitle: context.l10n.adultCatalogueSubtitle,
                 onTap: () => _onAdultMetaChanged(!_adultMeta),
@@ -180,22 +191,27 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
               ),
               SettingsTile(
                 icon: Icons.extension_outlined,
+                searchId: 'showNSFWSources',
                 title: context.l10n.showNSFWSources,
                 subtitle: context.l10n.adultAniyomiExtensions,
                 onTap: () => _onNsfwAniChanged(!_nsfwAni),
                 trailing: Switch.adaptive(
                   value: _nsfwAni,
-                  activeThumbColor: AppColors.accent,
+                  activeThumbColor: useMobileSettings ? null : AppColors.accent,
                   onChanged: _onNsfwAniChanged,
                 ),
               ),
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
             child: Text(
               context.l10n.sourcesMarked18Hidden,
-              style: AppText.caption,
+              style: AppText.caption.copyWith(
+                color: useMobileSettings
+                    ? SettingsPresentation.subtitleColor(context)
+                    : AppColors.textTertiary,
+              ),
             ),
           ),
         ],
@@ -230,9 +246,24 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = useMobileSettings;
+    final scheme = Theme.of(context).colorScheme;
+    final sheetBg = mobile
+        ? SettingsPresentation.sheetColor(context)
+        : AppColors.surface;
+    final accent = mobile
+        ? SettingsPresentation.accent(context, sheetBg)
+        : AppColors.accent;
+    final primary = mobile ? scheme.onSurface : AppColors.textPrimary;
+    final secondary = mobile
+        ? SettingsPresentation.subtitleColor(context)
+        : AppColors.textSecondary;
     return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text(context.l10n.opensubtitlesAPIKey, style: AppText.headline),
+      backgroundColor: sheetBg,
+      title: Text(
+        context.l10n.opensubtitlesAPIKey,
+        style: AppText.headline.copyWith(color: primary),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -240,8 +271,8 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
           TextField(
             controller: _controller,
             autofocus: true,
-            cursorColor: AppColors.accent,
-            style: AppText.body.copyWith(color: AppColors.textPrimary),
+            cursorColor: accent,
+            style: AppText.body.copyWith(color: primary),
             decoration: InputDecoration(
               labelText: context.l10n.apiKeyLabel,
               hintText: context.l10n.pasteYourKey,
@@ -251,7 +282,7 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
           const SizedBox(height: 10),
           Text(
             context.l10n.createAFreeKeyAtOpensubtitlesComConsumers,
-            style: AppText.caption,
+            style: AppText.caption.copyWith(color: secondary),
           ),
         ],
       ),
@@ -260,13 +291,15 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(
             context.l10n.cancel,
-            style: AppText.body.copyWith(color: AppColors.textSecondary),
+            style: AppText.body.copyWith(color: secondary),
           ),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            foregroundColor: Colors.white,
+            backgroundColor: accent,
+            foregroundColor: accent.computeLuminance() > 0.179
+                ? Colors.black
+                : Colors.white,
           ),
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
           child: Text(context.l10n.save),

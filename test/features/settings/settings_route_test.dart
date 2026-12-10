@@ -1,111 +1,7 @@
-import 'dart:io';
-
-import 'package:cue/cue.dart' show Cue;
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
-import 'package:hive/hive.dart';
-import 'package:watch_app/core/anilist/anilist_service.dart';
-import 'package:watch_app/core/app_mode.dart';
-import 'package:watch_app/core/discord/discord_rpc.dart';
-import 'package:watch_app/core/download/download_prefs.dart';
-import 'package:watch_app/core/locale/locale_controller.dart';
-import 'package:watch_app/core/mode/content_mode.dart';
-import 'package:watch_app/core/mode/content_mode_cubit.dart';
-import 'package:watch_app/core/playback/playback_prefs.dart';
-import 'package:watch_app/core/playback/search_prefs.dart';
-import 'package:watch_app/core/profiles/viewer_profile.dart';
-import 'package:watch_app/core/provider/provider_registry.dart';
-import 'package:watch_app/core/reading/reader_prefs.dart';
-import 'package:watch_app/core/state/active_source_cubit.dart';
-import 'package:watch_app/core/supabase/supabase_service.dart';
 import 'package:watch_app/core/theme/app_theme.dart';
-import 'package:watch_app/core/theme/theme_controller.dart';
-import 'package:watch_app/core/torrent/torrent_prefs.dart';
-import 'package:watch_app/core/tracker/mal_service.dart';
-import 'package:watch_app/core/tracker/simkl_service.dart';
-import 'package:watch_app/core/ui/settings_widgets.dart';
-import 'package:watch_app/features/auth/auth_cubit.dart';
-import 'package:watch_app/features/profiles/viewer_profile_home_screen.dart';
-import 'package:watch_app/features/settings/connected_services_screen.dart';
-import 'package:watch_app/features/settings/discord_settings_screen.dart';
 import 'package:watch_app/features/settings/settings_route.dart';
-import 'package:watch_app/features/settings/settings_screen.dart';
-import 'package:watch_app/l10n/app_localizations.dart';
-
-class _SignedOutAuthCubit extends AuthCubit {
-  _SignedOutAuthCubit() : super(SupabaseService()) {
-    emit(const AuthState(status: AuthStatus.unauthenticated));
-  }
-}
-
-class _FakeContentModeCubit extends Cubit<ContentMode>
-    implements ContentModeCubit {
-  _FakeContentModeCubit(super.initial);
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _StubSearchPrefs extends SearchPrefs {
-  @override
-  SearchLayout get layout => SearchLayout.vertical;
-}
-
-class _StubProviderRegistry implements ProviderRegistry {
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-
-  @override
-  List<ProviderRegistryEntry> getAll() => const [];
-
-  @override
-  ProviderRegistryEntry? entryFor(String sourceId) => null;
-
-  @override
-  Set<String> nsfwSourceIds() => const {};
-}
-
-class _StubAniList implements AniListService {
-  @override
-  bool get isConnected => false;
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _StubMal implements MalService {
-  @override
-  bool get isConnected => false;
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _StubSimkl implements SimklService {
-  @override
-  bool get isConnected => false;
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-void _mockPathProvider(WidgetTester tester) {
-  const channel = MethodChannel('plugins.flutter.io/path_provider');
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    channel,
-    (call) async => '/tmp/test',
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      channel,
-      null,
-    ),
-  );
-}
 
 Finder _scoped(Type type, Finder? scope) => scope == null
     ? find.byType(type)
@@ -134,9 +30,7 @@ double _foregroundFadeOpacity(WidgetTester tester, {Finder? scope}) {
       )
       .first;
   final fade = tester.widget<FadeTransition>(
-    find
-        .descendant(of: backdrop, matching: find.byType(FadeTransition))
-        .first,
+    find.descendant(of: backdrop, matching: find.byType(FadeTransition)).first,
   );
   return fade.opacity.value;
 }
@@ -290,7 +184,10 @@ void main() {
           _foregroundFadeOpacity(tester),
           allOf(greaterThan(0.0), lessThan(1.0)),
         );
-        expect(_backgroundScale(tester), allOf(greaterThan(0.96), lessThan(1.0)));
+        expect(
+          _backgroundScale(tester),
+          allOf(greaterThan(0.96), lessThan(1.0)),
+        );
         expect(
           _backgroundScrimOpacity(tester),
           allOf(greaterThan(0.0), lessThan(0.35)),
@@ -379,7 +276,10 @@ void main() {
           _foregroundFadeOpacity(tester),
           allOf(greaterThan(0.0), lessThan(1.0)),
         );
-        expect(_backgroundScale(tester), allOf(greaterThan(0.96), lessThan(1.0)));
+        expect(
+          _backgroundScale(tester),
+          allOf(greaterThan(0.96), lessThan(1.0)),
+        );
 
         // Past ~72% reverse: both content and backdrop are faded out so no
         // empty black box slices across neighboring rows before settle.
@@ -453,7 +353,10 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 60));
-        expect(find.byType(SettingsContainerForegroundTransition), findsOneWidget);
+        expect(
+          find.byType(SettingsContainerForegroundTransition),
+          findsOneWidget,
+        );
 
         await tester.pumpAndSettle();
         expect(builtCount, 1);
@@ -518,7 +421,10 @@ void main() {
           fgTransform.transform.storage[0],
           allOf(greaterThan(0.92), lessThan(1.0)),
         );
-        expect(_backgroundScale(tester), allOf(greaterThan(0.96), lessThan(1.0)));
+        expect(
+          _backgroundScale(tester),
+          allOf(greaterThan(0.96), lessThan(1.0)),
+        );
 
         await tester.pumpAndSettle();
         expect(find.text('Centered'), findsOneWidget);
@@ -698,325 +604,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('ProfileTab'), findsOneWidget);
         expect(find.text('FromDock'), findsNothing);
-        expect(tester.takeException(), isNull);
-      },
-    );
-  });
-
-  group('Settings flow origin-anchored expand & header stability', () {
-    late ActiveSourceCubit activeCubit;
-    late ContentModeCubit contentModeCubit;
-    late Directory hiveDir;
-
-    setUp(() async {
-      hiveDir = await Directory.systemTemp.createTemp('settings_route_test');
-      Hive.init(hiveDir.path);
-      await Hive.openBox(DownloadPrefs.boxName);
-      await Hive.openBox(TorrentPrefs.boxName);
-      await Hive.openBox(ThemeController.boxName);
-      await Hive.openBox(LocaleController.boxName);
-      await LocaleController.init();
-      await Hive.openBox(PlaybackPrefs.boxName);
-      await Hive.openBox(DiscordRpc.boxName);
-      await ReaderPrefs.init();
-      await ViewerProfileStore.init();
-
-      activeCubit = ActiveSourceCubit();
-      contentModeCubit = _FakeContentModeCubit(ContentMode.anime);
-
-      final sl = GetIt.instance;
-      sl
-        ..registerSingleton<AppMode>(AppMode(isTv: false))
-        ..registerSingleton<SearchPrefs>(_StubSearchPrefs())
-        ..registerSingleton<ProviderRegistry>(_StubProviderRegistry())
-        ..registerSingleton<AniListService>(_StubAniList())
-        ..registerSingleton<MalService>(_StubMal())
-        ..registerSingleton<SimklService>(_StubSimkl())
-        ..registerSingleton<PlaybackPrefs>(PlaybackPrefs())
-        ..registerSingleton<DownloadPrefs>(DownloadPrefs())
-        ..registerSingleton<TorrentPrefs>(TorrentPrefs())
-        ..registerSingleton<ReaderPrefs>(ReaderPrefs())
-        ..registerSingleton<ViewerProfileStore>(ViewerProfileStore())
-        ..registerSingleton<ContentModeCubit>(contentModeCubit)
-        ..registerSingleton<DiscordRpc>(DiscordRpc(Dio()));
-    });
-
-    tearDown(() async {
-      await contentModeCubit.close();
-      await activeCubit.close();
-      await GetIt.instance.reset();
-      await Hive.deleteFromDisk();
-      if (hiveDir.existsSync()) await hiveDir.delete(recursive: true);
-    });
-
-    testWidgets(
-      'expands from tapped row, keeps header fixed (no 56px jump), and collapses back cleanly',
-      (tester) async {
-        _mockPathProvider(tester);
-        await tester.binding.setSurfaceSize(const Size(1000, 2200));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        final authCubit = _SignedOutAuthCubit();
-        addTearDown(authCubit.close);
-        GetIt.instance.registerSingleton<AuthCubit>(authCubit);
-
-        await tester.pumpWidget(
-          MultiBlocProvider(
-            providers: [
-              BlocProvider<AuthCubit>.value(value: authCubit),
-              BlocProvider<ActiveSourceCubit>.value(value: activeCubit),
-            ],
-            child: MaterialApp(
-              theme: buildAppTheme(),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(padding: const EdgeInsets.only(top: 24)),
-                child: child!,
-              ),
-              home: const ViewerProfileHomeScreen(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Open Settings from gear button and confirm originRect matches its
-        // exact Overlay rect without status-bar offset drift.
-        final gearFinder = find.ancestor(
-          of: find.byTooltip('Settings'),
-          matching: find.byType(IconButton),
-        );
-        final overlayBox =
-            Navigator.of(tester.element(gearFinder))
-                    .overlay!
-                    .context
-                    .findRenderObject()!
-                as RenderBox;
-        final gearBox = tester.renderObject<RenderBox>(gearFinder);
-        final expectedGearRect =
-            gearBox.localToGlobal(Offset.zero, ancestor: overlayBox) &
-            gearBox.size;
-
-        await tester.tap(gearFinder);
-        await tester.pump();
-        await tester.pump();
-        final settingsRoute =
-            ModalRoute.of(tester.element(find.byType(SettingsScreen)))
-                as SettingsContainerExpandRoute<void>;
-        expect(settingsRoute.originRect, expectedGearRect);
-        expect(find.byType(SettingsContainerForegroundTransition), findsNothing);
-
-        await tester.pump(const Duration(milliseconds: 70));
-        final entryScale = tester.widget<ScaleTransition>(
-          find.ancestor(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(ScaleTransition),
-          ),
-        );
-        expect(entryScale.scale.value, inExclusiveRange(0.96, 1.0));
-        final gearCenter = expectedGearRect.center;
-        expect(
-          entryScale.alignment,
-          Alignment(
-            2 * gearCenter.dx / overlayBox.size.width - 1,
-            2 * gearCenter.dy / overlayBox.size.height - 1,
-          ),
-        );
-
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
-
-        final expectedBarHeight = tester.getSize(find.byType(AppBar)).height;
-        expect(expectedBarHeight, 24.0 + kToolbarHeight + 1.0);
-        expect(tester.getTopLeft(find.byType(AppBar)).dy, 0.0);
-        expect(
-          tester.getTopLeft(find.byType(CustomScrollView)).dy,
-          expectedBarHeight,
-        );
-
-        void assertZeroHeaderJump() {
-          final appBarBoxes = tester.renderObjectList<RenderBox>(
-            find.descendant(
-              of: find.byType(SettingsContainerExpandSwitcher),
-              matching: find.byType(AppBar),
-            ),
-          );
-          expect(appBarBoxes, isNotEmpty);
-          for (final barBox in appBarBoxes) {
-            expect(barBox.size.height, expectedBarHeight);
-          }
-          final scrollFinder = find.descendant(
-            of: find.byType(SettingsContainerExpandSwitcher),
-            matching: find.byType(CustomScrollView),
-          );
-          for (final scrollWidget in tester.widgetList<CustomScrollView>(
-            scrollFinder,
-          )) {
-            final widgetFinder = find.byWidget(scrollWidget);
-            final colRender = tester.renderObject<RenderBox>(
-              find
-                  .ancestor(
-                    of: widgetFinder,
-                    matching: find.byWidgetPredicate(
-                      (w) => w is Column && w.key != null,
-                    ),
-                  )
-                  .first,
-            );
-            final scrollRender = tester.renderObject<RenderBox>(widgetFinder);
-            expect(
-              scrollRender.localToGlobal(Offset.zero, ancestor: colRender).dy,
-              expectedBarHeight,
-            );
-          }
-        }
-
-        // Capture Sources row rect in switcher coordinates and tap it.
-        final switcherTopLeft = tester.getTopLeft(
-          find.byType(SettingsContainerExpandSwitcher),
-        );
-        final sourcesTileRect = tester
-            .getRect(
-              find.ancestor(
-                of: find.text('Sources'),
-                matching: find.byType(SettingsTile),
-              ),
-            )
-            .shift(-switcherTopLeft);
-
-        final switcherFinder = find.byType(SettingsContainerExpandSwitcher);
-        expect(
-          find.descendant(
-            of: switcherFinder,
-            matching: find.byWidgetPredicate((w) => w is Cue),
-          ),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Sources'));
-        await tester.pump();
-        assertZeroHeaderJump();
-        expect(
-          find.descendant(
-            of: find.descendant(
-              of: switcherFinder,
-              matching: find.byType(SettingsContainerForegroundTransition),
-            ),
-            matching: find.byType(Positioned),
-          ),
-          findsNothing,
-        );
-        expect(_foregroundRect(tester, scope: switcherFinder), sourcesTileRect);
-        expect(_foregroundCornerRadius(tester, scope: switcherFinder), 20.0);
-        expect(
-          _foregroundBackdropOpacity(tester, scope: switcherFinder),
-          0.0,
-        );
-
-        await tester.pump(const Duration(milliseconds: 70));
-        assertZeroHeaderJump();
-        expect(
-          _foregroundBackdropOpacity(tester, scope: switcherFinder),
-          1.0,
-        );
-        expect(
-          _foregroundRect(tester, scope: switcherFinder).height,
-          greaterThan(sourcesTileRect.height),
-        );
-        expect(
-          _foregroundCornerRadius(tester, scope: switcherFinder),
-          allOf(greaterThan(0.0), lessThan(20.0)),
-        );
-        expect(
-          _backgroundScale(tester, scope: switcherFinder),
-          allOf(greaterThan(0.96), lessThan(1.0)),
-        );
-
-        await tester.pumpAndSettle();
-        expect(find.text('Providers'), findsOneWidget);
-        expect(find.text('Settings'), findsNothing);
-        expect(tester.getTopLeft(find.byType(AppBar)).dy, 0.0);
-        expect(
-          tester.getTopLeft(find.byType(CustomScrollView)).dy,
-          expectedBarHeight,
-        );
-
-        // Collapse back into Sources row via AppBar back button, then rapidly
-        // tap Playback mid-collapse to verify clean cue spring retargeting.
-        await tester.tap(find.byIcon(Icons.arrow_back));
-        await tester.pump();
-        assertZeroHeaderJump();
-
-        await tester.pump(const Duration(milliseconds: 70));
-        assertZeroHeaderJump();
-        expect(
-          _foregroundCornerRadius(tester, scope: switcherFinder),
-          allOf(greaterThan(0.0), lessThan(20.0)),
-        );
-
-        await tester.pump(const Duration(milliseconds: 70));
-        expect(_foregroundFadeOpacity(tester, scope: switcherFinder), 0.0);
-        expect(
-          _foregroundBackdropOpacity(tester, scope: switcherFinder),
-          0.0,
-        );
-
-        await tester.pumpAndSettle();
-        expect(find.text('Settings'), findsOneWidget);
-        expect(find.text('Providers'), findsNothing);
-
-        // Rapid section -> Back mid-flight -> another section retargeting.
-        await tester.tap(find.text('Sources'));
-        await tester.pump(const Duration(milliseconds: 60));
-        await tester.binding.handlePopRoute();
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.tap(find.text('Interface'));
-        await tester.pumpAndSettle();
-        expect(find.text('Theme & colour'), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.text('Connected services'), findsOneWidget);
-
-        // Navigate into ConnectedServicesScreen -> DiscordSettingsScreen and
-        // verify originRect is captured on every pushed Settings sub-page.
-        await tester.tap(find.text('Connected services'));
-        await tester.pump();
-        await tester.pump();
-        final connectedRoute =
-            ModalRoute.of(tester.element(find.byType(ConnectedServicesScreen)))
-                as SettingsContainerExpandRoute<void>;
-        expect(connectedRoute.originRect, isNotNull);
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Discord'));
-        await tester.pump();
-        await tester.pump();
-        final discordRoute =
-            ModalRoute.of(tester.element(find.byType(DiscordSettingsScreen)))
-                as SettingsContainerExpandRoute<void>;
-        expect(discordRoute.originRect, isNotNull);
-        await tester.pumpAndSettle();
-
-        await tester.tap(
-          find.descendant(
-            of: find.byType(DiscordSettingsScreen),
-            matching: find.byIcon(Icons.arrow_back),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(DiscordSettingsScreen), findsNothing);
-        expect(find.byType(ConnectedServicesScreen), findsOneWidget);
-
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byType(ConnectedServicesScreen), findsNothing);
-        expect(find.byType(SettingsScreen), findsOneWidget);
-
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsNothing);
-        expect(find.byType(ViewerProfileHomeScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

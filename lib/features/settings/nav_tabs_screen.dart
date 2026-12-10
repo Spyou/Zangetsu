@@ -1,3 +1,6 @@
+import '../../core/ui/settings_search_target.dart';
+import 'settings_scaffold.dart';
+import 'settings_page_sections.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -139,100 +142,140 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final hidden = _hidden;
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        l10n.navigationBar,
-        actions: [
-          TextButton(
-            onPressed: _prefs.isDefault ? null : _reset,
-            child: Text(
-              l10n.reset,
-              style: AppText.button.copyWith(
-                color: _prefs.isDefault
-                    ? AppColors.textTertiary
-                    : AppColors.accent,
+      title: l10n.navigationBar,
+      actions: [
+        Builder(
+          builder: (ctx) {
+            final accent = SettingsPresentation.accent(
+              ctx,
+              Theme.of(ctx).scaffoldBackgroundColor,
+            );
+            return TextButton(
+              onPressed: _prefs.isDefault ? null : _reset,
+              child: Text(
+                l10n.reset,
+                style: AppText.button.copyWith(
+                  color: _prefs.isDefault
+                      ? SettingsPresentation.chevronColor(ctx)
+                      : accent,
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+            );
+          },
+        ),
+      ],
+      body: SettingsSearchList(
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
         children: [
           _preview(),
-          const SizedBox(height: 4),
-          SettingsSectionLabel('Navigation style', first: true),
+          const SizedBox(height: 8),
+          SettingsSectionLabel(
+            l10n.settingsNavigationStyle,
+            first: true,
+            searchId: 'settingsNavigationStyle',
+          ),
           SettingsCard(
             children: [
               for (final style in NavBarStyle.values)
-                SettingsTile(
-                  icon: style == NavBarStyle.dock
-                      ? Icons.dock_rounded
-                      : Icons.blur_on_rounded,
-                  title: style == NavBarStyle.dock ? 'Dock' : 'Liquid glass',
-                  trailing: Icon(
-                    _style == style
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: _style == style
-                        ? AppColors.accent
-                        : AppColors.textTertiary,
-                  ),
-                  onTap: () => _setStyle(style),
+                Builder(
+                  builder: (ctx) {
+                    final cardBg = SettingsPresentation.cardColor(ctx);
+                    final accent = SettingsPresentation.accent(ctx, cardBg);
+                    final selected = _style == style;
+                    return SettingsTile(
+                      icon: style == NavBarStyle.dock
+                          ? Icons.dock_rounded
+                          : Icons.blur_on_rounded,
+                      iconAccent: selected,
+                      title: style == NavBarStyle.dock
+                          ? 'Dock'
+                          : 'Liquid glass',
+                      trailing: Icon(
+                        selected
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        color: selected
+                            ? accent
+                            : SettingsPresentation.chevronColor(ctx),
+                      ),
+                      onTap: () => _setStyle(style),
+                    );
+                  },
                 ),
-              if (_style == NavBarStyle.liquid) _glassTintControl(),
+              if (_style == NavBarStyle.liquid)
+                SettingsAnchoredRow(
+                  id: 'settingsGlassTint',
+                  child: _glassTintControl(),
+                ),
             ],
           ),
           if (_style == NavBarStyle.liquid) ...[
-            const SettingsSectionLabel('Glass quality'),
+            SettingsSectionLabel(
+              l10n.settingsGlassQuality,
+              searchId: 'settingsGlassQuality',
+            ),
             SettingsCard(
               children: [
                 for (final quality in [
                   GlassQuality.premium,
                   GlassQuality.standard,
                 ])
-                  SettingsTile(
-                    icon: _glassQualityIcon(quality),
-                    title: _glassQualityTitle(quality),
-                    subtitle: _glassQualitySubtitle(quality),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (quality == NavPrefs.defaultGlassQuality) ...[
-                          Text(
-                            'Default',
-                            style: AppText.caption.copyWith(
-                              color: AppColors.textSecondary,
+                  Builder(
+                    builder: (ctx) {
+                      final cardBg = SettingsPresentation.cardColor(ctx);
+                      final accent = SettingsPresentation.accent(ctx, cardBg);
+                      final selected = _glassQuality == quality;
+                      return SettingsTile(
+                        icon: _glassQualityIcon(quality),
+                        iconAccent: selected,
+                        title: _glassQualityTitle(quality),
+                        subtitle: _glassQualitySubtitle(quality),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (quality == NavPrefs.defaultGlassQuality) ...[
+                              Text(
+                                'Default',
+                                style: AppText.caption.copyWith(
+                                  color: SettingsPresentation.subtitleColor(
+                                    ctx,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Icon(
+                              selected
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              color: selected
+                                  ? accent
+                                  : SettingsPresentation.chevronColor(ctx),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Icon(
-                          _glassQuality == quality
-                              ? Icons.radio_button_checked_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          color: _glassQuality == quality
-                              ? AppColors.accent
-                              : AppColors.textTertiary,
+                          ],
                         ),
-                      ],
-                    ),
-                    onTap: () => _setGlassQuality(quality),
+                        onTap: () => _setGlassQuality(quality),
+                      );
+                    },
                   ),
                 SettingsTile(
                   icon: Icons.blur_on_rounded,
-                  title: 'Blur background',
+                  searchId: 'settingsGlassBlur',
+                  title: l10n.settingsGlassBlur,
                   subtitle: 'Softens artwork behind the liquid navbar',
                   onTap: () => _setGlassBlurEnabled(!_glassBlurEnabled),
                   trailing: Switch.adaptive(
                     key: const ValueKey('glass-blur-switch'),
                     value: _glassBlurEnabled,
-                    activeThumbColor: AppColors.accent,
                     onChanged: _setGlassBlurEnabled,
                   ),
                 ),
-                _glassVisibilityControl(),
+                SettingsAnchoredRow(
+                  id: 'settingsNavVisibility',
+                  child: _glassVisibilityControl(),
+                ),
               ],
             ),
           ],
@@ -267,6 +310,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
             children: [
               SettingsTile(
                 icon: Icons.unfold_more_rounded,
+                searchId: 'keepDockExpanded',
                 title: _style == NavBarStyle.liquid
                     ? 'Keep navigation expanded'
                     : l10n.keepDockExpanded,
@@ -277,25 +321,26 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                 trailing: Switch.adaptive(
                   key: const ValueKey('keep-dock-expanded-switch'),
                   value: _keepDockExpanded,
-                  activeThumbColor: AppColors.accent,
                   onChanged: _setKeepDockExpanded,
                 ),
               ),
             ],
           ),
-          SettingsSectionLabel(l10n.navTabsOpensOn),
+          SettingsSectionLabel(l10n.navTabsOpensOn, searchId: 'navTabsOpensOn'),
           SettingsCard(children: [for (final t in _shown) _startRow(t)]),
           SettingsSectionLabel(l10n.navTabsNotShown),
           SettingsCard(
             children: hidden.isEmpty
                 ? [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: Center(
-                        child: Text(
-                          l10n.navTabsEveryTabOnBar,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textTertiary,
+                    Builder(
+                      builder: (ctx) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        child: Center(
+                          child: Text(
+                            l10n.navTabsEveryTabOnBar,
+                            style: AppText.caption.copyWith(
+                              color: SettingsPresentation.subtitleColor(ctx),
+                            ),
                           ),
                         ),
                       ),
@@ -303,11 +348,15 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                   ]
                 : [for (final t in hidden) _row(t)],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
-            child: Text(
-              l10n.navTabsHelp(NavPrefs.minTabs, NavPrefs.maxTabs),
-              style: AppText.caption.copyWith(color: AppColors.textTertiary),
+          Builder(
+            builder: (ctx) => Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: Text(
+                l10n.navTabsHelp(NavPrefs.minTabs, NavPrefs.maxTabs),
+                style: AppText.caption.copyWith(
+                  color: SettingsPresentation.subtitleColor(ctx),
+                ),
+              ),
             ),
           ),
         ],
@@ -317,70 +366,97 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   /// The dock as it will actually look — same frosted capsule, same glyphs,
   /// same outline→fill active state, redrawn as you edit.
-  Widget _preview() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
+  Widget _preview() => Builder(
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: SettingsPresentation.cardColor(ctx),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: SettingsPresentation.borderColor(ctx)),
+        ),
         height: 104,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: AppColors.surface2),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: _style == NavBarStyle.liquid
-                  ? _liquidPreview()
-                  : _dockPreview(),
-            ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: _style == NavBarStyle.liquid
+                ? _liquidPreview()
+                : _dockPreview(),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _glassVisibilityControl() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Builder(
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cardBg = SettingsPresentation.cardColor(ctx);
+        final accent = SettingsPresentation.accent(ctx, cardBg);
+        final secondary = SettingsPresentation.subtitleColor(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  'Navbar visibility',
-                  style: AppText.body.copyWith(color: AppColors.textPrimary),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.l10n.settingsNavVisibility,
+                      style: AppText.headline.copyWith(
+                        color: scheme.onSurface,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _glassVisibility == 0
+                          ? 'Off (default)'
+                          : '${(_glassVisibility * 100).round()}%',
+                      style: AppText.caption.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 4),
               Text(
-                _glassVisibility == 0
-                    ? 'Off (default)'
+                'Darkens the whole glass background for clearer icons.',
+                style: AppText.body.copyWith(color: secondary, fontSize: 13),
+              ),
+              Slider(
+                key: const ValueKey('glass-visibility-slider'),
+                value: _glassVisibility,
+                divisions: 20,
+                label: _glassVisibility == 0
+                    ? 'Off'
                     : '${(_glassVisibility * 100).round()}%',
-                style: AppText.caption,
+                onChanged: (value) => setState(() => _glassVisibility = value),
+                onChangeEnd: (value) async {
+                  await _prefs.setGlassVisibility(value);
+                  if (mounted) setState(() {});
+                },
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Darkens the whole glass background for clearer icons.',
-            style: AppText.caption,
-          ),
-          Slider(
-            key: const ValueKey('glass-visibility-slider'),
-            value: _glassVisibility,
-            divisions: 20,
-            label: _glassVisibility == 0
-                ? 'Off'
-                : '${(_glassVisibility * 100).round()}%',
-            activeColor: AppColors.accent,
-            onChanged: (value) => setState(() => _glassVisibility = value),
-            onChangeEnd: (value) async {
-              await _prefs.setGlassVisibility(value);
-              if (mounted) setState(() {});
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -489,143 +565,148 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
       : 'Lighter effect for smoother scrolling';
 
   Widget _glassTintControl() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Builder(
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cardBg = SettingsPresentation.cardColor(ctx);
+        final accent = SettingsPresentation.accent(ctx, cardBg);
+        final secondary = SettingsPresentation.subtitleColor(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  'Glass tint',
-                  style: AppText.body.copyWith(
-                    color: AppColors.textPrimary,
-                    fontSize: 14.5,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.l10n.settingsGlassTint,
+                      style: AppText.headline.copyWith(
+                        color: scheme.onSurface,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_glassTint == NavPrefs.defaultGlassTint)
+                    Text(
+                      'Default',
+                      style: AppText.caption.copyWith(color: secondary),
+                    )
+                  else
+                    TextButton(
+                      onPressed: _resetGlassTint,
+                      child: const Text('Reset'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Adjust the tab bar and mode button together.',
+                style: AppText.body.copyWith(color: secondary, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: SizedBox(
+                  height: 50,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const inset = 15.0;
+                      final trackWidth = constraints.maxWidth - inset * 2;
+                      final defaultX =
+                          inset + trackWidth * NavPrefs.defaultGlassTint;
+                      return Stack(
+                        children: [
+                          Positioned(
+                            left: (defaultX - 20).clamp(
+                              0,
+                              constraints.maxWidth - 40,
+                            ),
+                            top: 0,
+                            child: Text(
+                              'Default',
+                              style: AppText.caption.copyWith(
+                                color: secondary,
+                                fontSize: 9,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: inset,
+                            right: inset,
+                            top: 24,
+                            child: Container(
+                              height: 4,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Colors.white, Colors.black],
+                                ),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: defaultX - 1,
+                            top: 18,
+                            child: Container(
+                              width: 2,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: secondary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                activeTrackColor: Colors.transparent,
+                                inactiveTrackColor: Colors.transparent,
+                                thumbColor: accent,
+                                overlayColor: accent.withValues(alpha: 0.12),
+                              ),
+                              child: Slider(
+                                value: _glassTint,
+                                semanticFormatterCallback: (value) =>
+                                    '${(value * 100).round()}% black tint',
+                                onChanged: (value) =>
+                                    setState(() => _glassTint = value),
+                                onChangeEnd: _saveGlassTint,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
-              if (_glassTint == NavPrefs.defaultGlassTint)
-                Text(
-                  'Default',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'White',
+                    style: AppText.caption.copyWith(
+                      color: secondary,
+                      fontSize: 11,
+                    ),
                   ),
-                )
-              else
-                TextButton(
-                  onPressed: _resetGlassTint,
-                  child: const Text('Reset'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Adjust the tab bar and mode button together.',
-            style: AppText.caption.copyWith(color: AppColors.textTertiary),
-          ),
-          const SizedBox(height: 8),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: SizedBox(
-              height: 50,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const inset = 15.0;
-                  final trackWidth = constraints.maxWidth - inset * 2;
-                  final defaultX =
-                      inset + trackWidth * NavPrefs.defaultGlassTint;
-                  return Stack(
-                    children: [
-                      Positioned(
-                        left: (defaultX - 20).clamp(
-                          0,
-                          constraints.maxWidth - 40,
-                        ),
-                        top: 0,
-                        child: Text(
-                          'Default',
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textTertiary,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: inset,
-                        right: inset,
-                        top: 24,
-                        child: Container(
-                          height: 4,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Colors.white, Colors.black],
-                            ),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: defaultX - 1,
-                        top: 18,
-                        child: Container(
-                          width: 2,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: AppColors.textSecondary,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 4,
-                            activeTrackColor: Colors.transparent,
-                            inactiveTrackColor: Colors.transparent,
-                            thumbColor: AppColors.accent,
-                            overlayColor: AppColors.accent.withValues(
-                              alpha: 0.12,
-                            ),
-                          ),
-                          child: Slider(
-                            value: _glassTint,
-                            semanticFormatterCallback: (value) =>
-                                '${(value * 100).round()}% black tint',
-                            onChanged: (value) =>
-                                setState(() => _glassTint = value),
-                            onChangeEnd: _saveGlassTint,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'White',
-                style: AppText.caption.copyWith(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                ),
-              ),
-              Text(
-                'Black',
-                style: AppText.caption.copyWith(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                ),
+                  Text(
+                    'Black',
+                    style: AppText.caption.copyWith(
+                      color: secondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -688,94 +769,121 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
     final mode = sl.isRegistered<ContentModeCubit>()
         ? sl<ContentModeCubit>().state
         : ContentMode.anime;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      child: Row(
-        children: [
-          const SizedBox(width: 29),
-          SizedBox(
-            width: 20,
-            child: Center(
-              child: Icon(
-                iconForMode(mode, ZModePrefs.streamKind),
-                size: 19,
-                color: AppColors.accent,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.navTabsSwitcher,
-                  style: AppText.body.copyWith(
-                    color: AppColors.textPrimary,
-                    fontSize: 14.5,
-                  ),
+    return Builder(
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cardBg = SettingsPresentation.cardColor(ctx);
+        final accent = SettingsPresentation.accent(ctx, cardBg);
+        final secondary = SettingsPresentation.subtitleColor(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              const SizedBox(width: 28),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                Text(
-                  l10n.navTabsSwitcherWhy,
+                child: Icon(
+                  iconForMode(mode, ZModePrefs.streamKind),
+                  size: 20,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.navTabsSwitcher,
+                      style: AppText.headline.copyWith(
+                        color: scheme.onSurface,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      l10n.navTabsSwitcherWhy,
+                      style: AppText.body.copyWith(
+                        color: secondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Text(
+                  l10n.pinned,
                   style: AppText.caption.copyWith(
-                    color: AppColors.textTertiary,
-                    fontSize: 11.5,
+                    color: SettingsPresentation.chevronColor(ctx),
+                    fontSize: 12,
                   ),
                 ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
-            child: Text(
-              l10n.pinned,
-              style: AppText.caption.copyWith(
-                color: AppColors.textTertiary,
-                fontSize: 11.5,
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _startRow(DockTab t) {
     final chosen = t == _start;
     final glyph = dockGlyphFor(t);
-    final tint = chosen ? AppColors.accent : AppColors.textSecondary;
-    return InkWell(
-      onTap: chosen ? null : () => _setStart(t),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 20,
-              child: Center(
-                child: glyph != null
-                    ? DockIcon(glyph, color: tint, filled: chosen, size: 19)
-                    : Icon(_iconFor(t, chosen), size: 19, color: tint),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                t.localizedLabel(context),
-                style: AppText.body.copyWith(
-                  color: chosen
-                      ? AppColors.textPrimary
-                      : AppColors.textSecondary,
-                  fontSize: 14.5,
+    return Builder(
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final cardBg = SettingsPresentation.cardColor(ctx);
+        final accent = SettingsPresentation.accent(ctx, cardBg);
+        final tint = chosen
+            ? accent
+            : SettingsPresentation.iconBadgeForeground(ctx);
+        return InkWell(
+          onTap: chosen ? null : () => _setStart(t),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: chosen
+                        ? accent.withValues(alpha: 0.15)
+                        : SettingsPresentation.iconBadgeFill(ctx),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: glyph != null
+                      ? DockIcon(glyph, color: tint, filled: chosen, size: 20)
+                      : Icon(_iconFor(t, chosen), size: 20, color: tint),
                 ),
-              ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    t.localizedLabel(ctx),
+                    style: AppText.headline.copyWith(
+                      color: chosen
+                          ? scheme.onSurface
+                          : SettingsPresentation.subtitleColor(ctx),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (chosen) Icon(Icons.check_rounded, size: 20, color: accent),
+              ],
             ),
-            if (chosen)
-              // Not const: accent is repainted from the wallpaper at runtime.
-              Icon(Icons.check_rounded, size: 19, color: AppColors.accent),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -789,65 +897,85 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
   Widget _row(DockTab t, {int? index}) {
     final l10n = context.l10n;
     final onBar = index != null;
-    final tint = onBar ? AppColors.textPrimary : AppColors.textTertiary;
     final glyph = dockGlyphFor(t);
-    return Padding(
+    return Builder(
       key: ValueKey('${onBar ? 'on' : 'off'}_${t.name}'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(
-        children: [
-          if (onBar)
-            ReorderableDragStartListener(
-              index: index,
-              child: const Padding(
-                padding: EdgeInsetsDirectional.only(end: 10),
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 19,
-                  color: AppColors.textTertiary,
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final secondary = SettingsPresentation.subtitleColor(ctx);
+        final tint = onBar
+            ? SettingsPresentation.iconBadgeForeground(ctx)
+            : secondary;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              if (onBar)
+                ReorderableDragStartListener(
+                  index: index,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 10),
+                    child: Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 19,
+                      color: SettingsPresentation.chevronColor(ctx),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(width: 29),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: SettingsPresentation.iconBadgeFill(ctx),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: glyph != null
+                    ? DockIcon(glyph, color: tint, size: 20)
+                    : Icon(_iconFor(t, false), size: 20, color: tint),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  t.localizedLabel(ctx),
+                  style: AppText.headline.copyWith(
+                    color: onBar ? scheme.onSurface : secondary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            )
-          else
-            const SizedBox(width: 29),
-          SizedBox(
-            width: 20,
-            child: Center(
-              child: glyph != null
-                  ? DockIcon(glyph, color: tint, size: 19)
-                  : Icon(_iconFor(t, false), size: 19, color: tint),
-            ),
+              if (t.isPinned)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: Text(
+                    l10n.pinned,
+                    style: AppText.caption.copyWith(
+                      color: SettingsPresentation.chevronColor(ctx),
+                      fontSize: 12,
+                    ),
+                  ),
+                )
+              else
+                _action(ctx, t, onBar),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              t.localizedLabel(context),
-              style: AppText.body.copyWith(color: tint, fontSize: 14.5),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (t.isPinned)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: Text(
-                l10n.pinned,
-                style: AppText.caption.copyWith(
-                  color: AppColors.textTertiary,
-                  fontSize: 11.5,
-                ),
-              ),
-            )
-          else
-            _action(t, onBar),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _action(DockTab t, bool onBar) {
+  Widget _action(BuildContext ctx, DockTab t, bool onBar) {
     final l10n = context.l10n;
     final enabled = onBar ? _canRemove : _canAdd;
+    final cardBg = SettingsPresentation.cardColor(ctx);
+    final accent = SettingsPresentation.accent(ctx, cardBg);
+    final secondary = SettingsPresentation.subtitleColor(ctx);
+    final chevron = SettingsPresentation.chevronColor(ctx);
     return IconButton(
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
@@ -863,8 +991,8 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
             : Icons.add_circle_outline_rounded,
         size: 20,
         color: enabled
-            ? (onBar ? AppColors.textSecondary : AppColors.accent)
-            : AppColors.textTertiary.withValues(alpha: 0.35),
+            ? (onBar ? secondary : accent)
+            : chevron.withValues(alpha: 0.45),
       ),
       onPressed: enabled ? () => onBar ? _remove(t) : _add(t) : null,
     );

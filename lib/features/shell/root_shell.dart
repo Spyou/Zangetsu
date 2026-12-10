@@ -36,13 +36,11 @@ import '../downloads/downloads_screen.dart';
 import '../history/history_screen.dart';
 import '../profiles/profile_lock_gate.dart';
 import '../profiles/viewer_profiles_screen.dart';
-import '../profiles/viewer_profile_home_screen.dart';
 import '../auth/auth_cubit.dart';
 import '../home/cubit/home_cubit.dart';
 import '../home/home_screen.dart';
 import '../home/my_list_screen.dart';
 import '../home/search_screen.dart';
-import '../settings/settings_route.dart';
 import '../settings/settings_screen.dart';
 import 'dock_icons.dart';
 import 'mode_bar.dart';
@@ -156,24 +154,11 @@ class _RootShellState extends State<RootShell>
   /// Double-back-to-exit: timestamp of the last root Back press. A second Back
   /// within 2s exits the app; the first just shows the "press back again" toast.
   DateTime? _lastBackPress;
-  DateTime? _lastProfileTap;
   final GlobalKey _profileDockKey = GlobalKey();
-  bool _deferTabsForPicker = false;
   late final _homePage = HomeScreen(activeDockTab: _selectedTab);
   late final _deferredHomePage = HomeScreen(
     activeDockTab: _selectedTab,
     deferStartupPrompts: true,
-  );
-  late final _profilePage = ViewerProfileHomeScreen(
-    onProfileSelected: () {
-      setState(() => _deferTabsForPicker = true);
-      _onTabSelected(DockTab.home);
-    },
-    onPickerClosed: () {
-      if (mounted && _deferTabsForPicker) {
-        setState(() => _deferTabsForPicker = false);
-      }
-    },
   );
   SearchScreen _searchPage = const SearchScreen(showBack: false);
 
@@ -300,26 +285,6 @@ class _RootShellState extends State<RootShell>
   }
 
   void _onTabSelected(DockTab tab, [BuildContext? originContext]) {
-    if (tab == DockTab.profile) {
-      final now = DateTime.now();
-      final lastTap = _lastProfileTap;
-      _lastProfileTap = now;
-      if (lastTap != null &&
-          now.difference(lastTap) < const Duration(milliseconds: 350)) {
-        _lastProfileTap = null;
-        final tapContext = originContext ?? _profileDockKey.currentContext;
-        final originRect = tapContext != null && tapContext.mounted
-            ? settingsNavigatorOriginRect(tapContext)
-            : null;
-        pushSettingsRoute<void>(
-          context,
-          SettingsScreen.route(showBackButton: true, originRect: originRect),
-        );
-        return;
-      }
-    } else {
-      _lastProfileTap = null;
-    }
     if (tab == _tab) return; // Re-tapping the current tab: no transition.
     DockScrollCollapse.reset();
     _selectedTab.value = tab;
@@ -407,7 +372,7 @@ class _RootShellState extends State<RootShell>
                     deferInactiveTabs ? _deferredHomePage : _homePage,
                   DockTab.search => _searchPage,
                   DockTab.myList => const MyListScreen(),
-                  DockTab.profile => _profilePage,
+                  DockTab.profile => const SettingsScreen(showBackButton: false),
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.
                   DockTab.downloads => const DownloadsScreen(showBack: false),
@@ -457,9 +422,9 @@ class _RootShellState extends State<RootShell>
             ),
             child: Builder(
               builder: (context) {
-                final deferInactiveTabs =
-                    _deferTabsForPicker ||
-                    ProfileShellScope.shouldDeferTabs(context);
+                final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
+                  context,
+                );
                 final visible = _visibleTabs();
                 return AnimatedBuilder(
                   animation: _switch,

@@ -6245,6 +6245,187 @@ class AppLocalizationsAr extends AppLocalizations {
   String get seekbarStyleNormal => 'عادي';
 
   @override
+  String get settingsAccountConnectivity => 'الحساب والاتصال';
+
+  @override
+  String get settingsContentMedia => 'المحتوى والوسائط';
+
+  @override
+  String get settingsPlaybackPlayer => 'التشغيل والمشغّل';
+
+  @override
+  String get settingsPersonalisation => 'التخصيص';
+
+  @override
+  String get settingsGeneral => 'عام';
+
+  @override
+  String get settingsProfiles => 'الملفات الشخصية';
+
+  @override
+  String get settingsAccountName => 'حساب Zangetsu';
+
+  @override
+  String get settingsConnectedServices => 'الخدمات المتصلة';
+
+  @override
+  String get settingsTvRemote => 'التحكم بالتلفاز';
+
+  @override
+  String get settingsPlayerAppearance => 'مظهر المشغّل';
+
+  @override
+  String get settingsGesturesControls => 'الإيماءات والتحكم';
+
+  @override
+  String get settingsPlayerEngine => 'محرك المشغّل';
+
+  @override
+  String get settingsMangaReader => 'قارئ المانغا';
+
+  @override
+  String get settingsNovelReader => 'قارئ الروايات';
+
+  @override
+  String get settingsAppearance => 'المظهر';
+
+  @override
+  String get settingsPosterAppearance => 'مظهر الملصقات';
+
+  @override
+  String get settingsPrivacyAdvanced => 'الخصوصية والإعدادات المتقدمة';
+
+  @override
+  String get settingsAutoSkip => 'التخطي التلقائي';
+
+  @override
+  String get settingsEpisodeTransitions => 'الانتقال بين الحلقات';
+
+  @override
+  String get settingsContentWarnings => 'تحذيرات المحتوى';
+
+  @override
+  String get settingsNetwork => 'الشبكة';
+
+  @override
+  String get settingsDiagnostics => 'التشخيص';
+
+  @override
+  String get settingsSourcePriority => 'أولوية المصادر';
+
+  @override
+  String get settingsAppFace => 'الأيقونة وشاشة البدء واللافتة';
+
+  @override
+  String get settingsBackgroundColour => 'لون الخلفية';
+
+  @override
+  String get settingsAdaptiveColour => 'اللون التكيفي';
+
+  @override
+  String get settingsTitleArtwork => 'شعار العنوان';
+
+  @override
+  String get settingsAppFont => 'خط التطبيق';
+
+  @override
+  String get settingsReverseEpisodes => 'أحدث الحلقات أولاً';
+
+  @override
+  String get settingsManageDownloads => 'إدارة التنزيلات';
+
+  @override
+  String get settingsManageSources => 'إدارة المصادر';
+
+  @override
+  String get settingsSignInToSync => 'سجّل الدخول للمزامنة';
+
+  @override
+  String get settingsProfileCurrent => 'الملف الشخصي الحالي';
+
+  @override
+  String get settingsSearchKeywords => 'تفضيلات خيارات إعدادات';
+
+  @override
+  String get settingsPreview => 'معاينة';
+
+  @override
+  String get settingsPosterShape => 'شكل الملصق';
+
+  @override
+  String get settingsPortraitSize => 'حجم البطاقة العمودية';
+
+  @override
+  String get settingsLandscapeSize => 'حجم البطاقة الأفقية';
+
+  @override
+  String get settingsTitlePlacement => 'موضع العنوان';
+
+  @override
+  String get settingsInsideImage => 'داخل الصورة';
+
+  @override
+  String get settingsBelowImage => 'تحت الصورة';
+
+  @override
+  String get settingsPosterLabels => 'تسميات الملصق';
+
+  @override
+  String get settingsPosterAudioLabel => 'تسمية الترجمة والدبلجة';
+
+  @override
+  String get settingsPosterAdultLabel => 'تصنيف ‎18+';
+
+  @override
+  String get settingsPosterProgress => 'تقدم المشاهدة';
+
+  @override
+  String get settingsHomeBanner => 'لافتة الصفحة الرئيسية';
+
+  @override
+  String get settingsNavigationStyle => 'نمط التنقل';
+
+  @override
+  String get settingsGlassQuality => 'جودة التأثير الزجاجي';
+
+  @override
+  String get settingsGlassBlur => 'تمويه الخلفية';
+
+  @override
+  String get settingsNavVisibility => 'عتامة شريط التنقل';
+
+  @override
+  String get settingsGlassTint => 'صبغة الزجاج';
+
+  @override
+  String get settingsSourceLimit => 'المصادر التي ستُجرّب';
+
+  @override
+  String get settingsUnpinSources => 'إلغاء تثبيت كل المصادر';
+
+  @override
+  String get settingsWatchTracking => 'تتبّع المشاهدة';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'اعرض تحذيرات المحتوى المتاحة عند بدء فيلم أو حلقة.';
+
+  @override
+  String get settingsCreateBackup => 'إنشاء نسخة احتياطية';
+
+  @override
+  String get settingsRestoreBackup => 'استعادة نسخة احتياطية';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'اسأل عند بدء التشغيل';
+
+  @override
+  String get settingsAddProfile => 'إضافة ملف شخصي';
+
+  @override
+  String get settingsEditProfile => 'تعديل الملف الشخصي';
+
+  @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';
 
   @override

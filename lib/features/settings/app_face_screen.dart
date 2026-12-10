@@ -1,3 +1,5 @@
+import '../../core/ui/settings_search_target.dart';
+import 'settings_scaffold.dart';
 import 'package:flutter/material.dart';
 
 import '../onboarding/bankai_splash.dart';
@@ -35,16 +37,22 @@ class _AppFaceScreenState extends State<AppFaceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar('Icon, splash & banner'),
-      body: ListView(
+      title: useMobileSettings
+          ? context.l10n.settingsAppFace
+          : 'Icon, splash & banner',
+      body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 4, bottom: 32),
         children: [
           // ── App icon ──────────────────────────────────────────────────────
           // Android-only: iOS has an unrelated API and TV has no icon picker.
           if (_icons.supported) ...[
-            SettingsSectionLabel(context.l10n.appIcon),
+            SettingsSectionLabel(
+              context.l10n.appIcon,
+              first: true,
+              searchId: 'appIcon',
+            ),
             _blurb(context.l10n.appIconBlurb),
             const SizedBox(height: 10),
             _iconPicker(),
@@ -52,7 +60,11 @@ class _AppFaceScreenState extends State<AppFaceScreen> {
 
           // ── Splash ────────────────────────────────────────────────────────
           // Every platform: this one is drawn by us, with no OS involvement.
-          SettingsSectionLabel(context.l10n.splashStyle),
+          SettingsSectionLabel(
+            context.l10n.splashStyle,
+            first: !_icons.supported,
+            searchId: 'splashStyle',
+          ),
           _blurb(context.l10n.splashStyleBlurb),
           const SizedBox(height: 10),
           _splashPicker(),
@@ -60,7 +72,12 @@ class _AppFaceScreenState extends State<AppFaceScreen> {
           // ── Home banner ───────────────────────────────────────────────────
           // Phone only: the TV home draws its own banner and doesn't read this.
           if (!sl<AppMode>().isTv) ...[
-            SettingsSectionLabel('Home banner'),
+            SettingsSectionLabel(
+              useMobileSettings
+                  ? context.l10n.settingsHomeBanner
+                  : 'Home banner',
+              searchId: 'settingsHomeBanner',
+            ),
             _blurb('How the featured title shows on Home.'),
             const SizedBox(height: 10),
             _bannerPicker(),
@@ -71,9 +88,25 @@ class _AppFaceScreenState extends State<AppFaceScreen> {
   }
 
   /// Section description under a [SettingsSectionLabel], indented to match it.
-  Widget _blurb(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
-    child: Text(text, style: AppText.caption.copyWith(height: 1.35)),
+  Widget _blurb(String text) => Builder(
+    builder: (context) => Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        useMobileSettings ? 20 : 16,
+        0,
+        useMobileSettings ? 20 : 16,
+        2,
+      ),
+      child: Text(
+        text,
+        style: AppText.body.copyWith(
+          fontSize: 13,
+          height: 1.35,
+          color: useMobileSettings
+              ? SettingsPresentation.subtitleColor(context)
+              : AppColors.textTertiary,
+        ),
+      ),
+    ),
   );
 
   final _icons = AppIconService();
@@ -209,6 +242,20 @@ class _AppIconCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = SettingsPresentation.useMobile(context);
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = mobile
+        ? SettingsPresentation.cardColor(context)
+        : AppColors.surface;
+    final accent = mobile
+        ? SettingsPresentation.accent(context, cardBg)
+        : AppColors.accent;
+    final border = mobile
+        ? SettingsPresentation.borderColor(context)
+        : AppColors.hairline;
+    final muted = mobile
+        ? SettingsPresentation.subtitleColor(context)
+        : AppColors.textSecondary;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -220,9 +267,10 @@ class _AppIconCard extends StatelessWidget {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
+                color: cardBg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected ? AppColors.accent : AppColors.hairline,
+                  color: selected ? accent : border,
                   width: selected ? 2 : 1,
                 ),
               ),
@@ -238,7 +286,7 @@ class _AppIconCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
-                color: selected ? AppColors.accent : AppColors.textSecondary,
+                color: selected ? (mobile ? scheme.onSurface : accent) : muted,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -290,6 +338,20 @@ class _SplashCardState extends State<_SplashCard>
   @override
   Widget build(BuildContext context) {
     final sel = widget.selected;
+    final mobile = SettingsPresentation.useMobile(context);
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = mobile
+        ? SettingsPresentation.cardColor(context)
+        : AppColors.bg;
+    final accent = mobile
+        ? SettingsPresentation.accent(context, cardBg)
+        : AppColors.accent;
+    final border = mobile
+        ? SettingsPresentation.borderColor(context)
+        : AppColors.hairline;
+    final muted = mobile
+        ? SettingsPresentation.subtitleColor(context)
+        : AppColors.textSecondary;
     return GestureDetector(
       onTap: widget.onTap,
       child: SizedBox(
@@ -301,10 +363,10 @@ class _SplashCardState extends State<_SplashCard>
               width: 84,
               height: 84,
               decoration: BoxDecoration(
-                color: AppColors.bg,
+                color: mobile ? AppColors.defaultBg : cardBg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: sel ? AppColors.accent : AppColors.hairline,
+                  color: sel ? accent : border,
                   width: sel ? 2 : 1,
                 ),
               ),
@@ -333,7 +395,7 @@ class _SplashCardState extends State<_SplashCard>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
-                color: sel ? AppColors.accent : AppColors.textSecondary,
+                color: sel ? (mobile ? scheme.onSurface : accent) : muted,
                 fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -358,6 +420,20 @@ class _BannerStyleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = SettingsPresentation.useMobile(context);
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = mobile
+        ? SettingsPresentation.cardColor(context)
+        : AppColors.bg;
+    final accent = mobile
+        ? SettingsPresentation.accent(context, cardBg)
+        : AppColors.accent;
+    final border = mobile
+        ? SettingsPresentation.borderColor(context)
+        : AppColors.hairline;
+    final muted = mobile
+        ? SettingsPresentation.subtitleColor(context)
+        : AppColors.textSecondary;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -369,10 +445,10 @@ class _BannerStyleCard extends StatelessWidget {
               width: 84,
               height: 84,
               decoration: BoxDecoration(
-                color: AppColors.bg,
+                color: mobile ? AppColors.defaultBg : cardBg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected ? AppColors.accent : AppColors.hairline,
+                  color: selected ? accent : border,
                   width: selected ? 2 : 1,
                 ),
               ),
@@ -385,7 +461,7 @@ class _BannerStyleCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.caption.copyWith(
-                color: selected ? AppColors.accent : AppColors.textSecondary,
+                color: selected ? (mobile ? scheme.onSurface : accent) : muted,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -394,10 +470,7 @@ class _BannerStyleCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                fontSize: 9.5,
-                color: AppColors.textTertiary,
-              ),
+              style: AppText.caption.copyWith(fontSize: 9.5, color: muted),
             ),
           ],
         ),

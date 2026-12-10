@@ -169,6 +169,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Watching BLEACH: Thousand-Year Blood War'),
         250,
+        scrollable: find.byType(Scrollable).last,
       );
       final heading = find.text('Watching BLEACH: Thousand-Year Blood War');
       final episode = find.text('Episode 1 · The Blood Warfare');

@@ -1,3 +1,4 @@
+import '../settings/settings_page_sections.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -160,41 +161,54 @@ class _MangaTranslationAppearanceSheetState
               ),
             ),
             const SizedBox(height: 12),
-            _colorTile(
-              key: const ValueKey('manga-translation-appearance-text-color'),
-              title: l10n.textColour,
-              color: _textColor,
-              onTap: () => _pickColor(textColor: true),
-            ),
-            _colorTile(
-              key: const ValueKey(
-                'manga-translation-appearance-background-color',
+            SettingsAnchoredRow(
+              id: 'textColour',
+              child: _colorTile(
+                key: const ValueKey('manga-translation-appearance-text-color'),
+                title: l10n.textColour,
+                color: _textColor,
+                onTap: () => _pickColor(textColor: true),
               ),
-              title: l10n.mangaTranslationBackgroundColour,
-              color: _backgroundColor,
-              onTap: () => _pickColor(textColor: false),
             ),
-            _sliderRow(
-              key: const ValueKey('manga-translation-appearance-size'),
-              title: l10n.fontSize,
-              value: _fontSize,
-              min: 8,
-              max: 32,
-              divisions: 24,
-              format: (value) => '${value.round()} px',
-              onChanged: (value) => setState(() => _fontSize = value),
-              onChangeEnd: widget.prefs.setMangaTranslationFontSize,
+            SettingsAnchoredRow(
+              id: 'mangaTranslationBackgroundColour',
+              child: _colorTile(
+                key: const ValueKey(
+                  'manga-translation-appearance-background-color',
+                ),
+                title: l10n.mangaTranslationBackgroundColour,
+                color: _backgroundColor,
+                onTap: () => _pickColor(textColor: false),
+              ),
             ),
-            _sliderRow(
-              key: const ValueKey('manga-translation-appearance-opacity'),
-              title: l10n.mangaTranslationBackgroundOpacity,
-              value: _backgroundOpacity,
-              min: 0,
-              max: 1,
-              divisions: 20,
-              format: (value) => '${(value * 100).round()}%',
-              onChanged: (value) => setState(() => _backgroundOpacity = value),
-              onChangeEnd: widget.prefs.setMangaTranslationBackgroundOpacity,
+            SettingsAnchoredRow(
+              id: 'fontSize',
+              child: _sliderRow(
+                key: const ValueKey('manga-translation-appearance-size'),
+                title: l10n.fontSize,
+                value: _fontSize,
+                min: 8,
+                max: 32,
+                divisions: 24,
+                format: (value) => '${value.round()} px',
+                onChanged: (value) => setState(() => _fontSize = value),
+                onChangeEnd: widget.prefs.setMangaTranslationFontSize,
+              ),
+            ),
+            SettingsAnchoredRow(
+              id: 'mangaTranslationBackgroundOpacity',
+              child: _sliderRow(
+                key: const ValueKey('manga-translation-appearance-opacity'),
+                title: l10n.mangaTranslationBackgroundOpacity,
+                value: _backgroundOpacity,
+                min: 0,
+                max: 1,
+                divisions: 20,
+                format: (value) => '${(value * 100).round()}%',
+                onChanged: (value) =>
+                    setState(() => _backgroundOpacity = value),
+                onChangeEnd: widget.prefs.setMangaTranslationBackgroundOpacity,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
