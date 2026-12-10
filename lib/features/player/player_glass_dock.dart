@@ -312,7 +312,12 @@ class _GlassDockState extends State<_GlassDock>
                                           child: SingleChildScrollView(
                                             scrollDirection: Axis.horizontal,
                                             child: dock([
-                                              button(GlassSymbol.next, l10n.nextEpisode2, screen._onNextTap),
+                                              if (controller.episodes.length > 1)
+                                                button(
+                                                  GlassSymbol.next,
+                                                  l10n.nextEpisode2,
+                                                  controller.hasPlayableNext ? screen._onNextTap : null,
+                                                ),
                                               button(GlassSymbol.fit, _PlayerScreenState._fits[screen._fitIndex].$2, screen._cycleFit),
                                               button(GlassSymbol.cc, l10n.audioSubs,
                                                   () => screen._openAudioSubsSheet(focus: AudioSubsFocus.subtitles)),

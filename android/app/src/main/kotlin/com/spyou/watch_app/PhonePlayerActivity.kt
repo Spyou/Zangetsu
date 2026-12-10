@@ -174,6 +174,7 @@ class PhonePlayerActivity : Activity() {
     private var glassDrmSource = false
     private var glassEndsAt: TextView? = null
     private var glassEpisode: TextView? = null
+    private var glassNext: View? = null
     private val glassStrings by lazy {
         PhonePlayerIntent.headersFromArray(intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_GLASS_STRINGS))
     }
@@ -1199,7 +1200,13 @@ class PhonePlayerActivity : Activity() {
         next.alpha = if (hasNext) 1f else 0.4f
         prev.isFocusable = hasPrev
         next.isFocusable = hasNext
+        updateGlassNext()
         refreshWatchInfo()
+    }
+
+    /** Like the classic Next: only when there is a next episode. */
+    private fun updateGlassNext() {
+        glassNext?.visibility = if (!isMovie && currentIndex + 1 < episodeCount) View.VISIBLE else View.GONE
     }
 
     private fun controlSpec(key: String): Triple<Int, Int, () -> Unit>? = when (key) {
@@ -2075,6 +2082,7 @@ class PhonePlayerActivity : Activity() {
         glassHosts.clear()
         glassEpisode = null
         glassEndsAt = null
+        glassNext = null
         segmentFill.visibility = View.VISIBLE
         segmentButton.background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xC2000000.toInt())
@@ -2243,9 +2251,11 @@ class PhonePlayerActivity : Activity() {
             layoutParams = glassRowParams()
             setPaddingRelative(dp(6), 0, dp(6), 0)
         }
-        actions.addView(glassButton(R.drawable.phone_player_glass_next, getString(R.string.phone_player_desc_next)) {
+        glassNext = glassButton(R.drawable.phone_player_glass_next, getString(R.string.phone_player_desc_next)) {
             onNextTapped()
-        })
+        }
+        actions.addView(glassNext)
+        updateGlassNext()
         actions.addView(glassButton(R.drawable.phone_player_glass_fit, getString(R.string.phone_player_menu_display)) {
             cycleDisplayMode()
         })
