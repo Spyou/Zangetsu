@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -630,4 +631,54 @@ class _FloatingGlassPageAppBar extends StatelessWidget
       ),
     );
   }
+}
+
+/// Tracks scroll direction so a floating top bar can slide away on the way
+/// down and come back on the way up. Feed it from a [NotificationListener].
+class FloatingGlassScrollHide {
+  final ValueNotifier<bool> hidden = ValueNotifier<bool>(false);
+
+  /// Past this much scroll the bar may hide; near the top it always shows.
+  static const _topZone = 56.0;
+
+  void onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return;
+    final pixels = n.metrics.pixels;
+    if (pixels <= _topZone) {
+      hidden.value = false;
+    } else if (n is ScrollUpdateNotification) {
+      final d = n.scrollDelta ?? 0;
+      if (d > 3) {
+        hidden.value = true;
+      } else if (d < -3) {
+        hidden.value = false;
+      }
+    }
+  }
+
+  void dispose() => hidden.dispose();
+}
+
+/// Slides [child] up out of view while [hide] is true.
+class FloatingGlassHideOnScroll extends StatelessWidget {
+  const FloatingGlassHideOnScroll({
+    super.key,
+    required this.hide,
+    required this.child,
+  });
+
+  final ValueListenable<bool> hide;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: hide,
+    builder: (context, hidden, child) => AnimatedSlide(
+      offset: hidden ? const Offset(0, -1.4) : Offset.zero,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: IgnorePointer(ignoring: hidden, child: child),
+    ),
+    child: child,
+  );
 }

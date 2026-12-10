@@ -601,6 +601,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(searchButton, findsOneWidget);
 
+      // The bar slides away on the way down; a small drag up brings it back.
+      await tester.timedDrag(
+        find.byType(Scrollable).first,
+        const Offset(0, 80),
+        const Duration(milliseconds: 200),
+      );
+      await tester.pumpAndSettle();
+
       await tester.tap(searchButton);
       await tester.pumpAndSettle();
       expect(field, findsOneWidget);

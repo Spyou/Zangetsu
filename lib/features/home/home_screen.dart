@@ -188,6 +188,7 @@ class _HomeViewState extends State<_HomeView>
   final _myList = sl<MyListStore>();
   final _sourceCatalogueController = SourceCatalogueHomeController();
   final ValueNotifier<double> _headerScrollOffset = ValueNotifier<double>(0);
+  final FloatingGlassScrollHide _headerHide = FloatingGlassScrollHide();
   StreamSubscription<ContentMode>? _sourceCatalogueModeSubscription;
   late final ValueNotifier<bool> _sourceCatalogueSelection;
   // Per-mode pick, loaded in initState (needs the cubit) and reloaded on
@@ -340,6 +341,7 @@ class _HomeViewState extends State<_HomeView>
     HomeCataloguePrefs.revision.removeListener(_onCatalogueRevision);
     ThemeController.revision.removeListener(_onThemeRevision);
     _headerScrollOffset.dispose();
+    _headerHide.dispose();
     _heroTint.dispose();
     super.dispose();
   }
@@ -1619,6 +1621,9 @@ class _HomeViewState extends State<_HomeView>
                         };
                   return NotificationListener<ScrollNotification>(
                     onNotification: (notification) {
+                      if (notification.depth == 0) {
+                        _headerHide.onScroll(notification);
+                      }
                       if (notification.depth == 0 &&
                           notification.metrics.axis == Axis.vertical) {
                         final next = notification.metrics.pixels.clamp(
@@ -1807,48 +1812,53 @@ class _HomeViewState extends State<_HomeView>
               top: 0,
               left: 0,
               right: 0,
-              child: ValueListenableBuilder<double>(
-                valueListenable: _headerScrollOffset,
-                builder: (context, offset, _) => FloatingGlassTopScrim(
-                  scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: ValueListenableBuilder<double>(
-                valueListenable: _headerScrollOffset,
-                builder: (context, offset, _) {
-                  final progress = (offset / 48.0).clamp(0.0, 1.0);
-                  return FloatingGlassHeaderBar(
-                    scrollProgress: progress,
-                    leading: FloatingGlassCircleButton(
-                      tooltip: 'Zangetsu',
-                      scrollProgress: progress,
-                      onPressed: () => _openHomeCataloguePicker(),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'assets/icon/logo_mark.png',
-                          width: 31,
-                          height: 31,
-                          fit: BoxFit.contain,
-                        ),
+              child: FloatingGlassHideOnScroll(
+                hide: _headerHide.hidden,
+                child: Stack(
+                  children: [
+                    ValueListenableBuilder<double>(
+                      valueListenable: _headerScrollOffset,
+                      builder: (context, offset, _) => FloatingGlassTopScrim(
+                        scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
                       ),
                     ),
-                    actions: [
-                      HomeDownloadsAction(scrollProgress: progress),
-                      _notificationBell(context, scrollProgress: progress),
-                      HomeSearchAction(
-                        scrollProgress: progress,
-                        fixedSourceId: _sourceCatalogueSelected
-                            ? _sourceCatalogueSourceId
-                            : null,
-                      ),
-                    ],
-                  );
-                },
+                    ValueListenableBuilder<double>(
+                      valueListenable: _headerScrollOffset,
+                      builder: (context, offset, _) {
+                        final progress = (offset / 48.0).clamp(0.0, 1.0);
+                        return FloatingGlassHeaderBar(
+                          scrollProgress: progress,
+                          leading: FloatingGlassCircleButton(
+                            tooltip: 'Zangetsu',
+                            scrollProgress: progress,
+                            onPressed: () => _openHomeCataloguePicker(),
+                            child: ClipOval(
+                              child: Image.asset(
+                                'assets/icon/logo_mark.png',
+                                width: 31,
+                                height: 31,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            HomeDownloadsAction(scrollProgress: progress),
+                            _notificationBell(
+                              context,
+                              scrollProgress: progress,
+                            ),
+                            HomeSearchAction(
+                              scrollProgress: progress,
+                              fixedSourceId: _sourceCatalogueSelected
+                                  ? _sourceCatalogueSourceId
+                                  : null,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
