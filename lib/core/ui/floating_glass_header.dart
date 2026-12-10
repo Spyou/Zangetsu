@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../app_mode.dart';
-import '../tv/low_end_device.dart';
 import '../di/injector.dart';
 import '../theme/app_text.dart';
 import '../theme/theme_controller.dart';
 import 'liquid_nav_glass.dart';
 import 'nav_prefs.dart';
+import 'performance_prefs.dart';
 import 'settings_widgets.dart';
 
 bool get useMobileGlassHeader =>
@@ -38,9 +38,7 @@ FloatingGlassStyle resolveFloatingGlassStyle(
   final glassTint = navPrefs?.glassTint ?? NavPrefs.defaultGlassTint;
   final glassVisibility = navPrefs?.glassVisibility ?? 0.0;
   final glassQuality = navPrefs?.glassQuality ?? NavPrefs.defaultGlassQuality;
-  // Low-end phones: no backdrop blur and the cheapest glass pass.
-  final lowEnd = LowEndDevice.isLowEndPhone;
-  final glassBlurEnabled = !lowEnd && (navPrefs?.glassBlurEnabled ?? true);
+  final glassBlurEnabled = navPrefs?.glassBlurEnabled ?? true;
   // Keep the shader settings identical within each scroll state.
   final scrollTint = scrollProgress >= 0.5 ? 0.14 : 0.0;
   final effectiveVisibility = (glassVisibility + scrollTint).clamp(0.0, 1.0);
@@ -65,7 +63,7 @@ FloatingGlassStyle resolveFloatingGlassStyle(
       : Color.alphaBlend(accent.withValues(alpha: 0.06), baseGlass.glassColor);
   return FloatingGlassStyle(
     settings: baseGlass.copyWith(glassColor: tintedColor),
-    quality: lowEnd ? GlassQuality.minimal : glassQuality,
+    quality: glassQuality,
     isLight: isLight,
     foreground: scheme.onSurface,
     accent: accent,
@@ -74,7 +72,11 @@ FloatingGlassStyle resolveFloatingGlassStyle(
 
 Listenable _glassListenable() {
   final navPrefs = sl.isRegistered<NavPrefs>() ? sl<NavPrefs>() : null;
-  return Listenable.merge([?navPrefs, ThemeController.revision]);
+  return Listenable.merge([
+    ?navPrefs,
+    ThemeController.revision,
+    PerformancePrefs.revision,
+  ]);
 }
 
 class _GlassClusterScope extends InheritedWidget {
@@ -163,6 +165,30 @@ class FloatingGlassMotion extends StatelessWidget {
   );
 }
 
+/// Performance mode stand-in for a glass surface: flat, opaque, no blur, no
+/// shader. Same size and shape, so layouts don't move.
+Widget _flatSurface(
+  BuildContext context, {
+  required Widget child,
+  double? width,
+  double? height,
+  required double radius,
+  EdgeInsetsGeometry padding = EdgeInsets.zero,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    width: width,
+    height: height,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+    ),
+    child: Material(type: MaterialType.transparency, child: child),
+  );
+}
+
 /// Circular 44x44 Liquid Glass icon or widget button for floating top bars.
 class FloatingGlassCircleButton extends StatelessWidget {
   const FloatingGlassCircleButton({
@@ -199,6 +225,23 @@ class FloatingGlassCircleButton extends StatelessWidget {
       final fg = iconColor ?? style.foreground;
       final effectiveFg = onPressed == null ? fg.withValues(alpha: 0.42) : fg;
       final content = child ?? Icon(icon, size: iconSize, color: effectiveFg);
+      if (PerformancePrefs.enabled) {
+        Widget flat = _flatSurface(
+          context,
+          width: size,
+          height: size,
+          radius: size / 2,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: Center(child: content),
+          ),
+        );
+        if (tooltip != null && tooltip!.isNotEmpty) {
+          flat = Tooltip(message: tooltip!, child: flat);
+        }
+        return Semantics(button: true, label: tooltip, child: flat);
+      }
       // GlassButton gives the dock's jelly press + drag stretch.
       Widget button = GlassButton.custom(
         key: buttonKey,
@@ -317,6 +360,18 @@ class FloatingGlassActionGroup extends StatelessWidget {
           context,
           scrollProgress: scrollProgress,
         );
+        if (PerformancePrefs.enabled) {
+          return _GlassClusterScope(
+            scrollProgress: scrollProgress,
+            child: _flatSurface(
+              context,
+              height: height,
+              width: children.length == 1 ? height : null,
+              radius: height / 2,
+              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+            ),
+          );
+        }
         return _GlassClusterScope(
           scrollProgress: scrollProgress,
           child: GlassButton.custom(
@@ -368,6 +423,16 @@ class FloatingGlassPill extends StatelessWidget {
         scrollProgress: scrollProgress,
       );
       final radius = borderRadius ?? ((height ?? 44) / 2);
+      if (PerformancePrefs.enabled) {
+        return _flatSurface(
+          context,
+          width: width,
+          height: height,
+          radius: radius,
+          padding: padding,
+          child: child,
+        );
+      }
       return GlassContainer(
         useOwnLayer: true,
         width: width,

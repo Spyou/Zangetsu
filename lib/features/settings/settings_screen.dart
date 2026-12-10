@@ -1,3 +1,4 @@
+import '../../core/ui/performance_prefs.dart';
 import 'buffer_cache_screen.dart';
 import 'dart:async';
 import '../../core/theme/theme_controller.dart';
@@ -1383,6 +1384,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
       ),
+    _SettingsEntry(
+      mobileId: 'performanceMode',
+      section: SettingsSection.advanced,
+      icon: Icons.speed_rounded,
+      title: l10n.performanceMode,
+      subtitle: l10n.performanceModeSubtitle,
+      keywords: 'performance fast speed lag low end glass blur animation',
+      trailing: Switch.adaptive(
+        value: PerformancePrefs.enabled,
+        activeThumbColor: useMobileSettings ? null : AppColors.accent,
+        onChanged: (v) async {
+          // Turning it on changes a lot at once, so say what happens first.
+          if (v) {
+            final ok = await AppDialog.confirm(
+              context,
+              title: l10n.performanceModeDialogTitle,
+              message: l10n.performanceModeDialogBody,
+              confirmLabel: l10n.performanceModeTurnOn,
+            );
+            if (!ok) {
+              _refreshSettings();
+              return;
+            }
+          }
+          await PerformancePrefs.setEnabled(v);
+          _refreshSettings();
+        },
+      ),
+    ),
     _SettingsEntry(
       mobileId: 'privacy',
       section: SettingsSection.advanced,

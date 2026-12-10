@@ -519,6 +519,12 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
 
   /// A boolean row rendered as a [SwitchListTile.adaptive] styled to sit
   /// inside a [SettingsCard] alongside the [SettingsTile] picker rows.
+  /// Performance mode forces these to the cheap look, so the control is shown
+  /// but can't be changed until the mode is turned off.
+  Widget _lockedByPerformance(Widget child) => PerformancePrefs.enabled
+      ? Opacity(opacity: 0.45, child: AbsorbPointer(child: child))
+      : child;
+
   Widget _playerAppearancePicker({
     required String title,
     String? help,
@@ -1426,7 +1432,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'ambientPlayer',
-              child: _toggleRow(
+              child: _lockedByPerformance(
+_toggleRow(
                 icon: Icons.gradient_outlined,
                 title: context.l10n.ambientPlayer,
                 subtitle: context.l10n.ambientPlayerDescription,
@@ -1436,11 +1443,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   if (mounted) setState(() {});
                 },
               ),
+              ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'playerUiStyle',
-              child: PlayerUiStylePicker(
+              child: _lockedByPerformance(
+PlayerUiStylePicker(
                 title: context.l10n.playerUiStyle,
                 currentStyle: _prefs.playerUiStyle,
                 classicLabel: context.l10n.playerUiClassic,
@@ -1450,11 +1459,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   if (mounted) setState(() {});
                 },
               ),
+              ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'playerGlassBlur',
-              child: _playerAppearancePicker(
+              child: _lockedByPerformance(
+_playerAppearancePicker(
                 title: context.l10n.playerGlassBlur,
                 help: context.l10n.playerGlassBlurHelp,
                 value: _prefs.playerGlassBlur,
@@ -1465,11 +1476,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 },
                 save: _prefs.setPlayerGlassBlur,
               ),
+              ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'seekbarStyle',
-              child: SeekbarStylePicker(
+              child: _lockedByPerformance(
+SeekbarStylePicker(
                 title: context.l10n.seekbarStyle,
                 currentStyle: _prefs.seekbarStyle,
                 wavyLabel: context.l10n.seekbarStyleWavy,
@@ -1478,6 +1491,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   await _prefs.setSeekbarStyle(value);
                   if (mounted) setState(() {});
                 },
+              ),
               ),
             ),
           if (sl<AppMode>().isTv && !isAppleTv)

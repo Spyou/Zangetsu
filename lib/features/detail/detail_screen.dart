@@ -1,4 +1,5 @@
 // Adapted from PR #232 by Goutam Bohra (frmewtwo).
+import '../../core/ui/performance_prefs.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;

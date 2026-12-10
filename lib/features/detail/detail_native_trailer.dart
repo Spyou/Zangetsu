@@ -58,7 +58,8 @@ class _NativeHeroTrailerState extends State<_NativeHeroTrailer>
   @override
   void initState() {
     super.initState();
-    _paused = !sl<PlaybackPrefs>().autoplayTrailer;
+    _paused =
+        !sl<PlaybackPrefs>().autoplayTrailer || PerformancePrefs.enabled;
     _resolveAndOpen();
   }
 

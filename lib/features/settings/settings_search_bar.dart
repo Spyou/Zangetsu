@@ -4,9 +4,9 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/tv/low_end_device.dart';
 import '../../core/ui/liquid_nav_glass.dart';
 import '../../core/ui/nav_prefs.dart';
+import '../../core/ui/performance_prefs.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 import 'settings_scaffold.dart';
@@ -109,17 +109,15 @@ class SettingsSearchBar extends StatelessWidget {
               focusNode,
               controller,
               ?navPrefs,
+              PerformancePrefs.revision,
             ]),
             builder: (context, _) {
               final glassTint =
                   navPrefs?.glassTint ?? NavPrefs.defaultGlassTint;
               final glassVisibility = navPrefs?.glassVisibility ?? 0.0;
-              final lowEnd = LowEndDevice.isLowEndPhone;
-              final glassQuality = lowEnd
-                  ? GlassQuality.minimal
-                  : navPrefs?.glassQuality ?? NavPrefs.defaultGlassQuality;
-              final glassBlurEnabled =
-                  !lowEnd && (navPrefs?.glassBlurEnabled ?? true);
+              final glassQuality =
+                  navPrefs?.glassQuality ?? NavPrefs.defaultGlassQuality;
+              final glassBlurEnabled = navPrefs?.glassBlurEnabled ?? true;
               final baseGlass = liquidNavGlassSettings(
                 glassTint,
                 extraBlur: glassBlurEnabled,
@@ -156,65 +154,131 @@ class SettingsSearchBar extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     width: compact ? _height : fullWidth,
                     height: _height,
-                    child: GlassContainer(
-                      useOwnLayer: true,
-                      quality: glassQuality,
-                      settings: glass,
-                      height: _height,
-                      padding: EdgeInsets.zero,
-                      shape: const LiquidRoundedSuperellipse(
-                        borderRadius: _height / 2,
-                      ),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            IgnorePointer(
-                              ignoring: compact,
-                              child: AnimatedOpacity(
-                                duration: duration,
-                                opacity: compact ? 0 : 1,
-                                child: OverflowBox(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  minWidth: 0,
-                                  maxWidth: fullWidth,
-                                  child: SizedBox(
-                                    width: fullWidth,
-                                    height: _height,
-                                    child: _buildSearchField(
-                                      l10n,
-                                      direction,
-                                      scheme,
-                                      accent,
-                                    ),
-                                  ),
-                                ),
+                    child: PerformancePrefs.enabled
+                        ? Container(
+                            height: _height,
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(_height / 2),
+                              border: Border.all(
+                                color: scheme.onSurface.withValues(alpha: 0.08),
                               ),
                             ),
-                            if (compact)
-                              Semantics(
-                                button: true,
-                                label: l10n.settingsSearchHint,
-                                child: InkWell(
-                                  key: const ValueKey('settings-search-expand'),
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => _expandAndFocus(context),
-                                  child: SizedBox(
-                                    width: _height,
-                                    height: _height,
-                                    child: Icon(
-                                      Icons.search_rounded,
-                                      size: 22,
-                                      color: accent,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  IgnorePointer(
+                                    ignoring: compact,
+                                    child: AnimatedOpacity(
+                                      duration: duration,
+                                      opacity: compact ? 0 : 1,
+                                      child: OverflowBox(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        minWidth: 0,
+                                        maxWidth: fullWidth,
+                                        child: SizedBox(
+                                          width: fullWidth,
+                                          height: _height,
+                                          child: _buildSearchField(
+                                            l10n,
+                                            direction,
+                                            scheme,
+                                            accent,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                  if (compact)
+                                    Semantics(
+                                      button: true,
+                                      label: l10n.settingsSearchHint,
+                                      child: InkWell(
+                                        key: const ValueKey(
+                                          'settings-search-expand',
+                                        ),
+                                        customBorder: const CircleBorder(),
+                                        onTap: () => _expandAndFocus(context),
+                                        child: SizedBox(
+                                          width: _height,
+                                          height: _height,
+                                          child: Icon(
+                                            Icons.search_rounded,
+                                            size: 22,
+                                            color: accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
+                            ),
+                          )
+                        : GlassContainer(
+                            useOwnLayer: true,
+                            quality: glassQuality,
+                            settings: glass,
+                            height: _height,
+                            padding: EdgeInsets.zero,
+                            shape: const LiquidRoundedSuperellipse(
+                              borderRadius: _height / 2,
+                            ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  IgnorePointer(
+                                    ignoring: compact,
+                                    child: AnimatedOpacity(
+                                      duration: duration,
+                                      opacity: compact ? 0 : 1,
+                                      child: OverflowBox(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        minWidth: 0,
+                                        maxWidth: fullWidth,
+                                        child: SizedBox(
+                                          width: fullWidth,
+                                          height: _height,
+                                          child: _buildSearchField(
+                                            l10n,
+                                            direction,
+                                            scheme,
+                                            accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (compact)
+                                    Semantics(
+                                      button: true,
+                                      label: l10n.settingsSearchHint,
+                                      child: InkWell(
+                                        key: const ValueKey(
+                                          'settings-search-expand',
+                                        ),
+                                        customBorder: const CircleBorder(),
+                                        onTap: () => _expandAndFocus(context),
+                                        child: SizedBox(
+                                          width: _height,
+                                          height: _height,
+                                          child: Icon(
+                                            Icons.search_rounded,
+                                            size: 22,
+                                            color: accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                   );
                 },
               );

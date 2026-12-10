@@ -27,6 +27,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
     ('languages', ['titleLanguage', 'metadata', 'appLanguage']),
   ],
   SettingsPageId.privacy: [
+    ('settingsPerformance', ['performanceMode']),
     ('privacy', ['privacy']),
     ('settingsNetwork', ['dns', 'chooseLinkFirst']),
     ('backupAndRestore', ['backup']),
@@ -37,6 +38,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
 String _mobileSectionLabel(AppLocalizations l, String id) => switch (id) {
   'sources' => l.sources,
   'settingsNetwork' => l.settingsNetwork,
+  'settingsPerformance' => l.settingsPerformance,
   'sourceUpdates' => l.sourceUpdates,
   'downloads' => l.downloads,
   'storage' => l.storage,

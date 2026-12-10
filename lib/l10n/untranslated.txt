@@ -252,7 +252,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "de": [
@@ -622,7 +628,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "es": [
@@ -992,7 +1004,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "fr": [
@@ -1362,7 +1380,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "id": [
@@ -1618,7 +1642,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "it": [
@@ -1988,7 +2018,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "ja": [
@@ -2358,7 +2394,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "pt": [
@@ -2614,7 +2656,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "tr": [
@@ -2870,7 +2918,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "zh": [
@@ -3240,7 +3294,13 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ],
 
   "zh_TW": [
@@ -3610,6 +3670,12 @@
     "ttsDownloadingPercent",
     "cacheNextEpisodeEarly",
     "cacheNextEpisodeEarlyDescription",
-    "showNextEpisodePopupDescription"
+    "showNextEpisodePopupDescription",
+    "settingsPerformance",
+    "performanceMode",
+    "performanceModeSubtitle",
+    "performanceModeDialogTitle",
+    "performanceModeDialogBody",
+    "performanceModeTurnOn"
   ]
 }

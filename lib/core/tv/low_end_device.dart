@@ -18,13 +18,6 @@ class LowEndDevice {
     return kb != null && kb < 2 * 1024 * 1024;
   }
 
-  /// Phones jank on blurred glass well above the TV cut-off, so they get a
-  /// higher bar: under 4 GB of RAM.
-  static bool get isLowEndPhone {
-    final kb = memTotalKb;
-    return kb != null && kb < 4 * 1024 * 1024;
-  }
-
   static int? _kb;
   static bool _kbRead = false;
 

@@ -26,6 +26,7 @@ import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/ui/liquid_nav_glass.dart';
+import '../../core/ui/performance_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/ui_strings.dart';
 import '../../l10n/l10n.dart';
@@ -121,6 +122,10 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
+/// Performance mode forces the plain floating dock (no glass shader).
+NavBarStyle _effectiveNavStyleOf(NavPrefs prefs) =>
+    PerformancePrefs.enabled ? NavBarStyle.dock : prefs.style;
+
 class _RootShellState extends State<RootShell>
     with SingleTickerProviderStateMixin {
   /// The tab showing, by identity. Was an int index into a hardcoded five —
@@ -147,6 +152,7 @@ class _RootShellState extends State<RootShell>
   late final NavPrefs _navPrefs = sl.isRegistered<NavPrefs>()
       ? sl<NavPrefs>()
       : NavPrefs();
+  NavBarStyle get _effectiveNavStyle => _effectiveNavStyleOf(_navPrefs);
 
   /// Cached for the scroll callback: don't read local storage during scrolling.
   late bool _keepDockExpanded = _navPrefs.keepDockExpanded;
@@ -470,6 +476,7 @@ class _RootShellState extends State<RootShell>
               _selectedTab,
               dockHiddenBySection,
               HomeCataloguePrefs.revision,
+              PerformancePrefs.revision,
             ]),
             builder: (context, _) {
               // Slide the dock away only when a Settings section is open AND the
@@ -482,7 +489,7 @@ class _RootShellState extends State<RootShell>
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (modesEnabled && _navPrefs.style == NavBarStyle.dock)
+                  if (modesEnabled && _effectiveNavStyle == NavBarStyle.dock)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: BlocBuilder<ContentModeCubit, ContentMode>(
@@ -551,7 +558,7 @@ class _RootShellState extends State<RootShell>
                           valueListenable: dockCollapsedByScroll,
                           builder: (context, collapsed, child) {
                             final tabs = _visibleTabs();
-                            if (_navPrefs.style == NavBarStyle.liquid) {
+                            if (_effectiveNavStyle == NavBarStyle.liquid) {
                               return _LiquidNavDock(
                                 tabs: tabs,
                                 active: _tab,
