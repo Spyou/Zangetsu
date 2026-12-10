@@ -2022,12 +2022,23 @@ class PhonePlayerActivity : Activity() {
             timeText.setTextColor(android.graphics.Color.WHITE)
             timeText.text = timeLabel(player?.currentPosition ?: 0L, (player?.duration ?: 0L).coerceAtLeast(0L))
         }
+        if (!glassHudActive) styleGlassPortraitCard(glassStyle && mini)
         if (::parentalGuide.isInitialized) {
             applyGuideMargins()
             syncGuidePlacement(animate = false)
         }
         if (::nextUpCard.isInitialized) updateNextUpPlacement(animate = false)
         syncGlassHud()
+    }
+
+    /** Portrait card: same glass look on the buttons that stay, no layout change. */
+    private fun styleGlassPortraitCard(glass: Boolean) {
+        val disc = { if (glass) GlassPillDrawable() else getDrawable(R.drawable.phone_player_transport_disc) }
+        for (view in listOf<View>(btnPlay, controls.findViewById(R.id.btn_previous), controls.findViewById(R.id.btn_next))) {
+            view.background = disc()
+        }
+        if (glass) controls.findViewById<View>(R.id.btn_back).background = GlassPillDrawable()
+        controls.findViewById<View>(R.id.watch_expand)?.background = if (glass) GlassPillDrawable() else null
     }
 
     private fun shouldUseGlassHud() = glassStyle && glassHudReady && !watchPage &&
