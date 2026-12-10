@@ -1,3 +1,6 @@
+import '../settings/settings_scaffold.dart';
+import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/settings_search_target.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -603,26 +606,28 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
             ],
           )
         : await showDialog<_RecoveryAction>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: const Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Later'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, _RecoveryAction.dismiss),
-            child: const Text('Don’t ask again'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, _RecoveryAction.restore),
-            child: const Text('Restore to cloud'),
-          ),
-        ],
-      ),
-    );
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(title),
+              content: const Text(body),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Later'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(context, _RecoveryAction.dismiss),
+                  child: const Text('Don’t ask again'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(context, _RecoveryAction.restore),
+                  child: const Text('Restore to cloud'),
+                ),
+              ],
+            ),
+          );
     if (!mounted || _profiles.ownerKey != owner || action == null) return;
     if (action == _RecoveryAction.dismiss) {
       await _profiles.dismissRecovery(profile.id, owner: owner);
@@ -692,9 +697,12 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        'Profiles',
-        onBack: widget.selectionOnly ? _closeProfileManager : null,
+      appBar: floatingGlassPageAppBar(
+        settingsAppBar(
+          'Profiles',
+          onBack: widget.selectionOnly ? _closeProfileManager : null,
+        ),
+        keepBottom: false,
       ),
       body: ValueListenableBuilder<int>(
         valueListenable: _profiles.revision,
@@ -774,9 +782,9 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
     );
   }
 
-  Widget _buildSettingsManager(VoidCallback onSwitch) => Scaffold(
+  Widget _buildSettingsManager(VoidCallback onSwitch) => SettingsScaffold(
     backgroundColor: AppColors.bg,
-    appBar: settingsAppBar('Profiles'),
+    title: useMobileSettings ? context.l10n.settingsProfiles : 'Profiles',
     body: ValueListenableBuilder<int>(
       valueListenable: _profiles.revision,
       builder: (context, _, _) {
@@ -786,7 +794,7 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
         );
         final count = _profiles.profiles.length;
         final canAdd = count < ViewerProfileStore.maxProfiles;
-        return ListView(
+        return SettingsSearchList(
           padding: const EdgeInsets.only(top: 12, bottom: 36),
           children: [
             _settingsProfileHeader(active, onSwitch),
@@ -801,27 +809,36 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
               otherProfiles.isEmpty ? 'Manage profiles' : 'Other profiles',
             ),
             SettingsCard(
-              radius: 26,
+              radius: useMobileSettings ? 22 : 26,
               children: [
                 for (final profile in otherProfiles)
                   SettingsTile(
                     icon: viewerProfileAvatarIcon(profile.avatar),
-                    leading: _settingsAvatar(profile, 34),
+                    leading: useMobileSettings
+                        ? _settingsSquircleAvatar(profile)
+                        : _settingsAvatar(profile, 34),
                     title: profile.name,
                     subtitle: profile.isKids ? 'Kids profile' : null,
                     onTap: () => _edit(profile),
                     trailing: Tooltip(
                       message: 'Edit ${profile.name}',
-                      child: const Icon(
-                        Icons.edit_outlined,
-                        size: 20,
-                        color: AppColors.textSecondary,
+                      child: Builder(
+                        builder: (ctx) => Icon(
+                          Icons.edit_outlined,
+                          size: 20,
+                          color: SettingsPresentation.useMobile(ctx)
+                              ? SettingsPresentation.chevronColor(ctx)
+                              : AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
                 SettingsTile(
                   icon: Icons.person_add_alt_1_outlined,
-                  title: 'Add profile',
+                  searchId: 'profileAdd',
+                  title: useMobileSettings
+                      ? context.l10n.settingsAddProfile
+                      : 'Add profile',
                   subtitle: canAdd ? null : 'Maximum profiles reached',
                   onTap: canAdd
                       ? () => _edit(null, defaultAvatarForNewProfile(count))
@@ -829,20 +846,25 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SettingsTile(
-                icon: Icons.power_settings_new_rounded,
-                title: 'Ask on launch',
-                subtitle: 'Show the profile picker when the app opens.',
-                subtitleMaxLines: 2,
-                trailing: Switch.adaptive(
-                  value: _profiles.askOnLaunch,
-                  onChanged: (_) => _toggleAskOnLaunch(),
+            const SizedBox(height: 12),
+            SettingsCard(
+              radius: useMobileSettings ? 22 : 26,
+              children: [
+                SettingsTile(
+                  icon: Icons.power_settings_new_rounded,
+                  searchId: 'profileAskOnLaunch',
+                  title: useMobileSettings
+                      ? context.l10n.settingsProfileAskOnLaunch
+                      : 'Ask on launch',
+                  subtitle: 'Show the profile picker when the app opens.',
+                  subtitleMaxLines: 2,
+                  trailing: Switch.adaptive(
+                    value: _profiles.askOnLaunch,
+                    onChanged: (_) => _toggleAskOnLaunch(),
+                  ),
+                  onTap: _toggleAskOnLaunch,
                 ),
-                onTap: _toggleAskOnLaunch,
-              ),
+              ],
             ),
           ],
         );
@@ -851,58 +873,112 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
   );
 
   Widget _settingsProfileHeader(ViewerProfile profile, VoidCallback onSwitch) {
-    return Card.filled(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      color: AppColors.surface2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return Builder(
+      builder: (ctx) {
+        final mobile = SettingsPresentation.useMobile(ctx);
+        final cardBg = mobile
+            ? SettingsPresentation.cardColor(ctx)
+            : AppColors.surface2;
+        final onSurface = mobile
+            ? Theme.of(ctx).colorScheme.onSurface
+            : AppColors.textPrimary;
+        final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+        final secondary = mobile
+            ? SettingsPresentation.subtitleColor(ctx)
+            : AppColors.textSecondary;
+        return Card.filled(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          color: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(mobile ? 22 : 28),
+            side: mobile
+                ? BorderSide(color: SettingsPresentation.borderColor(ctx))
+                : BorderSide.none,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _settingsAvatar(profile, 56),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(profile.name, style: AppText.title),
-                      const SizedBox(height: 3),
-                      Text(
-                        profile.isKids
-                            ? 'Current profile · Kids profile'
-                            : 'Current profile',
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                Row(
+                  children: [
+                    _settingsAvatar(profile, 56),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile.name,
+                            style: AppText.title.copyWith(color: onSurface),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            profile.isKids
+                                ? 'Current profile · Kids profile'
+                                : 'Current profile',
+                            style: AppText.caption.copyWith(color: secondary),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    FilledButton.tonalIcon(
+                      autofocus: isTv,
+                      onPressed: onSwitch,
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: const Text('Switch profile'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _edit(profile),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                      label: SettingsSearchTarget.reveal(
+                        context,
+                        '',
+                        (_) => Text(
+                          useMobileSettings
+                              ? context.l10n.settingsEditProfile
+                              : 'Edit profile',
+                        ),
+                        id: 'profileEdit',
+                        onlyById: true,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 2,
-              children: [
-                FilledButton.tonalIcon(
-                  autofocus: sl.isRegistered<AppMode>() && sl<AppMode>().isTv,
-                  onPressed: onSwitch,
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text('Switch profile'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _edit(profile),
-                  icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('Edit profile'),
-                ),
-              ],
-            ),
-          ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _settingsSquircleAvatar(ViewerProfile profile) {
+    final radius = BorderRadius.circular(12);
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: viewerProfileAvatarColor(profile.avatar),
+        borderRadius: radius,
+      ),
+      child: ProfileAvatarFace(
+        profile: profile,
+        photoUrl: profilePhotoForFace(
+          profile: profile,
+          accountPhotoUrl: _accountPhoto(),
         ),
+        iconSize: 22,
+        photoDiameter: 40,
+        photoBorderRadius: radius,
       ),
     );
   }

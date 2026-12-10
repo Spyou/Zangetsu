@@ -6185,6 +6185,187 @@ class AppLocalizationsId extends AppLocalizations {
   String get seekbarStyleNormal => 'Normal';
 
   @override
+  String get settingsAccountConnectivity => 'Akun & konektivitas';
+
+  @override
+  String get settingsContentMedia => 'Konten & media';
+
+  @override
+  String get settingsPlaybackPlayer => 'Pemutaran & pemutar';
+
+  @override
+  String get settingsPersonalisation => 'Personalisasi';
+
+  @override
+  String get settingsGeneral => 'Umum';
+
+  @override
+  String get settingsProfiles => 'Profil';
+
+  @override
+  String get settingsAccountName => 'Akun Zangetsu';
+
+  @override
+  String get settingsConnectedServices => 'Layanan terhubung';
+
+  @override
+  String get settingsTvRemote => 'Remote TV';
+
+  @override
+  String get settingsPlayerAppearance => 'Tampilan pemutar';
+
+  @override
+  String get settingsGesturesControls => 'Gestur & kontrol';
+
+  @override
+  String get settingsPlayerEngine => 'Mesin pemutar';
+
+  @override
+  String get settingsMangaReader => 'Pembaca manga';
+
+  @override
+  String get settingsNovelReader => 'Pembaca novel';
+
+  @override
+  String get settingsAppearance => 'Tampilan';
+
+  @override
+  String get settingsPosterAppearance => 'Tampilan poster';
+
+  @override
+  String get settingsPrivacyAdvanced => 'Privasi & lanjutan';
+
+  @override
+  String get settingsAutoSkip => 'Lewati otomatis';
+
+  @override
+  String get settingsEpisodeTransitions => 'Transisi episode';
+
+  @override
+  String get settingsContentWarnings => 'Peringatan konten';
+
+  @override
+  String get settingsNetwork => 'Jaringan';
+
+  @override
+  String get settingsDiagnostics => 'Diagnostik';
+
+  @override
+  String get settingsSourcePriority => 'Prioritas sumber';
+
+  @override
+  String get settingsAppFace => 'Ikon, layar pembuka & banner';
+
+  @override
+  String get settingsBackgroundColour => 'Warna latar';
+
+  @override
+  String get settingsAdaptiveColour => 'Warna adaptif';
+
+  @override
+  String get settingsTitleArtwork => 'Logo judul';
+
+  @override
+  String get settingsAppFont => 'Font aplikasi';
+
+  @override
+  String get settingsReverseEpisodes => 'Episode terbaru dahulu';
+
+  @override
+  String get settingsManageDownloads => 'Kelola unduhan';
+
+  @override
+  String get settingsManageSources => 'Kelola sumber';
+
+  @override
+  String get settingsSignInToSync => 'Masuk untuk menyinkronkan';
+
+  @override
+  String get settingsProfileCurrent => 'Profil saat ini';
+
+  @override
+  String get settingsSearchKeywords => 'preferensi opsi pengaturan';
+
+  @override
+  String get settingsPreview => 'Pratinjau';
+
+  @override
+  String get settingsPosterShape => 'Bentuk poster';
+
+  @override
+  String get settingsPortraitSize => 'Ukuran kartu potret';
+
+  @override
+  String get settingsLandscapeSize => 'Ukuran kartu lanskap';
+
+  @override
+  String get settingsTitlePlacement => 'Posisi judul';
+
+  @override
+  String get settingsInsideImage => 'Di dalam gambar';
+
+  @override
+  String get settingsBelowImage => 'Di bawah gambar';
+
+  @override
+  String get settingsPosterLabels => 'Label poster';
+
+  @override
+  String get settingsPosterAudioLabel => 'Label subtitel dan sulih suara';
+
+  @override
+  String get settingsPosterAdultLabel => 'Rating 18+';
+
+  @override
+  String get settingsPosterProgress => 'Progres menonton';
+
+  @override
+  String get settingsHomeBanner => 'Banner Beranda';
+
+  @override
+  String get settingsNavigationStyle => 'Gaya navigasi';
+
+  @override
+  String get settingsGlassQuality => 'Kualitas efek kaca';
+
+  @override
+  String get settingsGlassBlur => 'Kaburkan latar';
+
+  @override
+  String get settingsNavVisibility => 'Opasitas bilah navigasi';
+
+  @override
+  String get settingsGlassTint => 'Warna kaca';
+
+  @override
+  String get settingsSourceLimit => 'Sumber yang akan dicoba';
+
+  @override
+  String get settingsUnpinSources => 'Lepas sematan semua sumber';
+
+  @override
+  String get settingsWatchTracking => 'Pelacakan tontonan';
+
+  @override
+  String get settingsContentWarningsDescription =>
+      'Tampilkan peringatan konten yang tersedia saat film atau episode dimulai.';
+
+  @override
+  String get settingsCreateBackup => 'Buat cadangan';
+
+  @override
+  String get settingsRestoreBackup => 'Pulihkan cadangan';
+
+  @override
+  String get settingsProfileAskOnLaunch => 'Tanya saat dibuka';
+
+  @override
+  String get settingsAddProfile => 'Tambah profil';
+
+  @override
+  String get settingsEditProfile => 'Edit profil';
+
+  @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';
 
   @override

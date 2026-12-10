@@ -1,3 +1,6 @@
+import '../../core/ui/settings_search_target.dart';
+import 'settings_controls.dart';
+import 'settings_scaffold.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
@@ -48,43 +51,13 @@ class _TapZonesScreenState extends State<TapZonesScreen> {
   }
 
   Future<void> _assign(int index, TapZoneLayout layout) async {
-    final picked = await showModalBottomSheet<ReaderAction>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 8),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.textTertiary.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            for (final a in _actions)
-              ListTile(
-                title: Text(
-                  a.label,
-                  style: AppText.body.copyWith(
-                    color: a == layout.zones[index].action
-                        ? AppColors.accent
-                        : AppColors.textPrimary,
-                  ),
-                ),
-                trailing: a == layout.zones[index].action
-                    ? Icon(Icons.check_rounded, color: AppColors.accent)
-                    : null,
-                onTap: () => Navigator.pop(ctx, a),
-              ),
-          ],
-        ),
-      ),
+    final picked = await showSettingsOptionSheet<ReaderAction>(
+      context,
+      title: context.l10n.tapAZoneToChangeIt,
+      options: [
+        for (final a in _actions) SettingsSheetOption(value: a, title: a.label),
+      ],
+      current: layout.zones[index].action,
     );
     if (picked == null) return;
     await _prefs.setTapZones(layout.withZoneAction(index, picked));
@@ -103,24 +76,26 @@ class _TapZonesScreenState extends State<TapZonesScreen> {
   @override
   Widget build(BuildContext context) {
     final layout = _prefs.tapZones(_layoutId);
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        context.l10n.tapZones,
-        actions: [
-          TextButton(
-            onPressed: _reset,
-            child: Text(
-              context.l10n.reset,
-              style: AppText.button.copyWith(color: AppColors.accent),
-            ),
+      title: context.l10n.tapZones,
+      actions: [
+        TextButton(
+          onPressed: _reset,
+          child: Text(
+            context.l10n.reset,
+            style: AppText.button.copyWith(color: AppColors.accent),
           ),
-        ],
-      ),
-      body: ListView(
+        ),
+      ],
+      body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 4, bottom: 28),
         children: [
-          SettingsSectionLabel(context.l10n.modeLabel, first: true),
+          SettingsSectionLabel(
+            context.l10n.modeLabel,
+            first: true,
+            searchId: 'modeLabel',
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -138,7 +113,10 @@ class _TapZonesScreenState extends State<TapZonesScreen> {
               ],
             ),
           ),
-          SettingsSectionLabel(context.l10n.tapAZoneToChangeIt),
+          SettingsSectionLabel(
+            context.l10n.tapAZoneToChangeIt,
+            searchId: 'tapATap',
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AspectRatio(
@@ -151,13 +129,17 @@ class _TapZonesScreenState extends State<TapZonesScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              _layoutId == TapZoneLayout.webtoon
-                  ? context.l10n.usedInVerticalMode
-                  : context.l10n.usedWhenPagesTurn,
-              style: AppText.caption,
+          Builder(
+            builder: (ctx) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                _layoutId == TapZoneLayout.webtoon
+                    ? context.l10n.usedInVerticalMode
+                    : context.l10n.usedWhenPagesTurn,
+                style: AppText.caption.copyWith(
+                  color: SettingsPresentation.subtitleColor(ctx),
+                ),
+              ),
             ),
           ),
         ],
@@ -178,26 +160,40 @@ class _ModeChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? AppColors.accent : AppColors.surface,
-    borderRadius: BorderRadius.circular(10),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(
-          child: Text(
-            label,
-            style: AppText.body.copyWith(
-              color: selected ? Colors.white : AppColors.textSecondary,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+  Widget build(BuildContext context) {
+    final cardBg = SettingsPresentation.cardColor(context);
+    final accent = SettingsPresentation.accent(context, cardBg);
+    final onAccent = accent.computeLuminance() > 0.179
+        ? Colors.black
+        : Colors.white;
+    return Material(
+      color: selected ? accent : cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected ? accent : SettingsPresentation.borderColor(context),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Center(
+            child: Text(
+              label,
+              style: AppText.body.copyWith(
+                color: selected
+                    ? onAccent
+                    : SettingsPresentation.subtitleColor(context),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The zones drawn to scale, each tappable where it actually sits.
@@ -212,24 +208,27 @@ class _ZoneMap extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) => DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surface2),
+          color: SettingsPresentation.cardColor(context),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: SettingsPresentation.borderColor(context)),
         ),
-        child: Stack(
-          children: [
-            for (var i = 0; i < layout.zones.length; i++)
-              Positioned(
-                left: layout.zones[i].bounds.left * c.maxWidth,
-                top: layout.zones[i].bounds.top * c.maxHeight,
-                width: layout.zones[i].bounds.width * c.maxWidth,
-                height: layout.zones[i].bounds.height * c.maxHeight,
-                child: _ZoneCell(
-                  action: layout.zones[i].action,
-                  onTap: () => onTapZone(i),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Stack(
+            children: [
+              for (var i = 0; i < layout.zones.length; i++)
+                Positioned(
+                  left: layout.zones[i].bounds.left * (c.maxWidth - 12),
+                  top: layout.zones[i].bounds.top * (c.maxHeight - 12),
+                  width: layout.zones[i].bounds.width * (c.maxWidth - 12),
+                  height: layout.zones[i].bounds.height * (c.maxHeight - 12),
+                  child: _ZoneCell(
+                    action: layout.zones[i].action,
+                    onTap: () => onTapZone(i),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -256,13 +255,17 @@ class _ZoneCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dead = action == ReaderAction.none;
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = SettingsPresentation.cardColor(context);
+    final accent = SettingsPresentation.accent(context, cardBg);
+    final muted = SettingsPresentation.subtitleColor(context);
     return Padding(
       padding: const EdgeInsets.all(3),
       child: Material(
         color: dead
-            ? AppColors.surface2.withValues(alpha: 0.4)
-            : AppColors.accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(9),
+            ? SettingsPresentation.iconBadgeFill(context)
+            : accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -270,11 +273,7 @@ class _ZoneCell extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  _icon,
-                  color: dead ? AppColors.textTertiary : AppColors.accent,
-                  size: 26,
-                ),
+                Icon(_icon, color: dead ? muted : accent, size: 26),
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -282,9 +281,7 @@ class _ZoneCell extends StatelessWidget {
                     action.label,
                     textAlign: TextAlign.center,
                     style: AppText.caption.copyWith(
-                      color: dead
-                          ? AppColors.textTertiary
-                          : AppColors.textPrimary,
+                      color: dead ? muted : scheme.onSurface,
                     ),
                   ),
                 ),

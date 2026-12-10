@@ -33,23 +33,27 @@ class StorageSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.storage),
+      title: context.l10n.storage,
       body: SettingsSearchList(
         clipBehavior: sl<AppMode>().isTv ? Clip.none : Clip.hardEdge,
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: 8, bottom: 28),
         children: [
+          if (useMobileSettings)
+            SettingsSectionLabel(context.l10n.sectionCache, first: true),
           SettingsCard(
             children: [
               SettingsTile(
                 autofocus: true,
                 icon: Icons.image_outlined,
+                searchId: 'clearImageCache',
                 title: context.l10n.clearImageCache,
                 onTap: () => _clearImageCache(context),
               ),
               SettingsTile(
                 icon: Icons.cleaning_services_outlined,
+                searchId: 'clearProviderCache',
                 title: context.l10n.clearProviderCache,
                 subtitle: context.l10n.cachedSourceJsFiles,
                 onTap: () => _clearProviderCache(context),

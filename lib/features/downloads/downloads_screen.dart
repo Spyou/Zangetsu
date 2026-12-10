@@ -26,6 +26,7 @@ import '../../core/ui/states.dart';
 import '../../core/ui/poster_card.dart' show posterGridColumns;
 import '../../l10n/l10n.dart';
 import '../settings/download_location_screen.dart';
+import '../settings/download_settings_screen.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
 import '../player/tv_playback_launch.dart';
@@ -232,121 +233,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     );
   }
 
-  /// Bottom sheet with the CloudStream-style download concurrency sliders.
-  /// Applies to the NEXT downloads started (running HLS jobs aren't retimed).
   void _openDownloadSettings() {
-    final l10n = context.l10n;
-    final prefs = sl<DownloadPrefs>();
-    // Hold the live drag value in local state so the sliders move smoothly —
-    // each tick isn't an async Hive write/read round-trip. Persist + apply on
-    // release (onCommit).
-    int parallel = prefs.parallelDownloads;
-    int connections = prefs.connectionsPerDownload;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          Widget slider({
-            required String title,
-            required String subtitle,
-            required int value,
-            required int min,
-            required int max,
-            required ValueChanged<int> onChanged,
-            ValueChanged<int>? onCommit,
-          }) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(title, style: AppText.headline)),
-                      Text(
-                        '$value',
-                        style: AppText.headline.copyWith(
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: Text(subtitle, style: AppText.caption),
-                ),
-                Slider(
-                  value: value.toDouble(),
-                  min: min.toDouble(),
-                  max: max.toDouble(),
-                  divisions: max - min,
-                  activeColor: AppColors.accent,
-                  label: '$value',
-                  onChanged: (v) => setSheet(() => onChanged(v.round())),
-                  onChangeEnd: onCommit == null
-                      ? null
-                      : (v) => onCommit(v.round()),
-                ),
-              ],
-            );
-          }
-
-          return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 4),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textTertiary.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(l10n.downloadSettings, style: AppText.title),
-                  ),
-                ),
-                slider(
-                  title: l10n.parallelDownloads,
-                  subtitle: l10n.parallelDownloadsSubtitle,
-                  value: parallel,
-                  min: DownloadPrefs.parallelMin,
-                  max: DownloadPrefs.parallelMax,
-                  onChanged: (n) => parallel = n,
-                  // On release: persist + apply live to both paths (MP4 queue +
-                  // HLS service). Raising it starts queued episodes immediately;
-                  // lowering it just stops new ones spawning.
-                  onCommit: (n) {
-                    prefs.setParallelDownloads(n);
-                    sl<DownloadManager>().setParallel(n);
-                  },
-                ),
-                const SizedBox(height: 8),
-                slider(
-                  title: l10n.connectionsPerDownload,
-                  subtitle: l10n.connectionsPerDownloadSubtitle,
-                  value: connections,
-                  min: DownloadPrefs.connectionsMin,
-                  max: DownloadPrefs.connectionsMax,
-                  onChanged: (n) => connections = n,
-                  onCommit: (n) => prefs.setConnectionsPerDownload(n),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          );
-        },
-      ),
+      builder: (_) => const DownloadSettingsScreen(asSheet: true),
     );
   }
 
@@ -1429,10 +1321,7 @@ class _ThumbDuration extends StatelessWidget {
                 borderRadius: BorderRadius.circular(5),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 child: Text(
                   _clock(total),
                   style: const TextStyle(

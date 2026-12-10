@@ -1,5 +1,5 @@
+import 'settings_scaffold.dart';
 import 'package:flutter/material.dart';
-import '../../core/ui/settings_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_config.dart';
@@ -8,6 +8,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_focusable.dart';
+import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 
 /// Support / Donate screen — a short message and one way to tip: Buy Me a
@@ -28,9 +29,14 @@ class DonateScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final mobile = useMobileSettings;
+    final scheme = Theme.of(context).colorScheme;
+    final accent = mobile
+        ? SettingsPresentation.accent(context, scheme.surface)
+        : AppColors.accent;
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.supportTitle),
+      title: context.l10n.supportTitle,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
         children: [
@@ -39,29 +45,33 @@ class DonateScreen extends StatelessWidget {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: AppColors.accentSoft,
+                color: accent.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(24),
               ),
               alignment: Alignment.center,
-              child: Icon(
-                Icons.favorite_rounded,
-                color: AppColors.accent,
-                size: 40,
-              ),
+              child: Icon(Icons.favorite_rounded, color: accent, size: 40),
             ),
           ),
           const SizedBox(height: 22),
           Center(
             child: Text(
               context.l10n.enjoyingApp(kAppName),
-              style: AppText.largeTitle.copyWith(fontSize: 23),
+              style: AppText.largeTitle.copyWith(
+                fontSize: 23,
+                color: mobile ? scheme.onSurface : AppColors.textPrimary,
+              ),
               textAlign: TextAlign.center,
             ),
           ),
           const SizedBox(height: 12),
           Text(
             context.l10n.donateBlurb(kAppName),
-            style: AppText.body.copyWith(height: 1.5),
+            style: AppText.body.copyWith(
+              height: 1.5,
+              color: mobile
+                  ? SettingsPresentation.subtitleColor(context)
+                  : AppColors.textSecondary,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 28),
@@ -120,7 +130,7 @@ class _DonateButton extends StatelessWidget {
               label,
               style: TextStyle(
                 fontFamily: AppText.fontFamily,
-          fontFamilyFallback: AppText.fontFamilyFallback,
+                fontFamilyFallback: AppText.fontFamilyFallback,
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
                 letterSpacing: -0.2,

@@ -1,3 +1,4 @@
+import '../../core/ui/settings_search_target.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -542,138 +543,170 @@ class _MangaPageTranslationSettingsSheetState
                   Text(l10n.mangaPageTranslationTitle, style: AppText.headline),
                   const SizedBox(height: 12),
                   readerSheetGroup([
-                    KeyedSubtree(
-                      key: const ValueKey('manga-translation-source'),
-                      child: readerSheetRow(
-                        icon: Icons.translate_rounded,
-                        label: l10n.mangaTranslationSourceLanguage,
-                        trailing: _languageLabel(_selectedSource, l10n),
-                        onTap: _isTranslating
-                            ? null
-                            : () => _openLanguagePicker(source: true),
+                    SettingsSearchTarget.reveal(
+                      context,
+                      '',
+                      (_) => KeyedSubtree(
+                        key: const ValueKey('manga-translation-source'),
+                        child: readerSheetRow(
+                          icon: Icons.translate_rounded,
+                          label: l10n.mangaTranslationSourceLanguage,
+                          trailing: _languageLabel(_selectedSource, l10n),
+                          onTap: _isTranslating
+                              ? null
+                              : () => _openLanguagePicker(source: true),
+                        ),
                       ),
+                      id: 'mangaTranslationSourceLanguage',
+                      onlyById: true,
                     ),
-                    KeyedSubtree(
-                      key: const ValueKey('manga-translation-target'),
-                      child: readerSheetRow(
-                        icon: Icons.g_translate_rounded,
-                        label: l10n.mangaTranslationTargetLanguage,
-                        trailing: _languageLabel(_selectedTarget, l10n),
-                        onTap: _isTranslating || _availableTargets.isEmpty
-                            ? null
-                            : () => _openLanguagePicker(source: false),
+                    SettingsSearchTarget.reveal(
+                      context,
+                      '',
+                      (_) => KeyedSubtree(
+                        key: const ValueKey('manga-translation-target'),
+                        child: readerSheetRow(
+                          icon: Icons.g_translate_rounded,
+                          label: l10n.mangaTranslationTargetLanguage,
+                          trailing: _languageLabel(_selectedTarget, l10n),
+                          onTap: _isTranslating || _availableTargets.isEmpty
+                              ? null
+                              : () => _openLanguagePicker(source: false),
+                        ),
                       ),
+                      id: 'mangaTranslationTargetLanguage',
+                      onlyById: true,
                     ),
                   ]),
                   if (_offlineAvailable) ...[
                     const SizedBox(height: 12),
                     readerSheetGroup([
-                      readerSheetRow(
-                        icon: Icons.hub_rounded,
-                        label: l10n.mangaTranslationEngine,
-                        child: ReaderSegmentedControl(
-                          options: [
-                            (
-                              value: MangaTranslationEngine.online.name,
-                              label: l10n.mangaTranslationOnline,
+                      SettingsSearchTarget.reveal(
+                        context,
+                        '',
+                        (_) => readerSheetRow(
+                          icon: Icons.hub_rounded,
+                          label: l10n.mangaTranslationEngine,
+                          child: ReaderSegmentedControl(
+                            options: [
+                              (
+                                value: MangaTranslationEngine.online.name,
+                                label: l10n.mangaTranslationOnline,
+                              ),
+                              (
+                                value: MangaTranslationEngine.offline.name,
+                                label: l10n.mangaTranslationOffline,
+                              ),
+                            ],
+                            selected: _engine.name,
+                            enabled: !_isTranslating,
+                            onSelect: (value) => _setEngine(
+                              value == MangaTranslationEngine.offline.name
+                                  ? MangaTranslationEngine.offline
+                                  : MangaTranslationEngine.online,
                             ),
-                            (
-                              value: MangaTranslationEngine.offline.name,
-                              label: l10n.mangaTranslationOffline,
-                            ),
-                          ],
-                          selected: _engine.name,
-                          enabled: !_isTranslating,
-                          onSelect: (value) => _setEngine(
-                            value == MangaTranslationEngine.offline.name
-                                ? MangaTranslationEngine.offline
-                                : MangaTranslationEngine.online,
                           ),
                         ),
+                        id: 'mangaTranslationEngine',
+                        onlyById: true,
                       ),
                     ]),
                   ],
                   if (_engine == MangaTranslationEngine.online) ...[
                     const SizedBox(height: 12),
                     readerSheetGroup([
-                      readerSheetRow(
-                        icon: Icons.cloud_outlined,
-                        label: l10n.mangaTranslationProvider,
-                        child: ReaderSegmentedControl(
-                          options: [
-                            (
-                              value: MangaOnlineTranslationProvider.google.name,
-                              label: l10n.mangaTranslationGoogle,
-                            ),
-                            (
-                              value: MangaOnlineTranslationProvider.gemini.name,
-                              label: l10n.mangaTranslationGemini,
-                            ),
-                            (
-                              value: MangaOnlineTranslationProvider.groq.name,
-                              label: l10n.mangaTranslationGroq,
-                            ),
-                          ],
-                          selected: _provider.name,
-                          enabled: !_isTranslating && !_isUpdatingKey,
-                          onSelect: (value) => _setProvider(
-                            MangaOnlineTranslationProvider.values.firstWhere(
-                              (provider) => provider.name == value,
+                      SettingsSearchTarget.reveal(
+                        context,
+                        '',
+                        (_) => readerSheetRow(
+                          icon: Icons.cloud_outlined,
+                          label: l10n.mangaTranslationProvider,
+                          child: ReaderSegmentedControl(
+                            options: [
+                              (
+                                value:
+                                    MangaOnlineTranslationProvider.google.name,
+                                label: l10n.mangaTranslationGoogle,
+                              ),
+                              (
+                                value:
+                                    MangaOnlineTranslationProvider.gemini.name,
+                                label: l10n.mangaTranslationGemini,
+                              ),
+                              (
+                                value: MangaOnlineTranslationProvider.groq.name,
+                                label: l10n.mangaTranslationGroq,
+                              ),
+                            ],
+                            selected: _provider.name,
+                            enabled: !_isTranslating && !_isUpdatingKey,
+                            onSelect: (value) => _setProvider(
+                              MangaOnlineTranslationProvider.values.firstWhere(
+                                (provider) => provider.name == value,
+                              ),
                             ),
                           ),
                         ),
+                        id: 'mangaTranslationProvider',
+                        onlyById: true,
                       ),
                       if (_provider != MangaOnlineTranslationProvider.google)
-                        readerSheetRow(
-                          icon: Icons.key_rounded,
-                          label: l10n.mangaTranslationApiKey,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  key: const ValueKey(
-                                    'manga-translation-api-key-action',
-                                  ),
-                                  onPressed:
-                                      _isTranslating ||
-                                          _isUpdatingKey ||
-                                          _isLoadingProviderKey
-                                      ? null
-                                      : _editProviderKey,
-                                  icon: Icon(
-                                    _providerKeyConfigured
-                                        ? Icons.edit_outlined
-                                        : Icons.add_rounded,
-                                  ),
-                                  label: Text(
-                                    _providerKeyConfigured
-                                        ? l10n.mangaTranslationChangeApiKey
-                                        : l10n.mangaTranslationAddApiKey,
-                                  ),
-                                ),
-                              ),
-                              if (_providerKeyConfigured) ...[
-                                const SizedBox(width: 8),
-                                TextButton.icon(
-                                  key: const ValueKey(
-                                    'manga-translation-api-key-remove',
-                                  ),
-                                  onPressed:
-                                      _isTranslating ||
-                                          _isUpdatingKey ||
-                                          _isLoadingProviderKey
-                                      ? null
-                                      : _removeProviderKey,
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
-                                  ),
-                                  label: Text(
-                                    l10n.mangaTranslationRemoveApiKey,
+                        SettingsSearchTarget.reveal(
+                          context,
+                          '',
+                          (_) => readerSheetRow(
+                            icon: Icons.key_rounded,
+                            label: l10n.mangaTranslationApiKey,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    key: const ValueKey(
+                                      'manga-translation-api-key-action',
+                                    ),
+                                    onPressed:
+                                        _isTranslating ||
+                                            _isUpdatingKey ||
+                                            _isLoadingProviderKey
+                                        ? null
+                                        : _editProviderKey,
+                                    icon: Icon(
+                                      _providerKeyConfigured
+                                          ? Icons.edit_outlined
+                                          : Icons.add_rounded,
+                                    ),
+                                    label: Text(
+                                      _providerKeyConfigured
+                                          ? l10n.mangaTranslationChangeApiKey
+                                          : l10n.mangaTranslationAddApiKey,
+                                    ),
                                   ),
                                 ),
+                                if (_providerKeyConfigured) ...[
+                                  const SizedBox(width: 8),
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'manga-translation-api-key-remove',
+                                    ),
+                                    onPressed:
+                                        _isTranslating ||
+                                            _isUpdatingKey ||
+                                            _isLoadingProviderKey
+                                        ? null
+                                        : _removeProviderKey,
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                    ),
+                                    label: Text(
+                                      l10n.mangaTranslationRemoveApiKey,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
+                          id: 'mangaTranslationApiKey',
+                          onlyById: true,
                         ),
                       if (_provider != MangaOnlineTranslationProvider.google)
                         Padding(

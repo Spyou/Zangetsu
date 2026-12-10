@@ -8,6 +8,7 @@ import 'package:get_it/get_it.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/anilist/anilist_service.dart';
 import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/ui/settings_widgets.dart';
 import 'package:watch_app/core/download/download_prefs.dart';
 import 'package:watch_app/core/locale/locale_controller.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
@@ -157,9 +158,14 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(ErrorWidget), findsNothing);
-      expect(find.text('TV remote'), findsOneWidget);
-      expect(find.text('Connected services'), findsOneWidget);
-      expect(find.text('Profiles'), findsOneWidget);
+      if (!isTv) {
+        expect(find.text('TV remote'), findsNothing);
+        await tester.tap(find.text('Connected services'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.widgetWithText(SettingsTile, 'TV remote'), findsOneWidget);
+      expect(find.text('Connected services'), findsWidgets);
+      if (isTv) expect(find.text('Profiles'), findsOneWidget);
     });
   }
 }

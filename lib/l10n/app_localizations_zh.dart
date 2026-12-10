@@ -6023,6 +6023,186 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seekbarStyleNormal => '普通';
 
   @override
+  String get settingsAccountConnectivity => '账号与连接';
+
+  @override
+  String get settingsContentMedia => '内容与媒体';
+
+  @override
+  String get settingsPlaybackPlayer => '播放与播放器';
+
+  @override
+  String get settingsPersonalisation => '个性化';
+
+  @override
+  String get settingsGeneral => '常规';
+
+  @override
+  String get settingsProfiles => '个人资料';
+
+  @override
+  String get settingsAccountName => 'Zangetsu 账号';
+
+  @override
+  String get settingsConnectedServices => '已连接的服务';
+
+  @override
+  String get settingsTvRemote => '电视遥控器';
+
+  @override
+  String get settingsPlayerAppearance => '播放器外观';
+
+  @override
+  String get settingsGesturesControls => '手势与控制';
+
+  @override
+  String get settingsPlayerEngine => '播放器引擎';
+
+  @override
+  String get settingsMangaReader => '漫画阅读器';
+
+  @override
+  String get settingsNovelReader => '小说阅读器';
+
+  @override
+  String get settingsAppearance => '外观';
+
+  @override
+  String get settingsPosterAppearance => '海报外观';
+
+  @override
+  String get settingsPrivacyAdvanced => '隐私与高级设置';
+
+  @override
+  String get settingsAutoSkip => '自动跳过';
+
+  @override
+  String get settingsEpisodeTransitions => '剧集切换';
+
+  @override
+  String get settingsContentWarnings => '内容警告';
+
+  @override
+  String get settingsNetwork => '网络';
+
+  @override
+  String get settingsDiagnostics => '诊断';
+
+  @override
+  String get settingsSourcePriority => '来源优先级';
+
+  @override
+  String get settingsAppFace => '图标、启动画面与横幅';
+
+  @override
+  String get settingsBackgroundColour => '背景颜色';
+
+  @override
+  String get settingsAdaptiveColour => '自适应颜色';
+
+  @override
+  String get settingsTitleArtwork => '标题徽标';
+
+  @override
+  String get settingsAppFont => '应用字体';
+
+  @override
+  String get settingsReverseEpisodes => '最新剧集优先';
+
+  @override
+  String get settingsManageDownloads => '管理下载';
+
+  @override
+  String get settingsManageSources => '管理来源';
+
+  @override
+  String get settingsSignInToSync => '登录以同步';
+
+  @override
+  String get settingsProfileCurrent => '当前个人资料';
+
+  @override
+  String get settingsSearchKeywords => '偏好 选项 配置';
+
+  @override
+  String get settingsPreview => '预览';
+
+  @override
+  String get settingsPosterShape => '海报形状';
+
+  @override
+  String get settingsPortraitSize => '竖版卡片大小';
+
+  @override
+  String get settingsLandscapeSize => '横版卡片大小';
+
+  @override
+  String get settingsTitlePlacement => '标题位置';
+
+  @override
+  String get settingsInsideImage => '图片内';
+
+  @override
+  String get settingsBelowImage => '图片下方';
+
+  @override
+  String get settingsPosterLabels => '海报标签';
+
+  @override
+  String get settingsPosterAudioLabel => '字幕与配音标签';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ 分级';
+
+  @override
+  String get settingsPosterProgress => '观看进度';
+
+  @override
+  String get settingsHomeBanner => '首页横幅';
+
+  @override
+  String get settingsNavigationStyle => '导航样式';
+
+  @override
+  String get settingsGlassQuality => '玻璃效果质量';
+
+  @override
+  String get settingsGlassBlur => '模糊背景';
+
+  @override
+  String get settingsNavVisibility => '导航栏不透明度';
+
+  @override
+  String get settingsGlassTint => '玻璃色调';
+
+  @override
+  String get settingsSourceLimit => '要尝试的来源';
+
+  @override
+  String get settingsUnpinSources => '取消固定所有来源';
+
+  @override
+  String get settingsWatchTracking => '观看追踪';
+
+  @override
+  String get settingsContentWarningsDescription => '在电影或剧集开始时显示可用的内容警告。';
+
+  @override
+  String get settingsCreateBackup => '创建备份';
+
+  @override
+  String get settingsRestoreBackup => '恢复备份';
+
+  @override
+  String get settingsProfileAskOnLaunch => '启动时询问';
+
+  @override
+  String get settingsAddProfile => '添加个人资料';
+
+  @override
+  String get settingsEditProfile => '编辑个人资料';
+
+  @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';
 
   @override
@@ -11087,6 +11267,186 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get seekbarStyleNormal => '一般';
+
+  @override
+  String get settingsAccountConnectivity => '帳號與連線';
+
+  @override
+  String get settingsContentMedia => '內容與媒體';
+
+  @override
+  String get settingsPlaybackPlayer => '播放與播放器';
+
+  @override
+  String get settingsPersonalisation => '個人化';
+
+  @override
+  String get settingsGeneral => '一般';
+
+  @override
+  String get settingsProfiles => '個人檔案';
+
+  @override
+  String get settingsAccountName => 'Zangetsu 帳號';
+
+  @override
+  String get settingsConnectedServices => '已連線的服務';
+
+  @override
+  String get settingsTvRemote => '電視遙控器';
+
+  @override
+  String get settingsPlayerAppearance => '播放器外觀';
+
+  @override
+  String get settingsGesturesControls => '手勢與控制';
+
+  @override
+  String get settingsPlayerEngine => '播放器引擎';
+
+  @override
+  String get settingsMangaReader => '漫畫閱讀器';
+
+  @override
+  String get settingsNovelReader => '小說閱讀器';
+
+  @override
+  String get settingsAppearance => '外觀';
+
+  @override
+  String get settingsPosterAppearance => '海報外觀';
+
+  @override
+  String get settingsPrivacyAdvanced => '隱私與進階設定';
+
+  @override
+  String get settingsAutoSkip => '自動略過';
+
+  @override
+  String get settingsEpisodeTransitions => '集數切換';
+
+  @override
+  String get settingsContentWarnings => '內容警告';
+
+  @override
+  String get settingsNetwork => '網路';
+
+  @override
+  String get settingsDiagnostics => '診斷';
+
+  @override
+  String get settingsSourcePriority => '來源優先順序';
+
+  @override
+  String get settingsAppFace => '圖示、啟動畫面與橫幅';
+
+  @override
+  String get settingsBackgroundColour => '背景顏色';
+
+  @override
+  String get settingsAdaptiveColour => '自適應顏色';
+
+  @override
+  String get settingsTitleArtwork => '標題標誌';
+
+  @override
+  String get settingsAppFont => '應用程式字型';
+
+  @override
+  String get settingsReverseEpisodes => '最新集數優先';
+
+  @override
+  String get settingsManageDownloads => '管理下載';
+
+  @override
+  String get settingsManageSources => '管理來源';
+
+  @override
+  String get settingsSignInToSync => '登入以同步';
+
+  @override
+  String get settingsProfileCurrent => '目前的個人檔案';
+
+  @override
+  String get settingsSearchKeywords => '偏好 選項 設定';
+
+  @override
+  String get settingsPreview => '預覽';
+
+  @override
+  String get settingsPosterShape => '海報形狀';
+
+  @override
+  String get settingsPortraitSize => '直式卡片大小';
+
+  @override
+  String get settingsLandscapeSize => '橫式卡片大小';
+
+  @override
+  String get settingsTitlePlacement => '標題位置';
+
+  @override
+  String get settingsInsideImage => '圖片內';
+
+  @override
+  String get settingsBelowImage => '圖片下方';
+
+  @override
+  String get settingsPosterLabels => '海報標籤';
+
+  @override
+  String get settingsPosterAudioLabel => '字幕與配音標籤';
+
+  @override
+  String get settingsPosterAdultLabel => '18+ 分級';
+
+  @override
+  String get settingsPosterProgress => '觀看進度';
+
+  @override
+  String get settingsHomeBanner => '首頁橫幅';
+
+  @override
+  String get settingsNavigationStyle => '導覽樣式';
+
+  @override
+  String get settingsGlassQuality => '玻璃效果品質';
+
+  @override
+  String get settingsGlassBlur => '模糊背景';
+
+  @override
+  String get settingsNavVisibility => '導覽列不透明度';
+
+  @override
+  String get settingsGlassTint => '玻璃色調';
+
+  @override
+  String get settingsSourceLimit => '要嘗試的來源';
+
+  @override
+  String get settingsUnpinSources => '取消固定所有來源';
+
+  @override
+  String get settingsWatchTracking => '觀看追蹤';
+
+  @override
+  String get settingsContentWarningsDescription => '在電影或集數開始時顯示可用的內容警告。';
+
+  @override
+  String get settingsCreateBackup => '建立備份';
+
+  @override
+  String get settingsRestoreBackup => '還原備份';
+
+  @override
+  String get settingsProfileAskOnLaunch => '啟動時詢問';
+
+  @override
+  String get settingsAddProfile => '新增個人檔案';
+
+  @override
+  String get settingsEditProfile => '編輯個人檔案';
 
   @override
   String get nuvioPluginsTitle => 'Nuvio Plugins';

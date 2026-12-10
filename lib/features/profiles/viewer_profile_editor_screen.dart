@@ -1,3 +1,5 @@
+import '../../l10n/l10n.dart';
+import '../settings/settings_scaffold.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -579,28 +581,30 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
       isKids: _isKids,
       photoUrl: _photoUrl,
     );
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        profile == null ? 'Add profile' : 'Edit profile',
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: FilledButton.tonal(
-              onPressed: _canSave && !_deleting ? _save : null,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(64, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: const Text('Save'),
+      title: useMobileSettings
+          ? (profile == null
+                ? context.l10n.settingsAddProfile
+                : context.l10n.settingsEditProfile)
+          : (profile == null ? 'Add profile' : 'Edit profile'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: FilledButton.tonal(
+            onPressed: _canSave && !_deleting ? _save : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
+            child: const Text('Save'),
           ),
-        ],
-      ),
+        ),
+      ],
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),

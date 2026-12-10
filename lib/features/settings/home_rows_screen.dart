@@ -13,6 +13,8 @@ import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker_hub.dart';
 import '../../core/ui/home_rows_prefs.dart';
 import '../../core/ui/settings_widgets.dart';
+import 'settings_controls.dart';
+import 'settings_scaffold.dart';
 import '../../core/zmode/home_layouts.dart';
 import '../../core/zmode/metadata_provider_prefs.dart';
 import '../../core/zmode/zmode_ids.dart';
@@ -180,42 +182,14 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
   /// one you are about to switch to shouldn't require switching first.
   Future<void> _pickLayout() async {
     final layouts = allHomeLayouts();
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Row(
-                  children: [
-                    Text(ctx.l10n.homeRowsLayout, style: AppText.headline),
-                  ],
-                ),
-              ),
-              const Divider(color: AppColors.hairline, height: 1),
-              for (final l in layouts)
-                ListTile(
-                  onTap: () => Navigator.pop(ctx, l.key),
-                  title: Text(
-                    _layoutLabel(ctx, l),
-                    style: AppText.body.copyWith(color: AppColors.textPrimary),
-                  ),
-                  trailing: l.key == _layoutKey
-                      ? Icon(Icons.check, color: AppColors.accent)
-                      : null,
-                ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
+    final picked = await showSettingsOptionSheet<String>(
+      context,
+      title: context.l10n.homeRowsLayout,
+      options: [
+        for (final l in layouts)
+          SettingsSheetOption(value: l.key, title: _layoutLabel(context, l)),
+      ],
+      current: _layoutKey,
     );
     if (picked == null || !mounted || picked == _layoutKey) return;
     setState(() => _select(picked));
@@ -252,11 +226,7 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
     if (kind == null || !sl.isRegistered<TrackerHub>()) {
       return provider ?? 'AniList';
     }
-    final pick = pickHomeTracker(
-      sl<TrackerHub>(),
-      kind,
-      preferred: provider,
-    );
+    final pick = pickHomeTracker(sl<TrackerHub>(), kind, preferred: provider);
     return pick?.displayName ?? provider ?? 'AniList';
   }
 
@@ -264,10 +234,9 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
   /// exactly like the rows do on Home.
   bool get _reading => _kind == ZKind.manga || _kind == ZKind.novel;
 
-  Future<void> _save() => HomeRowsPrefs.save(
-    _layoutKey,
-    [for (final e in _layout) encodeRowEntry(e)],
-  );
+  Future<void> _save() => HomeRowsPrefs.save(_layoutKey, [
+    for (final e in _layout) encodeRowEntry(e),
+  ]);
 
   void _toggle(HomeRowEntry entry, bool shown) {
     setState(() {
@@ -310,7 +279,10 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
     final moved = items.removeAt(oldIndex);
     items.insert(newIndex < 1 ? 1 : newIndex, moved);
     setState(() {
-      _layout = [for (final o in items) if (o is HomeRowEntry) o];
+      _layout = [
+        for (final o in items)
+          if (o is HomeRowEntry) o,
+      ];
     });
     _save();
   }
@@ -321,82 +293,107 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
     final arrangement = _arrangement();
     final canReset = HomeRowsPrefs.savedFor(_layoutKey) != null;
     final info = _layoutInfo;
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        l10n.homeRows,
-        actions: [
-          TextButton(
-            onPressed: canReset ? _reset : null,
-            child: Text(
-              l10n.reset,
-              style: AppText.button.copyWith(
-                color: canReset ? AppColors.accent : AppColors.textTertiary,
+      title: l10n.homeRows,
+      actions: [
+        Builder(
+          builder: (ctx) {
+            final mobile = SettingsPresentation.useMobile(ctx);
+            final accent = mobile
+                ? SettingsPresentation.accent(
+                    ctx,
+                    Theme.of(ctx).scaffoldBackgroundColor,
+                  )
+                : AppColors.accent;
+            final disabled = mobile
+                ? SettingsPresentation.chevronColor(ctx)
+                : AppColors.textTertiary;
+            return TextButton(
+              onPressed: canReset ? _reset : null,
+              child: Text(
+                l10n.reset,
+                style: AppText.button.copyWith(
+                  color: canReset ? accent : disabled,
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
-      body:
-          _ready
-              ? ListView(
-                // SettingsCard brings its own 16px side margin; adding more
-                // here would inset these cards past every other settings page.
-                padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
-                children: [
-                  // Which arrangement is on screen, and the ONLY provider
-                  // choice here: the layout's provider is also the tracker
-                  // behind its list rows, so one control decides both.
-                  if (info != null)
-                    SettingsCard(
-                      children: [
-                        SettingsTile(
-                          icon: Icons.dashboard_customize_outlined,
-                          title: l10n.homeRowsLayout,
-                          trailing: Text(
-                            _layoutLabel(context, info),
-                            style: AppText.caption,
-                          ),
-                          onTap: _pickLayout,
-                        ),
-                      ],
-                    ),
-                  // Cards are normally spaced by the section label between
-                  // them; there is no heading to put here, just the gap.
-                  if (info != null) const SizedBox(height: 14),
+            );
+          },
+        ),
+      ],
+      body: _ready
+          ? ListView(
+              // SettingsCard brings its own 16px side margin; adding more
+              // here would inset these cards past every other settings page.
+              padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
+              children: [
+                // Which arrangement is on screen, and the ONLY provider
+                // choice here: the layout's provider is also the tracker
+                // behind its list rows, so one control decides both.
+                if (info != null)
                   SettingsCard(
                     children: [
-                      ReorderableListView(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        buildDefaultDragHandles: false,
-                        onReorderItem: _reorder,
-                        children: [
-                          for (var i = 0; i < arrangement.length; i++)
-                            if (arrangement[i] is _GroupTag)
-                              _groupLabel(arrangement[i] as _GroupTag, i)
-                            else
-                              _row(arrangement[i] as HomeRowEntry, i),
-                        ],
+                      SettingsTile(
+                        icon: Icons.dashboard_customize_outlined,
+                        searchId: 'homeRowsLayout',
+                        title: l10n.homeRowsLayout,
+                        trailing: Builder(
+                          builder: (ctx) => Text(
+                            _layoutLabel(ctx, info),
+                            style: AppText.caption.copyWith(
+                              color: SettingsPresentation.subtitleColor(ctx),
+                            ),
+                          ),
+                        ),
+                        onTap: _pickLayout,
                       ),
                     ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 14, 22, 0),
+                // Cards are normally spaced by the section label between
+                // them; there is no heading to put here, just the gap.
+                if (info != null) const SizedBox(height: 14),
+                SettingsCard(
+                  children: [
+                    ReorderableListView(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      onReorderItem: _reorder,
+                      children: [
+                        for (var i = 0; i < arrangement.length; i++)
+                          if (arrangement[i] is _GroupTag)
+                            _groupLabel(arrangement[i] as _GroupTag, i)
+                          else
+                            _row(arrangement[i] as HomeRowEntry, i),
+                      ],
+                    ),
+                  ],
+                ),
+                Builder(
+                  builder: (ctx) => Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                     child: Text(
                       l10n.homeRowsHelp,
                       style: AppText.caption.copyWith(
-                        color: AppColors.textTertiary,
+                        color: SettingsPresentation.subtitleColor(ctx),
                       ),
                     ),
                   ),
-                ],
-              )
-              : Center(
+                ),
+              ],
+            )
+          : Builder(
+              builder: (ctx) => Center(
                 // Home hasn't finished a load; its sections are half of what
                 // this editor edits, so wait rather than offer half a list.
-                child: Text(l10n.loading, style: AppText.caption),
+                child: Text(
+                  l10n.loading,
+                  style: AppText.caption.copyWith(
+                    color: SettingsPresentation.subtitleColor(ctx),
+                  ),
+                ),
               ),
+            ),
     );
   }
 
@@ -405,57 +402,103 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
   /// default drag handles off, only rows carry a drag listener.
   Widget _groupLabel(_GroupTag tag, int index) {
     final l10n = context.l10n;
-    return Padding(
+    return Builder(
       key: ValueKey('label_${tag.group}'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-      child: Text(
-        (tag.isYours ? l10n.homeRowsFromYourLists : l10n.homeRowsDiscover)
-            .toUpperCase(),
-        style: TextStyle(
-          fontFamily: AppText.fontFamily,
-          fontFamilyFallback: AppText.fontFamilyFallback,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: AppColors.accent,
-        ),
-      ),
+      builder: (ctx) {
+        final mobile = SettingsPresentation.useMobile(ctx);
+        final cardBg = mobile
+            ? SettingsPresentation.cardColor(ctx)
+            : AppColors.settingsCard;
+        final accent = mobile
+            ? SettingsPresentation.accent(ctx, cardBg)
+            : AppColors.accent;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Row(
+            children: [
+              if (mobile) ...[
+                Container(
+                  width: 3.5,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  (tag.isYours
+                          ? l10n.homeRowsFromYourLists
+                          : l10n.homeRowsDiscover)
+                      .toUpperCase(),
+                  style: AppText.overline.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: mobile
+                        ? Theme.of(ctx).colorScheme.onSurface
+                        : AppColors.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _row(HomeRowEntry e, int index) {
-    final tint = e.hidden ? AppColors.textTertiary : AppColors.textPrimary;
-    return Padding(
+    return Builder(
       key: ValueKey(e.id),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Row(
-        children: [
-          ReorderableDragStartListener(
-            index: index,
-            child: const Padding(
-              padding: EdgeInsetsDirectional.only(end: 10),
-              child: Icon(
-                Icons.drag_indicator_rounded,
-                size: 19,
-                color: AppColors.textTertiary,
+      builder: (ctx) {
+        final mobile = SettingsPresentation.useMobile(ctx);
+        final scheme = Theme.of(ctx).colorScheme;
+        final primary = mobile ? scheme.onSurface : AppColors.textPrimary;
+        final muted = mobile
+            ? SettingsPresentation.subtitleColor(ctx)
+            : AppColors.textTertiary;
+        final tint = e.hidden ? muted : primary;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Row(
+            children: [
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 10),
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    size: 19,
+                    color: mobile
+                        ? SettingsPresentation.chevronColor(ctx)
+                        : AppColors.textTertiary,
+                  ),
+                ),
               ),
-            ),
+              Expanded(
+                child: Text(
+                  _rowTitle(e),
+                  style: AppText.body.copyWith(
+                    color: tint,
+                    fontSize: 15,
+                    fontWeight: e.hidden ? FontWeight.w400 : FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Switch.adaptive(
+                value: !e.hidden,
+                activeThumbColor: mobile ? null : AppColors.accent,
+                onChanged: (v) => _toggle(e, v),
+              ),
+            ],
           ),
-          Expanded(
-            child: Text(
-              _rowTitle(e),
-              style: AppText.body.copyWith(color: tint, fontSize: 14.5),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Switch.adaptive(
-            value: !e.hidden,
-            activeThumbColor: AppColors.accent,
-            onChanged: (v) => _toggle(e, v),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -475,9 +518,8 @@ class _HomeRowsScreenState extends State<HomeRowsScreen> {
     if (id == newEpisodesRowId) return l10n.homeRowNewEpisodes;
     if (id == streamingServicesRowId) return l10n.streamingServices;
     if (id.startsWith('section:')) return id.substring('section:'.length);
-    final status = WatchStatus.values.asNameMap()[id.substring(
-      'tracker:'.length,
-    )];
+    final status = WatchStatus.values
+        .asNameMap()[id.substring('tracker:'.length)];
     return status == null
         ? id
         : trackerStatusLabel(context, status, reading: _reading);

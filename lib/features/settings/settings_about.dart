@@ -1,7 +1,6 @@
 // About: version, updates, support and the developer credits.
 part of 'settings_screen.dart';
 
-
 // ---------------------------------------------------------------------------
 // About
 // ---------------------------------------------------------------------------
@@ -49,10 +48,10 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.about),
-      body: ListView(
+      title: context.l10n.about,
+      body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 24, bottom: 30),
         children: [
           const _ProfileCard(),
@@ -64,6 +63,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
                 builder: (rowContext) => SettingsTile(
                   autofocus: true,
                   icon: Icons.group_rounded,
+                  searchId: 'contributors',
                   title: context.l10n.contributors,
                   onTap: () =>
                       _push(const ContributorsScreen(), rowContext: rowContext),
@@ -76,24 +76,28 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
             children: [
               SettingsTile(
                 icon: Icons.language_rounded,
+                searchId: 'website',
                 title: context.l10n.website,
                 subtitle: 'zangetsu.online',
                 onTap: () => _open(_websiteUrl),
               ),
               SettingsTile(
                 icon: Icons.send_rounded,
+                searchId: 'telegram',
                 title: context.l10n.telegram,
                 subtitle: context.l10n.communityChat,
                 onTap: () => _open(_telegramUrl),
               ),
               SettingsTile(
                 icon: Icons.discord,
+                searchId: 'discord',
                 title: context.l10n.discord,
                 subtitle: context.l10n.joinTheServer,
                 onTap: () => _open(_discordUrl),
               ),
               SettingsTile(
                 icon: Icons.code_rounded,
+                searchId: 'github',
                 title: context.l10n.github,
                 subtitle: context.l10n.viewTheSourceCode,
                 onTap: () => _open(_githubUrl),
@@ -106,6 +110,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
               Builder(
                 builder: (rowContext) => SettingsTile(
                   icon: Icons.help_outline_rounded,
+                  searchId: 'howItWorks',
                   title: context.l10n.howItWorks,
                   subtitle: context.l10n.howItWorksSubtitle,
                   onTap: () =>
@@ -114,6 +119,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
               ),
               SettingsTile(
                 icon: Icons.system_update_rounded,
+                searchId: 'checkForUpdates',
                 title: context.l10n.checkForUpdates,
                 subtitle: context.l10n.checkForUpdatesSubtitle,
                 onTap: () {
@@ -125,12 +131,13 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
               ),
               SettingsTile(
                 icon: Icons.science_outlined,
+                searchId: 'betaUpdates',
                 title: context.l10n.betaUpdates,
                 subtitle: context.l10n.betaUpdatesSubtitle,
                 subtitleMaxLines: null,
                 trailing: Switch.adaptive(
                   value: _betaUpdates,
-                  activeThumbColor: AppColors.accent,
+                  activeThumbColor: useMobileSettings ? null : AppColors.accent,
                   onChanged: (v) async {
                     // Turning it on: confirm first so it's never a silent opt-in.
                     if (v && !await confirmJoinBeta(context)) return;
@@ -147,6 +154,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
               Builder(
                 builder: (rowContext) => SettingsTile(
                   icon: Icons.favorite_border_rounded,
+                  searchId: 'supportTheApp',
                   title: context.l10n.supportTheApp,
                   subtitle: context.l10n.buyMeACoffee,
                   onTap: () =>
@@ -168,12 +176,16 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          Center(
-            child: Text(
-              '© ${DateTime.now().year}  $kAppName',
-              style: AppText.caption.copyWith(
-                color: AppColors.textTertiary,
-                letterSpacing: 0.3,
+          Builder(
+            builder: (context) => Center(
+              child: Text(
+                '© ${DateTime.now().year}  $kAppName',
+                style: AppText.caption.copyWith(
+                  color: useMobileSettings
+                      ? SettingsPresentation.chevronColor(context)
+                      : AppColors.textTertiary,
+                  letterSpacing: 0.3,
+                ),
               ),
             ),
           ),
@@ -190,16 +202,25 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = useMobileSettings;
+    final scheme = Theme.of(context).colorScheme;
+    final primary = mobile ? scheme.onSurface : AppColors.textPrimary;
+    final secondary = mobile
+        ? SettingsPresentation.subtitleColor(context)
+        : AppColors.textTertiary;
     return Column(
       children: [
         const SizedBox(height: 6),
         Image.asset('assets/icon/logo_mark.png', height: 96),
         const SizedBox(height: 16),
-        Text(kAppName, style: AppText.largeTitle.copyWith(fontSize: 25)),
+        Text(
+          kAppName,
+          style: AppText.largeTitle.copyWith(fontSize: 25, color: primary),
+        ),
         const SizedBox(height: 3),
         Text(
           'v$kAppVersion',
-          style: AppText.caption.copyWith(color: AppColors.textTertiary),
+          style: AppText.caption.copyWith(color: secondary),
         ),
         const SizedBox(height: 20),
         const _DeveloperRow(),
@@ -214,25 +235,31 @@ class _DeveloperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = useMobileSettings;
+    final scheme = Theme.of(context).colorScheme;
+    final cardBg = mobile
+        ? SettingsPresentation.cardColor(context)
+        : AppColors.settingsCard;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Material(
-        color: Colors.transparent,
+        color: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(mobile ? 22 : 14),
+          side: mobile
+              ? BorderSide(color: SettingsPresentation.borderColor(context))
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
           onTap: () async {
             final uri = Uri.parse('https://github.com/spyou');
             if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
               await launchUrl(uri, mode: LaunchMode.platformDefault);
             }
           },
-          child: Container(
+          child: Padding(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              // One solid dark grey, matching the app's cards.
-              color: AppColors.settingsCard,
-              borderRadius: BorderRadius.circular(14),
-            ),
             child: Row(
               children: [
                 const TeamAvatar(
@@ -248,7 +275,9 @@ class _DeveloperRow extends StatelessWidget {
                       Text(
                         'Spyou',
                         style: AppText.headline.copyWith(
-                          color: AppColors.textPrimary,
+                          color: mobile
+                              ? scheme.onSurface
+                              : AppColors.textPrimary,
                           fontWeight: FontWeight.w700,
                         ),
                         maxLines: 1,
@@ -258,14 +287,21 @@ class _DeveloperRow extends StatelessWidget {
                       Text(
                         context.l10n.leadDeveloper,
                         style: AppText.caption.copyWith(
-                          color: AppColors.textSecondary,
+                          color: mobile
+                              ? SettingsPresentation.subtitleColor(context)
+                              : AppColors.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.code_rounded, color: AppColors.textTertiary),
+                Icon(
+                  Icons.code_rounded,
+                  color: mobile
+                      ? SettingsPresentation.chevronColor(context)
+                      : AppColors.textTertiary,
+                ),
               ],
             ),
           ),

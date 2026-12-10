@@ -2,12 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import 'animation_prefs.dart';
+import 'settings_widgets.dart';
 
 /// Carries a single search result into its destination route.
 class SettingsSearchTarget extends InheritedWidget {
-  SettingsSearchTarget({super.key, required String title, required super.child})
-    : _match = _SearchMatch(title);
+  SettingsSearchTarget({
+    super.key,
+    required String title,
+    String? id,
+    required super.child,
+  }) : _match = _SearchMatch(title, id);
 
   final _SearchMatch _match;
 
@@ -19,9 +24,16 @@ class SettingsSearchTarget extends InheritedWidget {
     String title,
     Widget Function(FocusNode?) buildRow, {
     bool focus = false,
+    String? id,
+    bool onlyById = false,
   }) {
     final match = _of(context)?._match;
-    if (match == null || title != match.title) return buildRow(null);
+    if (match == null ||
+        (match.id == null
+            ? onlyById || title != match.title
+            : id != match.id)) {
+      return buildRow(null);
+    }
     return _SearchReveal(match: match, focus: focus, buildRow: buildRow);
   }
 
@@ -31,9 +43,10 @@ class SettingsSearchTarget extends InheritedWidget {
 }
 
 class _SearchMatch {
-  _SearchMatch(this.title);
+  _SearchMatch(this.title, this.id);
 
   final String title;
+  final String? id;
   bool revealed = false;
 }
 
@@ -53,25 +66,44 @@ class SettingsSearchList extends StatelessWidget {
   final Clip clipBehavior;
   final Axis scrollDirection;
 
+  List<Widget> _buildChildren(BuildContext context) =>
+      SettingsSearchTarget._of(context) == null
+      ? children
+      : [
+          if (scrollDirection == Axis.vertical)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+        ];
+
+  Widget asSliver(BuildContext context, {double maxWidth = 720}) =>
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final gutter = ((constraints.crossAxisExtent - maxWidth) / 2).clamp(
+            0.0,
+            double.infinity,
+          );
+          return SliverPadding(
+            padding: (padding ?? EdgeInsets.zero).add(
+              EdgeInsets.symmetric(horizontal: gutter),
+            ),
+            sliver: SliverList.list(children: _buildChildren(context)),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => ListView(
     padding: padding,
     clipBehavior: clipBehavior,
     scrollDirection: scrollDirection,
-    children: SettingsSearchTarget._of(context) == null
-        ? children
-        : [
-            if (scrollDirection == Axis.vertical)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              )
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              ),
-          ],
+    children: _buildChildren(context),
   );
 }
 
@@ -107,7 +139,7 @@ class _SearchRevealState extends State<_SearchReveal> {
     await Scrollable.ensureVisible(
       context,
       alignment: 0.35,
-      duration: MediaQuery.disableAnimationsOf(context)
+      duration: _reduceMotion(context)
           ? Duration.zero
           : const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
@@ -128,18 +160,28 @@ class _SearchRevealState extends State<_SearchReveal> {
     super.dispose();
   }
 
+  bool _reduceMotion(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) ||
+      (widget.match.id != null && !AnimationPrefs.listAnimations);
+
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-    key: const ValueKey('settings-search-highlight'),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 260),
-    foregroundDecoration: BoxDecoration(
-      color: _highlighted
-          ? AppColors.accent.withValues(alpha: 0.18)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: widget.buildRow(_focusNode),
-  );
+  Widget build(BuildContext context) {
+    final accent = SettingsPresentation.accent(
+      context,
+      SettingsPresentation.cardColor(context),
+    );
+    return AnimatedContainer(
+      key: const ValueKey('settings-search-highlight'),
+      duration: _reduceMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      foregroundDecoration: BoxDecoration(
+        color: _highlighted
+            ? accent.withValues(alpha: 0.18)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: widget.buildRow(_focusNode),
+    );
+  }
 }

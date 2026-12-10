@@ -6,6 +6,7 @@ import '../../core/playback/playback_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/settings_search_target.dart';
+import '../../core/ui/settings_widgets.dart';
 import '../player/wavy_seekbar.dart';
 
 /// Two side-by-side visual progress-bar preview cards (`Wavy` vs `Normal`)
@@ -30,26 +31,38 @@ class SeekbarStylePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalized = PlaybackPrefs.normalizeSeekbarStyle(currentStyle);
     final primary = resolveWavyPrimaryColor(context);
+    final scheme = Theme.of(context).colorScheme;
+    final mobile = SettingsPresentation.useMobile(context);
+    final isLight = scheme.brightness == Brightness.light;
 
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(15, 12, 15, 14),
+      padding: EdgeInsets.fromLTRB(
+        mobile ? 16 : 15,
+        mobile ? 13 : 12,
+        mobile ? 16 : 15,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: mobile ? 40 : 34,
+                height: mobile ? 40 : 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
+                  color: mobile
+                      ? SettingsPresentation.iconBadgeFill(context)
+                      : Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(mobile ? 12 : 10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.waves_rounded,
-                  color: AppColors.textSecondary,
-                  size: 19,
+                  color: mobile
+                      ? SettingsPresentation.iconBadgeForeground(context)
+                      : AppColors.textSecondary,
+                  size: mobile ? 20 : 19,
                 ),
               ),
               const SizedBox(width: 14),
@@ -57,7 +70,7 @@ class SeekbarStylePicker extends StatelessWidget {
                 child: Text(
                   title,
                   style: AppText.headline.copyWith(
-                    color: AppColors.textPrimary,
+                    color: mobile ? scheme.onSurface : AppColors.textPrimary,
                     fontWeight: FontWeight.w600,
                     fontSize: 15.5,
                   ),
@@ -97,6 +110,7 @@ class SeekbarStylePicker extends StatelessWidget {
                     progress: 0.50,
                     buffered: 0.72,
                     primaryColor: primary,
+                    isLight: isLight,
                   ),
                   onTap: () => onChanged(PlaybackPrefs.seekbarStyleNormal),
                 ),
@@ -130,12 +144,25 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mobile = SettingsPresentation.useMobile(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = scheme.brightness == Brightness.light;
+    final cardBg = SettingsPresentation.cardColor(context);
+    final baseSurface = !mobile
+        ? AppColors.surface2
+        : isLight
+        ? scheme.surfaceContainerHigh
+        : Color.lerp(cardBg, Colors.white, 0.05)!;
     final fill = Color.lerp(
-      AppColors.surface2,
+      baseSurface,
       primaryColor,
-      selected ? 0.14 : 0.04,
+      selected ? (isLight ? 0.12 : 0.16) : (isLight ? 0.02 : 0.04),
     )!;
-    final borderColor = selected ? primaryColor : AppColors.hairline;
+    final borderColor = selected
+        ? primaryColor
+        : mobile
+        ? SettingsPresentation.borderColor(context)
+        : AppColors.hairline;
 
     return Semantics(
       container: true,
@@ -176,7 +203,11 @@ class _PreviewCard extends StatelessWidget {
                   style: AppText.headline.copyWith(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: selected ? primaryColor : AppColors.textSecondary,
+                    color: selected
+                        ? primaryColor
+                        : (mobile
+                              ? SettingsPresentation.subtitleColor(context)
+                              : AppColors.textSecondary),
                   ),
                 ),
               ],
@@ -193,11 +224,13 @@ class _NormalSeekbarPreviewPainter extends CustomPainter {
     required this.progress,
     required this.buffered,
     required this.primaryColor,
+    required this.isLight,
   });
 
   final double progress;
   final double buffered;
   final Color primaryColor;
+  final bool isLight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -216,7 +249,9 @@ class _NormalSeekbarPreviewPainter extends CustomPainter {
     final paint = Paint()..style = PaintingStyle.fill;
 
     // Remaining track.
-    paint.color = Colors.white24;
+    paint.color = isLight
+        ? Colors.black.withValues(alpha: 0.12)
+        : Colors.white24;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTRB(left, top, right, bottom), radius),
       paint,
@@ -224,7 +259,9 @@ class _NormalSeekbarPreviewPainter extends CustomPainter {
 
     // Buffered ahead.
     final bufferedRight = left + width * buffered.clamp(0.0, 1.0);
-    paint.color = Colors.white.withValues(alpha: 0.50);
+    paint.color = isLight
+        ? Colors.black.withValues(alpha: 0.28)
+        : Colors.white.withValues(alpha: 0.50);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTRB(left, top, bufferedRight, bottom),
@@ -241,8 +278,8 @@ class _NormalSeekbarPreviewPainter extends CustomPainter {
       paint,
     );
 
-    // Crisp classic white thumb.
-    paint.color = Colors.white;
+    // Crisp thumb.
+    paint.color = isLight ? primaryColor : Colors.white;
     canvas.drawCircle(Offset(thumbX, baseY), 6.5, paint);
   }
 
@@ -250,6 +287,7 @@ class _NormalSeekbarPreviewPainter extends CustomPainter {
   bool shouldRepaint(covariant _NormalSeekbarPreviewPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.buffered != buffered ||
-        oldDelegate.primaryColor != primaryColor;
+        oldDelegate.primaryColor != primaryColor ||
+        oldDelegate.isLight != isLight;
   }
 }

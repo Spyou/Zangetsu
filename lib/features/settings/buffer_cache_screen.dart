@@ -1,3 +1,7 @@
+import 'settings_controls.dart';
+import 'settings_page_sections.dart';
+import '../../core/ui/settings_search_target.dart';
+import 'settings_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -147,14 +151,17 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     ),
   );
 
-  Widget _divider() => const Padding(
-    padding: EdgeInsets.only(left: 16),
-    child: Divider(height: 1, thickness: 0.5, color: AppColors.hairline),
-  );
+  Widget _divider() => _isTv
+      ? const Padding(
+          padding: EdgeInsets.only(left: 16),
+          child: Divider(height: 1, thickness: 0.5, color: AppColors.hairline),
+        )
+      : const SizedBox.shrink();
 
   /// A slider row: name and a value pill on top, the track, then the two ends
   /// of the range in small type.
   Widget _sliderRow({
+    String? searchId,
     required String title,
     required double value,
     required double min,
@@ -166,6 +173,25 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     required ValueChanged<double> onChangeEnd,
   }) {
     final divisions = ((max - min) / step).round().clamp(1, 100000);
+    if (!_isTv) {
+      return SettingsSearchTarget.reveal(
+        context,
+        title,
+        (_) => SettingsSlider(
+          title: title,
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          step: step,
+          trackDirection: TextDirection.ltr,
+          divisions: divisions,
+          format: format,
+          onChanged: enabled ? onChanged : null,
+          onChangeEnd: enabled ? onChangeEnd : null,
+        ),
+        id: searchId,
+      );
+    }
     final row = Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Directionality(
@@ -221,10 +247,11 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
         ),
       ),
     );
-    return _isTv ? _TvSliderFrame(child: row) : row;
+    return _TvSliderFrame(child: row);
   }
 
   Widget _bufferSlider({
+    String? searchId,
     required String title,
     required double value,
     required double min,
@@ -234,6 +261,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     required ValueChanged<double> onChanged,
     required ValueChanged<double> onChangeEnd,
   }) => _sliderRow(
+    searchId: searchId,
     title: title,
     value: value,
     min: min,
@@ -253,13 +281,14 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
       children: [
         SettingsTile(
           icon: Icons.memory_rounded,
+          searchId: 'androidNativeCache',
           title: l10n.androidNativeCache,
           subtitle: canUse
               ? l10n.androidNativeCacheDescription
               : l10n.androidNativeCacheUnavailable,
           subtitleMaxLines: null,
           trailing: Switch(
-            activeThumbColor: AppColors.accent,
+            activeThumbColor: useMobileSettings ? null : AppColors.accent,
             value: _prefs.phoneNativeCacheEnabled,
             onChanged: !canUse && !_prefs.phoneNativeCacheEnabled
                 ? null
@@ -270,7 +299,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
           ),
         ),
         if (canUse && _deviceMemoryMb > 0) ...[
-          _divider(),
+          if (_isTv) _divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
             child: Text(
@@ -279,7 +308,9 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
                 _nativeLimitMb.toString(),
               ),
               style: AppText.caption.copyWith(
-                color: AppColors.textTertiary,
+                color: _isTv
+                    ? AppColors.textTertiary
+                    : SettingsPresentation.subtitleColor(context),
                 height: 1.4,
               ),
             ),
@@ -295,11 +326,12 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
       children: [
         SettingsTile(
           icon: Icons.tune_rounded,
+          searchId: 'customBuffer',
           title: l10n.customBuffer,
           subtitle: l10n.customBufferDescription,
           subtitleMaxLines: null,
           trailing: Switch(
-            activeThumbColor: AppColors.accent,
+            activeThumbColor: useMobileSettings ? null : AppColors.accent,
             value: on,
             onChanged: (v) async {
               if (v) await _prefs.seedCustomBufferFromPresetsIfNew();
@@ -310,18 +342,21 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
           ),
         ),
         if (on) ...[
-          _divider(),
+          if (_isTv) _divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
             child: Text(
               l10n.customBufferWarning,
               style: AppText.caption.copyWith(
-                color: AppColors.textTertiary,
+                color: _isTv
+                    ? AppColors.textTertiary
+                    : SettingsPresentation.subtitleColor(context),
                 height: 1.4,
               ),
             ),
           ),
           _bufferSlider(
+            searchId: 'customBufMin',
             title: l10n.customBufMin,
             value: _min,
             min: 5,
@@ -332,6 +367,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChangeEnd: (v) => _prefs.setCustomBufMinSecs(v.round()),
           ),
           _bufferSlider(
+            searchId: 'customBufMax',
             title: l10n.customBufMax,
             value: _max,
             min: 5,
@@ -342,6 +378,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChangeEnd: (v) => _prefs.setCustomBufMaxSecs(v.round()),
           ),
           _bufferSlider(
+            searchId: 'customBufStart',
             title: l10n.customBufStart,
             value: _start,
             min: 1,
@@ -352,6 +389,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChangeEnd: (v) => _prefs.setCustomBufStartSecs(v.round()),
           ),
           _bufferSlider(
+            searchId: 'customBufRebuffer',
             title: l10n.customBufRebuffer,
             value: _rebuffer,
             min: 1,
@@ -362,6 +400,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChangeEnd: (v) => _prefs.setCustomBufRebufferSecs(v.round()),
           ),
           _bufferSlider(
+            searchId: 'customBufBack',
             title: l10n.customBufBack,
             value: _back,
             min: 0,
@@ -372,6 +411,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChangeEnd: (v) => _prefs.setCustomBufBackSecs(v.round()),
           ),
           _bufferSlider(
+            searchId: 'customBufMemory',
             title: l10n.customBufMemory,
             value: _memory,
             min: 32,
@@ -381,18 +421,24 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             onChanged: (v) => setState(() => _memory = v),
             onChangeEnd: (v) => _prefs.setCustomBufMemoryMb(v.round()),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () async {
-                  await _prefs.resetCustomBuffer();
-                  if (mounted) setState(_syncSliders);
-                },
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: Text(l10n.bufferResetDefaults),
-                style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+          SettingsAnchoredRow(
+            id: 'bufferResetDefaults',
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    await _prefs.resetCustomBuffer();
+                    if (mounted) setState(_syncSliders);
+                  },
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  key: const ValueKey('buffer-reset'),
+                  label: Text(l10n.bufferResetDefaults),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.accent,
+                  ),
+                ),
               ),
             ),
           ),
@@ -405,11 +451,12 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     children: [
       SettingsTile(
         icon: Icons.storage_rounded,
+        searchId: 'androidDiskCache',
         title: l10n.androidDiskCache,
         subtitle: l10n.androidDiskCacheDescription,
         subtitleMaxLines: null,
         trailing: Switch(
-          activeThumbColor: AppColors.accent,
+          activeThumbColor: useMobileSettings ? null : AppColors.accent,
           value: _prefs.phoneDiskCacheEnabled,
           onChanged: (value) async {
             await _prefs.setPhoneDiskCacheEnabled(value);
@@ -417,8 +464,9 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
           },
         ),
       ),
-      _divider(),
+      if (_isTv) _divider(),
       _sliderRow(
+        searchId: 'bufferCacheSize',
         title: l10n.bufferCacheSize,
         value: _diskGb,
         min: 1,
@@ -434,17 +482,19 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
 
   Widget _prefetchSwitch({
     required IconData icon,
+    String? searchId,
     required String title,
     required String subtitle,
     required bool value,
     required Future<void> Function(bool) onChanged,
   }) => SettingsTile(
     icon: icon,
+    searchId: searchId,
     title: title,
     subtitle: subtitle,
     subtitleMaxLines: null,
     trailing: Switch(
-      activeThumbColor: AppColors.accent,
+      activeThumbColor: useMobileSettings ? null : AppColors.accent,
       value: value,
       onChanged: (v) async {
         await onChanged(v);
@@ -457,6 +507,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
     children: [
       _prefetchSwitch(
         icon: Icons.downloading_rounded,
+        searchId: 'cacheNextEpisodeEarly',
         title: l10n.cacheNextEpisodeEarly,
         subtitle: l10n.cacheNextEpisodeEarlyDescription,
         value: _prefs.cacheNextEpisodeEarly,
@@ -472,10 +523,10 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final caches = widget.showCaches && _loaded;
-    return Scaffold(
+    return SettingsScaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(l10n.bufferAndCache),
-      body: ListView(
+      title: l10n.bufferAndCache,
+      body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 4, bottom: 32),
         children: [
           if (caches) ...[
@@ -492,6 +543,7 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
               children: [
                 SettingsTile(
                   icon: Icons.delete_outline_rounded,
+                  searchId: 'androidCacheClear',
                   title: l10n.androidCacheClear,
                   subtitle:
                       '${(_diskBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
@@ -509,17 +561,26 @@ class _BufferCacheScreenState extends State<BufferCacheScreen> {
             ),
           if (widget.showCaches && _unavailable)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: Text(l10n.androidCacheUnavailable, style: AppText.caption),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Text(
+                l10n.androidCacheUnavailable,
+                style: AppText.caption.copyWith(
+                  color: _isTv
+                      ? AppColors.textTertiary
+                      : SettingsPresentation.subtitleColor(context),
+                ),
+              ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: Text(
               widget.showCaches
                   ? l10n.androidPlayerCacheNote
                   : l10n.customBufNote,
               style: AppText.caption.copyWith(
-                color: AppColors.textTertiary,
+                color: _isTv
+                    ? AppColors.textTertiary
+                    : SettingsPresentation.subtitleColor(context),
                 height: 1.5,
               ),
             ),

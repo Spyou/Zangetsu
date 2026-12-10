@@ -20,6 +20,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/cache/app_image_cache.dart';
 import '../../core/ui/copy_playback_link.dart';
+import '../../core/ui/settings_search_target.dart';
+import '../settings/settings_scaffold.dart';
 import '../../core/di/injector.dart';
 import '../../core/metadata/title_logo_service.dart';
 import '../../core/playback/tv_playback_helpers.dart' show mediaItemForPlayback;
@@ -519,7 +521,9 @@ class _PlayerEngineHostState extends State<PlayerScreen> {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final Future<bool> _glassBlurSupported = PhoneNativePlayer.supportsGlassBlur();
+  late final Future<bool> _glassBlurSupported =
+      PhoneNativePlayer.supportsGlassBlur();
+
   /// Which player this screen should hand off to: the episode list's one-off
   /// pick when there is one, otherwise the standing Settings default.
   ///
@@ -3694,13 +3698,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         manager: manager,
         ref: ref,
         title: ep.title.isEmpty ? (widget.showTitle ?? '') : ep.title,
-        nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
-          tmdbId: widget.tmdbId, imdbId: widget.imdbId, malId: widget.malId,
-          isTv: widget.tmdbIsTv ? true : null,
-          season: ep.season,
-          episode: seasonEpisodeOf(_c.episodes, ep) ?? ep.number?.toInt(),
-          title: widget.showTitle,
-        ) : null,
+        nuvioHints: nuvioLinksAvailable
+            ? StremioNuvioHints(
+                tmdbId: widget.tmdbId,
+                imdbId: widget.imdbId,
+                malId: widget.malId,
+                isTv: widget.tmdbIsTv ? true : null,
+                season: ep.season,
+                episode: seasonEpisodeOf(_c.episodes, ep) ?? ep.number?.toInt(),
+                title: widget.showTitle,
+              )
+            : null,
       );
       if (stremioPick == null ||
           !mounted ||
@@ -4315,13 +4323,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
       manager: sl<StremioManager>(),
       ref: StremioRef.parse(episode.url),
       title: episode.title,
-      nuvioHints: nuvioLinksAvailable ? StremioNuvioHints(
-        tmdbId: widget.tmdbId, imdbId: widget.imdbId, malId: widget.malId,
-        isTv: widget.tmdbIsTv ? true : null,
-        season: episode.season,
-        episode: seasonEpisodeOf(_c.episodes, episode) ?? episode.number?.toInt(),
-        title: widget.showTitle,
-      ) : null,
+      nuvioHints: nuvioLinksAvailable
+          ? StremioNuvioHints(
+              tmdbId: widget.tmdbId,
+              imdbId: widget.imdbId,
+              malId: widget.malId,
+              isTv: widget.tmdbIsTv ? true : null,
+              season: episode.season,
+              episode:
+                  seasonEpisodeOf(_c.episodes, episode) ??
+                  episode.number?.toInt(),
+              title: widget.showTitle,
+            )
+          : null,
     );
     if (picked == null ||
         !mounted ||
@@ -5162,9 +5176,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
 
                   // 6. Controls overlay (phone only — TV uses PlayerTvControls above).
-                  if (!sl<AppMode>().isTv && !_locked &&
-                      _usesGlassHud(context))
-                    _GlassDock(screen: this, visible: _controlsVisible && !_inPip)
+                  if (!sl<AppMode>().isTv && !_locked && _usesGlassHud(context))
+                    _GlassDock(
+                      screen: this,
+                      visible: _controlsVisible && !_inPip,
+                    )
                   else if (!sl<AppMode>().isTv && !_locked)
                     AnimatedOpacity(
                       opacity: _controlsVisible ? 1 : 0,
@@ -5305,7 +5321,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
 
                   // 6c. Manual skip action for the current segment.
-                  if (!_locked && !_upNext && !sl<AppMode>().isTv &&
+                  if (!_locked &&
+                      !_upNext &&
+                      !sl<AppMode>().isTv &&
                       (!_usesGlassHud(context) || !_controlsVisible))
                     StreamBuilder<Duration>(
                       stream: _positionBySecond,
@@ -5325,7 +5343,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _controlsVisible ? 0.4 : 0.74,
                           ),
                           child: _usesGlassHud(context)
-                              ? KeyedSubtree(key: _glassSkipPlacementKey, child: btn)
+                              ? KeyedSubtree(
+                                  key: _glassSkipPlacementKey,
+                                  child: btn,
+                                )
                               : btn,
                         );
                       },

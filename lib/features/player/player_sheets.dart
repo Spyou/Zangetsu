@@ -819,6 +819,18 @@ Future<void> openSubtitleStyleSheet(
   );
 }
 
+/// The Settings entry point hosts the same editor with an anchored page header.
+class SubtitleStyleSettingsScreen extends StatelessWidget {
+  const SubtitleStyleSettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => _SubtitleStyleSheet(
+    controller: null,
+    onInteract: () {},
+    settingsPage: true,
+  );
+}
+
 /// Live subtitle styling: bundled-font picker, text colour swatches, a
 /// background-opacity slider, a vertical-position slider, and size. Each change
 /// persists to [PlaybackPrefs] and re-applies via [PlayerCubit.applySubtitleStyle].
@@ -827,7 +839,9 @@ class _SubtitleStyleSheet extends StatefulWidget {
     required this.controller,
     required this.onInteract,
     this.onStyleChanged,
+    this.settingsPage = false,
   });
+  final bool settingsPage;
   final PlayerCubit? controller;
   final VoidCallback onInteract;
   final Future<void> Function()? onStyleChanged;
@@ -962,6 +976,197 @@ class _SubtitleStyleSheetState extends State<_SubtitleStyleSheet> {
     final font = _prefs.subtitleFont;
     final colorHex = _prefs.subtitleColorHex.toUpperCase();
     final size = _prefs.subtitleScale;
+    Widget header(String id, String title) => SettingsSearchTarget.reveal(
+      context,
+      title,
+      (_) => _SheetSectionHeader(title),
+      id: id,
+      onlyById: true,
+    );
+    final styleControls = <Widget>[
+      header('font', context.l10n.font),
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: h * 0.28),
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            for (final f in kBundledSubtitleFonts)
+              _SheetRow(
+                label: f.isEmpty ? context.l10n.defaultLabel : f,
+                subtitle: _downloading.contains(f)
+                    ? context.l10n.downloading
+                    : ((_fontAvailable[f] ?? true)
+                          ? null
+                          : context.l10n.tapToDownloadFont),
+                loading: _downloading.contains(f),
+                active: font == f,
+                onTap: () => _pickFont(f),
+              ),
+            // The user's own fonts. Always local, so they skip the
+            // download/availability dance entirely.
+            for (final f in _customFonts.keys)
+              _SheetRow(
+                label: f,
+                active: font == f,
+                onTap: () => _pickFont(f),
+                onRemove: () => _removeCustomFont(f),
+              ),
+            _SheetRow(
+              label: context.l10n.addFont,
+              icon: Icons.upload_file,
+              active: false,
+              onTap: _addCustomFont,
+            ),
+          ],
+        ),
+      ),
+      header('textColour', context.l10n.textColour),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final hex in _colorHexes)
+              _ColorSwatch(
+                color: _colorFromHex(hex),
+                label: _subtitleColourLabel(context.l10n, hex),
+                active: colorHex == hex,
+                onTap: () => _apply(() => _prefs.setSubtitleColorHex(hex)),
+              ),
+          ],
+        ),
+      ),
+      header('textOpacity', context.l10n.textOpacity),
+      _SliderRow(
+        value: _prefs.subtitleTextOpacity,
+        min: 0.1,
+        max: 1,
+        divisions: 9,
+        label: '${(_prefs.subtitleTextOpacity * 100).round()}%',
+        onChanged: (v) => _apply(() => _prefs.setSubtitleTextOpacity(v)),
+      ),
+      header('outlineStyle', context.l10n.outlineStyle),
+      // Subtitles that carry their own styling (.ass signs, karaoke)
+      // keep it while styled subtitles are on — that is the whole
+      // point of that switch — so say so here rather than let this
+      // sheet look broken for those tracks.
+      if (_prefs.styledSubtitles)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+          child: Text(
+            context.l10n.ownStylingKept,
+            style: AppText.caption.copyWith(color: AppColors.textTertiary),
+          ),
+        ),
+      for (final (id, _) in kSubtitleOutlineTypes)
+        _SheetRow(
+          label: _subtitleOutlineLabel(context.l10n, id),
+          active: _prefs.subtitleOutlineType == id,
+          onTap: () => _apply(() => _prefs.setSubtitleOutlineType(id)),
+        ),
+      header('outlineColour', context.l10n.outlineColour),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final hex in _colorHexes)
+              _ColorSwatch(
+                color: _colorFromHex(hex),
+                label: _subtitleColourLabel(context.l10n, hex),
+                active: _prefs.subtitleOutlineColorHex.toUpperCase() == hex,
+                onTap: () =>
+                    _apply(() => _prefs.setSubtitleOutlineColorHex(hex)),
+              ),
+          ],
+        ),
+      ),
+      header('outlineWidth', context.l10n.outlineWidth),
+      _SliderRow(
+        value: _prefs.subtitleOutlineWidth,
+        min: 0,
+        max: 8,
+        divisions: 16,
+        label: _prefs.subtitleOutlineWidth.toStringAsFixed(1),
+        onChanged: (v) => _apply(() => _prefs.setSubtitleOutlineWidth(v)),
+      ),
+      header('background', context.l10n.background),
+      _SliderRow(
+        value: _prefs.subtitleBgOpacity,
+        min: 0,
+        max: 1,
+        divisions: 10,
+        label: '${(_prefs.subtitleBgOpacity * 100).round()}%',
+        onChanged: (v) => _apply(() => _prefs.setSubtitleBgOpacity(v)),
+      ),
+      header('positionLabel', context.l10n.positionLabel),
+      _SliderRow(
+        value: _prefs.subtitlePosition.toDouble(),
+        min: 0,
+        max: 100,
+        divisions: 100,
+        label:
+            '${_prefs.subtitlePosition}% · ${_prefs.subtitlePosition >= 50 ? context.l10n.positionBottom : context.l10n.positionTop}',
+        onChanged: (v) => _apply(() => _prefs.setSubtitlePosition(v.round())),
+      ),
+      header('subtitleSize', context.l10n.subtitleSize),
+      _SliderRow(
+        value: size.clamp(0.25, 5.0),
+        min: 0.25,
+        max: 5.0,
+        divisions: 95,
+        label: '${(size * 100).round()}%',
+        onChanged: (v) => _apply(() => _prefs.setSubtitleScale(v)),
+      ),
+      if (widget.settingsPage)
+        header('resetToDefault', context.l10n.resetToDefault),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: OutlinedButton.icon(
+          onPressed: _resetToDefault,
+          icon: const Icon(Icons.restart_alt_rounded, size: 19),
+          label: Text(context.l10n.resetToDefault),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.textPrimary,
+            side: BorderSide(color: AppColors.hairline),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+        ),
+      ),
+    ];
+    final preview = Container(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      height: 92,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF33405E), Color(0xFF0E121B)],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(
+          context.l10n.theQuickBrownFox,
+          textAlign: TextAlign.center,
+          style: buildSubtitleTextStyle(_prefs, fontSize: 22.0 * size),
+        ),
+      ),
+    );
+    if (widget.settingsPage) {
+      return SettingsScaffold(
+        title: context.l10n.subtitleStyle,
+        body: SettingsSearchList(
+          padding: const EdgeInsets.only(bottom: 20),
+          children: [preview, ...styleControls],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
       child: Column(
@@ -983,195 +1188,8 @@ class _SubtitleStyleSheetState extends State<_SubtitleStyleSheet> {
           ),
           // Live WYSIWYG preview — built with the SAME buildSubtitleTextStyle as
           // the real overlay, so what you see here is what renders on the video.
-          Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-            height: 92,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF33405E), Color(0xFF0E121B)],
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                context.l10n.theQuickBrownFox,
-                textAlign: TextAlign.center,
-                style: buildSubtitleTextStyle(_prefs, fontSize: 22.0 * size),
-              ),
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                _SheetSectionHeader(context.l10n.font),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: h * 0.28),
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (final f in kBundledSubtitleFonts)
-                        _SheetRow(
-                          label: f.isEmpty ? context.l10n.defaultLabel : f,
-                          subtitle: _downloading.contains(f)
-                              ? context.l10n.downloading
-                              : ((_fontAvailable[f] ?? true)
-                                    ? null
-                                    : context.l10n.tapToDownloadFont),
-                          loading: _downloading.contains(f),
-                          active: font == f,
-                          onTap: () => _pickFont(f),
-                        ),
-                      // The user's own fonts. Always local, so they skip the
-                      // download/availability dance entirely.
-                      for (final f in _customFonts.keys)
-                        _SheetRow(
-                          label: f,
-                          active: font == f,
-                          onTap: () => _pickFont(f),
-                          onRemove: () => _removeCustomFont(f),
-                        ),
-                      _SheetRow(
-                        label: context.l10n.addFont,
-                        icon: Icons.upload_file,
-                        active: false,
-                        onTap: _addCustomFont,
-                      ),
-                    ],
-                  ),
-                ),
-                _SheetSectionHeader(context.l10n.textColour),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final hex in _colorHexes)
-                        _ColorSwatch(
-                          color: _colorFromHex(hex),
-                          label: _subtitleColourLabel(context.l10n, hex),
-                          active: colorHex == hex,
-                          onTap: () =>
-                              _apply(() => _prefs.setSubtitleColorHex(hex)),
-                        ),
-                    ],
-                  ),
-                ),
-                _SheetSectionHeader(context.l10n.textOpacity),
-                _SliderRow(
-                  value: _prefs.subtitleTextOpacity,
-                  min: 0.1,
-                  max: 1,
-                  divisions: 9,
-                  label: '${(_prefs.subtitleTextOpacity * 100).round()}%',
-                  onChanged: (v) =>
-                      _apply(() => _prefs.setSubtitleTextOpacity(v)),
-                ),
-                _SheetSectionHeader(context.l10n.outlineStyle),
-                // Subtitles that carry their own styling (.ass signs, karaoke)
-                // keep it while styled subtitles are on — that is the whole
-                // point of that switch — so say so here rather than let this
-                // sheet look broken for those tracks.
-                if (_prefs.styledSubtitles)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
-                    child: Text(
-                      context.l10n.ownStylingKept,
-                      style: AppText.caption.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ),
-                for (final (id, _) in kSubtitleOutlineTypes)
-                  _SheetRow(
-                    label: _subtitleOutlineLabel(context.l10n, id),
-                    active: _prefs.subtitleOutlineType == id,
-                    onTap: () =>
-                        _apply(() => _prefs.setSubtitleOutlineType(id)),
-                  ),
-                _SheetSectionHeader(context.l10n.outlineColour),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final hex in _colorHexes)
-                        _ColorSwatch(
-                          color: _colorFromHex(hex),
-                          label: _subtitleColourLabel(context.l10n, hex),
-                          active:
-                              _prefs.subtitleOutlineColorHex.toUpperCase() ==
-                              hex,
-                          onTap: () => _apply(
-                            () => _prefs.setSubtitleOutlineColorHex(hex),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                _SheetSectionHeader(context.l10n.outlineWidth),
-                _SliderRow(
-                  value: _prefs.subtitleOutlineWidth,
-                  min: 0,
-                  max: 8,
-                  divisions: 16,
-                  label: _prefs.subtitleOutlineWidth.toStringAsFixed(1),
-                  onChanged: (v) =>
-                      _apply(() => _prefs.setSubtitleOutlineWidth(v)),
-                ),
-                _SheetSectionHeader(context.l10n.background),
-                _SliderRow(
-                  value: _prefs.subtitleBgOpacity,
-                  min: 0,
-                  max: 1,
-                  divisions: 10,
-                  label: '${(_prefs.subtitleBgOpacity * 100).round()}%',
-                  onChanged: (v) =>
-                      _apply(() => _prefs.setSubtitleBgOpacity(v)),
-                ),
-                _SheetSectionHeader(context.l10n.positionLabel),
-                _SliderRow(
-                  value: _prefs.subtitlePosition.toDouble(),
-                  min: 0,
-                  max: 100,
-                  divisions: 100,
-                  label:
-                      '${_prefs.subtitlePosition}% · ${_prefs.subtitlePosition >= 50 ? context.l10n.positionBottom : context.l10n.positionTop}',
-                  onChanged: (v) =>
-                      _apply(() => _prefs.setSubtitlePosition(v.round())),
-                ),
-                _SheetSectionHeader(context.l10n.subtitleSize),
-                _SliderRow(
-                  value: size.clamp(0.25, 5.0),
-                  min: 0.25,
-                  max: 5.0,
-                  divisions: 95,
-                  label: '${(size * 100).round()}%',
-                  onChanged: (v) => _apply(() => _prefs.setSubtitleScale(v)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: OutlinedButton.icon(
-                    onPressed: _resetToDefault,
-                    icon: const Icon(Icons.restart_alt_rounded, size: 19),
-                    label: Text(context.l10n.resetToDefault),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      side: BorderSide(color: AppColors.hairline),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          preview,
+          Flexible(child: ListView(shrinkWrap: true, children: styleControls)),
         ],
       ),
     );
