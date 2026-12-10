@@ -581,7 +581,7 @@ Future<bool> launchPhonePlayback({
     forceInitialResume: forceInitialResume,
     onDocked: onDocked,
     onMinimizing: onMinimizing,
-    glassL10n: context.l10n,
+    glassL10n: nextUpL10nFor(context),
     nextUpPalette: nextUpPaletteFor(context),
     nextUpStrings: nextUpStringsMap(nextUpL10nFor(context)),
   );
