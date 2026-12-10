@@ -86,6 +86,27 @@ class _ContentRowState extends State<ContentRow> {
 
   List<String> _prevKeys = const [];
 
+  // Cards that are on screen when the row first appears just show; only cards
+  // that scroll in sideways play the entrance. Vertical page scroll brings
+  // whole rows into view and shouldn't make every poster animate.
+  static const int _plainCards = 3;
+  final ScrollController _scroll = ScrollController();
+  bool _scrolledSideways = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (!_scrolledSideways && _scroll.offset > 8) _scrolledSideways = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   // Indices already queued, so a rebuild never queues the same poster twice.
   final Set<int> _prefetched = {};
 
@@ -122,87 +143,98 @@ class _ContentRowState extends State<ContentRow> {
     if (_prevKeys.isEmpty && keys != null && keys.isNotEmpty) {
       _prevKeys = keys;
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _Header(
-          title: widget.title,
-          overline: widget.overline,
-          onSeeAll: widget.onSeeAll,
-        ),
-        SizedBox(
-          height: widget.itemHeight,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            // With a screen reader on, build every item (not just the lazy
-            // window) so TalkBack can focus each one and the row auto-scrolls to
-            // it — otherwise horizontal swipe navigation stalls at the first few.
-            // Sighted users keep the lazy 600px window unchanged.
-            cacheExtent: MediaQuery.of(context).accessibleNavigation
-                ? double.infinity
-                : 600,
-            itemCount: widget.itemCount,
-            // Keyed cells: each entry's element (image included) travels to
-            // its new slot instead of a fresh card remounting there with a
-            // fade-in. Null keys (rows that don't opt in) behave exactly as
-            // before.
-            findChildIndexCallback: (key) {
-              final keys = widget.itemKeys;
-              if (keys == null || key is! ValueKey<String>) return null;
-              const prefix = 'cell:';
-              final v = key.value;
-              if (!v.startsWith(prefix)) return null;
-              final i = keys.indexOf(v.substring(prefix.length));
-              return i < 0 ? null : i;
-            },
-            itemBuilder: (context, index) {
-              if (widget.prefetchUrl != null) {
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => mounted ? _prefetchAhead(index) : null,
+    return RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Header(
+            title: widget.title,
+            overline: widget.overline,
+            onSeeAll: widget.onSeeAll,
+          ),
+          SizedBox(
+            height: widget.itemHeight,
+            child: ListView.builder(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              // With a screen reader on, build every item (not just the lazy
+              // window) so TalkBack can focus each one and the row auto-scrolls to
+              // it — otherwise horizontal swipe navigation stalls at the first few.
+              // Sighted users get Flutter's default lazy window: a bigger one
+              // builds more cards the moment a row scrolls into view.
+              cacheExtent: MediaQuery.of(context).accessibleNavigation
+                  ? double.infinity
+                  : null,
+              itemCount: widget.itemCount,
+              // Keyed cells: each entry's element (image included) travels to
+              // its new slot instead of a fresh card remounting there with a
+              // fade-in. Null keys (rows that don't opt in) behave exactly as
+              // before.
+              findChildIndexCallback: (key) {
+                final keys = widget.itemKeys;
+                if (keys == null || key is! ValueKey<String>) return null;
+                const prefix = 'cell:';
+                final v = key.value;
+                if (!v.startsWith(prefix)) return null;
+                final i = keys.indexOf(v.substring(prefix.length));
+                return i < 0 ? null : i;
+              },
+              itemBuilder: (context, index) {
+                if (widget.prefetchUrl != null) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => mounted ? _prefetchAhead(index) : null,
+                  );
+                }
+                final keys = widget.itemKeys;
+                final key = keys != null && index < keys.length
+                    ? keys[index]
+                    : null;
+                final from = key == null
+                    ? Offset.zero
+                    : (_placing[key] ?? Offset.zero);
+                final slot = PlacementSlide(
+                  from: from,
+                  duration: widget.slideDuration,
+                  onDone: key == null ? () {} : () => _placing.remove(key),
+                  child: widget.itemBuilder(context, index),
                 );
-              }
-              final keys = widget.itemKeys;
-              final key = keys != null && index < keys.length
-                  ? keys[index]
-                  : null;
-              final from = key == null
-                  ? Offset.zero
-                  : (_placing[key] ?? Offset.zero);
-              return Padding(
-                // The key lives on the slot widget itself: only direct sliver
-                // children participate in key-based moves, so a key deeper
-                // inside would remount (and replay the entrance) on every
-                // shift.
-                key: key == null ? null : ValueKey('cell:$key'),
-                padding: const EdgeInsetsDirectional.only(end: 12),
-                child: SizedBox(
-                  width:
-                      widget.itemWidthForIndex?.call(index) ?? widget.itemWidth,
-                  child: RepaintBoundary(
-                    child: RevealItem(
-                      index: index,
-                      // The slide rides INSIDE the entrance wrapper for the
-                      // same reason — and stays mounted (zero travel when
-                      // still) so the subtree shape never changes and cached
-                      // images never remount.
-                      child: PlacementSlide(
-                        from: from,
-                        duration: widget.slideDuration,
-                        onDone: key == null
-                            ? () {}
-                            : () => _placing.remove(key),
-                        child: widget.itemBuilder(context, index),
-                      ),
+                return Padding(
+                  // The key lives on the slot widget itself: only direct sliver
+                  // children participate in key-based moves, so a key deeper
+                  // inside would remount (and replay the entrance) on every
+                  // shift.
+                  key: key == null ? null : ValueKey('cell:$key'),
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: SizedBox(
+                    width:
+                        widget.itemWidthForIndex?.call(index) ??
+                        widget.itemWidth,
+                    child: RepaintBoundary(
+                      // The first cards are on screen the moment the row appears
+                      // and never reveal, so they skip the wrapper (and its
+                      // visibility detector). Only for unkeyed rows: a keyed
+                      // card can change index, which would swap its shape.
+                      child: key == null && index < _plainCards
+                          ? slot
+                          : RevealItem(
+                              index: index,
+                              shouldReveal: () => _scrolledSideways,
+                              // The slide rides INSIDE the entrance wrapper for
+                              // the same reason — and stays mounted (zero travel
+                              // when still) so the subtree shape never changes
+                              // and cached images never remount.
+                              child: slot,
+                            ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
