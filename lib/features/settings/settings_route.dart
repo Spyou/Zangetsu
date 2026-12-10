@@ -5,12 +5,10 @@ import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Expand.
-const Duration kSettingsTransitionDuration = Duration(milliseconds: 380);
+const Duration kSettingsTransitionDuration = Duration(milliseconds: 280);
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Collapse.
-const Duration kSettingsReverseTransitionDuration = Duration(
-  milliseconds: 320,
-);
+const Duration kSettingsReverseTransitionDuration = Duration(milliseconds: 240);
 
 /// Initial corner radius of the expanding card matching Settings rows.
 const double kSettingsContainerCornerRadius = 20.0;
@@ -18,7 +16,7 @@ const double kSettingsContainerCornerRadius = 20.0;
 /// Lightly underdamped Material 3 Expressive spatial spring for opening a
 /// Settings container (~1.5% settle overshoot, silky 60/90/120Hz glide).
 CueMotion settingsExpandMotion() =>
-    const CueMotion.spatial(stiffness: 300.0, dampingRatio: 0.80);
+    const CueMotion.spatial(stiffness: 420.0, dampingRatio: 0.90);
 
 /// Critically damped, snapping collapse spring for closing cleanly back into
 /// the origin control without undershoot below 0.0.
@@ -34,8 +32,8 @@ const Curve _forwardBackdropFadeCurve = Interval(
   curve: Curves.easeOut,
 );
 const Curve _forwardContentFadeCurve = Interval(
-  0.14,
-  0.65,
+  0.04,
+  0.45,
   curve: Curves.easeOut,
 );
 const Curve _reverseContentFadeCurve = Interval(
@@ -249,6 +247,39 @@ class _SettingsSpringController extends CueController {
     // Cupertino assigns the drag position directly. Apply the spring on release.
     setProgress(newValue.clamp(0.0, 1.0), forceLinear: true);
   }
+
+  bool _startPending = false;
+  bool _gone = false;
+
+  // A heavy sub-screen takes ~100 ms to build on its first frame. Starting the
+  // spring right away makes it jump ahead after that stall, which reads as a
+  // stutter. So the first frame builds the page still hidden at 0%, and the
+  // spring starts on the frame after.
+  @override
+  TickerFuture forward({double? from, double? velocity}) {
+    if (status != AnimationStatus.dismissed || _startPending || from != null) {
+      return super.forward(from: from, velocity: velocity);
+    }
+    _startPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_gone || !_startPending) return;
+      _startPending = false;
+      super.forward(from: from, velocity: velocity);
+    });
+    return TickerFuture.complete();
+  }
+
+  @override
+  TickerFuture reverse({double? from, double? velocity}) {
+    _startPending = false; // popped before it even started
+    return super.reverse(from: from, velocity: velocity);
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    super.dispose();
+  }
 }
 
 /// Declarative [Page] producing a [SettingsContainerExpandRoute] for nested
@@ -405,11 +436,7 @@ class _ContainerTransform extends AnimatedWidget {
       matrix.setEntry(1, 3, rect.top);
     }
 
-    return Transform(
-      alignment: alignment,
-      transform: matrix,
-      child: child,
-    );
+    return Transform(alignment: alignment, transform: matrix, child: child);
   }
 }
 
@@ -485,10 +512,9 @@ class _SettingsContainerForegroundTransitionState
           : 1.0;
       return (content * shell).clamp(0.0, 1.0);
     }
-    return _forwardContentFadeCurve.transform(raw.clamp(0.0, 1.0)).clamp(
-      0.0,
-      1.0,
-    );
+    return _forwardContentFadeCurve
+        .transform(raw.clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
   }
 
   double _evaluateBackdropOpacity(double raw) {
@@ -500,10 +526,9 @@ class _SettingsContainerForegroundTransitionState
           .clamp(0.0, 1.0);
     }
     if (!_hasOrigin) return _evaluateContentOpacity(raw);
-    return _forwardBackdropFadeCurve.transform(raw.clamp(0.0, 1.0)).clamp(
-      0.0,
-      1.0,
-    );
+    return _forwardBackdropFadeCurve
+        .transform(raw.clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
   }
 
   @override
@@ -733,11 +758,7 @@ class _BackgroundScaleTransform extends AnimatedWidget {
     final settledZero = _progress.status == AnimationStatus.dismissed;
     final t = _settledRawProgress(_progress);
     final scale = settledZero ? 1.0 : lerpDouble(1.0, 0.96, t)!;
-    return Transform.scale(
-      alignment: alignment,
-      scale: scale,
-      child: child,
-    );
+    return Transform.scale(alignment: alignment, scale: scale, child: child);
   }
 }
 
@@ -832,7 +853,9 @@ class _SettingsSwitcherStageState extends State<_SettingsSwitcherStage> {
 
   void _onAnimationStatus(AnimationStatus status) {
     if (!mounted) return;
-    if ((status == AnimationStatus.completed && !widget.isRoot && _rootChild != null) ||
+    if ((status == AnimationStatus.completed &&
+            !widget.isRoot &&
+            _rootChild != null) ||
         (status == AnimationStatus.dismissed &&
             widget.isRoot &&
             _sectionChild != null)) {

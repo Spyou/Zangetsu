@@ -237,13 +237,13 @@ void main() {
           contains(theme.scaffoldBackgroundColor),
         );
 
-        // Peak underdamped M3 spring overshoot (~1.5% settle) runs safely with
-        // strictly clamped opacity/corner radii before settling to 1.0.
+        // The snappier spring has barely any overshoot; by now it has settled
+        // to ~1.0 with strictly clamped opacity/corner radii.
         await tester.pump(const Duration(milliseconds: 230));
-        expect(_foregroundTransformScale(tester), greaterThan(1.0));
+        expect(_foregroundTransformScale(tester), closeTo(1.0, 0.02));
         expect(_foregroundFadeOpacity(tester), 1.0);
         expect(_foregroundBackdropOpacity(tester), 1.0);
-        expect(_foregroundCornerRadius(tester), 0.0);
+        expect(_foregroundCornerRadius(tester), closeTo(0.0, 0.5));
         expect(tester.takeException(), isNull);
 
         await tester.pumpAndSettle();
@@ -394,6 +394,8 @@ void main() {
         );
 
         await tester.tap(find.text('Root'));
+        await tester.pump();
+        // The spring starts one frame after the page first builds.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 70));
 
