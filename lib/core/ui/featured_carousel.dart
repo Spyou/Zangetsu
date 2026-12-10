@@ -40,7 +40,24 @@ double heroHeightFor(BuildContext context) =>
     (MediaQuery.sizeOf(context).height * kHeroHeightFactor).clamp(
       kHeroHeightMin,
       kHeroHeightMax,
-    );
+    ) +
+    (HeroPullScope.maybeOf(context) ?? 0);
+
+/// Carries how far Home is pulled down past its top (px). Banners read it
+/// through [heroHeightFor], so the whole banner grows: the picture fills the
+/// taller box (zooming), while the fade and the buttons just follow its bottom.
+class HeroPullScope extends InheritedNotifier<ValueNotifier<double>> {
+  const HeroPullScope({
+    super.key,
+    required ValueNotifier<double> pull,
+    required super.child,
+  }) : super(notifier: pull);
+
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<HeroPullScope>()
+      ?.notifier
+      ?.value;
+}
 
 /// Banner transition styles (A/B).
 enum HeroTransition {

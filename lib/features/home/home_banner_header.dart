@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/ui/banner_style.dart';
-import '../../core/ui/featured_carousel.dart' show heroHeightFor;
+import '../../core/ui/featured_carousel.dart' show HeroPullScope, heroHeightFor;
 
 /// Keeps the selected header layout while banner artwork is still loading.
 class HomeBannerHeader extends StatelessWidget {
@@ -14,7 +14,11 @@ class HomeBannerHeader extends StatelessWidget {
     this.loading = false,
     required this.bannerBuilder,
     required this.headerBuilder,
+    this.pull,
   });
+
+  /// Pixels the page is pulled down past its top; the banner grows by it.
+  final ValueNotifier<double>? pull;
 
   final ValueListenable<String> bannerStyle;
   final bool hasHero;
@@ -23,7 +27,13 @@ class HomeBannerHeader extends StatelessWidget {
   final Widget Function(bool edgeBanner) headerBuilder;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+  Widget build(BuildContext context) {
+    final inner = _buildBanner();
+    final p = pull;
+    return p == null ? inner : HeroPullScope(pull: p, child: inner);
+  }
+
+  Widget _buildBanner() => ValueListenableBuilder<String>(
     valueListenable: bannerStyle,
     builder: (context, bannerId, _) {
       final header = headerBuilder(bannerId == BannerStyle.edgeId);
