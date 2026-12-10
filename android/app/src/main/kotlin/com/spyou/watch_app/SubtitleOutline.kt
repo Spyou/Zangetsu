@@ -2,6 +2,7 @@ package com.spyou.watch_app
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextDirectionHeuristics
@@ -93,9 +94,13 @@ object SubtitleOutline {
                 halo.setShadowLayer(1.5f * k, look.shadow * k, look.shadow * k, 0xB3000000.toInt())
             }
             // Shape both passes in the same direction so Arabic letters join
-            // and their marks stay attached to the outlined glyphs.
-            canvas.drawTextRun(text, start, end, start, end, x, y.toFloat(), rtl, halo)
-            canvas.drawTextRun(text, start, end, start, end, x, y.toFloat(), rtl, paint)
+            // and their marks stay attached to the outlined glyphs. The halo goes
+            // down as a path: stroked glyph runs clip narrow Arabic letters.
+            val path = Path()
+            // Same first-strong direction rule as the `rtl` flag below.
+            halo.getTextPath(text.toString(), start, end, x, y.toFloat(), path)
+            canvas.drawPath(path, halo)
+            canvas.drawPath(path, Paint(paint).apply { style = Paint.Style.FILL })
         }
     }
 }
