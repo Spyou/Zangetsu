@@ -5,10 +5,10 @@ import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Expand.
-const Duration kSettingsTransitionDuration = Duration(milliseconds: 280);
+const Duration kSettingsTransitionDuration = Duration(milliseconds: 200);
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Collapse.
-const Duration kSettingsReverseTransitionDuration = Duration(milliseconds: 240);
+const Duration kSettingsReverseTransitionDuration = Duration(milliseconds: 140);
 
 /// Initial corner radius of the expanding card matching Settings rows.
 const double kSettingsContainerCornerRadius = 20.0;
@@ -16,14 +16,13 @@ const double kSettingsContainerCornerRadius = 20.0;
 /// Lightly underdamped Material 3 Expressive spatial spring for opening a
 /// Settings container (~1.5% settle overshoot, silky 60/90/120Hz glide).
 CueMotion settingsExpandMotion() =>
-    const CueMotion.spatial(stiffness: 420.0, dampingRatio: 0.90);
+    const CueMotion.spatial(stiffness: 560.0, dampingRatio: 0.66);
 
-/// Critically damped, snapping collapse spring for closing cleanly back into
-/// the origin control without undershoot below 0.0.
-CueMotion settingsCollapseMotion() => const CueMotion.spatial(
-  stiffness: 390.0,
-  dampingRatio: 1.0,
-  snapToEnd: true,
+/// Timed collapse: a spring leaves a long invisible tail that makes the page
+/// look stuck before it closes, so going back ends exactly on time.
+CueMotion settingsCollapseMotion() => const CueMotion.curved(
+  Duration(milliseconds: 140),
+  curve: Curves.easeInCubic,
 );
 
 const Curve _forwardBackdropFadeCurve = Interval(
@@ -150,8 +149,6 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   /// Small controls use a gentle scale and fade around their center.
   final bool fromIcon;
 
-  static final _iconScale = Tween<double>(begin: 0.96, end: 1.0);
-
   bool get _reduceMotion {
     final context = navigator?.context;
     return context != null && MediaQuery.disableAnimationsOf(context);
@@ -165,10 +162,23 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   Duration get reverseTransitionDuration =>
       _reduceMotion ? Duration.zero : super.reverseTransitionDuration;
 
+  // The heavy first build happens while the page sits still at its start
+  // size; the animation starts on the next frame so no time is lost to it.
   @override
-  AnimationController createAnimationController() => _reduceMotion || fromIcon
-      ? super.createAnimationController()
-      : _SettingsSpringController(vsync: navigator!);
+  AnimationController createAnimationController() => _DeferredStartController(
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    debugLabel: debugLabel,
+    vsync: navigator!,
+  );
+
+  // Plain Flutter curves, ending exactly on time (no spring tail).
+  @override
+  Animation<double> createAnimation() => CurvedAnimation(
+    parent: super.createAnimation(),
+    curve: Curves.easeOut,
+    reverseCurve: Curves.easeIn,
+  );
 
   @override
   Widget buildTransitions(
@@ -177,27 +187,12 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    // Simple fade: cheap to draw, and it hides the page's first heavy build.
     final content = MediaQuery.disableAnimationsOf(context)
         ? child
-        : fromIcon
-        ? LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest;
-              final origin = _clampOriginRect(originRect, size);
-              return FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  alignment: _originAlignmentFor(origin, size),
-                  scale: animation.drive(_iconScale),
-                  child: child,
-                ),
-              );
-            },
-          )
-        : SettingsContainerForegroundTransition(
-            animation: animation,
-            originRect: originRect,
-            child: child,
+        : FadeTransition(
+            opacity: animation,
+            child: RepaintBoundary(child: child),
           );
     if (Theme.of(context).platform != TargetPlatform.iOS) return content;
 
@@ -211,68 +206,39 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
     );
   }
 
-  Widget? _buildDelegatedTransition(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    bool allowSnapshotting,
-    Widget? child,
-  ) {
-    if (child == null) return null;
-    if (fromIcon || MediaQuery.disableAnimationsOf(context)) return child;
-    return SettingsContainerBackgroundTransition(
-      progress: secondaryAnimation,
-      originRect: originRect,
-      child: child,
-    );
-  }
-
-  @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      _buildDelegatedTransition;
-
   @override
   Curve get barrierCurve => const _BoundedBarrierCurve(Curves.easeIn);
 }
 
-class _SettingsSpringController extends CueController {
-  _SettingsSpringController({required super.vsync})
-    : super(
-        motion: settingsExpandMotion(),
-        reverseMotion: settingsCollapseMotion(),
-      );
+class _DeferredStartController extends AnimationController {
+  _DeferredStartController({
+    super.duration,
+    super.reverseDuration,
+    super.debugLabel,
+    required super.vsync,
+  });
 
-  @override
-  set value(double newValue) {
-    // Cupertino assigns the drag position directly. Apply the spring on release.
-    setProgress(newValue.clamp(0.0, 1.0), forceLinear: true);
-  }
-
-  bool _startPending = false;
+  bool _pending = false;
   bool _gone = false;
 
-  // A heavy sub-screen takes ~100 ms to build on its first frame. Starting the
-  // spring right away makes it jump ahead after that stall, which reads as a
-  // stutter. So the first frame builds the page still hidden at 0%, and the
-  // spring starts on the frame after.
   @override
-  TickerFuture forward({double? from, double? velocity}) {
-    if (status != AnimationStatus.dismissed || _startPending || from != null) {
-      return super.forward(from: from, velocity: velocity);
+  TickerFuture forward({double? from}) {
+    if (status != AnimationStatus.dismissed || _pending || from != null) {
+      return super.forward(from: from);
     }
-    _startPending = true;
+    _pending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_gone || !_startPending) return;
-      _startPending = false;
-      super.forward(from: from, velocity: velocity);
+      if (_gone || !_pending) return;
+      _pending = false;
+      super.forward();
     });
     return TickerFuture.complete();
   }
 
   @override
-  TickerFuture reverse({double? from, double? velocity}) {
-    _startPending = false; // popped before it even started
-    return super.reverse(from: from, velocity: velocity);
+  TickerFuture reverse({double? from}) {
+    _pending = false; // popped before it started
+    return super.reverse(from: from);
   }
 
   @override
