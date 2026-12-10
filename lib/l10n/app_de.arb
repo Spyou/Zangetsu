@@ -2946,5 +2946,14 @@
 	"nuvioTesterTitle": "Plugin-Tester",
 	"nuvioTesterLimit": "15 Sekunden Zeitlimit",
 	"nuvioTesterHeaders": "Header: {count}",
-	"nuvioTvPlaybackHint": "Probiere in Nuvio Plugins einen anderen Scraper oder prüfe das Repository auf Updates."
+	"nuvioTvPlaybackHint": "Probiere in Nuvio Plugins einen anderen Scraper oder prüfe das Repository auf Updates.",
+	"sectionPlayerAppearance": "Erscheinungsbild des Players",
+	"playerUiStyle": "Player-Oberfläche",
+	"playerUiClassic": "Klassisch",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Glasunschärfe",
+	"playerGlassBlurHelp": "Gilt für Nuvio Larp.",
+	"playerGlassLive": "Live",
+	"playerGlassEndsAt": "Endet um {time}",
+	"playerGlassEpisode": "F{episode}"
 }

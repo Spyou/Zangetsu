@@ -6457,4 +6457,35 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get nuvioTvPlaybackHint =>
       'Probiere in Nuvio Plugins einen anderen Scraper oder prüfe das Repository auf Updates.';
+
+  @override
+  String get sectionPlayerAppearance => 'Erscheinungsbild des Players';
+
+  @override
+  String get playerUiStyle => 'Player-Oberfläche';
+
+  @override
+  String get playerUiClassic => 'Klassisch';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Glasunschärfe';
+
+  @override
+  String get playerGlassBlurHelp => 'Gilt für Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'Live';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Endet um $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'F$episode';
+  }
 }

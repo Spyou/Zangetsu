@@ -6445,4 +6445,35 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get nuvioTvPlaybackHint =>
       'In Nuvio Plugins, prova un altro estrattore o verifica che il repository sia aggiornato.';
+
+  @override
+  String get sectionPlayerAppearance => 'Aspetto del lettore';
+
+  @override
+  String get playerUiStyle => 'Interfaccia del lettore';
+
+  @override
+  String get playerUiClassic => 'Classica';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => 'Sfocatura del vetro';
+
+  @override
+  String get playerGlassBlurHelp => 'Si applica a Nuvio Larp.';
+
+  @override
+  String get playerGlassLive => 'Dal vivo';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return 'Termina alle $time';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return 'E$episode';
+  }
 }

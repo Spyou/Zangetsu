@@ -3098,5 +3098,14 @@
 	"nuvioTesterTitle": "Penguji plugin",
 	"nuvioTesterLimit": "Batas 15 detik",
 	"nuvioTesterHeaders": "Header: {count}",
-	"nuvioTvPlaybackHint": "Di Nuvio Plugins, coba pengikis lain atau periksa apakah repositori sudah diperbarui."
+	"nuvioTvPlaybackHint": "Di Nuvio Plugins, coba pengikis lain atau periksa apakah repositori sudah diperbarui.",
+	"sectionPlayerAppearance": "Tampilan pemutar",
+	"playerUiStyle": "Antarmuka pemutar",
+	"playerUiClassic": "Klasik",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Buram kaca",
+	"playerGlassBlurHelp": "Berlaku untuk Nuvio Larp.",
+	"playerGlassLive": "Langsung",
+	"playerGlassEndsAt": "Berakhir pukul {time}",
+	"playerGlassEpisode": "E{episode}"
 }

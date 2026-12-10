@@ -59,6 +59,7 @@ import 'player_screen.dart'
 import 'subtitle_style.dart';
 import 'watch_page_info.dart';
 import 'in_app_mini_player.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../l10n/l10n.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf;
 
@@ -314,6 +315,11 @@ Map<String, dynamic> phonePlayerArgs({
   bool autoPlayerFallback = false,
   bool ambientPlayer = true,
   String seekbarStyle = PlaybackPrefs.seekbarStyleNormal,
+  String playerUiStyle = PlaybackPrefs.playerUiClassic,
+  String playerGlassBlur = PlaybackPrefs.playerGlassAuto,
+  bool glassTitleLogo = false,
+  List<String>? glassEpisodeLabels,
+  Map<String, String>? glassStrings,
   bool megaSkip = true,
   int megaSkipSeconds = 85,
   String? subtitleFontPath,
@@ -336,7 +342,18 @@ Map<String, dynamic> phonePlayerArgs({
   int sessionId = 0,
 }) {
   final mime = source == null ? null : phoneMimeFor(source);
+  final uiStyle = PlaybackPrefs.normalizePlayerUiStyle(playerUiStyle);
   return <String, dynamic>{
+    'playerUiStyle': uiStyle,
+    'playerGlassBlur': PlaybackPrefs.normalizePlayerGlassBlur(playerGlassBlur),
+    if (uiStyle == PlaybackPrefs.playerUiGlassDock) ...{
+      'glassTitleLogo': glassTitleLogo,
+      'glassLogoHeaders': ?(glassTitleLogo
+          ? playbackArtworkHeaders(loadingLogo, cover, coverHeaders)
+          : null),
+      'glassEpisodeLabels': ?glassEpisodeLabels,
+      'glassStrings': ?glassStrings,
+    },
     if (stremioSubtitles) 'stremioSubtitles': true,
     if (autoPlayerFallback) 'autoPlayerFallback': true,
     'ambientPlayer': ambientPlayer,
@@ -564,6 +581,7 @@ Future<bool> launchPhonePlayback({
     forceInitialResume: forceInitialResume,
     onDocked: onDocked,
     onMinimizing: onMinimizing,
+    glassL10n: context.l10n,
     nextUpPalette: nextUpPaletteFor(context),
     nextUpStrings: nextUpStringsMap(nextUpL10nFor(context)),
   );
@@ -574,7 +592,34 @@ Future<bool> launchPhonePlayback({
 /// Resolution and persistence stay in Dart; the Activity is only a player.
 /// Only one player is on screen at a time, so plain statics hold the session.
 class PhoneNativePlayer {
+  static String _glassEpisodeLabel(AppLocalizations l10n, Episode episode, int index) {
+    final season = episode.season;
+    final number = seasonEpisodeOf(_episodes, episode) ?? episodeNumberInt(episode);
+    final ordinal = number == null
+        ? ''
+        : season == null
+        ? l10n.playerGlassEpisode('$number')
+        : l10n.continueSeasonEpisode(season, '$number');
+    final title = cleanNextEpisodeTitleText(
+      episode: episode,
+      index: index,
+      showTitle: _showTitle,
+    );
+    return [ordinal, title].where((piece) => piece.isNotEmpty).join(' • ');
+  }
+
   static const _ch = MethodChannel('zangetsu/phone_player');
+
+  static Future<bool> supportsGlassBlur() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('glassBlurSupported') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
   static ({Widget content, VoidCallback restore})? Function()? _onDocked;
 
   /// The player started (true) or gave up (false) shrinking into the mini
@@ -745,6 +790,7 @@ class PhoneNativePlayer {
     bool forceInitialResume = false,
     ({Widget content, VoidCallback restore})? Function()? onDocked,
     void Function(bool reveal)? onMinimizing,
+    AppLocalizations? glassL10n,
     NextUpThemePalette? nextUpPalette,
     Map<String, String>? nextUpStrings,
   }) async {
@@ -823,6 +869,22 @@ class PhoneNativePlayer {
           prefs.autoPlayerFallback,
       ambientPlayer: prefs.ambientPlayer,
       seekbarStyle: prefs.seekbarStyle,
+      playerUiStyle: prefs.playerUiStyle,
+      playerGlassBlur: prefs.playerGlassBlur,
+      glassTitleLogo: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+          ThemeController.titleLogo,
+      glassEpisodeLabels: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+              !_isMovie && glassL10n != null
+          ? [
+              for (var i = 0; i < _episodes.length; i++)
+                _glassEpisodeLabel(glassL10n, _episodes[i], i),
+            ]
+          : null,
+      glassStrings: glassL10n == null ? null : {
+        'endsAt': glassL10n.playerGlassEndsAt('%1\$s'),
+        'rewind': glassL10n.rewind10Seconds,
+        'forward': glassL10n.forward10Seconds,
+      },
       startIndex: startIndex,
       accentColor: AppColors.accent.toARGB32(),
       softwareDecoding: prefs.videoDecoder == 'sw',

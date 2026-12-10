@@ -2946,5 +2946,14 @@
 	"nuvioTesterTitle": "插件测试",
 	"nuvioTesterLimit": "限时 15 秒",
 	"nuvioTesterHeaders": "请求头：{count}",
-	"nuvioTvPlaybackHint": "在 Nuvio Plugins 中尝试其他抓取器，或检查仓库是否为最新版本。"
+	"nuvioTvPlaybackHint": "在 Nuvio Plugins 中尝试其他抓取器，或检查仓库是否为最新版本。",
+	"sectionPlayerAppearance": "播放器外观",
+	"playerUiStyle": "播放器界面",
+	"playerUiClassic": "经典",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "玻璃模糊",
+	"playerGlassBlurHelp": "适用于 Nuvio Larp。",
+	"playerGlassLive": "实时",
+	"playerGlassEndsAt": "预计 {time} 结束",
+	"playerGlassEpisode": "第{episode}集"
 }

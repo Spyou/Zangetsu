@@ -2946,5 +2946,14 @@
 	"nuvioTesterTitle": "外掛測試",
 	"nuvioTesterLimit": "限時 15 秒",
 	"nuvioTesterHeaders": "要求標頭：{count}",
-	"nuvioTvPlaybackHint": "在 Nuvio Plugins 中嘗試其他擷取器，或檢查儲存庫是否為最新版本。"
+	"nuvioTvPlaybackHint": "在 Nuvio Plugins 中嘗試其他擷取器，或檢查儲存庫是否為最新版本。",
+	"sectionPlayerAppearance": "播放器外觀",
+	"playerUiStyle": "播放器介面",
+	"playerUiClassic": "經典",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "玻璃模糊",
+	"playerGlassBlurHelp": "適用於 Nuvio Larp。",
+	"playerGlassLive": "即時",
+	"playerGlassEndsAt": "預計 {time} 結束",
+	"playerGlassEpisode": "第{episode}集"
 }

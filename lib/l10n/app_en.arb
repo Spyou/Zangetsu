@@ -3543,5 +3543,28 @@
 	"nuvioTesterLimit": "15-second limit",
 	"nuvioTesterHeaders": "Headers: {count}",
 	"@nuvioTesterHeaders": {"placeholders": {"count": {"type": "int"}}},
-	"nuvioTvPlaybackHint": "In Nuvio Plugins, try another scraper or check that the repository is up to date."
+	"nuvioTvPlaybackHint": "In Nuvio Plugins, try another scraper or check that the repository is up to date.",
+	"sectionPlayerAppearance": "Player Appearance",
+	"playerUiStyle": "Player UI",
+	"playerUiClassic": "Classic",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Glass blur",
+	"playerGlassBlurHelp": "Applies to Nuvio Larp.",
+	"playerGlassLive": "Live",
+	"playerGlassEndsAt": "Ends at {time}",
+	"@playerGlassEndsAt": {
+		"placeholders": {
+			"time": {
+				"type": "String"
+			}
+		}
+	},
+	"playerGlassEpisode": "E{episode}",
+	"@playerGlassEpisode": {
+		"placeholders": {
+			"episode": {
+				"type": "String"
+			}
+		}
+	}
 }

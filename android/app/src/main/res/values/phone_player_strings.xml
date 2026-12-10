@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="phone_player_glass_settings">Player settings</string>
+    <string name="phone_player_glass_ends_at">Ends at %1$s</string>
+    <string name="phone_player_glass_rewind">Rewind 10 seconds</string>
+    <string name="phone_player_glass_forward">Forward 10 seconds</string>
     <string name="phone_player_desc_back">Back</string>
     <string name="phone_player_desc_more">More options</string>
     <string name="phone_player_desc_previous">Previous episode</string>

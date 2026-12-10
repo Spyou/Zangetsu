@@ -6,6 +6,17 @@ import org.junit.Test
 
 class PhonePlayerIntentTest {
     @Test
+    fun `Glass extras normalize without requiring a new caller`() {
+        assertEquals("classic", PhonePlayerIntent.normalizePlayerUiStyle(null))
+        assertEquals("classic", PhonePlayerIntent.normalizePlayerUiStyle(42))
+        assertEquals("glass_dock", PhonePlayerIntent.normalizePlayerUiStyle("glass_dock"))
+        assertEquals("auto", PhonePlayerIntent.normalizePlayerGlassBlur(null))
+        assertEquals("auto", PhonePlayerIntent.normalizePlayerGlassBlur("unknown"))
+        assertEquals("off", PhonePlayerIntent.normalizePlayerGlassBlur("off"))
+        assertEquals("live", PhonePlayerIntent.normalizePlayerGlassBlur("live"))
+    }
+
+    @Test
     fun `headers round-trip through the flat array`() {
         val headers = mapOf("Referer" to "https://example.test/", "User-Agent" to "Z/1.0")
         val flat = PhonePlayerIntent.headersToArray(headers)

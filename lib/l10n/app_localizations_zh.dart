@@ -6263,6 +6263,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中尝试其他抓取器，或检查仓库是否为最新版本。';
+
+  @override
+  String get sectionPlayerAppearance => '播放器外观';
+
+  @override
+  String get playerUiStyle => '播放器界面';
+
+  @override
+  String get playerUiClassic => '经典';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => '玻璃模糊';
+
+  @override
+  String get playerGlassBlurHelp => '适用于 Nuvio Larp。';
+
+  @override
+  String get playerGlassLive => '实时';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return '预计 $time 结束';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return '第$episode集';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11298,4 +11329,35 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get nuvioTvPlaybackHint => '在 Nuvio Plugins 中嘗試其他擷取器，或檢查儲存庫是否為最新版本。';
+
+  @override
+  String get sectionPlayerAppearance => '播放器外觀';
+
+  @override
+  String get playerUiStyle => '播放器介面';
+
+  @override
+  String get playerUiClassic => '經典';
+
+  @override
+  String get playerUiGlassDock => 'Nuvio Larp';
+
+  @override
+  String get playerGlassBlur => '玻璃模糊';
+
+  @override
+  String get playerGlassBlurHelp => '適用於 Nuvio Larp。';
+
+  @override
+  String get playerGlassLive => '即時';
+
+  @override
+  String playerGlassEndsAt(String time) {
+    return '預計 $time 結束';
+  }
+
+  @override
+  String playerGlassEpisode(String episode) {
+    return '第$episode集';
+  }
 }

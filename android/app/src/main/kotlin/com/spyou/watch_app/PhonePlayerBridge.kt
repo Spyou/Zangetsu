@@ -76,6 +76,7 @@ object PhonePlayerBridge {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
+                "glassBlurSupported" -> result.success(PlayerGlassDevice.supportsLiveBlur(activity))
                 "launch" -> launch(activity, call, result)
                 "dockShown" -> {
                     // The app's mini player is on screen: the native card can leave.
@@ -480,6 +481,29 @@ object PhonePlayerBridge {
                 PhonePlayerIntent.EXTRA_SEEKBAR_STYLE,
                 call.argument<String>("seekbarStyle") ?: "normal",
             )
+            val playerUiStyle = PhonePlayerIntent.normalizePlayerUiStyle(
+                call.argument<Any>(PhonePlayerIntent.EXTRA_PLAYER_UI_STYLE),
+            )
+            i.putExtra(PhonePlayerIntent.EXTRA_PLAYER_UI_STYLE, playerUiStyle)
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_PLAYER_GLASS_BLUR,
+                PhonePlayerIntent.normalizePlayerGlassBlur(
+                    call.argument<Any>(PhonePlayerIntent.EXTRA_PLAYER_GLASS_BLUR),
+                ),
+            )
+            if (playerUiStyle == "glass_dock") {
+                val showLogo = call.argument<Boolean>(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO) ?: false
+                i.putExtra(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO, showLogo)
+                if (showLogo) {
+                    val headers = call.argument<Map<String, String>>(PhonePlayerIntent.EXTRA_GLASS_LOGO_HEADERS)
+                    i.putExtra(PhonePlayerIntent.EXTRA_GLASS_LOGO_HEADERS, PhonePlayerIntent.headersToArray(headers))
+                }
+                call.argument<List<String>>(PhonePlayerIntent.EXTRA_GLASS_EPISODE_LABELS)?.let {
+                    i.putExtra(PhonePlayerIntent.EXTRA_GLASS_EPISODE_LABELS, it.toTypedArray())
+                }
+                val strings = call.argument<Map<String, String>>(PhonePlayerIntent.EXTRA_GLASS_STRINGS)
+                i.putExtra(PhonePlayerIntent.EXTRA_GLASS_STRINGS, PhonePlayerIntent.headersToArray(strings))
+            }
             i.putExtra(PhonePlayerIntent.EXTRA_PORTRAIT_VIDEO_EDGE_TO_EDGE,
                 call.argument<Boolean>("portraitVideoEdgeToEdge") ?: false)
             call.argument<String>("showDescription")

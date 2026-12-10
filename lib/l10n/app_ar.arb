@@ -3098,5 +3098,14 @@
 	"nuvioTesterTitle": "اختبار الإضافات",
 	"nuvioTesterLimit": "حد 15 ثانية",
 	"nuvioTesterHeaders": "الترويسات: {count}",
-	"nuvioTvPlaybackHint": "جرّب أداة استخراج أخرى أو تحقّق من تحديث المستودع في إضافات Nuvio."
+	"nuvioTvPlaybackHint": "جرّب أداة استخراج أخرى أو تحقّق من تحديث المستودع في إضافات Nuvio.",
+	"sectionPlayerAppearance": "مظهر المشغّل",
+	"playerUiStyle": "واجهة المشغل",
+	"playerUiClassic": "كلاسيكي",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "تمويه الزجاج",
+	"playerGlassBlurHelp": "ينطبق على Nuvio Larp.",
+	"playerGlassLive": "مباشر",
+	"playerGlassEndsAt": "ينتهي عند {time}",
+	"playerGlassEpisode": "الحلقة {episode}"
 }

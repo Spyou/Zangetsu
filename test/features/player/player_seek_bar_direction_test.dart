@@ -46,6 +46,22 @@ void main() {
   setUp(() => sl.registerSingleton<PlaybackPrefs>(_Prefs()));
   tearDown(() => sl.reset());
 
+  testWidgets('Glass can place the timestamp off the seek row', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: PlayerSeekBar(
+          controller: _Controller(),
+          duration: const Duration(seconds: 100),
+          onInteract: () {},
+          showTimestamp: false,
+        ),
+      ),
+    ));
+
+    expect(find.textContaining(' / '), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets('timeline stays left to right in $direction', (tester) async {
       final controller = _Controller();

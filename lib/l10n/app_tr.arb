@@ -3097,5 +3097,14 @@
 	"nuvioTesterTitle": "Eklenti test aracı",
 	"nuvioTesterLimit": "15 saniye sınırı",
 	"nuvioTesterHeaders": "Üst bilgiler: {count}",
-	"nuvioTvPlaybackHint": "Nuvio Plugins içinde başka bir kazıyıcı deneyin veya deponun güncel olduğunu kontrol edin."
+	"nuvioTvPlaybackHint": "Nuvio Plugins içinde başka bir kazıyıcı deneyin veya deponun güncel olduğunu kontrol edin.",
+	"sectionPlayerAppearance": "Oynatıcı görünümü",
+	"playerUiStyle": "Oynatıcı arayüzü",
+	"playerUiClassic": "Klasik",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Cam bulanıklığı",
+	"playerGlassBlurHelp": "Nuvio Larp için geçerlidir.",
+	"playerGlassLive": "Canlı",
+	"playerGlassEndsAt": "Bitiş saati {time}",
+	"playerGlassEpisode": "B{episode}"
 }

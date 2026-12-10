@@ -3098,5 +3098,14 @@
 	"nuvioTesterTitle": "Teste de extensões",
 	"nuvioTesterLimit": "Limite de 15 segundos",
 	"nuvioTesterHeaders": "Cabeçalhos: {count}",
-	"nuvioTvPlaybackHint": "No Nuvio Plugins, tente outro extrator ou verifique se o repositório está atualizado."
+	"nuvioTvPlaybackHint": "No Nuvio Plugins, tente outro extrator ou verifique se o repositório está atualizado.",
+	"sectionPlayerAppearance": "Aparência do reprodutor",
+	"playerUiStyle": "Interface do leitor",
+	"playerUiClassic": "Clássica",
+	"playerUiGlassDock": "Nuvio Larp",
+	"playerGlassBlur": "Desfoque do vidro",
+	"playerGlassBlurHelp": "Aplica-se a Nuvio Larp.",
+	"playerGlassLive": "Ao vivo",
+	"playerGlassEndsAt": "Termina às {time}",
+	"playerGlassEpisode": "E{episode}"
 }

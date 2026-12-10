@@ -1332,6 +1332,35 @@ class PlaybackPrefs {
   );
 
   // ── Seekbar style ──────────────────────────────────────────────────────────
+  static const playerUiClassic = 'classic';
+  static const playerUiGlassDock = 'glass_dock';
+  static const playerGlassOff = 'off';
+  static const playerGlassAuto = 'auto';
+  static const playerGlassLive = 'live';
+
+  static String normalizePlayerUiStyle(Object? value) =>
+      value == playerUiGlassDock ? playerUiGlassDock : playerUiClassic;
+
+  static String normalizePlayerGlassBlur(Object? value) => switch (value) {
+    playerGlassOff => playerGlassOff,
+    playerGlassLive => playerGlassLive,
+    _ => playerGlassAuto,
+  };
+
+  String get playerUiStyle => Hive.isBoxOpen(boxName)
+      ? normalizePlayerUiStyle(_box.get('playerUiStyle'))
+      : playerUiClassic;
+
+  String get playerGlassBlur => Hive.isBoxOpen(boxName)
+      ? normalizePlayerGlassBlur(_box.get('playerGlassBlur'))
+      : playerGlassAuto;
+
+  Future<void> setPlayerUiStyle(String value) =>
+      _box.put('playerUiStyle', normalizePlayerUiStyle(value));
+
+  Future<void> setPlayerGlassBlur(String value) =>
+      _box.put('playerGlassBlur', normalizePlayerGlassBlur(value));
+
   static const String seekbarStyleWavy = 'wavy';
   static const String seekbarStyleNormal = 'normal';
 

@@ -2,6 +2,7 @@ package com.spyou.watch_app
 
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
@@ -10,8 +11,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
@@ -95,18 +98,21 @@ class PhonePlayerControlWiringTest {
 
     @Test fun `lock has a working unlock control and Back unlocks before exiting`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // This exercises control chrome without triggering media error handling
+        // while the main looper advances through the unlock animation.
         val intent = Intent(context, PhonePlayerActivity::class.java)
-            .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
         val controller = Robolectric.buildActivity(PhonePlayerActivity::class.java, intent).create().start().resume()
         val activity = controller.get()
         activity.findViewById<View>(R.id.btn_controls_lock).performClick()
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.btn_controls_unlock).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.controls).visibility)
         activity.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
         assertEquals(View.GONE, activity.findViewById<View>(R.id.btn_controls_unlock).visibility)
         assertFalse(activity.isFinishing)
         activity.findViewById<View>(R.id.btn_controls_lock).performClick()
         activity.findViewById<View>(R.id.btn_controls_unlock).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
         assertEquals(View.GONE, activity.findViewById<View>(R.id.btn_controls_unlock).visibility)
         controller.pause().stop().destroy()
     }

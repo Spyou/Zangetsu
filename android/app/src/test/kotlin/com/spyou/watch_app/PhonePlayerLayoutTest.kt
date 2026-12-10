@@ -102,9 +102,9 @@ class PhonePlayerLayoutTest {
         observer.onOrientationChanged(0)
         val video = activity.findViewById<View>(R.id.player_view)
         activity.findViewById<View>(R.id.btn_rotate).performClick()
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
         observer.onOrientationChanged(90)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
 
         val landscape = Configuration(activity.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_LANDSCAPE
@@ -116,7 +116,7 @@ class PhonePlayerLayoutTest {
         activity.findViewById<View>(R.id.btn_back).performClick()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         observer.onOrientationChanged(0)
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         assertSame(video, activity.findViewById<View>(R.id.player_view))
         val portrait = Configuration(activity.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_PORTRAIT
@@ -171,8 +171,8 @@ class PhonePlayerLayoutTest {
     }
 
     @Test
-    @Config(manifest = Config.NONE, sdk = [34])
-    fun `more panel keeps the full player action list`() {
+    @Config(manifest = Config.NONE, sdk = [34], qualifiers = "land")
+    fun `more panel keeps auxiliary actions available`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val intent = Intent(context, PhonePlayerActivity::class.java)
             .putExtra(PhonePlayerIntent.EXTRA_URL, "file:///dev/null")
@@ -180,15 +180,18 @@ class PhonePlayerLayoutTest {
             .create().start().resume()
         val activity = controller.get()
 
-        activity.findViewById<View>(R.id.btn_more).performClick()
+        activity.findViewById<View>(R.id.quick_more).performClick()
 
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue(dialog.isShowing)
         val list = (dialog as android.app.AlertDialog).listView
         val labels = (0 until list.count).map { list.adapter.getItem(it).toString() }
-        for (label in listOf("Playback speed", "Audio & subtitles", "Video quality", "Sources", "Episodes", "Display", "Rotate", "Info")) {
-            assertTrue("Missing player action: $label", label in labels)
-        }
+        assertTrue("Missing sleep timer: $labels", "Sleep timer" in labels)
+        assertTrue(activity.getString(R.string.phone_player_menu_switch_player) in labels)
+        assertTrue(labels.any {
+            it == activity.getString(R.string.phone_player_menu_ambient_on) ||
+                it == activity.getString(R.string.phone_player_menu_ambient_off)
+        })
         controller.pause().stop().destroy()
     }
 
@@ -388,8 +391,8 @@ class PhonePlayerLayoutTest {
             assertNotNull("Missing existing control: $id", findByName(context, root, id))
         }
         assertTrue(
-            "Loading overlay should use the M3 expressive view",
-            findByName(context, root, "loading_spinner") is PhoneLoadingIndicatorView,
+            "Loading overlay should use the artwork/title pulse",
+            root.findViewById<View>(R.id.loading_title_pulse) is PlaybackTitlePulse,
         )
         assertTrue(
             "Buffering indicator should use the M3 expressive view",
