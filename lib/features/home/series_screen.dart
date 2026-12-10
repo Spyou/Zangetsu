@@ -12,6 +12,7 @@ import '../../core/playback/series_groups.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/frosted_surface.dart';
 import '../../core/ui/series_stacked_cover.dart';
 import '../../l10n/l10n.dart';
@@ -199,10 +200,12 @@ class _SeriesScreenState extends State<SeriesScreen>
             child: NestedScrollView(
               headerSliverBuilder: (context, _) => [
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: statusInset),
-                    child: _topBar(context, group),
-                  ),
+                  child: useMobileGlassHeader
+                      ? _topBar(context)
+                      : Padding(
+                          padding: EdgeInsets.only(top: statusInset),
+                          child: _topBar(context),
+                        ),
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
@@ -392,7 +395,31 @@ class _SeriesScreenState extends State<SeriesScreen>
     );
   }
 
-  Widget _topBar(BuildContext context, SeriesGroup group) {
+  Widget _topBar(BuildContext context) {
+    if (useMobileGlassHeader) {
+      return FloatingGlassHeaderBar(
+        showBack: true,
+        onBack: () => Navigator.of(context).pop(),
+        actions: [
+          FloatingGlassClusterAction(
+            icon: Icons.edit_rounded,
+            tooltip: 'Rename series',
+            onPressed: _rename,
+          ),
+          FloatingGlassClusterAction(
+            icon: Icons.image_outlined,
+            tooltip: 'Change cover',
+            onPressed: _pickCover,
+          ),
+          FloatingGlassClusterAction(
+            icon: Icons.delete_outline_rounded,
+            tooltip: 'Delete series',
+            iconColor: AppColors.accent,
+            onPressed: _delete,
+          ),
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(

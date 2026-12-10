@@ -58,16 +58,19 @@ class _ZPhoneViewState extends State<_ZPhoneView> {
                     : context.l10n.zangetsuProviders,
                 style: AppText.barTitle,
               ),
+              actions: [
+                FloatingGlassClusterAction(
+                  icon: Icons.add_rounded,
+                  tooltip: context.l10n.addZangetsuRepo,
+                  onPressed: () => _showAddRepoDialog(context),
+                ),
+              ],
               bottom: sourcesTabBar([
                 context.l10n.installed,
                 context.l10n.repositories,
                 'Updates',
               ]),
             ),
-          ),
-          floatingActionButton: sourcesFab(
-            onPressed: () => _showAddRepoDialog(context),
-            label: context.l10n.addZangetsuRepo,
           ),
           body: Column(
             children: [

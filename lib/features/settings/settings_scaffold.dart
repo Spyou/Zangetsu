@@ -54,8 +54,24 @@ class SettingsScaffold extends StatefulWidget {
 }
 
 class _SettingsScaffoldState extends State<SettingsScaffold> {
-  bool _handleScroll(ScrollNotification notification) =>
-      widget.onScroll?.call(notification) ?? false;
+  // Drives the header fade, same as Home: clear at the top, softly covered
+  // once the list scrolls under it.
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _scrollOffset.dispose();
+    super.dispose();
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    if (notification is ScrollUpdateNotification &&
+        notification.metrics.axis == Axis.vertical) {
+      final next = notification.metrics.pixels.clamp(0.0, 120.0);
+      if (next != _scrollOffset.value) _scrollOffset.value = next;
+    }
+    return widget.onScroll?.call(notification) ?? false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,41 +138,75 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                 top: 0,
                 left: 0,
                 right: 0,
-                // Solid, not translucent: the list scrolls under a plain bar.
-                child: ColoredBox(
-                  color: scheme.surface,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                      // Keyed so the search pill keeps its state while it
-                      // slides out (otherwise it would be rebuilt already shut).
-                      child: Stack(
-                        children: [
-                          if (widget.topOverlay == null ||
-                              widget.overlayExiting)
-                            KeyedSubtree(
-                              key: const ValueKey('settings-header-controls'),
-                              child: RepaintBoundary(
-                                child: _SettingsFloatingControls(
-                                  title: widget.title,
-                                  titleFadeIn: widget.overlayExiting,
-                                  showBack: widget.showBack,
-                                  onBack: widget.onBack,
-                                  actions: widget.actions,
-                                  glassActions: widget.glassActions,
+                // Like Home: the list scrolls under a soft fade, not a block.
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      bottom: -22,
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _scrollOffset,
+                        builder: (context, offset, _) {
+                          final p = (offset / 48.0).clamp(0.0, 1.0);
+                          // Strong behind the title and buttons, then a soft
+                          // edge, so rows slide under instead of colliding.
+                          return IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    scheme.surface.withValues(alpha: 0.97 * p),
+                                    scheme.surface.withValues(alpha: 0.9 * p),
+                                    scheme.surface.withValues(alpha: 0),
+                                  ],
+                                  stops: const [0, 0.72, 1],
                                 ),
                               ),
                             ),
-                          if (widget.topOverlay != null)
-                            KeyedSubtree(
-                              key: const ValueKey('settings-header-overlay'),
-                              child: RepaintBoundary(child: widget.topOverlay!),
-                            ),
-                        ],
+                          );
+                        },
                       ),
                     ),
-                  ),
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                        // Keyed so the search pill keeps its state while it
+                        // slides out (otherwise it would be rebuilt already shut).
+                        child: Stack(
+                          children: [
+                            if (widget.topOverlay == null ||
+                                widget.overlayExiting)
+                              KeyedSubtree(
+                                key: const ValueKey('settings-header-controls'),
+                                child: RepaintBoundary(
+                                  child: _SettingsFloatingControls(
+                                    title: widget.title,
+                                    titleFadeIn: widget.overlayExiting,
+                                    showBack: widget.showBack,
+                                    onBack: widget.onBack,
+                                    actions: widget.actions,
+                                    glassActions: widget.glassActions,
+                                  ),
+                                ),
+                              ),
+                            if (widget.topOverlay != null)
+                              KeyedSubtree(
+                                key: const ValueKey('settings-header-overlay'),
+                                child: RepaintBoundary(
+                                  child: widget.topOverlay!,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

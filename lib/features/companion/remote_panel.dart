@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_marquee_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import 'glass_pad.dart';
 import 'remote_filters_sheet.dart';
 import 'remote_prefs.dart';
@@ -173,10 +174,10 @@ class RemotePanel extends StatelessWidget {
             ),
           ),
         ),
-        IconButton(
+        FloatingGlassCircleButton(
           tooltip: 'Remote options',
           onPressed: () => _options(context),
-          icon: const Icon(Icons.settings_outlined, size: 22),
+          icon: Icons.settings_rounded,
         ),
       ],
     );
@@ -835,11 +836,9 @@ class _TvPill extends StatelessWidget {
     child: Tooltip(
       message: 'Manage connection',
       excludeFromSemantics: true,
-      child: Material(
-        color: AppColors.surface,
-        shape: const StadiumBorder(side: BorderSide(color: AppColors.hairline)),
-        clipBehavior: Clip.antiAlias,
+      child: FloatingGlassPill(
         child: InkWell(
+          customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
@@ -1612,9 +1611,7 @@ class _ControlSliderState extends State<_ControlSlider> {
         trackHeight: widget.buffered != null ? 4 : 2,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-        secondaryActiveTrackColor: AppColors.textPrimary.withValues(
-          alpha: 0.6,
-        ),
+        secondaryActiveTrackColor: AppColors.textPrimary.withValues(alpha: 0.6),
       ),
       child: Slider(
         value: (drag ?? widget.value).clamp(0, widget.max),

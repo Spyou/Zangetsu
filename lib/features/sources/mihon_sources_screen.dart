@@ -1,6 +1,7 @@
 import '../../core/ui/floating_glass_header.dart';
 import 'locked_sources_banner.dart';
 import '../../core/profiles/profile_sources.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/global_messenger.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
@@ -186,6 +187,12 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
           AppBar(
             title: Text(context.l10n.mihon, style: AppText.barTitle),
             actions: [
+              if (useMobileGlassHeader)
+                FloatingGlassClusterAction(
+                  icon: Icons.add_rounded,
+                  tooltip: context.l10n.addMihonRepo,
+                  onPressed: widget.onAddRepo,
+                ),
               IconButton(
                 tooltip: context.l10n.languages,
                 icon: const Icon(Icons.language_rounded),
@@ -209,10 +216,12 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
             ]),
           ),
         ),
-        floatingActionButton: sourcesFab(
-          onPressed: widget.onAddRepo,
-          label: context.l10n.addMihonRepo,
-        ),
+        floatingActionButton: useMobileGlassHeader
+            ? null
+            : sourcesFab(
+                onPressed: widget.onAddRepo,
+                label: context.l10n.addMihonRepo,
+              ),
         body: Column(
           children: [
             Padding(

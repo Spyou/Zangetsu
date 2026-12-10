@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/aniyomi/aniyomi_image_provider.dart';
+import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/media_detail.dart';
@@ -21,6 +22,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../detail/detail_screen.dart';
@@ -55,6 +57,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   final _read = sl<ReadHistory>();
   final _repo = sl<CatalogueRepository>();
   final _myList = sl<MyListStore>();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
 
   late int _shownIndex = widget.initialIndex.clamp(0, 2);
   late final TabController _tab = TabController(
@@ -129,6 +132,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   @override
   void dispose() {
     _tab.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -356,113 +360,178 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+    final tabBar = TabBar(
+      controller: _tab,
+      // Drop the default full-width hairline under the bar — that's the
+      // "divider" that read badly; the sliding underline is the indicator.
+      dividerColor: Colors.transparent,
+      dividerHeight: 0,
+      // Rounded accent underline hugging the label. The TabController
+      // animates it between tabs and crossfades the label colour, so a tap
+      // or a swipe glides the underline across.
+      indicatorSize: TabBarIndicatorSize.label,
+      indicator: UnderlineTabIndicator(
+        borderRadius: const BorderRadius.all(Radius.circular(2)),
+        borderSide: BorderSide(width: 3, color: AppColors.accent),
+        insets: const EdgeInsets.symmetric(horizontal: -6),
+      ),
+      labelColor: AppColors.accent,
+      unselectedLabelColor: AppColors.textSecondary,
+      labelStyle: TextStyle(
+        fontFamily: AppText.fontFamily,
+        fontFamilyFallback: AppText.fontFamilyFallback,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelStyle: TextStyle(
+        fontFamily: AppText.fontFamily,
+        fontFamilyFallback: AppText.fontFamilyFallback,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+      ),
+      overlayColor: WidgetStateProperty.all(Colors.transparent),
+      tabs: [
+        Tab(text: context.l10n.modeStreaming),
+        Tab(text: context.l10n.modeManga),
+        Tab(text: context.l10n.modeNovel),
+      ],
+    );
+
+    final tabView = TabBarView(
+      controller: _tab,
+      children: [
+        _list<HistoryEntry>(
+          entries: _anime,
+          hasMore: _watch.hasMoreCloudPages(),
+          loadingMore: _loadingAnimeMore,
+          onLoadMore: _loadMoreAnime,
+          tsMs: (e) => e.updatedAt,
+          row: (e) => _HistoryRow(
+            entry: e,
+            onTap: () => _resume(e),
+            onLongPress: () => _showInfo(e),
+            onRemove: () => _remove(e),
+          ),
+          empty: _EmptyState(
+            icon: Icons.history_rounded,
+            title: context.l10n.nothingWatchedYet,
+            subtitle: context.l10n.showsYouWatchWillAppearHere,
+          ),
+        ),
+        _list<ReadEntry>(
+          entries: _manga,
+          hasMore: _read.hasMoreCloudPages(ProviderType.manga),
+          loadingMore: _loadingMangaMore,
+          onLoadMore: () => _loadMoreReading(ProviderType.manga),
+          tsMs: (e) => e.updatedMs,
+          row: (e) => _ReadRow(
+            entry: e,
+            onTap: () => _resumeRead(e),
+            onLongPress: () => _showReadInfo(e),
+            onRemove: () => _removeRead(e),
+          ),
+          empty: _EmptyState(
+            icon: Icons.auto_stories_outlined,
+            title: context.l10n.nothingReadYet,
+            subtitle: context.l10n.mangaYouReadWillAppearHere,
+          ),
+        ),
+        _list<ReadEntry>(
+          entries: _novel,
+          hasMore: _read.hasMoreCloudPages(ProviderType.novel),
+          loadingMore: _loadingNovelMore,
+          onLoadMore: () => _loadMoreReading(ProviderType.novel),
+          tsMs: (e) => e.updatedMs,
+          row: (e) => _ReadRow(
+            entry: e,
+            onTap: () => _resumeRead(e),
+            onLongPress: () => _showReadInfo(e),
+            onRemove: () => _removeRead(e),
+          ),
+          empty: _EmptyState(
+            icon: Icons.menu_book_outlined,
+            title: context.l10n.nothingReadYet,
+            subtitle: context.l10n.novelsYouReadWillAppearHere,
+          ),
+        ),
+      ],
+    );
+
+    if (isTv) {
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: AppBar(
+          automaticallyImplyLeading: widget.showBack,
+          backgroundColor: AppColors.bg,
+          surfaceTintColor: Colors.transparent,
+          title: Text(context.l10n.history),
+          actions: [
+            if (_activeNotEmpty)
+              IconButton(
+                tooltip: context.l10n.clearAll,
+                icon: const Icon(Icons.delete_sweep_outlined),
+                onPressed: _clearActiveTab,
+              ),
+          ],
+          bottom: tabBar,
+        ),
+        body: tabView,
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        automaticallyImplyLeading: widget.showBack,
-        backgroundColor: AppColors.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(context.l10n.history),
-        actions: [
-          if (_activeNotEmpty)
-            IconButton(
-              tooltip: context.l10n.clearAll,
-              icon: const Icon(Icons.delete_sweep_outlined),
-              onPressed: _clearActiveTab,
-            ),
-        ],
-        bottom: TabBar(
-          controller: _tab,
-          // Drop the default full-width hairline under the bar — that's the
-          // "divider" that read badly; the sliding underline is the indicator.
-          dividerColor: Colors.transparent,
-          dividerHeight: 0,
-          // Rounded accent underline hugging the label. The TabController
-          // animates it between tabs and crossfades the label colour, so a tap
-          // or a swipe glides the underline across.
-          indicatorSize: TabBarIndicatorSize.label,
-          indicator: UnderlineTabIndicator(
-            borderRadius: const BorderRadius.all(Radius.circular(2)),
-            borderSide: BorderSide(width: 3, color: AppColors.accent),
-            insets: const EdgeInsets.symmetric(horizontal: -6),
-          ),
-          labelColor: AppColors.accent,
-          unselectedLabelColor: AppColors.textSecondary,
-          labelStyle: TextStyle(
-            fontFamily: AppText.fontFamily,
-            fontFamilyFallback: AppText.fontFamilyFallback,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-          ),
-          unselectedLabelStyle: TextStyle(
-            fontFamily: AppText.fontFamily,
-            fontFamilyFallback: AppText.fontFamilyFallback,
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-          ),
-          overlayColor: WidgetStateProperty.all(Colors.transparent),
-          tabs: [
-            Tab(text: context.l10n.modeStreaming),
-            Tab(text: context.l10n.modeManga),
-            Tab(text: context.l10n.modeNovel),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tab,
+      body: Column(
         children: [
-          _list<HistoryEntry>(
-            entries: _anime,
-            hasMore: _watch.hasMoreCloudPages(),
-            loadingMore: _loadingAnimeMore,
-            onLoadMore: _loadMoreAnime,
-            tsMs: (e) => e.updatedAt,
-            row: (e) => _HistoryRow(
-              entry: e,
-              onTap: () => _resume(e),
-              onLongPress: () => _showInfo(e),
-              onRemove: () => _remove(e),
-            ),
-            empty: _EmptyState(
-              icon: Icons.history_rounded,
-              title: context.l10n.nothingWatchedYet,
-              subtitle: context.l10n.showsYouWatchWillAppearHere,
-            ),
-          ),
-          _list<ReadEntry>(
-            entries: _manga,
-            hasMore: _read.hasMoreCloudPages(ProviderType.manga),
-            loadingMore: _loadingMangaMore,
-            onLoadMore: () => _loadMoreReading(ProviderType.manga),
-            tsMs: (e) => e.updatedMs,
-            row: (e) => _ReadRow(
-              entry: e,
-              onTap: () => _resumeRead(e),
-              onLongPress: () => _showReadInfo(e),
-              onRemove: () => _removeRead(e),
-            ),
-            empty: _EmptyState(
-              icon: Icons.auto_stories_outlined,
-              title: context.l10n.nothingReadYet,
-              subtitle: context.l10n.mangaYouReadWillAppearHere,
+          ValueListenableBuilder<double>(
+            valueListenable: _scrollOffset,
+            builder: (context, offset, _) => FloatingGlassHeaderBar(
+              title: context.l10n.history,
+              showBack: widget.showBack,
+              scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+              actions: [
+                if (_activeNotEmpty)
+                  FloatingGlassClusterAction(
+                    icon: Icons.delete_sweep_rounded,
+                    iconSize: 20,
+                    tooltip: context.l10n.clearAll,
+                    onPressed: _clearActiveTab,
+                  ),
+              ],
             ),
           ),
-          _list<ReadEntry>(
-            entries: _novel,
-            hasMore: _read.hasMoreCloudPages(ProviderType.novel),
-            loadingMore: _loadingNovelMore,
-            onLoadMore: () => _loadMoreReading(ProviderType.novel),
-            tsMs: (e) => e.updatedMs,
-            row: (e) => _ReadRow(
-              entry: e,
-              onTap: () => _resumeRead(e),
-              onLongPress: () => _showReadInfo(e),
-              onRemove: () => _removeRead(e),
-            ),
-            empty: _EmptyState(
-              icon: Icons.menu_book_outlined,
-              title: context.l10n.nothingReadYet,
-              subtitle: context.l10n.novelsYouReadWillAppearHere,
+          tabBar,
+          Expanded(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.vertical) {
+                  final next = notification.metrics.pixels.clamp(0.0, 120.0);
+                  if (next != _scrollOffset.value) {
+                    _scrollOffset.value = next;
+                  }
+                }
+                return false;
+              },
+              child: Stack(
+                children: [
+                  tabView,
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _scrollOffset,
+                      builder: (context, offset, _) => FloatingGlassTopScrim(
+                        scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+                        height: 18,
+                        featherOnly: true,
+                        color: AppColors.bg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

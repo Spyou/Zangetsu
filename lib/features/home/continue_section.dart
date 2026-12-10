@@ -13,6 +13,7 @@ import '../../core/playback/watch_history.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/poster_source/custom_poster_source.dart';
 import '../../core/reading/read_history.dart';
+import '../../core/theme/app_text.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/continue_card.dart';
 import '../../core/ui/disintegrating_poster.dart';
@@ -249,6 +250,7 @@ class ContinueWatchingRow extends StatelessWidget {
             ContinueCard.minimumHeight(MediaQuery.textScalerOf(context)),
           );
           return ContentRow(
+            titleStyle: AppText.homeShelfTitle,
             title: context.l10n.continueWatching,
             // Keep 16:9 until the labels need more room.
             itemWidth: itemWidth,
@@ -332,6 +334,7 @@ class ContinueReadingRow extends StatelessWidget {
     }
     return SliverToBoxAdapter(
       child: ContentRow(
+        titleStyle: AppText.homeShelfTitle,
         title: 'Continue Reading',
         // Compact horizontal "keep reading" chip (cover + title + chapter +
         // slim progress bar, NOT the landscape Continue Watching card nor a

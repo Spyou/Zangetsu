@@ -9,6 +9,7 @@ import '../../core/tracker/relay/tracker_relay.dart';
 import '../../core/tracker/relay/tracker_relay_crypto.dart';
 import 'auth_cubit.dart';
 import 'tv_pairing_service.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../l10n/l10n.dart';
 
 /// Phone: approve a TV pairing. Enter the code shown on the TV (or arrive here
@@ -21,7 +22,8 @@ class PairTvScreen extends StatefulWidget {
   final String? nonce;
 
   static Route<void> route([String? code, String? nonce]) => MaterialPageRoute(
-      builder: (_) => PairTvScreen(initialCode: code, nonce: nonce));
+    builder: (_) => PairTvScreen(initialCode: code, nonce: nonce),
+  );
 
   @override
   State<PairTvScreen> createState() => _PairTvScreenState();
@@ -31,8 +33,9 @@ enum _P { enter, confirm, done }
 
 class _PairTvScreenState extends State<PairTvScreen> {
   final _svc = sl<TvPairingService>();
-  late final TextEditingController _code =
-      TextEditingController(text: widget.initialCode ?? '');
+  late final TextEditingController _code = TextEditingController(
+    text: widget.initialCode ?? '',
+  );
   _P _phase = _P.enter;
   String? _deviceName;
   bool _busy = false;
@@ -113,7 +116,9 @@ class _PairTvScreenState extends State<PairTvScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(backgroundColor: Colors.transparent),
+      appBar: floatingGlassPageAppBar(
+        AppBar(backgroundColor: Colors.transparent),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -134,103 +139,126 @@ class _PairTvScreenState extends State<PairTvScreen> {
   }
 
   Widget _notSignedIn() => Center(
-        child: Text(
-          context.l10n.signInToYourAccountFirstNthenPairYourTV,
-          textAlign: TextAlign.center,
-          style: AppText.body.copyWith(color: AppColors.textSecondary),
-        ),
-      );
+    child: Text(
+      context.l10n.signInToYourAccountFirstNthenPairYourTV,
+      textAlign: TextAlign.center,
+      style: AppText.body.copyWith(color: AppColors.textSecondary),
+    ),
+  );
 
   Widget _enter() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(context.l10n.enterTheCodeFromYourTV, style: AppText.largeTitle),
-          const SizedBox(height: 8),
-          Text(context.l10n.openZangetsuOnYourTVAndSignInWithYourPhoneToSeeIt,
-              style: AppText.body),
-          const SizedBox(height: 28),
-          TextField(
-            controller: _code,
-            autofocus: true,
-            textCapitalization: TextCapitalization.characters,
-            maxLength: 9,
-            inputFormatters: [UpperCaseFormatter()],
-            style: AppText.title.copyWith(letterSpacing: 6),
-            decoration: InputDecoration(
-              hintText: context.l10n.abcd2345,
-              counterText: '',
-            ),
-            onSubmitted: (_) => _lookup(),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: AppText.caption.copyWith(color: Colors.redAccent)),
-          ],
-          const SizedBox(height: 24),
-          _primary(context.l10n.continueLabel, _busy ? null : _lookup),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(context.l10n.enterTheCodeFromYourTV, style: AppText.largeTitle),
+      const SizedBox(height: 8),
+      Text(
+        context.l10n.openZangetsuOnYourTVAndSignInWithYourPhoneToSeeIt,
+        style: AppText.body,
+      ),
+      const SizedBox(height: 28),
+      TextField(
+        controller: _code,
+        autofocus: true,
+        textCapitalization: TextCapitalization.characters,
+        maxLength: 9,
+        inputFormatters: [UpperCaseFormatter()],
+        style: AppText.title.copyWith(letterSpacing: 6),
+        decoration: InputDecoration(
+          hintText: context.l10n.abcd2345,
+          counterText: '',
+        ),
+        onSubmitted: (_) => _lookup(),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 8),
+        Text(_error!, style: AppText.caption.copyWith(color: Colors.redAccent)),
+      ],
+      const SizedBox(height: 24),
+      _primary(context.l10n.continueLabel, _busy ? null : _lookup),
+    ],
+  );
 
   Widget _confirm() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.tv_rounded, size: 48, color: AppColors.accent),
-          const SizedBox(height: 16),
-          Text(context.l10n.signInOnDevice(_deviceName ?? context.l10n.thisTV), style: AppText.largeTitle),
-          const SizedBox(height: 8),
-          Text(context.l10n.thisTVWillSignIntoYourAccountYouCanSignItOutLater,
-              style: AppText.body),
-          if (widget.nonce != null) ...[
-            const SizedBox(height: 12),
-            Row(children: [
-              const Icon(Icons.sync_rounded, size: 16, color: AppColors.textSecondary),
-              const SizedBox(width: 6),
-              Expanded(child: Text(context.l10n.alsoSendTrackers,
-                  style: AppText.caption.copyWith(color: AppColors.textSecondary))),
-            ]),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(Icons.tv_rounded, size: 48, color: AppColors.accent),
+      const SizedBox(height: 16),
+      Text(
+        context.l10n.signInOnDevice(_deviceName ?? context.l10n.thisTV),
+        style: AppText.largeTitle,
+      ),
+      const SizedBox(height: 8),
+      Text(
+        context.l10n.thisTVWillSignIntoYourAccountYouCanSignItOutLater,
+        style: AppText.body,
+      ),
+      if (widget.nonce != null) ...[
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Icon(
+              Icons.sync_rounded,
+              size: 16,
+              color: AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                context.l10n.alsoSendTrackers,
+                style: AppText.caption.copyWith(color: AppColors.textSecondary),
+              ),
+            ),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: AppText.caption.copyWith(color: Colors.redAccent)),
-          ],
-          const SizedBox(height: 24),
-          _primary(context.l10n.approve, _busy ? null : _approve),
-        ],
-      );
+        ),
+      ],
+      if (_error != null) ...[
+        const SizedBox(height: 8),
+        Text(_error!, style: AppText.caption.copyWith(color: Colors.redAccent)),
+      ],
+      const SizedBox(height: 24),
+      _primary(context.l10n.approve, _busy ? null : _approve),
+    ],
+  );
 
   Widget _done() => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.check_circle_rounded, size: 56, color: Colors.green),
-            const SizedBox(height: 16),
-            Text(context.l10n.yourTVIsSignedIn, style: AppText.largeTitle),
-            const SizedBox(height: 8),
-            Text(context.l10n.itShouldSwitchToYourAccountInAMoment,
-                textAlign: TextAlign.center,
-                style: AppText.body),
-            const SizedBox(height: 24),
-            _primary(context.l10n.done, () => Navigator.of(context).maybePop()),
-          ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.check_circle_rounded, size: 56, color: Colors.green),
+        const SizedBox(height: 16),
+        Text(context.l10n.yourTVIsSignedIn, style: AppText.largeTitle),
+        const SizedBox(height: 8),
+        Text(
+          context.l10n.itShouldSwitchToYourAccountInAMoment,
+          textAlign: TextAlign.center,
+          style: AppText.body,
         ),
-      );
+        const SizedBox(height: 24),
+        _primary(context.l10n.done, () => Navigator.of(context).maybePop()),
+      ],
+    ),
+  );
 
   Widget _primary(String label, VoidCallback? onTap) => SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          onPressed: onTap,
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            padding: const EdgeInsets.symmetric(vertical: 15),
-          ),
-          child: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : Text(label, style: AppText.headline.copyWith(color: Colors.white)),
-        ),
-      );
+    width: double.infinity,
+    child: FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.accent,
+        padding: const EdgeInsets.symmetric(vertical: 15),
+      ),
+      child: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Text(label, style: AppText.headline.copyWith(color: Colors.white)),
+    ),
+  );
 }
 
 /// Force typed pairing codes to uppercase (matches the TV's alphabet).

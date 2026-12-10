@@ -15,6 +15,7 @@ import '../../core/notify/subscription_checker.dart';
 import '../../core/notify/subscription_store.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/states.dart';
 import '../announce/announcement_sheet.dart';
 import '../detail/detail_screen.dart';
@@ -178,16 +179,18 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.notifications,
-      actions: [
+      glassActions: [
         if (announcements.isNotEmpty)
-          IconButton(
-            icon: const Icon(Icons.delete_sweep_outlined),
+          FloatingGlassClusterAction(
+            icon: Icons.delete_sweep_rounded,
+            iconSize: 20,
             tooltip: context.l10n.clearAll,
             onPressed: _clearAnnouncements,
           ),
         if (subs.isNotEmpty)
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+          FloatingGlassClusterAction(
+            icon: Icons.refresh_rounded,
+            iconSize: 20,
             tooltip: context.l10n.checkNow,
             onPressed: _checkNow,
           ),

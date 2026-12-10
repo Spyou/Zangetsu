@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
@@ -818,7 +819,10 @@ class ProfileScreen extends StatelessWidget {
     if (sl<AppMode>().isTv) return const ProfileScreenTv();
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.profile),
+      appBar: floatingGlassPageAppBar(
+        settingsAppBar(context.l10n.profile),
+        keepBottom: false,
+      ),
       body: ListView(children: const [ProfileAccountSection()]),
     );
   }
@@ -897,7 +901,9 @@ class _AuthScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(backgroundColor: Colors.transparent),
+      appBar: floatingGlassPageAppBar(
+        AppBar(backgroundColor: Colors.transparent),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),

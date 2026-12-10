@@ -681,6 +681,7 @@ class SourceCatalogueHomeContentState
   }
 
   Widget _sectionRow(HomeSection section) => ContentRow(
+    titleStyle: AppText.homeShelfTitle,
     title: section.title,
     itemCount: section.items.length,
     itemWidth: posterRowWidth(context),

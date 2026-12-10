@@ -22,6 +22,7 @@ import '../../core/torrent/torrent_download_service.dart';
 import '../../core/playback/watch_history.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/states.dart';
 import '../../core/ui/poster_card.dart' show posterGridColumns;
 import '../../l10n/l10n.dart';
@@ -53,6 +54,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   bool _searching = false;
   ContentMode _kind = ContentMode.anime;
   late final TabController _tabs;
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
 
   @override
   void initState() {
@@ -68,6 +70,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
     _searchCtrl.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
@@ -98,69 +101,83 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface.withValues(alpha: .72),
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: AppColors.hairline, width: .5),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: Row(
-            children: [
-              if (widget.showBack)
-                IconButton(
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(36),
-                    minimumSize: const Size.square(36),
-                    padding: EdgeInsets.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                  onPressed: _searching
-                      ? _toggleSearch
-                      : () => Navigator.of(context).maybePop(),
-                )
-              else
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Icon(Icons.download_rounded, size: 22),
-                ),
-              Expanded(
-                child: _searching
-                    ? _searchField()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l10n.downloads,
-                            style: AppText.headline.copyWith(fontSize: 15.5),
-                          ),
-                          Text(
-                            l10n.downloadsSubtitleTv,
-                            style: AppText.caption.copyWith(fontSize: 11),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+      child: ValueListenableBuilder<double>(
+        valueListenable: _scrollOffset,
+        builder: (context, offset, _) {
+          final progress = (offset / 48.0).clamp(0.0, 1.0);
+          return FloatingGlassMotion(
+            scrollProgress: progress,
+            child: FloatingGlassPill(
+              height: null,
+              borderRadius: 26,
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              scrollProgress: progress,
+              child: Row(
+                children: [
+                  if (widget.showBack)
+                    IconButton(
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(36),
+                        minimumSize: const Size.square(36),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 18,
+                      ),
+                      onPressed: _searching
+                          ? _toggleSearch
+                          : () => Navigator.of(context).maybePop(),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Icon(Icons.download_rounded, size: 22),
+                    ),
+                  Expanded(
+                    child: _searching
+                        ? _searchField()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.downloads,
+                                style: AppText.headline.copyWith(
+                                  fontSize: 15.5,
+                                ),
+                              ),
+                              Text(
+                                l10n.downloadsSubtitleTv,
+                                style: AppText.caption.copyWith(fontSize: 11),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                  ),
+                  _headerButton(
+                    icon: _searching
+                        ? Icons.close_rounded
+                        : Icons.search_rounded,
+                    tooltip: l10n.search,
+                    onTap: _toggleSearch,
+                  ),
+                  const SizedBox(width: 8),
+                  _headerButton(
+                    icon: Icons.tune_rounded,
+                    tooltip: l10n.downloadSettings,
+                    onTap: _openDownloadSettings,
+                  ),
+                ],
               ),
-              _headerButton(
-                icon: _searching ? Icons.close_rounded : Icons.search_rounded,
-                tooltip: l10n.search,
-                onTap: _toggleSearch,
-              ),
-              const SizedBox(width: 8),
-              _headerButton(
-                icon: Icons.tune_rounded,
-                tooltip: l10n.downloadSettings,
-                onTap: _openDownloadSettings,
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -263,32 +280,69 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                 _chapterLinks(store),
                 _locationHeader(),
                 Expanded(
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [
-                      DownloadEntrance(
-                        child: groups.isEmpty
-                            ? EmptyState(
-                                icon: Icons.download_outlined,
-                                message:
-                                    context.l10n.episodesYouDownloadAppearHere,
-                              )
-                            : _list(groups, manager),
-                      ),
-                      for (final mode in const [
-                        ContentMode.manga,
-                        ContentMode.novel,
-                      ])
-                        DownloadEntrance(
-                          key: ValueKey(mode),
-                          child: ChapterDownloadsScreen(
-                            key: PageStorageKey(mode),
-                            mode: mode,
-                            embedded: true,
-                            query: _query,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.axis == Axis.vertical) {
+                        final next = notification.metrics.pixels.clamp(
+                          0.0,
+                          120.0,
+                        );
+                        if (next != _scrollOffset.value) {
+                          _scrollOffset.value = next;
+                        }
+                      }
+                      return false;
+                    },
+                    child: Stack(
+                      children: [
+                        TabBarView(
+                          controller: _tabs,
+                          children: [
+                            DownloadEntrance(
+                              child: groups.isEmpty
+                                  ? EmptyState(
+                                      icon: Icons.download_outlined,
+                                      message: context
+                                          .l10n
+                                          .episodesYouDownloadAppearHere,
+                                    )
+                                  : _list(groups, manager),
+                            ),
+                            for (final mode in const [
+                              ContentMode.manga,
+                              ContentMode.novel,
+                            ])
+                              DownloadEntrance(
+                                key: ValueKey(mode),
+                                child: ChapterDownloadsScreen(
+                                  key: PageStorageKey(mode),
+                                  mode: mode,
+                                  embedded: true,
+                                  query: _query,
+                                ),
+                              ),
+                          ],
+                        ),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _scrollOffset,
+                            builder: (context, offset, _) =>
+                                FloatingGlassTopScrim(
+                                  scrollProgress: (offset / 48.0).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  height: 18,
+                                  featherOnly: true,
+                                  color: AppColors.bg,
+                                ),
                           ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],

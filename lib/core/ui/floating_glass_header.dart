@@ -147,7 +147,7 @@ class FloatingGlassTopScrim extends StatelessWidget {
   }
 }
 
-/// Subtle, interruptible vertical settle as content scrolls under the header.
+/// Keeps the header still while content scrolls under it (no vertical drift).
 class FloatingGlassMotion extends StatelessWidget {
   const FloatingGlassMotion({
     super.key,
@@ -159,10 +159,7 @@ class FloatingGlassMotion extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Transform.translate(
-    offset: Offset(0, -1.5 * scrollProgress.clamp(0.0, 1.0)),
-    child: child,
-  );
+  Widget build(BuildContext context) => child;
 }
 
 /// Performance mode stand-in for a glass surface: flat, opaque, no blur, no

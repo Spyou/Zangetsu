@@ -129,7 +129,11 @@ class _StreamingServicesRowState extends State<StreamingServicesRow> {
                   Expanded(
                     child: Text(
                       context.l10n.streamingServices,
-                      style: home
+                      maxLines: home && !isTv ? 1 : null,
+                      overflow: home && !isTv ? TextOverflow.ellipsis : null,
+                      style: home && !isTv
+                          ? AppText.homeShelfTitle
+                          : home
                           ? TextStyle(
                               color: Colors.white.withValues(alpha: 0.86),
                               fontSize: 16,

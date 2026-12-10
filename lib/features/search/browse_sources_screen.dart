@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../l10n/l10n.dart';
 import '../home/search_screen.dart';
 import 'browse_source_screen.dart';
@@ -33,6 +34,7 @@ class BrowseSourcesScreen extends StatefulWidget {
 class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
     with SingleTickerProviderStateMixin {
   final _controller = TextEditingController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
   String _query = '';
 
   /// Phone-only. On TV this build hands off to [BrowseSourcesScreenTv], which
@@ -57,6 +59,7 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
   @override
   void dispose() {
     _controller.dispose();
+    _scrollOffset.dispose();
     _tabOrNull?.dispose();
     super.dispose();
   }
@@ -71,36 +74,47 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
     }
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(context.l10n.sources, style: AppText.headline),
-        actions: [
-          IconButton(
-            key: const ValueKey('browse-sources-providers'),
-            icon: const Icon(Icons.tune_rounded),
-            tooltip: context.l10n.providers,
-            onPressed: _openProviders,
-          ),
-          IconButton(
-            icon: const Icon(Icons.search_rounded),
-            tooltip: context.l10n.search,
-            // forceMode: the tab this was opened from, so the search fans out
-            // over that tab's sources instead of Home's global content mode —
-            // see [SearchScreen.forceMode].
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SearchScreen(
-                  forceSources: true,
-                  forceMode: _modeOf(SourceListKind.values[_tab.index]),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: Column(
         children: [
+          ValueListenableBuilder<double>(
+            valueListenable: _scrollOffset,
+            builder: (context, offset, _) => FloatingGlassHeaderBar(
+              titleContent: Text(
+                context.l10n.sources,
+                maxLines: 1,
+                style: AppText.headline.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+              actions: [
+                FloatingGlassClusterAction(
+                  buttonKey: const ValueKey('browse-sources-providers'),
+                  icon: Icons.tune_rounded,
+                  iconSize: 20,
+                  tooltip: context.l10n.providers,
+                  onPressed: _openProviders,
+                ),
+                FloatingGlassClusterAction(
+                  icon: Icons.search_rounded,
+                  iconSize: 21,
+                  tooltip: context.l10n.search,
+                  // forceMode: the tab this was opened from, so the search fans out
+                  // over that tab's sources instead of Home's global content mode —
+                  // see [SearchScreen.forceMode].
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SearchScreen(
+                        forceSources: true,
+                        forceMode: _modeOf(SourceListKind.values[_tab.index]),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: DecoratedBox(
@@ -187,21 +201,50 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
             ),
           ),
           Expanded(
-            child: TabBarView(
-              controller: _tab,
-              children: [
-                for (final k in SourceListKind.values)
-                  BrowseSourcesList(
-                    kind: k,
-                    query: _query,
-                    onBrowse: (id, name) => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            BrowseSourceScreen(sourceId: id, title: name),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.vertical) {
+                  final next = notification.metrics.pixels.clamp(0.0, 120.0);
+                  if (next != _scrollOffset.value) {
+                    _scrollOffset.value = next;
+                  }
+                }
+                return false;
+              },
+              child: Stack(
+                children: [
+                  TabBarView(
+                    controller: _tab,
+                    children: [
+                      for (final k in SourceListKind.values)
+                        BrowseSourcesList(
+                          kind: k,
+                          query: _query,
+                          onBrowse: (id, name) => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  BrowseSourceScreen(sourceId: id, title: name),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _scrollOffset,
+                      builder: (context, offset, _) => FloatingGlassTopScrim(
+                        scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+                        height: 18,
+                        featherOnly: true,
+                        color: AppColors.bg,
                       ),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

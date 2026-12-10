@@ -140,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Novel'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add repository'));
+    await tester.tap(find.byTooltip('Add repository'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Anime'));
     await tester.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: MangayomiSourcesScreen()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add repository'));
+    await tester.tap(find.byTooltip('Add repository'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Novel').last);
     await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/di/injector.dart';
 import '../../core/app_mode.dart';
 import '../../core/stremio/stremio_manager.dart';

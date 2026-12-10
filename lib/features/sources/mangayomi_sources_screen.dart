@@ -16,6 +16,7 @@ import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_row_list_nav.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/states.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
@@ -498,6 +499,12 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
                 tooltip: 'Add repository',
                 onPressed: _addRepository,
                 icon: const Icon(Icons.add_rounded),
+              )
+            else
+              FloatingGlassClusterAction(
+                tooltip: 'Add repository',
+                onPressed: _addRepository,
+                icon: Icons.add_rounded,
               ),
           ],
           bottom: sourcesTabBar(const [
@@ -507,9 +514,6 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
           ], controller: _tabs),
         ),
       ),
-      floatingActionButton: isTv
-          ? null
-          : sourcesFab(onPressed: _addRepository, label: 'Add repository'),
       body: Column(
         children: [
           // The TV is video-only, so it has no All/Streaming/Manga/Novel row.

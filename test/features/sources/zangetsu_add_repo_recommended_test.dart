@@ -133,29 +133,28 @@ void main() {
   Future<void> openAddRepoDialog(WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: ZangetsuSourcesScreen()));
     await tester.pump();
-    await tester.tap(find.text('Add Zangetsu repo'));
+    await tester.tap(find.byTooltip('Add Zangetsu repo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets(
-    'add-repo dialog renders with no stray RECOMMENDED section',
-    (tester) async {
-      await openAddRepoDialog(tester);
+  testWidgets('add-repo dialog renders with no stray RECOMMENDED section', (
+    tester,
+  ) async {
+    await openAddRepoDialog(tester);
 
-      expect(find.text('Add repo'), findsOneWidget);
-      expect(find.text('RECOMMENDED'), findsNothing);
-      // The dialog's own two fields (name + manifest URL) still render
-      // normally — an empty suggestion list doesn't take the rest of the
-      // dialog down with it. Scoped to the AlertDialog itself since the
-      // screen underneath has its own search TextField in the tree too.
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        findsNWidgets(2),
-      );
-    },
-  );
+    expect(find.text('Add repo'), findsOneWidget);
+    expect(find.text('RECOMMENDED'), findsNothing);
+    // The dialog's own two fields (name + manifest URL) still render
+    // normally — an empty suggestion list doesn't take the rest of the
+    // dialog down with it. Scoped to the AlertDialog itself since the
+    // screen underneath has its own search TextField in the tree too.
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      findsNWidgets(2),
+    );
+  });
 }

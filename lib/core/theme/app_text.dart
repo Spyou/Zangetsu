@@ -62,6 +62,13 @@ abstract class AppText {
     color: AppColors.textPrimary,
   );
 
+  static TextStyle get homeShelfTitle => headline.copyWith(
+    fontSize: 21.5,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.4,
+    height: 1.15,
+  );
+
   /// Compact app-bar title for settings-family screens — matches the settings
   /// section header so drilling deeper keeps one header size.
   static final barTitle = headline.copyWith(

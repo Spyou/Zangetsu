@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/models/watch_status.dart';
 import '../../core/playback/category_store.dart';
 import '../../core/profiles/profile_scope.dart';
@@ -55,9 +56,17 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Arrange tabs'),
-      actions: [TextButton(onPressed: _done, child: const Text('Done'))],
+    appBar: floatingGlassPageAppBar(
+      AppBar(
+        title: const Text('Arrange tabs'),
+        actions: [
+          IconButton(
+            tooltip: 'Done',
+            onPressed: _done,
+            icon: const Icon(Icons.check_rounded),
+          ),
+        ],
+      ),
     ),
     body: ReorderableListView.builder(
       buildDefaultDragHandles: false,
