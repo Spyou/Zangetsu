@@ -45,6 +45,7 @@ import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../../core/ui/row_skeleton.dart';
 import '../../core/ui/source_switcher.dart';
@@ -1052,20 +1053,140 @@ class _SearchViewState extends State<_SearchView>
   );
 
   Widget _searchBar() {
-    // The redesign is the METADATA search's own. Sources search keeps the bar
-    // it had — it carries ecosystem tabs, source scope and per-source filters,
-    // and restyling around those is a separate question.
     final meta = _metadataStyle;
+    final glass = useMobileGlassHeader;
+    final field = Row(
+      children: [
+        SizedBox(width: meta ? 14 : 8),
+        // Kept as a tap target — it runs the search the same as
+        // Enter. Without the IconButton's chrome it sits in the
+        // field rather than looking bolted to it.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            FocusScope.of(context).unfocus();
+            context.read<SearchBloc>().add(
+              SearchRunRequested(_controller.text),
+            );
+          },
+          child: Padding(
+            padding: EdgeInsets.all(meta ? 0 : 8),
+            child: const Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: AppColors.textTertiary,
+            ),
+          ),
+        ),
+        SizedBox(width: meta ? 10 : 4),
+        Expanded(
+          child: TextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            autofocus: widget.showBack,
+            textInputAction: TextInputAction.search,
+            // Typing only updates suggestions — it never starts the
+            // heavy multi-source search.
+            onChanged: (text) =>
+                context.read<SearchBloc>().add(SearchQueryChanged(text)),
+            // Enter / keyboard "search" runs the full search.
+            onSubmitted: (text) {
+              FocusScope.of(context).unfocus();
+              context.read<SearchBloc>().add(SearchRunRequested(text));
+            },
+            style: AppText.body.copyWith(color: AppColors.textPrimary),
+            cursorColor: AppColors.accent,
+            decoration: InputDecoration(
+              hintText: _voiceListening
+                  ? context.l10n.voiceSearchListening
+                  : _searchHint(),
+              hintStyle: AppText.body,
+              border: InputBorder.none,
+              isDense: true,
+              // A little shorter than the Sources bar: the pill
+              // reads taller than a rounded box at the same height.
+              contentPadding: EdgeInsets.symmetric(
+                vertical: glass
+                    ? 10
+                    : meta
+                    ? 11
+                    : 14,
+              ),
+            ),
+          ),
+        ),
+        // Voice search: only when Android has a recogniser. Sits in
+        // the clear slot's row so the field and filters keep their
+        // width on narrow screens.
+        if (_voiceAvailable)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) => IconButton(
+              key: const ValueKey('phone-search-voice'),
+              icon: Transform.translate(
+                offset: Offset(value.text.isEmpty ? 0 : 14, 0),
+                child: Icon(
+                  Icons.mic_none_rounded,
+                  size: 18,
+                  color: _voiceListening
+                      ? AppColors.accent
+                      : AppColors.textTertiary,
+                ),
+              ),
+              tooltip: _voiceListening
+                  ? context.l10n.voiceSearchListening
+                  : context.l10n.voiceSearch,
+              onPressed: _voiceListening ? null : _startVoice,
+            ),
+          ),
+        // Clear button (only when there's text).
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  icon: Transform.translate(
+                    offset: Offset(_voiceAvailable ? -2 : 0, 0),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: AppColors.textTertiary,
+                    ),
+                  ),
+                  tooltip: context.l10n.clear,
+                  onPressed: _clear,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                ),
+        ),
+        SizedBox(width: _voiceAvailable ? 0 : 8),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        widget.showBack ? (meta ? 8 : 4) : 16,
+        glass
+            ? 16
+            : widget.showBack
+            ? (meta ? 8 : 4)
+            : 16,
         12,
         16,
         0,
       ),
       child: Row(
         children: [
-          if (widget.showBack)
+          if (widget.showBack && glass) ...[
+            FloatingGlassCircleButton(
+              icon: Icons.arrow_back_ios_new_rounded,
+              iconSize: 19,
+              onPressed: () => Navigator.pop(context),
+              tooltip: context.l10n.back,
+            ),
+            const SizedBox(width: 10),
+          ] else if (widget.showBack)
             IconButton(
               // A plain back arrow, not the thin chevron — it reads as
               // navigation next to a rounded field rather than as chrome.
@@ -1078,139 +1199,35 @@ class _SearchViewState extends State<_SearchView>
               tooltip: context.l10n.back,
             ),
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                // Fully rounded: the field is the one thing on this row that
-                // invites typing, and a pill says so more plainly than a
-                // slightly-rounded box shared with every other control.
-                borderRadius: BorderRadius.circular(meta ? 26 : 12),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(width: meta ? 14 : 8),
-                  // Kept as a tap target — it runs the search the same as
-                  // Enter. Without the IconButton's chrome it sits in the
-                  // field rather than looking bolted to it.
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      FocusScope.of(context).unfocus();
-                      context.read<SearchBloc>().add(
-                        SearchRunRequested(_controller.text),
-                      );
-                    },
-                    child: Padding(
-                      padding: EdgeInsets.all(meta ? 0 : 8),
-                      child: const Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color: AppColors.textTertiary,
-                      ),
+            child: glass
+                ? FloatingGlassPill(child: field)
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface2,
+                      borderRadius: BorderRadius.circular(meta ? 26 : 12),
                     ),
+                    child: field,
                   ),
-                  SizedBox(width: meta ? 10 : 4),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      autofocus: widget.showBack,
-                      textInputAction: TextInputAction.search,
-                      // Typing only updates suggestions — it never starts the
-                      // heavy multi-source search.
-                      onChanged: (text) => context.read<SearchBloc>().add(
-                        SearchQueryChanged(text),
-                      ),
-                      // Enter / keyboard "search" runs the full search.
-                      onSubmitted: (text) {
-                        FocusScope.of(context).unfocus();
-                        context.read<SearchBloc>().add(
-                          SearchRunRequested(text),
-                        );
-                      },
-                      style: AppText.body.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
-                      cursorColor: AppColors.accent,
-                      decoration: InputDecoration(
-                        hintText: _voiceListening
-                            ? context.l10n.voiceSearchListening
-                            : _searchHint(),
-                        hintStyle: AppText.body,
-                        border: InputBorder.none,
-                        isDense: true,
-                        // A little shorter than the Sources bar: the pill
-                        // reads taller than a rounded box at the same height.
-                        contentPadding: EdgeInsets.symmetric(
-                          vertical: meta ? 11 : 14,
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Voice search: only when Android has a recogniser. Sits in
-                  // the clear slot's row so the field and filters keep their
-                  // width on narrow screens.
-                  if (_voiceAvailable)
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _controller,
-                      builder: (context, value, _) => IconButton(
-                        key: const ValueKey('phone-search-voice'),
-                        icon: Transform.translate(
-                          offset: Offset(value.text.isEmpty ? 0 : 14, 0),
-                          child: Icon(
-                            Icons.mic_none_rounded,
-                            size: 18,
-                            color: _voiceListening
-                                ? AppColors.accent
-                                : AppColors.textTertiary,
-                          ),
-                        ),
-                        tooltip: _voiceListening
-                            ? context.l10n.voiceSearchListening
-                            : context.l10n.voiceSearch,
-                        onPressed: _voiceListening ? null : _startVoice,
-                      ),
-                    ),
-                  // Clear button (only when there's text).
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _controller,
-                    builder: (context, value, _) => value.text.isEmpty
-                        ? const SizedBox.shrink()
-                        : IconButton(
-                            icon: Transform.translate(
-                              offset: Offset(_voiceAvailable ? -2 : 0, 0),
-                              child: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                            tooltip: context.l10n.clear,
-                            onPressed: _clear,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                          ),
-                  ),
-                  SizedBox(width: _voiceAvailable ? 0 : 8),
-                ],
-              ),
-            ),
           ),
           // Filters, beside the field rather than buried in the row below —
           // it is the only other thing you reach for while searching. Metadata
           // scope only; Sources keeps its filters in the control row.
           if (meta) ...[
             const SizedBox(width: 10),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                shape: BoxShape.circle,
+            if (glass)
+              FloatingGlassActionGroup(
+                children: [
+                  SizedBox(width: 40, child: Center(child: _filterAction())),
+                ],
+              )
+            else
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  shape: BoxShape.circle,
+                ),
+                child: _filterAction(),
               ),
-              child: _filterAction(),
-            ),
           ],
         ],
       ),
@@ -1518,7 +1535,11 @@ class _SearchViewState extends State<_SearchView>
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
       child: SizedBox(
-        height: _stremioSearch ? 30 : 40,
+        height: useMobileGlassHeader && widget.scope == SearchScope.sources
+            ? 44
+            : _stremioSearch
+            ? 30
+            : 40,
         child: Row(
           children: [
             // Adult is not a filter-sheet row: it is a mode you flip while
@@ -1533,10 +1554,14 @@ class _SearchViewState extends State<_SearchView>
             // Per-source filter sheet — Library scope has no per-source
             // filters to apply, they'd be silently dropped.
             if (widget.scope == SearchScope.sources && !_stremioSearch) ...[
-              _sourceFilterAction(),
-              // Metadata scope moved this beside the search field; keeping it
-              // here as well put the same tune icon on screen twice.
-              _filterAction(),
+              if (useMobileGlassHeader)
+                FloatingGlassActionGroup(
+                  children: [_sourceFilterAction(), _filterAction()],
+                )
+              else ...[
+                _sourceFilterAction(),
+                _filterAction(),
+              ],
             ],
           ],
         ),

@@ -18,6 +18,7 @@ import '../../core/zmode/zmode_prefs.dart';
 import '../detail/detail_screen.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../home/search_screen.dart';
 import 'schedule_cubit.dart';
 import 'schedule_screen_tv.dart';
@@ -257,6 +258,13 @@ class _ScheduleBodyState extends State<ScheduleBody>
     ScheduleCubit cubit,
   ) {
     final canPop = Navigator.of(context).canPop();
+    if (useMobileGlassHeader) {
+      return FloatingGlassHeaderBar(
+        title: context.l10n.schedule,
+        showBack: canPop,
+        actions: [if (_tab == 0) _scheduleFilterMenu(context, state, cubit)],
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(canPop ? 4 : 16, 10, 12, 6),
       child: Row(
@@ -359,17 +367,19 @@ class _ScheduleBodyState extends State<ScheduleBody>
         onTap: () => controller.isOpen ? controller.close() : controller.open(),
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.accent.withValues(alpha: 0.14)
-                : AppColors.surface2,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected
-                  ? AppColors.accent.withValues(alpha: 0.4)
-                  : Colors.transparent,
-            ),
-          ),
+          decoration: useMobileGlassHeader
+              ? null
+              : BoxDecoration(
+                  color: selected
+                      ? AppColors.accent.withValues(alpha: 0.14)
+                      : AppColors.surface2,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: selected
+                        ? AppColors.accent.withValues(alpha: 0.4)
+                        : Colors.transparent,
+                  ),
+                ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

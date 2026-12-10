@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/ui/nav_prefs.dart';
 import 'package:watch_app/features/home/home_screen.dart';
-import 'package:watch_app/features/shell/dock_icons.dart';
 
 /// The header download shortcut hides while Downloads sits on the dock —
 /// same rule as [HomeSearchAction]: never offer it twice.
@@ -14,9 +13,7 @@ void main() {
     );
   }
 
-  Finder downloadIcon() => find.byWidgetPredicate(
-    (w) => w is DockIcon && w.glyph == DockGlyph.download,
-  );
+  Finder downloadIcon() => find.byIcon(Icons.download_rounded);
 
   testWidgets('the download icon shows by default', (tester) async {
     await pumpAction(tester);

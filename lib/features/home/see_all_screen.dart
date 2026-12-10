@@ -7,6 +7,7 @@ import '../../core/playback/playback_prefs.dart';
 import '../../core/stremio/stremio_poster_shape.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/reveal_item.dart';
@@ -288,44 +289,46 @@ class _SeeAllScreenState extends State<SeeAllScreen> {
     final showSpinner = paginating && _loading;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: _searching
-            ? TextField(
-                key: const ValueKey('see-all-search-field'),
-                controller: _queryController,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: AppText.body.copyWith(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: context.l10n.search2,
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-                onSubmitted: _runQuery,
-              )
-            : Text(widget.title, style: AppText.headline),
-        actions: widget.onSearch == null
-            ? null
-            : [
-                IconButton(
-                  key: const ValueKey('see-all-search'),
-                  tooltip: context.l10n.search2,
-                  onPressed: _toggleSearch,
-                  icon: Icon(
-                    _searching ? Icons.close_rounded : Icons.search_rounded,
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          title: _searching
+              ? TextField(
+                  key: const ValueKey('see-all-search-field'),
+                  controller: _queryController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  style: AppText.body.copyWith(color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: context.l10n.search2,
+                    border: InputBorder.none,
+                    isDense: true,
                   ),
-                ),
-                IconButton(
-                  key: const ValueKey('see-all-filter'),
-                  tooltip: context.l10n.filters,
-                  onPressed: _openFilters,
-                  icon: Icon(
-                    Icons.filter_list_rounded,
-                    color: _filters.isEmpty ? null : AppColors.accent,
+                  onSubmitted: _runQuery,
+                )
+              : Text(widget.title, style: AppText.headline),
+          actions: widget.onSearch == null
+              ? null
+              : [
+                  IconButton(
+                    key: const ValueKey('see-all-search'),
+                    tooltip: context.l10n.search2,
+                    onPressed: _toggleSearch,
+                    icon: Icon(
+                      _searching ? Icons.close_rounded : Icons.search_rounded,
+                    ),
                   ),
-                ),
-              ],
+                  IconButton(
+                    key: const ValueKey('see-all-filter'),
+                    tooltip: context.l10n.filters,
+                    onPressed: _openFilters,
+                    icon: Icon(
+                      Icons.filter_list_rounded,
+                      color: _filters.isEmpty ? null : AppColors.accent,
+                    ),
+                  ),
+                ],
+        ),
       ),
       body: widget.onSearch != null && _items.isEmpty
           ? Center(

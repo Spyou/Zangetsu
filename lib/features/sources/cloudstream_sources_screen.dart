@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/app_mode.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/source_switcher.dart' show cloudStreamIconUrls;
 import '../../core/di/injector.dart';

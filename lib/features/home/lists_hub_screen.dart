@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/di/injector.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/theme/app_colors.dart';
@@ -28,9 +29,11 @@ class ListsHubScreen extends StatelessWidget {
         : const <Tracker>[];
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: Text(context.l10n.scheduleAndLists, style: AppText.barTitle),
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          title: Text(context.l10n.scheduleAndLists, style: AppText.barTitle),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),

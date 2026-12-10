@@ -28,17 +28,22 @@ class _CsPhoneViewState extends State<_CsPhoneView> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.cloudStream, style: AppText.barTitle),
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
-        ),
-        floatingActionButton: sourcesFab(
-          onPressed: () => _showAddCsRepoDialog(context),
-          label: context.l10n.addCloudStreamRepo,
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.cloudStream, style: AppText.barTitle),
+            actions: [
+              FloatingGlassClusterAction(
+                icon: Icons.add_rounded,
+                tooltip: context.l10n.addCloudStreamRepo,
+                onPressed: () => _showAddCsRepoDialog(context),
+              ),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
         // NOT const: a const TabBarView is canonicalized, so the outer
         // ListenableBuilder's rebuild would hand Flutter the identical subtree

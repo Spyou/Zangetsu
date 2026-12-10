@@ -18,6 +18,7 @@ import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/content_row.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/states.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
@@ -467,83 +468,87 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: _searching
-            ? TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: AppText.body.copyWith(color: AppColors.textPrimary),
-                cursorColor: AppColors.accent,
-                decoration: InputDecoration(
-                  hintText: context.l10n.search2,
-                  hintStyle: AppText.body,
-                  border: InputBorder.none,
-                ),
-                onSubmitted: (q) => context.read<BrowseSourceCubit>().search(q),
-              )
-            : Text(widget.title, style: AppText.headline),
-        actions: [
-          if (_canFilter && !_searching)
-            BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
-              buildWhen: (a, b) => a.filtersJson != b.filtersJson,
-              builder: (context, state) {
-                final on = state.filtersJson.isNotEmpty;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        on
-                            ? Icons.filter_list_rounded
-                            : Icons.filter_list_outlined,
-                        color: on ? AppColors.accent : null,
-                      ),
-                      tooltip: context.l10n.sourceFilters,
-                      onPressed: () => _openFilters(state.filtersJson),
-                    ),
-                    // The sheet's Reset only restores default VALUES, and those
-                    // still serialise to a selection, so it can't be the way
-                    // back to the unfiltered catalogue. Without this there
-                    // isn't one.
-                    if (on)
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          title: _searching
+              ? TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  style: AppText.body.copyWith(color: AppColors.textPrimary),
+                  cursorColor: AppColors.accent,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.search2,
+                    hintStyle: AppText.body,
+                    border: InputBorder.none,
+                  ),
+                  onSubmitted: (q) =>
+                      context.read<BrowseSourceCubit>().search(q),
+                )
+              : Text(widget.title, style: AppText.headline),
+          actions: [
+            if (_canFilter && !_searching)
+              BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
+                buildWhen: (a, b) => a.filtersJson != b.filtersJson,
+                builder: (context, state) {
+                  final on = state.filtersJson.isNotEmpty;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       IconButton(
-                        icon: const Icon(Icons.filter_list_off_rounded),
-                        tooltip: context.l10n.clearFilters,
-                        onPressed: () =>
-                            context.read<BrowseSourceCubit>().applyFilters(''),
+                        icon: Icon(
+                          on
+                              ? Icons.filter_list_rounded
+                              : Icons.filter_list_outlined,
+                          color: on ? AppColors.accent : null,
+                        ),
+                        tooltip: context.l10n.sourceFilters,
+                        onPressed: () => _openFilters(state.filtersJson),
                       ),
-                  ],
-                );
-              },
+                      // The sheet's Reset only restores default VALUES, and those
+                      // still serialise to a selection, so it can't be the way
+                      // back to the unfiltered catalogue. Without this there
+                      // isn't one.
+                      if (on)
+                        IconButton(
+                          icon: const Icon(Icons.filter_list_off_rounded),
+                          tooltip: context.l10n.clearFilters,
+                          onPressed: () => context
+                              .read<BrowseSourceCubit>()
+                              .applyFilters(''),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            IconButton(
+              icon: Icon(_searching ? Icons.close_rounded : Icons.search),
+              tooltip: _searching
+                  ? context.l10n.clear
+                  : context.l10n.searchThisSource,
+              onPressed: _searching ? () => _stopSearch(context) : _startSearch,
             ),
-          IconButton(
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search),
-            tooltip: _searching
-                ? context.l10n.clear
-                : context.l10n.searchThisSource,
-            onPressed: _searching ? () => _stopSearch(context) : _startSearch,
-          ),
-          _SourceOverflowMenu(
-            hasSettings: _hasSettings,
-            canSolveCloudflare: _canSolveCloudflare,
-            canOpenInBrowser: _canOpenInBrowser,
-            canSignIn: _canSignIn,
-            canResetData: _canResetData,
-            onSettings: () => source_actions.openSourceSettings(
-              context,
-              widget.sourceId,
-              _displayName,
+            _SourceOverflowMenu(
+              hasSettings: _hasSettings,
+              canSolveCloudflare: _canSolveCloudflare,
+              canOpenInBrowser: _canOpenInBrowser,
+              canSignIn: _canSignIn,
+              canResetData: _canResetData,
+              onSettings: () => source_actions.openSourceSettings(
+                context,
+                widget.sourceId,
+                _displayName,
+              ),
+              onSolveCloudflare: _solveCloudflare,
+              onOpenInBrowser: _openInBrowser,
+              onSignIn: () => source_actions.openSourceWebView(widget.sourceId),
+              onEditDomain: _editDomain,
+              onResetData: _confirmResetData,
             ),
-            onSolveCloudflare: _solveCloudflare,
-            onOpenInBrowser: _openInBrowser,
-            onSignIn: () => source_actions.openSourceWebView(widget.sourceId),
-            onEditDomain: _editDomain,
-            onResetData: _confirmResetData,
-          ),
-        ],
+          ],
+        ),
       ),
       body: Column(
         children: [

@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'companion_catalogue.dart';
 import '../home/search_screen.dart';
@@ -729,7 +730,10 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen>
   /// Embeds the same remote panel in dock/full-screen routes using their available height.
   Widget _mobileRemote() => Scaffold(
     backgroundColor: AppColors.bg,
-    appBar: settingsAppBar('Remote', showBack: widget.showBack),
+    appBar: floatingGlassPageAppBar(
+      settingsAppBar('Remote', showBack: widget.showBack),
+      keepBottom: false,
+    ),
     body: SafeArea(
       top: false,
       child: ValueListenableBuilder<Map<String, dynamic>>(

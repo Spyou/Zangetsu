@@ -132,6 +132,7 @@ class TrackerContinueSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     return ContentRow(
+      titleStyle: AppText.homeShelfTitle,
       title: context.l10n.homeRowTrackerContinue(trackerName),
       onSeeAll: onSeeAll,
       itemWidth: posterRowWidth(context),
@@ -179,6 +180,7 @@ class NewEpisodesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     return ContentRow(
+      titleStyle: AppText.homeShelfTitle,
       title: context.l10n.homeRowNewEpisodes,
       overline: trackerName,
       onSeeAll: onSeeAll,
@@ -367,6 +369,7 @@ class TrackerListSection extends StatelessWidget {
     // kind split in the tracker rows.
     final reading = trackerEntryIsReading(items.first);
     return ContentRow(
+      titleStyle: AppText.homeShelfTitle,
       title: trackerStatusLabel(context, status, reading: reading),
       overline: trackerName,
       onSeeAll: onSeeAll,

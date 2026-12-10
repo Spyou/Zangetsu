@@ -8,6 +8,7 @@ import '../../core/playback/playback_prefs.dart';
 import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/poster_card.dart';
 import '../detail/open_related.dart';
 import '../../core/models/person.dart';
@@ -117,14 +118,16 @@ class _PersonPageState extends State<PersonPage> {
     }
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        title: Text(
-          widget.person.name,
-          style: AppText.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          elevation: 0,
+          title: Text(
+            widget.person.name,
+            style: AppText.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
       body: FutureBuilder<PersonProfile?>(

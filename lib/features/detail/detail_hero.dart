@@ -112,22 +112,23 @@ class _Hero extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Back chip — the same translucent circle as the top-right trailer controls
-// ([_HeroCircleButton]), mirrored at the left edge. It brings its own
-// background, so the hero needs no full-width top fade to stay readable.
-// Shared by the real app bar and the opening preview (same widget, same
-// spot) so the preview → body swap stays invisible.
+// The opening preview and loaded hero share the same back control.
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DetailBackButton extends StatelessWidget {
-  const _DetailBackButton();
+  const _DetailBackButton({this.scrollProgress = 0});
+
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
-    return _HeroCircleButton(
-      icon: Icons.arrow_back_ios_new_rounded,
-      onTap: () => Navigator.of(context).maybePop(),
-      semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
+    return Center(
+      child: _HeroCircleButton(
+        icon: Icons.arrow_back_ios_new_rounded,
+        onTap: () => Navigator.of(context).maybePop(),
+        semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
+        scrollProgress: scrollProgress,
+      ),
     );
   }
 }
@@ -539,13 +540,24 @@ class _HeroCircleButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.semanticLabel,
+    this.scrollProgress = 0,
   });
   final IconData icon;
   final VoidCallback onTap;
   final String? semanticLabel;
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
+    if (useMobileGlassHeader) {
+      return FloatingGlassCircleButton(
+        icon: icon,
+        tooltip: semanticLabel,
+        onPressed: onTap,
+        scrollProgress: scrollProgress,
+      );
+    }
+
     // The visible circle is 36dp, but the tap target is a full 48dp. Using an
     // opaque GestureDetector (NOT an InkWell, which defers hit-testing to its
     // painted child) so the whole 48dp square absorbs the tap — otherwise taps

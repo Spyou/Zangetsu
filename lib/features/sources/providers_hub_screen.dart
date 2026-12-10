@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 
 import '../../core/app_mode.dart';
@@ -176,7 +177,10 @@ class _HubPhoneView extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(context.l10n.providers),
+      appBar: floatingGlassPageAppBar(
+        settingsAppBar(context.l10n.providers),
+        keepBottom: false,
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         children: [

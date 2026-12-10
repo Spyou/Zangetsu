@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'manage_source_route.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 
 import '../../core/app_mode.dart';
@@ -246,9 +247,7 @@ class _SourceHealthScreenState extends State<SourceHealthScreen> {
       }
     }
     if (!ok) {
-      note = opened
-          ? 'opens, but lists nothing to play'
-          : "can't open titles";
+      note = opened ? 'opens, but lists nothing to play' : "can't open titles";
     }
     if (!mounted || gen != _runGen) return;
     setState(() {
@@ -319,26 +318,29 @@ class _SourceHealthScreenState extends State<SourceHealthScreen> {
         .length;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(
-        context.l10n.sourceHealth,
-        actions: [
-          IconButton(
-            tooltip: 'Deep test (opens a title from each source)',
-            icon: const Icon(Icons.biotech_outlined),
-            color: _deep ? AppColors.accent : AppColors.textPrimary,
-            // Live even mid-run. The screen kicks off a test on open, and
-            // disabling this until that finished meant waiting out the whole
-            // list before you could ask for the deeper one. Safe now that a new
-            // run supersedes the old via [_runGen] instead of racing it.
-            onPressed: () => _runTests(deep: true),
-          ),
-          IconButton(
-            tooltip: context.l10n.reTest,
-            icon: const Icon(Icons.refresh_rounded),
-            color: AppColors.textPrimary,
-            onPressed: _testing ? null : () => _runTests(),
-          ),
-        ],
+      appBar: floatingGlassPageAppBar(
+        settingsAppBar(
+          context.l10n.sourceHealth,
+          actions: [
+            IconButton(
+              tooltip: 'Deep test (opens a title from each source)',
+              icon: const Icon(Icons.biotech_outlined),
+              color: _deep ? AppColors.accent : AppColors.textPrimary,
+              // Live even mid-run. The screen kicks off a test on open, and
+              // disabling this until that finished meant waiting out the whole
+              // list before you could ask for the deeper one. Safe now that a new
+              // run supersedes the old via [_runGen] instead of racing it.
+              onPressed: () => _runTests(deep: true),
+            ),
+            IconButton(
+              tooltip: context.l10n.reTest,
+              icon: const Icon(Icons.refresh_rounded),
+              color: AppColors.textPrimary,
+              onPressed: _testing ? null : () => _runTests(),
+            ),
+          ],
+        ),
+        keepBottom: false,
       ),
       body: _results.isEmpty
           ? Center(
@@ -359,13 +361,13 @@ class _SourceHealthScreenState extends State<SourceHealthScreen> {
                     child: Text(
                       _testing
                           ? '${_deep ? 'Deep t' : 'T'}esting '
-                              '${_results.length} source'
-                              '${_results.length == 1 ? '' : 's'}…'
+                                '${_results.length} source'
+                                '${_results.length == 1 ? '' : 's'}…'
                           : '$working of $done returned results.'
-                              '${unusable > 0 ? ' $unusable opened nothing '
-                                  'playable.' : ''}'
-                              ' Amber answered but may give you nothing;'
-                              ' only red is treated as dead.',
+                                '${unusable > 0 ? ' $unusable opened nothing '
+                                          'playable.' : ''}'
+                                ' Amber answered but may give you nothing;'
+                                ' only red is treated as dead.',
                       style: AppText.caption,
                     ),
                   ),
@@ -440,7 +442,7 @@ class _HealthRow extends StatelessWidget {
 
   final _ProbeResult result;
   final ({Color color, IconData icon, String label}) Function(SourceOutcome)
-      present;
+  present;
   final bool searchIncluded;
   final VoidCallback? onDisable;
 
@@ -504,9 +506,7 @@ class _HealthRow extends StatelessWidget {
         icon: Icons.error_outline_rounded,
         label: context.l10n.notUsable,
       );
-    } else if (p != null &&
-        result.deepOk == null &&
-        o == SourceOutcome.ok) {
+    } else if (p != null && result.deepOk == null && o == SourceOutcome.ok) {
       // Only the SEARCH probe has run — the deep check is opt-in behind the
       // microscope because it runs the JS engine on the UI isolate. So all this
       // green actually proves is that search answered. Saying "Working" claims

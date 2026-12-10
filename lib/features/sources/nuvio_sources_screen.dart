@@ -20,6 +20,7 @@ import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../l10n/l10n.dart';
 import 'locked_sources_banner.dart';
 import 'nuvio_settings_sheet.dart';
@@ -361,47 +362,50 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
       backgroundColor: AppColors.bg,
       appBar: _isTv
           ? null
-          : AppBar(
-              backgroundColor: AppColors.bg,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              titleSpacing: 4,
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      l10n.nuvioPlugins,
-                      style: AppText.barTitle,
-                      overflow: TextOverflow.ellipsis,
+          : floatingGlassPageAppBar(
+              AppBar(
+                backgroundColor: AppColors.bg,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                titleSpacing: 4,
+                title: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        l10n.nuvioPlugins,
+                        style: AppText.barTitle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    const SizedBox(width: 8),
+                    _BetaPill(label: l10n.nuvioBetaBadge),
+                  ],
+                ),
+                actions: [
+                  IconButton(
+                    key: const Key('nuvio_open_tester_btn'),
+                    tooltip: l10n.nuvioTestPlugin,
+                    onPressed: () => _openTester(),
+                    icon: const Icon(Icons.science_outlined),
                   ),
-                  const SizedBox(width: 8),
-                  _BetaPill(label: l10n.nuvioBetaBadge),
+                  IconButton(
+                    key: const Key('nuvio_add_repo_btn'),
+                    tooltip: l10n.addRepo,
+                    onPressed: _busy ? null : _promptAddRepo,
+                    icon: const Icon(Icons.add_rounded),
+                  ),
                 ],
-              ),
-              actions: [
-                IconButton(
-                  key: const Key('nuvio_open_tester_btn'),
-                  tooltip: l10n.nuvioTestPlugin,
-                  onPressed: () => _openTester(),
-                  icon: const Icon(Icons.science_outlined),
-                ),
-                IconButton(
-                  key: const Key('nuvio_add_repo_btn'),
-                  tooltip: l10n.addRepo,
-                  onPressed: _busy ? null : _promptAddRepo,
-                  icon: const Icon(Icons.add_rounded),
-                ),
-              ],
-              bottom: const PreferredSize(
-                preferredSize: Size.fromHeight(1),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: AppColors.hairline,
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: AppColors.hairline,
+                  ),
                 ),
               ),
+              keepBottom: false,
             ),
       body: SafeArea(
         child: ListenableBuilder(

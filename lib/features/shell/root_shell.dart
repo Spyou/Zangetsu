@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -25,11 +24,9 @@ import '../../core/reading/read_history.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/liquid_nav_glass.dart';
-import '../../core/ui/settings_widgets.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/ui_strings.dart';
 import '../../l10n/l10n.dart';
@@ -292,25 +289,6 @@ class _RootShellState extends State<RootShell>
     super.dispose();
   }
 
-  void _openUniversalSearch() {
-    final visible = _visibleTabs();
-    if (visible.contains(DockTab.search)) {
-      _onTabSelected(DockTab.search);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SearchScreen(
-          fixedSourceId: dockSearchFixedSourceId(),
-          focusSignal: _searchFocusSignal,
-        ),
-      ),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _searchFocusSignal.value++;
-    });
-  }
-
   void _onTabSelected(DockTab tab) {
     if (tab == DockTab.search) {
       _searchFocusSignal.value++;
@@ -444,252 +422,201 @@ class _RootShellState extends State<RootShell>
           // not in it.
           setState(() {});
         },
-        child: Stack(
-          children: [
-            Scaffold(
-              backgroundColor: AppColors.bg,
-              // Content runs under the floating dock (screens keep their own bottom
-              // padding so the last row scrolls clear of it).
-              extendBody: true,
-              body: NotificationListener<ScrollNotification>(
-                // One place, so no screen has to know the dock exists. Returns
-                // false throughout — it reads the scroll, never eats it.
-                onNotification: (notification) =>
-                    DockScrollCollapse.onNotification(
-                      notification,
-                      enabled: !_keepDockExpanded,
-                    ),
-                child: Builder(
-                  builder: (context) {
-                    final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
-                      context,
-                    );
-                    final visible = _visibleTabs();
-                    return AnimatedBuilder(
-                      animation: _switch,
-                      builder: (context, child) {
-                        final v = _switch.value;
-                        // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
-                        return Opacity(
-                          opacity: 0.4 + 0.6 * v,
-                          child: Transform.translate(
-                            offset: Offset(0, (1 - v) * 20),
-                            child: child,
-                          ),
-                        );
-                      },
-                      // RepaintBoundary → the page is a single cached layer the transition
-                      // just composites (opacity + translate), so no repaint per frame.
-                      child: RepaintBoundary(
-                        child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _selectedTab,
-                            ThemeController.revision,
-                          ]),
-                          builder: (context, _) => IndexedStack(
-                            // indexOf can be -1 for one frame if the mode flipped before
-                            // the listener ran; clamp rather than throw.
-                            index: math.max(0, visible.indexOf(_tab)),
-                            children: _pagesFor(
-                              visible,
-                              sl.isRegistered<ViewerProfileStore>()
-                                  ? sl<ViewerProfileStore>().dataProfileId
-                                  : 'default',
-                              deferInactiveTabs: deferInactiveTabs,
-                            ),
-                          ),
-                        ),
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          // Content runs under the floating dock (screens keep their own bottom
+          // padding so the last row scrolls clear of it).
+          extendBody: true,
+          body: NotificationListener<ScrollNotification>(
+            // One place, so no screen has to know the dock exists. Returns
+            // false throughout — it reads the scroll, never eats it.
+            onNotification: (notification) => DockScrollCollapse.onNotification(
+              notification,
+              enabled: !_keepDockExpanded,
+            ),
+            child: Builder(
+              builder: (context) {
+                final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
+                  context,
+                );
+                final visible = _visibleTabs();
+                return AnimatedBuilder(
+                  animation: _switch,
+                  builder: (context, child) {
+                    final v = _switch.value;
+                    // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
+                    return Opacity(
+                      opacity: 0.4 + 0.6 * v,
+                      child: Transform.translate(
+                        offset: Offset(0, (1 - v) * 20),
+                        child: child,
                       ),
                     );
                   },
-                ),
-              ),
-              bottomNavigationBar: ListenableBuilder(
-                listenable: Listenable.merge([
-                  _selectedTab,
-                  dockHiddenBySection,
-                  HomeCataloguePrefs.revision,
-                ]),
-                builder: (context, _) {
-                  // Slide the dock away only when a Settings section is open AND the
-                  // Profile tab is showing — every other tab keeps its dock.
-                  final hide =
-                      dockHiddenBySection.value && _tab == DockTab.profile;
-                  final showSearchSlot =
-                      _tab != DockTab.search && _tab != DockTab.profile;
-                  final modesEnabled =
-                      ZModePrefs.enabled &&
-                      !(HomeCataloguePrefs.stremioSelected &&
-                          sl<ContentModeCubit>().state == ContentMode.anime);
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (modesEnabled && _navPrefs.style == NavBarStyle.dock)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: BlocBuilder<ContentModeCubit, ContentMode>(
-                            bloc: sl<ContentModeCubit>(),
-                            builder: (_, mode) => ModeBar(
-                              open: _modeBarOpen,
-                              current: (mode, ZModePrefs.streamKind),
-                              onPicked: (m, k) async {
-                                setState(() => _modeBarOpen = false);
-                                await ZModePrefs.setStreamKind(k);
-                                await sl<ContentModeCubit>().setMode(m);
-                                if (m != ContentMode.anime) {
-                                  sl<HomeCubit>().load(reset: true);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      // Collapse the SLOT as well as sliding the dock out of it.
-                      // The dock is this Scaffold's bottomNavigationBar and the
-                      // shell sets extendBody, so its height lands in the body's
-                      // MediaQuery bottom padding whether or not it is on screen.
-                      // Sliding alone left an open Settings section reserving a
-                      // dock's worth of space for a dock that wasn't there.
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 1, end: hide ? 0 : 1),
-                        duration: const Duration(milliseconds: 240),
-                        // Held at one end, then changed in a step — deliberately
-                        // NOT eased across the whole 240ms.
-                        //
-                        // This factor is the dock's height, the dock is the
-                        // Scaffold's bottomNavigationBar, and the shell sets
-                        // extendBody. So every distinct value here relays out the
-                        // Scaffold and rebuilds the body — and the body is an
-                        // IndexedStack, which lays out all mounted tabs. Easing
-                        // it smoothly meant ~14 rebuilds of
-                        // Home, My List and Sources for a dock animation, which
-                        // measured 13-36ms of build per frame while raster sat
-                        // at 3-5ms. It is why opening a Settings section stuttered
-                        // and opening Playback or History never did: only the
-                        // in-page sections hide the dock.
-                        //
-                        // Collapse late and expand early, so the slide below has
-                        // its space for the whole of its travel either way.
-                        curve: hide
-                            ? const Interval(
-                                0.88,
-                                1,
-                                curve: Curves.easeOutCubic,
-                              )
-                            : const Interval(
-                                0,
-                                0.12,
-                                curve: Curves.easeOutCubic,
-                              ),
-                        builder: (context, factor, child) {
-                          final aligned = Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor: factor,
-                            child: child,
-                          );
-                          return factor < 1
-                              ? ClipRect(child: aligned)
-                              : aligned;
-                        },
-                        child: AnimatedSlide(
-                          offset: hide ? const Offset(0, 1.6) : Offset.zero,
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          child: IgnorePointer(
-                            ignoring: hide,
-                            // Scoped to the dock subtree on purpose. The dock's
-                            // HEIGHT never changes below, so the Scaffold keeps its
-                            // bottom inset and the body is never rebuilt by this.
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: dockCollapsedByScroll,
-                              builder: (context, collapsed, child) {
-                                final tabs = _visibleTabs();
-                                final effectiveCollapsed =
-                                    collapsed && !_keepDockExpanded;
-                                if (_navPrefs.style == NavBarStyle.liquid) {
-                                  return _LiquidNavDock(
-                                    tabs: tabs,
-                                    active: _tab,
-                                    collapsed: effectiveCollapsed,
-                                    showSearchSlot: showSearchSlot,
-                                    glassTint: _navPrefs.glassTint,
-                                    glassVisibility: _navPrefs.glassVisibility,
-                                    glassQuality: _navPrefs.glassQuality,
-                                    glassBlurEnabled:
-                                        _navPrefs.glassBlurEnabled,
-                                    onSelected: _onTabSelected,
-                                    modesEnabled: modesEnabled,
-                                    onModeSelected: (mode, kind) async {
-                                      await ZModePrefs.setStreamKind(kind);
-                                      await sl<ContentModeCubit>().setMode(
-                                        mode,
-                                      );
-                                      if (mode != ContentMode.anime) {
-                                        sl<HomeCubit>().load(reset: true);
-                                      }
-                                    },
-                                  );
-                                }
-                                return _FloatingDock(
-                                  collapsed: effectiveCollapsed,
-                                  showSearchSlot: showSearchSlot,
-                                  tabs: tabs,
-                                  active: _tab,
-                                  onSelected: _onTabSelected,
-                                  centre: modesEnabled
-                                      ? BlocBuilder<
-                                          ContentModeCubit,
-                                          ContentMode
-                                        >(
-                                          bloc: sl<ContentModeCubit>(),
-                                          builder: (_, mode) => ModeFab(
-                                            open: _modeBarOpen,
-                                            icon: iconForMode(
-                                              mode,
-                                              ZModePrefs.streamKind,
-                                            ),
-                                            onTap: () => setState(() {
-                                              _modeBarOpen = !_modeBarOpen;
-                                            }),
-                                          ),
-                                        )
-                                      : null,
-                                );
-                              },
-                            ),
-                          ),
+                  // RepaintBoundary → the page is a single cached layer the transition
+                  // just composites (opacity + translate), so no repaint per frame.
+                  child: RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _selectedTab,
+                        ThemeController.revision,
+                      ]),
+                      builder: (context, _) => IndexedStack(
+                        // indexOf can be -1 for one frame if the mode flipped before
+                        // the listener ran; clamp rather than throw.
+                        index: math.max(0, visible.indexOf(_tab)),
+                        children: _pagesFor(
+                          visible,
+                          sl.isRegistered<ViewerProfileStore>()
+                              ? sl<ViewerProfileStore>().dataProfileId
+                              : 'default',
+                          deferInactiveTabs: deferInactiveTabs,
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            ListenableBuilder(
-              listenable: Listenable.merge([
-                _selectedTab,
-                dockHiddenBySection,
-                dockCollapsedByScroll,
-                _navPrefs,
-                ThemeController.revision,
-                AnimationPrefs.revision,
-              ]),
-              builder: (context, _) {
-                final showUniversalSearch =
-                    _tab != DockTab.search &&
-                    _tab != DockTab.profile &&
-                    !(dockHiddenBySection.value && _tab == DockTab.profile);
-                if (!showUniversalSearch) return const SizedBox.shrink();
-                return _UniversalSearchMorphPill(
-                  collapsed: dockCollapsedByScroll.value && !_keepDockExpanded,
-                  glassTint: _navPrefs.glassTint,
-                  glassVisibility: _navPrefs.glassVisibility,
-                  glassQuality: _navPrefs.glassQuality,
-                  glassBlurEnabled: _navPrefs.glassBlurEnabled,
-                  onTap: _openUniversalSearch,
+                    ),
+                  ),
                 );
               },
             ),
-          ],
+          ),
+          bottomNavigationBar: ListenableBuilder(
+            listenable: Listenable.merge([
+              _selectedTab,
+              dockHiddenBySection,
+              HomeCataloguePrefs.revision,
+            ]),
+            builder: (context, _) {
+              // Slide the dock away only when a Settings section is open AND the
+              // Profile tab is showing — every other tab keeps its dock.
+              final hide = dockHiddenBySection.value && _tab == DockTab.profile;
+              final modesEnabled =
+                  ZModePrefs.enabled &&
+                  !(HomeCataloguePrefs.stremioSelected &&
+                      sl<ContentModeCubit>().state == ContentMode.anime);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (modesEnabled && _navPrefs.style == NavBarStyle.dock)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: BlocBuilder<ContentModeCubit, ContentMode>(
+                        bloc: sl<ContentModeCubit>(),
+                        builder: (_, mode) => ModeBar(
+                          open: _modeBarOpen,
+                          current: (mode, ZModePrefs.streamKind),
+                          onPicked: (m, k) async {
+                            setState(() => _modeBarOpen = false);
+                            await ZModePrefs.setStreamKind(k);
+                            await sl<ContentModeCubit>().setMode(m);
+                            if (m != ContentMode.anime) {
+                              sl<HomeCubit>().load(reset: true);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  // Collapse the SLOT as well as sliding the dock out of it.
+                  // The dock is this Scaffold's bottomNavigationBar and the
+                  // shell sets extendBody, so its height lands in the body's
+                  // MediaQuery bottom padding whether or not it is on screen.
+                  // Sliding alone left an open Settings section reserving a
+                  // dock's worth of space for a dock that wasn't there.
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 1, end: hide ? 0 : 1),
+                    duration: const Duration(milliseconds: 240),
+                    // Held at one end, then changed in a step — deliberately
+                    // NOT eased across the whole 240ms.
+                    //
+                    // This factor is the dock's height, the dock is the
+                    // Scaffold's bottomNavigationBar, and the shell sets
+                    // extendBody. So every distinct value here relays out the
+                    // Scaffold and rebuilds the body — and the body is an
+                    // IndexedStack, which lays out all mounted tabs. Easing
+                    // it smoothly meant ~14 rebuilds of
+                    // Home, My List and Sources for a dock animation, which
+                    // measured 13-36ms of build per frame while raster sat
+                    // at 3-5ms. It is why opening a Settings section stuttered
+                    // and opening Playback or History never did: only the
+                    // in-page sections hide the dock.
+                    //
+                    // Collapse late and expand early, so the slide below has
+                    // its space for the whole of its travel either way.
+                    curve: hide
+                        ? const Interval(0.88, 1, curve: Curves.easeOutCubic)
+                        : const Interval(0, 0.12, curve: Curves.easeOutCubic),
+                    builder: (context, factor, child) {
+                      final aligned = Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: factor,
+                        child: child,
+                      );
+                      return factor < 1 ? ClipRect(child: aligned) : aligned;
+                    },
+                    child: AnimatedSlide(
+                      offset: hide ? const Offset(0, 1.6) : Offset.zero,
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      child: IgnorePointer(
+                        ignoring: hide,
+                        // Scoped to the dock subtree on purpose. The dock's
+                        // HEIGHT never changes below, so the Scaffold keeps its
+                        // bottom inset and the body is never rebuilt by this.
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: dockCollapsedByScroll,
+                          builder: (context, collapsed, child) {
+                            final tabs = _visibleTabs();
+                            final effectiveCollapsed =
+                                collapsed && !_keepDockExpanded;
+                            if (_navPrefs.style == NavBarStyle.liquid) {
+                              return _LiquidNavDock(
+                                tabs: tabs,
+                                active: _tab,
+                                collapsed: effectiveCollapsed,
+                                glassTint: _navPrefs.glassTint,
+                                glassVisibility: _navPrefs.glassVisibility,
+                                glassQuality: _navPrefs.glassQuality,
+                                glassBlurEnabled: _navPrefs.glassBlurEnabled,
+                                onSelected: _onTabSelected,
+                                modesEnabled: modesEnabled,
+                                onModeSelected: (mode, kind) async {
+                                  await ZModePrefs.setStreamKind(kind);
+                                  await sl<ContentModeCubit>().setMode(mode);
+                                  if (mode != ContentMode.anime) {
+                                    sl<HomeCubit>().load(reset: true);
+                                  }
+                                },
+                              );
+                            }
+                            return _FloatingDock(
+                              collapsed: effectiveCollapsed,
+                              tabs: tabs,
+                              active: _tab,
+                              onSelected: _onTabSelected,
+                              centre: modesEnabled
+                                  ? BlocBuilder<ContentModeCubit, ContentMode>(
+                                      bloc: sl<ContentModeCubit>(),
+                                      builder: (_, mode) => ModeFab(
+                                        open: _modeBarOpen,
+                                        icon: iconForMode(
+                                          mode,
+                                          ZModePrefs.streamKind,
+                                        ),
+                                        onTap: () => setState(() {
+                                          _modeBarOpen = !_modeBarOpen;
+                                        }),
+                                      ),
+                                    )
+                                  : null,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -702,7 +629,6 @@ class _LiquidNavDock extends StatelessWidget {
     required this.tabs,
     required this.active,
     required this.collapsed,
-    required this.showSearchSlot,
     required this.glassTint,
     required this.glassVisibility,
     required this.glassQuality,
@@ -715,7 +641,6 @@ class _LiquidNavDock extends StatelessWidget {
   final List<DockTab> tabs;
   final DockTab active;
   final bool collapsed;
-  final bool showSearchSlot;
   final double glassTint;
   final double glassVisibility;
   final GlassQuality glassQuality;
@@ -805,9 +730,6 @@ class _LiquidNavDock extends StatelessWidget {
     final side = isTabletLayout(context)
         ? math.max(12.0, (MediaQuery.sizeOf(context).width - 520) / 2)
         : 12.0;
-    final reduceMotion =
-        !AnimationPrefs.listAnimations ||
-        MediaQuery.disableAnimationsOf(context);
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: 96 + bottomInset),
       child: Align(
@@ -820,16 +742,6 @@ class _LiquidNavDock extends StatelessWidget {
           ),
           child: Row(
             children: [
-              if (showSearchSlot)
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: collapsed ? 1 : 0),
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, progress, _) =>
-                      SizedBox(width: 64 * progress),
-                ),
               Expanded(
                 child: _LiquidGlassTabBar(
                   tabs: glassTabs,
@@ -906,141 +818,6 @@ class _LiquidNavDock extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Phone-only universal Liquid Glass search pill that floats above the dock at
-/// rest and morphs smoothly into the bottom-left 56x56 circular slot on scroll.
-class _UniversalSearchMorphPill extends StatelessWidget {
-  const _UniversalSearchMorphPill({
-    required this.collapsed,
-    required this.glassTint,
-    required this.glassVisibility,
-    required this.glassQuality,
-    required this.glassBlurEnabled,
-    required this.onTap,
-  });
-
-  final bool collapsed;
-  final double glassTint;
-  final double glassVisibility;
-  final GlassQuality glassQuality;
-  final bool glassBlurEnabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final side = isTabletLayout(context)
-        ? math.max(12.0, (size.width - 520) / 2)
-        : 12.0;
-    final expandedWidth = math.max(56.0, size.width - side * 2);
-    final collapsedBottom = bottomInset + 12.0;
-    final expandedBottom = bottomInset + 94.0;
-    final reduceMotion =
-        !AnimationPrefs.listAnimations ||
-        MediaQuery.disableAnimationsOf(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isLight = theme.brightness == Brightness.light;
-    final accent = SettingsPresentation.accent(
-      context,
-      theme.scaffoldBackgroundColor,
-    );
-    final baseGlass = liquidNavGlassSettings(
-      glassTint,
-      extraBlur: glassBlurEnabled,
-      glassVisibility: glassVisibility,
-    );
-    final tintedGlassColor = isLight
-        ? Color.lerp(
-            scheme.surfaceContainerLowest.withValues(alpha: 0.64),
-            baseGlass.glassColor,
-            (glassVisibility * 0.45).clamp(0.0, 0.45),
-          )!
-        : Color.alphaBlend(
-            accent.withValues(alpha: 0.08),
-            baseGlass.glassColor,
-          );
-    final glass = baseGlass.copyWith(glassColor: tintedGlassColor);
-    final hintColor = scheme.onSurface.withValues(alpha: 0.72);
-    final placeholder = '${context.l10n.search}...';
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: collapsed ? 1 : 0),
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, _) {
-        final width = lerpDouble(expandedWidth, 56.0, t)!;
-        final height = lerpDouble(54.0, 56.0, t)!;
-        final bottom = lerpDouble(expandedBottom, collapsedBottom, t)!;
-        final radius = lerpDouble(27.0, 28.0, t)!;
-        final labelAlpha = (1.0 - t * 2.5).clamp(0.0, 1.0);
-        final quality = (t == 0.0 || t == 1.0)
-            ? glassQuality
-            : GlassQuality.minimal;
-
-        return PositionedDirectional(
-          start: side,
-          bottom: bottom,
-          child: GlassContainer(
-            key: const ValueKey('shell-universal-search'),
-            useOwnLayer: true,
-            quality: quality,
-            settings: glass,
-            width: width,
-            height: height,
-            padding: EdgeInsets.zero,
-            shape: LiquidRoundedSuperellipse(borderRadius: radius),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: onTap,
-                customBorder: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(radius),
-                ),
-                child: Semantics(
-                  button: true,
-                  label: context.l10n.search,
-                  child: labelAlpha <= 0.01 || width < 120
-                      ? Center(
-                          child: Icon(
-                            Icons.search_rounded,
-                            size: 22,
-                            color: accent,
-                          ),
-                        )
-                      : Row(
-                          children: [
-                            const SizedBox(width: 18),
-                            Icon(Icons.search_rounded, size: 22, color: accent),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                placeholder,
-                                maxLines: 1,
-                                overflow: TextOverflow.clip,
-                                style: AppText.body.copyWith(
-                                  fontSize: 15.5,
-                                  color: hintColor.withValues(
-                                    alpha: hintColor.a * labelAlpha,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
@@ -1139,7 +916,6 @@ class _FloatingDock extends StatelessWidget {
     required this.active,
     required this.onSelected,
     this.collapsed = false,
-    this.showSearchSlot = false,
     this.centre,
   });
 
@@ -1147,7 +923,6 @@ class _FloatingDock extends StatelessWidget {
   /// pill draws in. The tabs stay put and stay tappable — see
   /// [dockCollapsedByScroll].
   final bool collapsed;
-  final bool showSearchSlot;
 
   /// Exactly what to draw, already ordered and already filtered for the
   /// content mode — the dock does no picking of its own any more.
@@ -1294,18 +1069,13 @@ class _FloatingDock extends StatelessWidget {
         ? math.max(16.0, (width - _tabletDockMax) / 2)
         : 16.0;
     final shutSide = math.max(openSide, (width - shutWidth) / 2);
-    final collapsedStart = showSearchSlot ? math.max(shutSide, 76.0) : shutSide;
-    final collapsedEnd = showSearchSlot
-        ? math.max(12.0, width - shutWidth - collapsedStart)
-        : shutSide;
-    final start = openSide + (collapsedStart - openSide) * t;
-    final end = openSide + (collapsedEnd - openSide) * t;
+    final side = openSide + (shutSide - openSide) * t;
     final labels = 1 - t;
     final fab = _fabOpen - (_fabOpen - _fabShut) * t;
     // 9 open, 4 closed — the room the taller tap box needs, given back.
     final pillPad = 9 - 5 * t;
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(start, 0, end, bottomInset + 12),
+      padding: EdgeInsets.fromLTRB(side, 0, side, bottomInset + 12),
       child: FakeFrost(
         key: const ValueKey('dockPill'),
         borderRadius: BorderRadius.circular(26),

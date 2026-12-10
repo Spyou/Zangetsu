@@ -57,6 +57,7 @@ class ProfileAvatarFace extends StatelessWidget {
     required this.photoDiameter,
     this.photoBorderRadius,
     this.klipyGifService,
+    this.fallback,
   });
 
   final ViewerProfile profile;
@@ -65,14 +66,17 @@ class ProfileAvatarFace extends StatelessWidget {
   final double photoDiameter;
   final BorderRadius? photoBorderRadius;
   final KlipyGifService? klipyGifService;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(
-      viewerProfileAvatarIcon(profile.avatar),
-      size: iconSize,
-      color: Colors.white,
-    );
+    final icon =
+        fallback ??
+        Icon(
+          viewerProfileAvatarIcon(profile.avatar),
+          size: iconSize,
+          color: Colors.white,
+        );
     final url = photoUrl;
     if (url == null || url.isEmpty) return icon;
     if (isKlipyAvatarReference(url)) {

@@ -12,6 +12,7 @@ import '../../core/lnreader/novel_lang_prefs.dart';
 import '../../core/repository/source_actions.dart' as source_actions;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/states.dart';
 import 'locked_sources_banner.dart';
@@ -273,28 +274,38 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.lnreader, style: AppText.barTitle),
-          actions: [
-            // Only worth showing when the catalog actually spans more than one
-            // language (otherwise there's nothing to filter).
-            if (_state == _LoadState.loaded && _availableLangs.length > 1)
-              IconButton(
-                tooltip: context.l10n.languages,
-                icon: const Icon(Icons.language_rounded),
-                onPressed: _openLanguageSheet,
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.lnreader, style: AppText.barTitle),
+            actions: [
+              if (useMobileGlassHeader)
+                FloatingGlassClusterAction(
+                  tooltip: context.l10n.addRepository,
+                  icon: Icons.add_rounded,
+                  onPressed: _showAddRepoDialog,
+                ),
+              // Only worth showing when the catalog actually spans more than one
+              // language (otherwise there's nothing to filter).
+              if (_state == _LoadState.loaded && _availableLangs.length > 1)
+                IconButton(
+                  tooltip: context.l10n.languages,
+                  icon: const Icon(Icons.language_rounded),
+                  onPressed: _openLanguageSheet,
+                ),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
+        ),
+        floatingActionButton: useMobileGlassHeader
+            ? null
+            : sourcesFab(
+                onPressed: _showAddRepoDialog,
+                label: context.l10n.addRepository,
               ),
-          ],
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
-        ),
-        floatingActionButton: sourcesFab(
-          onPressed: _showAddRepoDialog,
-          label: context.l10n.addRepository,
-        ),
         body: Column(
           children: [
             Padding(

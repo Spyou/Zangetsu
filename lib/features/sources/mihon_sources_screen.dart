@@ -1,5 +1,6 @@
 import 'locked_sources_banner.dart';
 import '../../core/profiles/profile_sources.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/global_messenger.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
@@ -181,35 +182,45 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.mihon, style: AppText.barTitle),
-          actions: [
-            IconButton(
-              tooltip: context.l10n.languages,
-              icon: const Icon(Icons.language_rounded),
-              onPressed: () => showSourceLanguageSheet(
-                context,
-                sl<MangaLangPrefs>(),
-                // Offer what's installed, not just the built-in list —
-                // otherwise a language this screen hides has no row to
-                // turn it back on.
-                present: presentLangCodes(
-                  sl<MihonManager>().all,
-                  (p) => p.info.lang,
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.mihon, style: AppText.barTitle),
+            actions: [
+              if (useMobileGlassHeader)
+                FloatingGlassClusterAction(
+                  icon: Icons.add_rounded,
+                  tooltip: context.l10n.addMihonRepo,
+                  onPressed: widget.onAddRepo,
+                ),
+              IconButton(
+                tooltip: context.l10n.languages,
+                icon: const Icon(Icons.language_rounded),
+                onPressed: () => showSourceLanguageSheet(
+                  context,
+                  sl<MangaLangPrefs>(),
+                  // Offer what's installed, not just the built-in list —
+                  // otherwise a language this screen hides has no row to
+                  // turn it back on.
+                  present: presentLangCodes(
+                    sl<MihonManager>().all,
+                    (p) => p.info.lang,
+                  ),
                 ),
               ),
-            ),
-          ],
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
-        floatingActionButton: sourcesFab(
-          onPressed: widget.onAddRepo,
-          label: context.l10n.addMihonRepo,
-        ),
+        floatingActionButton: useMobileGlassHeader
+            ? null
+            : sourcesFab(
+                onPressed: widget.onAddRepo,
+                label: context.l10n.addMihonRepo,
+              ),
         body: Column(
           children: [
             Padding(

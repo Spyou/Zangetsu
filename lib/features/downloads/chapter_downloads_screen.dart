@@ -13,6 +13,7 @@ import '../../core/mode/content_mode.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
@@ -110,8 +111,11 @@ class _ChapterDownloadsScreenState extends State<ChapterDownloadsScreen> {
         ? content
         : Scaffold(
             backgroundColor: AppColors.bg,
-            appBar: settingsAppBar(
-              isNovel ? l10n.novelDownloads : l10n.mangaDownloads,
+            appBar: floatingGlassPageAppBar(
+              settingsAppBar(
+                isNovel ? l10n.novelDownloads : l10n.mangaDownloads,
+              ),
+              keepBottom: false,
             ),
             body: content,
           );
@@ -641,12 +645,16 @@ class _DownloadedChaptersScreen extends StatelessWidget {
     final l10n = context.l10n;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          mode == ContentMode.novel ? l10n.novelDownloads : l10n.mangaDownloads,
-          style: AppText.headline,
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          surfaceTintColor: Colors.transparent,
+          title: Text(
+            mode == ContentMode.novel
+                ? l10n.novelDownloads
+                : l10n.mangaDownloads,
+            style: AppText.headline,
+          ),
         ),
       ),
       body: ValueListenableBuilder<Box<Map>>(

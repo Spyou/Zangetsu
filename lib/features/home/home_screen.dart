@@ -91,7 +91,7 @@ import '../detail/detail_screen.dart';
 import '../history/history_screen.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
-import '../shell/dock_icons.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/playback_resolver.dart';
@@ -153,6 +153,7 @@ class _HomeViewState extends State<_HomeView> {
   final _repo = sl<CatalogueRepository>();
   final _myList = sl<MyListStore>();
   final _sourceCatalogueController = SourceCatalogueHomeController();
+  final ValueNotifier<double> _headerScrollOffset = ValueNotifier<double>(0);
   StreamSubscription<ContentMode>? _sourceCatalogueModeSubscription;
   late final ValueNotifier<bool> _sourceCatalogueSelection;
   // Per-mode pick, loaded in initState (needs the cubit) and reloaded on
@@ -302,6 +303,7 @@ class _HomeViewState extends State<_HomeView> {
     );
     HomeCataloguePrefs.revision.removeListener(_onCatalogueRevision);
     ThemeController.revision.removeListener(_onThemeRevision);
+    _headerScrollOffset.dispose();
     _heroTint.dispose();
     super.dispose();
   }
@@ -894,7 +896,7 @@ class _HomeViewState extends State<_HomeView> {
   /// untouched. Returns [child] unchanged.
   Widget _animated(Widget child) => child;
 
-  /// Floating brand header — always positioned on top of the hero or bg.
+  /// Clearance + source/incognito chips beneath the pinned Liquid Glass bar.
   Widget _buildHeader({bool edgeBanner = false}) {
     Widget sourceSwitcher() {
       if (HomeCataloguePrefs.stremioSelected) return const SizedBox.shrink();
@@ -916,102 +918,33 @@ class _HomeViewState extends State<_HomeView> {
 
     return SafeArea(
       bottom: false,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Below ~520dp the wordmark, three 48dp actions and a 150dp source
-          // capsule cannot share one row. Edge already stacked; the other
-          // banner styles now stack too instead of overflowing.
-          final splitHeader = constraints.maxWidth < 520;
-          final brand = edgeBanner
-              ? IconButton(
-                  tooltip: 'Zangetsu',
-                  onPressed: () => _openHomeCataloguePicker(),
-                  icon: Image.asset(
-                    'assets/icon/logo_mark.png',
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.contain,
-                  ),
-                )
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _openHomeCataloguePicker(),
-                  child: Padding(
-                    // Only the padding is new: 22px of artwork is under the
-                    // 48px minimum tap target, and vertical padding alone
-                    // cannot shift a left-aligned image.
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Image.asset(
-                      'assets/icon/wordmark.png',
-                      height: 22,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 58, 16, 0),
+        child: ValueListenableBuilder<int>(
+          valueListenable: ZModePrefs.revision,
+          builder: (context, _, _) {
+            final showSource =
+                !HomeCataloguePrefs.stremioSelected &&
+                (_sourceCatalogueSelected || !ZModePrefs.enabled);
+            return ValueListenableBuilder<bool>(
+              valueListenable: IncognitoMode.notifier,
+              builder: (context, incognito, _) {
+                if (!showSource && !incognito) {
+                  return const SizedBox.shrink();
+                }
+                return Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    if (incognito) const _IncognitoChip(),
+                    if (showSource) sourceSwitcher(),
+                  ],
                 );
-          final actions = [
-            HomeDownloadsAction(edgeBanner: edgeBanner),
-            _notificationBell(context, edgeBanner: edgeBanner),
-            HomeSearchAction(
-              edgeBanner: edgeBanner,
-              fixedSourceId: _sourceCatalogueSelected
-                  ? _sourceCatalogueSourceId
-                  : null,
-            ),
-          ];
-
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: splitHeader
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(children: [brand, const Spacer(), ...actions]),
-                      ValueListenableBuilder<int>(
-                        valueListenable: ZModePrefs.revision,
-                        builder: (context, _, _) {
-                          final showSource =
-                              !HomeCataloguePrefs.stremioSelected &&
-                              (_sourceCatalogueSelected || !ZModePrefs.enabled);
-                          return ValueListenableBuilder<bool>(
-                            valueListenable: IncognitoMode.notifier,
-                            builder: (context, incognito, _) {
-                              if (!showSource && !incognito) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Wrap(
-                                  alignment: WrapAlignment.end,
-                                  spacing: 4,
-                                  runSpacing: 4,
-                                  children: [
-                                    if (incognito) const _IncognitoChip(),
-                                    if (showSource) sourceSwitcher(),
-                                  ],
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: brand,
-                        ),
-                      ),
-                      const _IncognitoChip(),
-                      ...actions,
-                      sourceSwitcher(),
-                    ],
-                  ),
-          );
-        },
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -1106,54 +1039,58 @@ class _HomeViewState extends State<_HomeView> {
     }
   }
 
-  /// Flat bell → Notifications screen. The accent dot shows while any
-  /// announcement is unseen and clears itself reactively (the screen calls
-  /// markAllSeen, the Hive box updates, the listenable rebuilds).
-  Widget _notificationBell(BuildContext context, {bool edgeBanner = false}) {
+  /// Bell → Notifications screen inside the Liquid Glass cluster. The accent
+  /// dot shows while any announcement is unseen and clears itself reactively.
+  Widget _notificationBell(
+    BuildContext context, {
+    double scrollProgress = 0.0,
+  }) {
     void openNotifications() => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const SubscriptionsScreen()),
     );
 
-    Widget icon() => Stack(
-      clipBehavior: Clip.none,
-      children: [
-        DockIcon(
-          DockGlyph.bell,
-          color: edgeBanner ? Colors.white : AppColors.textSecondary,
-          size: 22,
-        ),
-        if (Hive.isBoxOpen(AnnouncementStore.boxName) &&
-            AnnouncementStore().unseenCount() > 0)
-          Positioned(
-            top: 1,
-            right: 2,
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.accent,
-                border: Border.all(color: AppColors.bg, width: 1.5),
-              ),
+    Widget bell() {
+      final style = resolveFloatingGlassStyle(
+        context,
+        scrollProgress: scrollProgress,
+      );
+      final hasUnread =
+          Hive.isBoxOpen(AnnouncementStore.boxName) &&
+          AnnouncementStore().unseenCount() > 0;
+      return FloatingGlassClusterAction(
+        tooltip: context.l10n.notifications,
+        scrollProgress: scrollProgress,
+        onPressed: openNotifications,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(
+              Icons.notifications_rounded,
+              size: 21,
+              color: style.foreground,
             ),
-          ),
-      ],
-    );
+            if (hasUnread)
+              Positioned(
+                top: -1,
+                right: -1,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: style.accent,
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.surface,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
 
-    // Build the same action fresh inside the listenable's builder so its badge
-    // updates when an announcement is seen.
-    Widget bell() => edgeBanner
-        ? IconButton(
-            tooltip: context.l10n.notifications,
-            style: _edgeHeaderButtonStyle(),
-            onPressed: openNotifications,
-            icon: icon(),
-          )
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: openNotifications,
-            child: Padding(padding: const EdgeInsets.all(4), child: icon()),
-          );
     // Rebuild the dot when the announcements box changes (e.g. markAllSeen).
     if (!Hive.isBoxOpen(AnnouncementStore.boxName)) return bell();
     return ValueListenableBuilder(
@@ -1644,170 +1581,233 @@ class _HomeViewState extends State<_HomeView> {
                           ),
                           ContentMode.anime => false,
                         };
-                  return CustomScrollView(
-                    slivers: [
-                      // ── Hero + floating header (first sliver) ─────────────────
-                      SliverToBoxAdapter(
-                        child: Builder(
-                          builder: (context) {
-                            final heroItems = _sourceCatalogueSelected
-                                ? _sourceCatalogueHeroItems
-                                : state.heroItems;
-                            final hasHero = heroItems.isNotEmpty;
-                            if (hasHero) _prewarmHeroMeta(heroItems);
-                            // No hero (loading / empty / no source): clear any
-                            // wash left over from the last poster.
-                            if (!hasHero || noSourceForMode) {
-                              _clearHeroTintSoon();
-                            }
+                  return NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.depth == 0 &&
+                          notification.metrics.axis == Axis.vertical) {
+                        final next = notification.metrics.pixels.clamp(
+                          0.0,
+                          120.0,
+                        );
+                        if (next != _headerScrollOffset.value) {
+                          _headerScrollOffset.value = next;
+                        }
+                      }
+                      return false;
+                    },
+                    child: CustomScrollView(
+                      slivers: [
+                        // ── Hero + floating header (first sliver) ─────────────────
+                        SliverToBoxAdapter(
+                          child: Builder(
+                            builder: (context) {
+                              final heroItems = _sourceCatalogueSelected
+                                  ? _sourceCatalogueHeroItems
+                                  : state.heroItems;
+                              final hasHero = heroItems.isNotEmpty;
+                              if (hasHero) _prewarmHeroMeta(heroItems);
+                              // No hero (loading / empty / no source): clear any
+                              // wash left over from the last poster.
+                              if (!hasHero || noSourceForMode) {
+                                _clearHeroTintSoon();
+                              }
 
-                            return HomeBannerHeader(
-                              bannerStyle: BannerStyle.current,
-                              hasHero: hasHero && !noSourceForMode,
-                              loading:
-                                  showSkeletons &&
-                                  !noSourceForMode &&
-                                  !_sourceCatalogueSelected,
-                              bannerBuilder: (bannerId) {
-                                final activeDockTab = widget.activeDockTab;
-                                if (activeDockTab == null) {
-                                  return _featuredBanner(
-                                    bannerId,
-                                    heroItems,
-                                    widget.isTabActive,
+                              return HomeBannerHeader(
+                                bannerStyle: BannerStyle.current,
+                                hasHero: hasHero && !noSourceForMode,
+                                loading:
+                                    showSkeletons &&
+                                    !noSourceForMode &&
+                                    !_sourceCatalogueSelected,
+                                bannerBuilder: (bannerId) {
+                                  final activeDockTab = widget.activeDockTab;
+                                  if (activeDockTab == null) {
+                                    return _featuredBanner(
+                                      bannerId,
+                                      heroItems,
+                                      widget.isTabActive,
+                                    );
+                                  }
+                                  return ValueListenableBuilder<DockTab>(
+                                    valueListenable: activeDockTab,
+                                    builder: (_, tab, _) => _featuredBanner(
+                                      bannerId,
+                                      heroItems,
+                                      tab == DockTab.home,
+                                    ),
                                   );
-                                }
-                                return ValueListenableBuilder<DockTab>(
-                                  valueListenable: activeDockTab,
-                                  builder: (_, tab, _) => _featuredBanner(
-                                    bannerId,
-                                    heroItems,
-                                    tab == DockTab.home,
-                                  ),
-                                );
-                              },
-                              headerBuilder: (edgeBanner) =>
-                                  _buildHeader(edgeBanner: edgeBanner),
-                            );
-                          },
-                        ),
-                      ),
-
-                      // ── Reconnect banner (session lapsed → sync is off) ───────
-                      if (needsReconnect)
-                        SliverToBoxAdapter(child: _reconnectBanner()),
-
-                      // ── The arrangement ─────────────────────────────────────
-                      // state.rows is the merged view of this load: the local
-                      // Continue row, the tracker rows the user enabled, and the
-                      // provider sections, in the saved order (Settings →
-                      // Interface → Appearance → Home rows). ContinueSection renders wherever
-                      // the layout puts it — the same widgets as before, just
-                      // arranged. Before the first merge lands (rows null), the
-                      // ContinueSection keeps its old spot above the skeletons
-                      // so the loading screen is exactly today's.
-                      if (state.rows case final rows?)
-                        if (_sourceCatalogueSelected)
-                          ..._sourceCatalogueHomeSlivers(rows)
-                        else
-                          ...homeRowsSlivers(
-                            rows,
-                            rowBuilder: _homeRowContent,
-                            continueBuilder: () =>
-                                _homeRowSliver(const LocalContinueHomeRow()),
-                          )
-                      else ...[
-                        ContinueSection(
-                          onResume: _resume,
-                          onLongPress: _showContinueInfo,
-                          onSeeAll: _openHistory,
-                          onResumeReading: _resumeReading,
-                          onLongPressReading: _showContinueReadingInfo,
-                          exitingIds: {
-                            ..._exitingWatch.keys,
-                            ..._exitingReading.keys,
-                          },
-                          ghostWatch: _exitingWatch.values.toList(),
-                          ghostReading: _exitingReading.values.toList(),
-                          hiddenIds: _goneContinue,
-                          pendingIds: _pendingContinue.keys.toSet(),
-                          onExited: _commitContinueExit,
-                        ),
-                        if (_sourceCatalogueSelected)
-                          _sourceCatalogueHomeSliver(),
-                      ],
-
-                      // ── Skeletons while the first load runs / empty states ───
-                      // The provider rows themselves are part of state.rows
-                      // above; this branch only owns the loading placeholders
-                      // and the "nothing came back" views.
-                      if (!_sourceCatalogueSelected &&
-                          showSkeletons &&
-                          !noSourceForMode)
-                        ...List.generate(
-                          3,
-                          (_) => const SliverToBoxAdapter(child: RowSkeleton()),
-                        )
-                      else if (!_sourceCatalogueSelected &&
-                          (noSourceForMode || loadedEmpty))
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: HomeLoadedEmptyView(
-                            offline: state.offline,
-                            mode: sl<ContentModeCubit>().state,
-                            // Name whatever ACTUALLY answered: in Z Mode the
-                            // rows come from AniList/MAL/TMDB/Simkl, not the
-                            // active source, so blaming the source was simply
-                            // pointing at the wrong thing. The router hands
-                            // back the right name in either mode.
-                            sourceName: _repo.displayName(_repo.sourceId),
-                            // A metadata catalogue, not an installed source —
-                            // the "switch source at the top" advice does not
-                            // apply to it.
-                            isMetadataProvider:
-                                _repo.sourceId == ZmodeIds.sourceId,
-                            rateLimitedSeconds: state.rateLimitedSeconds,
-                            onRetry: () =>
-                                context.read<HomeCubit>().load(reset: true),
-                            // No-source guide points at the Providers hub (all
-                            // ecosystems); the source-returned-nothing case
-                            // (_SourceUnavailable) keeps its retry.
-                            onInstallSources: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const ProvidersHubScreen(),
-                              ),
-                            ),
-                            // Cloudflare-blocked source: solve, then reload after
-                            // the user closes the WebView.
-                            cloudflareUrl: state.cloudflareUrl,
-                            onSolveCloudflare: state.cloudflareUrl == null
-                                ? null
-                                : () async {
-                                    if (_repo.sourceId.startsWith('mg:')) {
-                                      await MangayomiCloudflare.solve(
-                                        state.cloudflareUrl!,
-                                      );
-                                    } else {
-                                      await MihonExtensionService.solveCloudflare(
-                                        state.cloudflareUrl!,
-                                      );
-                                    }
-                                    if (context.mounted) {
-                                      context.read<HomeCubit>().load(
-                                        reset: true,
-                                      );
-                                    }
-                                  },
+                                },
+                                headerBuilder: (edgeBanner) =>
+                                    _buildHeader(edgeBanner: edgeBanner),
+                              );
+                            },
                           ),
                         ),
 
-                      // ── Bottom padding ────────────────────────────────────────
-                      // Clear the floating dock, which overlays content (the
-                      // shell's extendBody reserves it no space of its own).
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom,
+                        // ── Reconnect banner (session lapsed → sync is off) ───────
+                        if (needsReconnect)
+                          SliverToBoxAdapter(child: _reconnectBanner()),
+
+                        // ── The arrangement ─────────────────────────────────────
+                        // state.rows is the merged view of this load: the local
+                        // Continue row, the tracker rows the user enabled, and the
+                        // provider sections, in the saved order (Settings →
+                        // Interface → Appearance → Home rows). ContinueSection renders wherever
+                        // the layout puts it — the same widgets as before, just
+                        // arranged. Before the first merge lands (rows null), the
+                        // ContinueSection keeps its old spot above the skeletons
+                        // so the loading screen is exactly today's.
+                        if (state.rows case final rows?)
+                          if (_sourceCatalogueSelected)
+                            ..._sourceCatalogueHomeSlivers(rows)
+                          else
+                            ...homeRowsSlivers(
+                              rows,
+                              rowBuilder: _homeRowContent,
+                              continueBuilder: () =>
+                                  _homeRowSliver(const LocalContinueHomeRow()),
+                            )
+                        else ...[
+                          ContinueSection(
+                            onResume: _resume,
+                            onLongPress: _showContinueInfo,
+                            onSeeAll: _openHistory,
+                            onResumeReading: _resumeReading,
+                            onLongPressReading: _showContinueReadingInfo,
+                            exitingIds: {
+                              ..._exitingWatch.keys,
+                              ..._exitingReading.keys,
+                            },
+                            ghostWatch: _exitingWatch.values.toList(),
+                            ghostReading: _exitingReading.values.toList(),
+                            hiddenIds: _goneContinue,
+                            pendingIds: _pendingContinue.keys.toSet(),
+                            onExited: _commitContinueExit,
+                          ),
+                          if (_sourceCatalogueSelected)
+                            _sourceCatalogueHomeSliver(),
+                        ],
+
+                        // ── Skeletons while the first load runs / empty states ───
+                        // The provider rows themselves are part of state.rows
+                        // above; this branch only owns the loading placeholders
+                        // and the "nothing came back" views.
+                        if (!_sourceCatalogueSelected &&
+                            showSkeletons &&
+                            !noSourceForMode)
+                          ...List.generate(
+                            3,
+                            (_) =>
+                                const SliverToBoxAdapter(child: RowSkeleton()),
+                          )
+                        else if (!_sourceCatalogueSelected &&
+                            (noSourceForMode || loadedEmpty))
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: HomeLoadedEmptyView(
+                              offline: state.offline,
+                              mode: sl<ContentModeCubit>().state,
+                              // Name whatever ACTUALLY answered: in Z Mode the
+                              // rows come from AniList/MAL/TMDB/Simkl, not the
+                              // active source, so blaming the source was simply
+                              // pointing at the wrong thing. The router hands
+                              // back the right name in either mode.
+                              sourceName: _repo.displayName(_repo.sourceId),
+                              // A metadata catalogue, not an installed source —
+                              // the "switch source at the top" advice does not
+                              // apply to it.
+                              isMetadataProvider:
+                                  _repo.sourceId == ZmodeIds.sourceId,
+                              rateLimitedSeconds: state.rateLimitedSeconds,
+                              onRetry: () =>
+                                  context.read<HomeCubit>().load(reset: true),
+                              // No-source guide points at the Providers hub (all
+                              // ecosystems); the source-returned-nothing case
+                              // (_SourceUnavailable) keeps its retry.
+                              onInstallSources: () =>
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const ProvidersHubScreen(),
+                                    ),
+                                  ),
+                              // Cloudflare-blocked source: solve, then reload after
+                              // the user closes the WebView.
+                              cloudflareUrl: state.cloudflareUrl,
+                              onSolveCloudflare: state.cloudflareUrl == null
+                                  ? null
+                                  : () async {
+                                      final solve =
+                                          _repo.sourceId.startsWith('mg:')
+                                          ? MangayomiCloudflare.solve
+                                          : MihonExtensionService
+                                                .solveCloudflare;
+                                      await solve(state.cloudflareUrl!);
+                                      if (context.mounted) {
+                                        context.read<HomeCubit>().load(
+                                          reset: true,
+                                        );
+                                      }
+                                    },
+                            ),
+                          ),
+
+                        // ── Bottom padding ────────────────────────────────────────
+                        // Clear the floating dock, which overlays content (the
+                        // shell's extendBody reserves it no space of its own).
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: MediaQuery.paddingOf(context).bottom,
+                          ),
                         ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _headerScrollOffset,
+                builder: (context, offset, _) => FloatingGlassTopScrim(
+                  scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _headerScrollOffset,
+                builder: (context, offset, _) {
+                  final progress = (offset / 48.0).clamp(0.0, 1.0);
+                  return FloatingGlassHeaderBar(
+                    scrollProgress: progress,
+                    leading: FloatingGlassCircleButton(
+                      tooltip: 'Zangetsu',
+                      scrollProgress: progress,
+                      onPressed: () => _openHomeCataloguePicker(),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/icon/logo_mark.png',
+                          width: 31,
+                          height: 31,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      HomeDownloadsAction(scrollProgress: progress),
+                      _notificationBell(context, scrollProgress: progress),
+                      HomeSearchAction(
+                        scrollProgress: progress,
+                        fixedSourceId: _sourceCatalogueSelected
+                            ? _sourceCatalogueSourceId
+                            : null,
                       ),
                     ],
                   );
@@ -1825,9 +1825,9 @@ class _HomeViewState extends State<_HomeView> {
 /// a dock tab, so the bar and the header never offer it twice — same rule
 /// as [HomeSearchAction].
 class HomeDownloadsAction extends StatelessWidget {
-  const HomeDownloadsAction({super.key, this.edgeBanner = false});
+  const HomeDownloadsAction({super.key, this.scrollProgress = 0.0});
 
-  final bool edgeBanner;
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -1838,14 +1838,11 @@ class HomeDownloadsAction extends StatelessWidget {
       listenable: prefs,
       builder: (context, _) => prefs.tabs.contains(DockTab.downloads)
           ? const SizedBox.shrink()
-          : IconButton(
-              icon: DockIcon(
-                DockGlyph.download,
-                color: edgeBanner ? Colors.white : AppColors.textSecondary,
-                size: 22,
-              ),
+          : FloatingGlassClusterAction(
+              icon: Icons.download_rounded,
+              iconSize: 21,
               tooltip: context.l10n.downloads,
-              style: edgeBanner ? _edgeHeaderButtonStyle() : null,
+              scrollProgress: scrollProgress,
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const DownloadsScreen(),
@@ -1863,12 +1860,12 @@ class HomeDownloadsAction extends StatelessWidget {
 class HomeSearchAction extends StatelessWidget {
   const HomeSearchAction({
     super.key,
-    this.edgeBanner = false,
     this.fixedSourceId,
+    this.scrollProgress = 0.0,
   });
 
-  final bool edgeBanner;
   final String? fixedSourceId;
+  final double scrollProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -1879,14 +1876,11 @@ class HomeSearchAction extends StatelessWidget {
       listenable: prefs,
       builder: (context, _) => prefs.tabs.contains(DockTab.search)
           ? const SizedBox.shrink()
-          : IconButton(
-              icon: DockIcon(
-                DockGlyph.search,
-                color: edgeBanner ? Colors.white : AppColors.textSecondary,
-                size: 22,
-              ),
+          : FloatingGlassClusterAction(
+              icon: Icons.search_rounded,
+              iconSize: 21,
               tooltip: context.l10n.search,
-              style: edgeBanner ? _edgeHeaderButtonStyle() : null,
+              scrollProgress: scrollProgress,
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => SearchScreen(fixedSourceId: fixedSourceId),
@@ -1896,14 +1890,6 @@ class HomeSearchAction extends StatelessWidget {
     );
   }
 }
-
-ButtonStyle _edgeHeaderButtonStyle() => IconButton.styleFrom(
-  backgroundColor: Colors.black.withValues(alpha: 0.5),
-  // A hairline keeps the dark circle readable when the artwork behind it is
-  // pale, without turning the header into a row of outlined buttons.
-  side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
-  shape: const CircleBorder(),
-);
 
 /// The header's source switcher. Hidden while Z Mode is on — the active
 /// source doesn't affect anything on screen there (Home is metadata-driven)

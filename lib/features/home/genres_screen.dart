@@ -14,6 +14,7 @@ import '../../core/profiles/viewer_profile.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
+import '../../core/ui/floating_glass_header.dart';
 import '../../core/zmode/anilist_catalogue.dart';
 import '../../core/zmode/genre_catalog.dart';
 import '../../core/zmode/metadata_filters.dart';
@@ -187,9 +188,11 @@ class _GenresScreenState extends State<GenresScreen> {
     final art = {..._artByGenre(), kAdultGenre: ?_adultArt};
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: Text(context.l10n.genres, style: AppText.barTitle),
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          backgroundColor: AppColors.bg,
+          title: Text(context.l10n.genres, style: AppText.barTitle),
+        ),
       ),
       body: GridView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),

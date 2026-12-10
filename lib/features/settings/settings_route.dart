@@ -4,26 +4,24 @@ import 'package:cue/cue.dart';
 import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 
+import 'settings_scaffold.dart' show useMobileSettings;
+
 /// Fallback duration metadata for Settings Origin-Anchored Container Expand.
-const Duration kSettingsTransitionDuration = Duration(milliseconds: 380);
+const Duration kSettingsTransitionDuration = Duration(milliseconds: 250);
 
 /// Fallback duration metadata for Settings Origin-Anchored Container Collapse.
-const Duration kSettingsReverseTransitionDuration = Duration(
-  milliseconds: 320,
-);
+const Duration kSettingsReverseTransitionDuration = Duration(milliseconds: 210);
 
 /// Initial corner radius of the expanding card matching Settings rows.
 const double kSettingsContainerCornerRadius = 20.0;
 
-/// Lightly underdamped Material 3 Expressive spatial spring for opening a
-/// Settings container (~1.5% settle overshoot, silky 60/90/120Hz glide).
-CueMotion settingsExpandMotion() =>
-    const CueMotion.spatial(stiffness: 300.0, dampingRatio: 0.80);
+/// Mobile settings use a short, nearly critically damped opening spring.
+CueMotion settingsExpandMotion() => useMobileSettings
+    ? const CueMotion.spatial(stiffness: 540.0, dampingRatio: 0.95)
+    : const CueMotion.spatial(stiffness: 300.0, dampingRatio: 0.80);
 
-/// Critically damped, snapping collapse spring for closing cleanly back into
-/// the origin control without undershoot below 0.0.
-CueMotion settingsCollapseMotion() => const CueMotion.spatial(
-  stiffness: 390.0,
+CueMotion settingsCollapseMotion() => CueMotion.spatial(
+  stiffness: useMobileSettings ? 620.0 : 390.0,
   dampingRatio: 1.0,
   snapToEnd: true,
 );
@@ -139,10 +137,15 @@ class SettingsContainerExpandRoute<T> extends PageRouteBuilder<T> {
   }) : super(
          transitionDuration: fromIcon
              ? const Duration(milliseconds: 180)
-             : kSettingsTransitionDuration,
+             : useMobileSettings
+             ? kSettingsTransitionDuration
+             : const Duration(milliseconds: 380),
          reverseTransitionDuration: fromIcon
              ? const Duration(milliseconds: 140)
-             : kSettingsReverseTransitionDuration,
+             : useMobileSettings
+             ? kSettingsReverseTransitionDuration
+             : const Duration(milliseconds: 320),
+         allowSnapshotting: !useMobileSettings,
          pageBuilder: (context, _, _) => builder(context),
        );
 
@@ -405,10 +408,61 @@ class _ContainerTransform extends AnimatedWidget {
       matrix.setEntry(1, 3, rect.top);
     }
 
-    return Transform(
-      alignment: alignment,
-      transform: matrix,
-      child: child,
+    return Transform(alignment: alignment, transform: matrix, child: child);
+  }
+}
+
+/// Animates the live mobile page from a subtle scale and offset.
+class SettingsContainerForegroundTransition extends StatelessWidget {
+  const SettingsContainerForegroundTransition({
+    super.key,
+    required this.animation,
+    required this.originRect,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Rect? originRect;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!useMobileSettings) {
+      return _LegacySettingsForegroundTransition(
+        animation: animation,
+        originRect: originRect,
+        child: child,
+      );
+    }
+    final progress = _MappedProgressAnimation(
+      parent: animation,
+      evaluate: (value) => value,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final origin = _clampOriginRect(originRect, size);
+        final alignment = _originAlignmentFor(origin, size);
+        final start = size.isEmpty
+            ? Offset.zero
+            : Offset(
+                12 * alignment.x / size.width,
+                12 * (origin == null ? 1 : alignment.y) / size.height,
+              );
+        return FadeTransition(
+          opacity: progress,
+          child: SlideTransition(
+            position: progress.drive(Tween(begin: start, end: Offset.zero)),
+            child: ScaleTransition(
+              alignment: alignment,
+              scale: progress.drive(Tween(begin: 0.95, end: 1.0)),
+              child: RepaintBoundary(
+                child: HeroMode(enabled: false, child: child),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -416,10 +470,9 @@ class _ContainerTransform extends AnimatedWidget {
 /// GPU-composited expanding/collapsing foreground transition container.
 /// Keeps [child] at full static layout size inside [RepaintBoundary] and
 /// drives clip, transform, and opacity layers strictly in paint/compositing.
-class SettingsContainerForegroundTransition extends StatefulWidget {
+class _LegacySettingsForegroundTransition extends StatefulWidget {
   /// Creates an expanding/collapsing foreground transition container.
-  const SettingsContainerForegroundTransition({
-    super.key,
+  const _LegacySettingsForegroundTransition({
     required this.animation,
     required this.originRect,
     required this.child,
@@ -435,12 +488,12 @@ class SettingsContainerForegroundTransition extends StatefulWidget {
   final Widget child;
 
   @override
-  State<SettingsContainerForegroundTransition> createState() =>
-      _SettingsContainerForegroundTransitionState();
+  State<_LegacySettingsForegroundTransition> createState() =>
+      _LegacySettingsForegroundTransitionState();
 }
 
-class _SettingsContainerForegroundTransitionState
-    extends State<SettingsContainerForegroundTransition> {
+class _LegacySettingsForegroundTransitionState
+    extends State<_LegacySettingsForegroundTransition> {
   late AnimationStatus _effectiveStatus;
   late Animation<double> _contentOpacity;
   late Animation<double> _backdropOpacity;
@@ -485,10 +538,9 @@ class _SettingsContainerForegroundTransitionState
           : 1.0;
       return (content * shell).clamp(0.0, 1.0);
     }
-    return _forwardContentFadeCurve.transform(raw.clamp(0.0, 1.0)).clamp(
-      0.0,
-      1.0,
-    );
+    return _forwardContentFadeCurve
+        .transform(raw.clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
   }
 
   double _evaluateBackdropOpacity(double raw) {
@@ -500,14 +552,13 @@ class _SettingsContainerForegroundTransitionState
           .clamp(0.0, 1.0);
     }
     if (!_hasOrigin) return _evaluateContentOpacity(raw);
-    return _forwardBackdropFadeCurve.transform(raw.clamp(0.0, 1.0)).clamp(
-      0.0,
-      1.0,
-    );
+    return _forwardBackdropFadeCurve
+        .transform(raw.clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
   }
 
   @override
-  void didUpdateWidget(SettingsContainerForegroundTransition oldWidget) {
+  void didUpdateWidget(_LegacySettingsForegroundTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     _hasOrigin = widget.originRect != null;
     if (oldWidget.animation != widget.animation) {
@@ -634,7 +685,7 @@ class _SettingsContainerForegroundTransitionState
   }
 }
 
-/// Animates the covered root Settings page receding (`1.0 -> 0.96`) around
+/// Animates the covered root Settings page receding around
 /// [originRect]'s center beneath a composited dark scrim (`0.0 -> 0.35`).
 class SettingsContainerBackgroundTransition extends StatefulWidget {
   /// Creates a depth-recede wrapper for an underlying page.
@@ -732,12 +783,12 @@ class _BackgroundScaleTransform extends AnimatedWidget {
   Widget build(BuildContext context) {
     final settledZero = _progress.status == AnimationStatus.dismissed;
     final t = _settledRawProgress(_progress);
-    final scale = settledZero ? 1.0 : lerpDouble(1.0, 0.96, t)!;
-    return Transform.scale(
-      alignment: alignment,
-      scale: scale,
-      child: child,
-    );
+    final scale = useMobileSettings
+        ? lerpDouble(1.0, 0.97, t.clamp(0.0, 1.0))!
+        : settledZero
+        ? 1.0
+        : lerpDouble(1.0, 0.96, t)!;
+    return Transform.scale(alignment: alignment, scale: scale, child: child);
   }
 }
 
@@ -832,7 +883,9 @@ class _SettingsSwitcherStageState extends State<_SettingsSwitcherStage> {
 
   void _onAnimationStatus(AnimationStatus status) {
     if (!mounted) return;
-    if ((status == AnimationStatus.completed && !widget.isRoot && _rootChild != null) ||
+    if ((status == AnimationStatus.completed &&
+            !widget.isRoot &&
+            _rootChild != null) ||
         (status == AnimationStatus.dismissed &&
             widget.isRoot &&
             _sectionChild != null)) {

@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../app_mode.dart';
 import '../cache/app_image_cache.dart';
+import '../di/injector.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -24,6 +26,7 @@ class ContentRow extends StatefulWidget {
     super.key,
     required this.title,
     this.overline,
+    this.titleStyle,
     required this.itemCount,
     required this.itemBuilder,
     this.itemWidth = 124,
@@ -39,6 +42,7 @@ class ContentRow extends StatefulWidget {
 
   final String title;
   final String? overline;
+  final TextStyle? titleStyle;
   final int itemCount;
   final Widget Function(BuildContext context, int index) itemBuilder;
   final double itemWidth;
@@ -128,6 +132,7 @@ class _ContentRowState extends State<ContentRow> {
       children: [
         _Header(
           title: widget.title,
+          titleStyle: widget.titleStyle,
           overline: widget.overline,
           onSeeAll: widget.onSeeAll,
         ),
@@ -208,14 +213,29 @@ class _ContentRowState extends State<ContentRow> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, this.overline, this.onSeeAll});
+  const _Header({
+    required this.title,
+    this.overline,
+    this.onSeeAll,
+    this.titleStyle,
+  });
 
   final String title;
   final String? overline;
+  final TextStyle? titleStyle;
   final VoidCallback? onSeeAll;
 
   @override
   Widget build(BuildContext context) {
+    final mobileTitleStyle = sl.isRegistered<AppMode>() && sl<AppMode>().isTv
+        ? null
+        : titleStyle;
+    final heading = Text(
+      title,
+      style: mobileTitleStyle ?? AppText.headline,
+      maxLines: mobileTitleStyle == null ? null : 1,
+      overflow: mobileTitleStyle == null ? null : TextOverflow.ellipsis,
+    );
     return Padding(
       // Top clears the previous row's posters so each section reads as its
       // own block; bottom is the tighter title-to-poster gap within this row.
@@ -243,8 +263,14 @@ class _Header extends StatelessWidget {
           ],
           if (onSeeAll != null)
             Row(
+              crossAxisAlignment: titleStyle == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.baseline,
+              textBaseline: mobileTitleStyle == null
+                  ? null
+                  : TextBaseline.alphabetic,
               children: [
-                Expanded(child: Text(title, style: AppText.headline)),
+                Expanded(child: heading),
                 // A 48dp target instead of the bare ~17dp text: the label
                 // stays where it was, but the whole button is comfortably
                 // tappable. TextButton also gives it the normal ripple.
@@ -257,12 +283,21 @@ class _Header extends StatelessWidget {
                     textStyle: AppText.caption,
                     tapTargetSize: MaterialTapTargetSize.padded,
                   ),
-                  child: Text(context.l10n.seeAll2),
+                  child: mobileTitleStyle == null
+                      ? Text(context.l10n.seeAll2)
+                      : ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Text(
+                            context.l10n.seeAll2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                 ),
               ],
             )
           else
-            Text(title, style: AppText.headline),
+            heading,
         ],
       ),
     );
