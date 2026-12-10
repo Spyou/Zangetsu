@@ -294,5 +294,110 @@ void main() {
       expect(c.top, const Color(0xFF000000));
       expect(c.bottom, const Color(0xFF000000));
     });
+
+    test('edge sampling captures independent left, right, top, and bottom zones', () {
+      // 4x4 RGBA: left col red-heavy, right col blue-heavy, top/bottom rows distinct.
+      final bytes = ByteData(4 * 4 * 4);
+      void setPx(int x, int y, int r, int g, int b) {
+        final o = (y * 4 + x) * 4;
+        bytes.setUint8(o, r);
+        bytes.setUint8(o + 1, g);
+        bytes.setUint8(o + 2, b);
+        bytes.setUint8(o + 3, 255);
+      }
+
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          if (x == 0) {
+            setPx(x, y, 220, 40, 40);
+          } else if (x == 3) {
+            setPx(x, y, 40, 40, 220);
+          } else if (y == 0) {
+            setPx(x, y, 40, 220, 40);
+          } else {
+            setPx(x, y, 200, 180, 40);
+          }
+        }
+      }
+
+      final edges = ambientEdgeGlowColor(bytes, 4, 4);
+      expect(edges.left.r, greaterThan(edges.left.b));
+      expect(edges.right.b, greaterThan(edges.right.r));
+      expect(edges.top.g, greaterThan(edges.bottom.g * 0.8));
+      expect(edges.bottom.r, greaterThan(edges.top.r));
+      expect(ambientEdgeLuminance(edges), greaterThanOrEqualTo(28));
+
+      final empty = ambientEdgeGlowColor(ByteData(0), 0, 0);
+      expect(empty.left, const Color(0xFF000000));
+      expect(empty.right, const Color(0xFF000000));
+      expect(empty.top, const Color(0xFF000000));
+      expect(empty.bottom, const Color(0xFF000000));
+    });
+
+    test('smoothAmbientEdgeColors blends gently and resolves deadband/scene-cut transitions', () {
+      const prev = (
+        left: Color(0xFF404040),
+        right: Color(0xFF404040),
+        top: Color(0xFF404040),
+        bottom: Color(0xFF404040),
+        leftTop: Color(0xFF404040),
+        leftBottom: Color(0xFF404040),
+        rightTop: Color(0xFF404040),
+        rightBottom: Color(0xFF404040),
+      );
+      const target = (
+        left: Color(0xFF804040),
+        right: Color(0xFF408040),
+        top: Color(0xFF404080),
+        bottom: Color(0xFFC0C0C0),
+        leftTop: Color(0xFF804040),
+        leftBottom: Color(0xFF804040),
+        rightTop: Color(0xFF408040),
+        rightBottom: Color(0xFF408040),
+      );
+      final blended = smoothAmbientEdgeColors(prev, target, factor: 0.5);
+      expect(blended.left.r, closeTo((0x40 + 0x80) / 2 / 255, 0.02));
+      expect(blended.right.g, closeTo((0x40 + 0x80) / 2 / 255, 0.02));
+      expect(blended.top.b, closeTo((0x40 + 0x80) / 2 / 255, 0.02));
+
+      // Deadband (<10) ignored.
+      const jitter = (
+        left: Color(0xFF464040),
+        right: Color(0xFF404040),
+        top: Color(0xFF404040),
+        bottom: Color(0xFF404040),
+        leftTop: Color(0xFF464040),
+        leftBottom: Color(0xFF404040),
+        rightTop: Color(0xFF404040),
+        rightBottom: Color(0xFF404040),
+      );
+      expect(
+        resolveAmbientEdgeTransition(prev, jitter, ready: true),
+        isNull,
+      );
+
+      // Moderate (10..35) uses 750ms EMA.
+      const moderate = (
+        left: Color(0xFF584040),
+        right: Color(0xFF404040),
+        top: Color(0xFF404040),
+        bottom: Color(0xFF404040),
+        leftTop: Color(0xFF584040),
+        leftBottom: Color(0xFF404040),
+        rightTop: Color(0xFF404040),
+        rightBottom: Color(0xFF404040),
+      );
+      final mod = resolveAmbientEdgeTransition(prev, moderate, ready: true)!;
+      expect(mod.duration, kLandscapeAmbientFadeDuration);
+
+      // Scene cut (>=36) snaps directly over 480ms.
+      final cut = resolveAmbientEdgeTransition(prev, target, ready: true)!;
+      expect(cut.duration, kLandscapeAmbientSceneCutFadeDuration);
+      expect(cut.colors, target);
+
+      // Cinema tone compresses white instead of neon clipping.
+      final whiteCinema = cinemaMoodColor(255, 255, 255);
+      expect((whiteCinema.r * 255).round(), inInclusiveRange(160, 195));
+    });
   });
 }
