@@ -60,7 +60,7 @@ class _AvatarFallback extends StatelessWidget {
     color: AppColors.surface2,
     alignment: Alignment.center,
     child: const Icon(
-      Icons.person_rounded,
+      SolarIconsBold.userRounded,
       color: AppColors.textTertiary,
       size: 30,
     ),
@@ -1250,7 +1250,7 @@ class _OverviewMeta extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.star_rounded, size: 17, color: AppColors.accent),
+            Icon(SolarIconsBold.start1, size: 17, color: AppColors.accent),
             const SizedBox(width: 3),
             Text((score! / 10).toStringAsFixed(1), style: strong),
           ],

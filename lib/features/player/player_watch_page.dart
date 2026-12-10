@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/physics.dart';
 
 import '../../core/di/injector.dart';
@@ -640,7 +641,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
         children: [
           if (speed) ...[
             const Icon(
-              Icons.fast_forward_rounded,
+              SolarIconsBold.rewindForward,
               color: Colors.white,
               size: 18,
             ),
@@ -1040,7 +1041,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                     ignoring: !_controlsVisible,
                     child: WatchPlayerButton(
                       key: const ValueKey('watch-back'),
-                      icon: Icons.arrow_back_ios_new_rounded,
+                      icon: SolarIconsBold.altArrowLeft,
                       label: context.l10n.back,
                       size: 32,
                       iconSize: 18,
@@ -1075,7 +1076,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                                 maintainAnimation: true,
                                 maintainSize: true,
                                 child: WatchPlayerButton(
-                                  icon: Icons.skip_previous_rounded,
+                                  icon: SolarIconsBold.skipPrevious,
                                   label: context.l10n.previousEpisode,
                                   size: 44,
                                   iconSize: 24,
@@ -1088,8 +1089,8 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                               WatchPlayerButton(
                                 key: const ValueKey('watch-play'),
                                 icon: _playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
+                                    ? SolarIconsBold.pause
+                                    : SolarIconsBold.play,
                                 label: busy
                                     ? context.l10n.loading
                                     : (_playing
@@ -1112,7 +1113,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                                 maintainAnimation: true,
                                 maintainSize: true,
                                 child: WatchPlayerButton(
-                                  icon: Icons.skip_next_rounded,
+                                  icon: SolarIconsBold.skipNext,
                                   label: context.l10n.nextEpisode,
                                   size: 44,
                                   iconSize: 24,
@@ -1223,9 +1224,8 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                                 stream: widget.bufferStream,
                                 initialData: Duration.zero,
                                 builder: (context, bufSnap) {
-                                  final bufMs =
-                                      (bufSnap.data ?? Duration.zero)
-                                          .inMilliseconds;
+                                  final bufMs = (bufSnap.data ?? Duration.zero)
+                                      .inMilliseconds;
                                   final bufferedFrac = total.inMilliseconds > 0
                                       ? (bufMs / total.inMilliseconds).clamp(
                                           0.0,
@@ -1263,10 +1263,9 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                                     thumbShape: const RoundSliderThumbShape(
                                       enabledThumbRadius: 5,
                                     ),
-                                    overlayShape:
-                                        const RoundSliderOverlayShape(
-                                          overlayRadius: 10,
-                                        ),
+                                    overlayShape: const RoundSliderOverlayShape(
+                                      overlayRadius: 10,
+                                    ),
                                     trackHeight: 3,
                                     trackShape:
                                         const RectangularSliderTrackShape(),
@@ -1324,7 +1323,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                                   height: 32,
                                 ),
                                 icon: const Icon(
-                                  Icons.fullscreen_rounded,
+                                  SolarIconsBold.fullScreen,
                                   color: Colors.white,
                                   size: 24,
                                 ),
@@ -1472,10 +1471,10 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
       padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
       child: Row(
         children: [
-          _chip(Icons.dns_outlined, serverLabel, widget.onServer),
-          _chip(Icons.headphones_outlined, l10n.audio, widget.onAudio),
-          _chip(Icons.subtitles_outlined, l10n.subtitles, widget.onSubtitles),
-          _chip(Icons.more_horiz_rounded, l10n.more, widget.onMore),
+          _chip(SolarIconsBold.server, serverLabel, widget.onServer),
+          _chip(SolarIconsBold.headphonesRound, l10n.audio, widget.onAudio),
+          _chip(SolarIconsBold.subtitles, l10n.subtitles, widget.onSubtitles),
+          _chip(SolarIconsBold.menuDotsCircle, l10n.more, widget.onMore),
         ],
       ),
     );
@@ -1577,11 +1576,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: AppColors.accent,
-                size: 22,
-              ),
+              Icon(SolarIconsBold.chatRound, color: AppColors.accent, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1603,7 +1598,10 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+              Icon(
+                SolarIconsBold.altArrowRight,
+                color: AppColors.textSecondary,
+              ),
             ],
           ),
         ),
@@ -1637,7 +1635,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
               const Spacer(),
               if (!widget.isMovie) ...[
                 _roundBtn(
-                  Icons.search_rounded,
+                  SolarIconsOutline.roundedMagnifier,
                   l10n.findEpisode,
                   () => _openJumpDialog(l10n),
                 ),
@@ -1645,7 +1643,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
               ],
               if (!widget.isMovie || widget.episodes.length > 1) ...[
                 _roundBtn(
-                  _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                  _grid ? SolarIconsBold.listCheck : SolarIconsBold.widget,
                   _grid ? l10n.listView : l10n.gridView,
                   () => setState(() => _grid = !_grid),
                 ),
@@ -1741,7 +1739,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
   Widget _moreMenu(AppLocalizations l10n) {
     return PopupMenuButton<_WatchEpisodeAction>(
       tooltip: l10n.more,
-      icon: const Icon(Icons.more_vert_rounded, size: 20),
+      icon: const Icon(SolarIconsBold.menuDots, size: 20),
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
         backgroundColor: AppColors.surface2,
@@ -1769,13 +1767,13 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
       itemBuilder: (_) => [
         _episodeMenuItem(
           _WatchEpisodeAction.reverse,
-          Icons.swap_vert_rounded,
+          SolarIconsBold.transferVertical,
           l10n.watchReverseOrder,
           _reversed,
         ),
         _episodeMenuItem(
           _WatchEpisodeAction.autoplay,
-          Icons.play_circle_outline_rounded,
+          SolarIconsBold.playCircle,
           l10n.watchAutoplay,
           widget.autoplay,
         ),
@@ -1801,7 +1799,9 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
         SizedBox(
           width: 20,
           height: 20,
-          child: checked ? const Icon(Icons.check_rounded, size: 18) : null,
+          child: checked
+              ? const Icon(SolarIconsBold.verifiedCheck, size: 18)
+              : null,
         ),
       ],
     ),
@@ -1829,7 +1829,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
               ),
               const SizedBox(width: 6),
               const Icon(
-                Icons.keyboard_arrow_down_rounded,
+                SolarIconsBold.altArrowDown,
                 color: AppColors.textPrimary,
                 size: 22,
               ),
@@ -1922,7 +1922,8 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                 ),
               ),
             ),
-            if (selected) Icon(Icons.check_rounded, color: AppColors.accent),
+            if (selected)
+              Icon(SolarIconsBold.verifiedCheck, color: AppColors.accent),
           ],
         ),
       ),
@@ -1990,8 +1991,8 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                 ListTile(
                   leading: Icon(
                     watched
-                        ? Icons.remove_done_rounded
-                        : Icons.check_circle_outline_rounded,
+                        ? SolarIconsBold.listCheck
+                        : SolarIconsBold.checkCircle,
                   ),
                   title: Text(
                     watched ? 'Mark as unwatched' : 'Mark as watched',
@@ -2001,7 +2002,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
               if (widget.onPlayMirror != null &&
                   (ep.unavailableReason ?? '').trim().isEmpty)
                 ListTile(
-                  leading: const Icon(Icons.swap_horiz_rounded),
+                  leading: const Icon(SolarIconsBold.transferHorizontal),
                   title: Text(context.l10n.playMirror),
                   onTap: () => Navigator.pop(ctx, _WatchRowAction.mirror),
                 ),
@@ -2055,7 +2056,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                           child: Padding(
                             padding: EdgeInsets.all(4),
                             child: Icon(
-                              Icons.check_circle_rounded,
+                              SolarIconsBold.checkCircle,
                               color: Colors.white,
                               size: 20,
                             ),
@@ -2064,7 +2065,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                       if (ep.current)
                         const Center(
                           child: Icon(
-                            Icons.play_circle_filled_rounded,
+                            SolarIconsBold.playCircle,
                             color: Colors.white,
                             size: 28,
                           ),

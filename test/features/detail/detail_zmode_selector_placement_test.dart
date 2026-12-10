@@ -11,6 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:hive/hive.dart';
 import 'package:video_player/video_player.dart' as preview;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -669,7 +670,7 @@ void main() {
       await pumpDetail(tester, _plainItem, _plainDetail);
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.pause_rounded));
+      await tester.tap(find.byIcon(SolarIconsBold.pause));
       await tester.pump();
       final plays = previewPlatform.calls.where((c) => c == 'play').length;
       final nav = Navigator.of(tester.element(find.byType(DetailScreen)));
@@ -858,7 +859,7 @@ void main() {
 
       final matchY = tester.getTopLeft(find.byType(MatchLine)).dy;
       final downloadY = tester
-          .getTopLeft(find.byIcon(Icons.file_download_outlined).first)
+          .getTopLeft(find.byIcon(SolarIconsBold.download).first)
           .dy;
       final synopsisY = tester
           .getTopLeft(find.textContaining('A synopsis long enough'))

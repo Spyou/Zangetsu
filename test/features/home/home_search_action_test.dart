@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/ui/nav_prefs.dart';
@@ -66,7 +67,7 @@ void main() {
   testWidgets('Z Mode off: the search icon shows', (tester) async {
     expect(ZModePrefs.enabled, isFalse);
     await pumpAction(tester);
-    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+    expect(find.byIcon(SolarIconsOutline.roundedMagnifier), findsOneWidget);
   });
 
   testWidgets('Z Mode on: the search icon still shows', (tester) async {
@@ -74,7 +75,7 @@ void main() {
     // binding without runAsync — same gotcha as home_browse_sources_action's.
     await tester.runAsync(() => ZModePrefs.setEnabled(true));
     await pumpAction(tester);
-    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+    expect(find.byIcon(SolarIconsOutline.roundedMagnifier), findsOneWidget);
   });
 
   testWidgets('tapping it pushes SearchScreen', (tester) async {
@@ -83,7 +84,7 @@ void main() {
     final before = observer.pushed.length;
 
     // No pump() after this tap on purpose — see _RecordingNavigatorObserver.
-    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.tap(find.byIcon(SolarIconsOutline.roundedMagnifier));
     expect(observer.pushed.length, before + 1);
 
     final pushedRoute = observer.pushed.last as MaterialPageRoute;
@@ -99,7 +100,7 @@ void main() {
     final observer = await pumpAction(tester, fixedSourceId: 'cs:selected');
     final before = observer.pushed.length;
 
-    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.tap(find.byIcon(SolarIconsOutline.roundedMagnifier));
 
     final pushedRoute = observer.pushed[before] as MaterialPageRoute;
     final pushedWidget =
@@ -117,7 +118,7 @@ void main() {
     });
 
     await pumpAction(tester);
-    expect(find.byIcon(Icons.search_rounded), findsNothing);
+    expect(find.byIcon(SolarIconsOutline.roundedMagnifier), findsNothing);
   });
 }
 

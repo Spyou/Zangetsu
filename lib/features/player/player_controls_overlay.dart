@@ -188,7 +188,7 @@ class _ControlsOverlay extends StatelessWidget {
                               ),
                               IconButton(
                                 icon: const Icon(
-                                  Icons.close_rounded,
+                                  SolarIconsBold.closeCircle,
                                   color: AppColors.textSecondary,
                                 ),
                                 tooltip: ctx.l10n.close,
@@ -207,7 +207,7 @@ class _ControlsOverlay extends StatelessWidget {
                               children: [
                                 if (onFullscreen != null)
                                   _MoreRow(
-                                    icon: Icons.fullscreen,
+                                    icon: SolarIconsBold.fullScreen,
                                     label: ctx.l10n.openingLayoutFullscreen,
                                     onTap: () {
                                       Navigator.pop(ctx);
@@ -215,7 +215,7 @@ class _ControlsOverlay extends StatelessWidget {
                                     },
                                   ),
                                 _MoreRow(
-                                  icon: Icons.memory_rounded,
+                                  icon: SolarIconsBold.cpu,
                                   label: ctx.l10n.decoderColon(decoderLabel),
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -224,8 +224,8 @@ class _ControlsOverlay extends StatelessWidget {
                                 ),
                                 _MoreRow(
                                   icon: enhanceActive
-                                      ? Icons.auto_awesome_rounded
-                                      : Icons.auto_awesome_outlined,
+                                      ? SolarIconsBold.stars
+                                      : SolarIconsBold.stars,
                                   label: ctx.l10n.anime4kEnhancement,
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -233,7 +233,7 @@ class _ControlsOverlay extends StatelessWidget {
                                   },
                                 ),
                                 _MoreRow(
-                                  icon: Icons.palette_outlined,
+                                  icon: SolarIconsBold.palette,
                                   label: ctx.l10n.colour,
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -241,7 +241,7 @@ class _ControlsOverlay extends StatelessWidget {
                                   },
                                 ),
                                 _MoreRow(
-                                  icon: Icons.photo_camera_rounded,
+                                  icon: SolarIconsBold.camera,
                                   label: ctx.l10n.snapshot,
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -250,8 +250,8 @@ class _ControlsOverlay extends StatelessWidget {
                                 ),
                                 _MoreRow(
                                   icon: sleepActive
-                                      ? Icons.bedtime_rounded
-                                      : Icons.bedtime_outlined,
+                                      ? SolarIconsBold.moon
+                                      : SolarIconsBold.moon,
                                   label: ctx.l10n.sleepTimer,
                                   onTap: () {
                                     Navigator.pop(ctx);
@@ -260,7 +260,7 @@ class _ControlsOverlay extends StatelessWidget {
                                 ),
                                 if (onMinimize != null)
                                   _MoreRow(
-                                    icon: Icons.close_fullscreen_rounded,
+                                    icon: SolarIconsBold.quitFullScreen,
                                     label: 'Minimize player',
                                     onTap: () {
                                       Navigator.pop(ctx);
@@ -269,7 +269,7 @@ class _ControlsOverlay extends StatelessWidget {
                                   ),
                                 if (onPip != null)
                                   _MoreRow(
-                                    icon: Icons.picture_in_picture_alt_rounded,
+                                    icon: SolarIconsBold.pip,
                                     label: ctx.l10n.pictureInPicture,
                                     onTap: () {
                                       Navigator.pop(ctx);
@@ -278,7 +278,7 @@ class _ControlsOverlay extends StatelessWidget {
                                   ),
                                 if (onSwitchPlayer != null)
                                   _MoreRow(
-                                    icon: Icons.swap_horiz_rounded,
+                                    icon: SolarIconsBold.transferHorizontal,
                                     label: ctx.l10n.switchPlayer,
                                     onTap: () {
                                       Navigator.pop(ctx);
@@ -287,8 +287,8 @@ class _ControlsOverlay extends StatelessWidget {
                                   ),
                                 _MoreRow(
                                   icon: ambientActive
-                                      ? Icons.gradient_rounded
-                                      : Icons.gradient_outlined,
+                                      ? SolarIconsBold.radialBlur
+                                      : SolarIconsBold.radialBlur,
                                   label: ambientActive
                                       ? ctx.l10n.ambientPlayer
                                       : '${ctx.l10n.ambientPlayer} · ${ctx.l10n.off}',
@@ -346,8 +346,8 @@ class _ControlsOverlay extends StatelessWidget {
                   return IconButton(
                     icon: Icon(
                       castCtrl.state == CastState.connected
-                          ? Icons.cast_connected
-                          : Icons.cast,
+                          ? SolarIconsBold.screencast
+                          : SolarIconsBold.screencast,
                       color: Colors.white,
                     ),
                     tooltip: context.l10n.cast,
@@ -362,7 +362,7 @@ class _ControlsOverlay extends StatelessWidget {
             out.add(
               IconButton(
                 icon: Icon(
-                  Icons.info_outline_rounded,
+                  SolarIconsBold.infoCircle,
                   color: infoOpen ? AppColors.accent : Colors.white,
                 ),
                 tooltip: context.l10n.playbackStats,
@@ -393,58 +393,52 @@ class _ControlsOverlay extends StatelessWidget {
     final c = controller;
     switch (id) {
       case 'speed':
-        return (Icons.speed_rounded, 'Playback speed', onSpeed);
+        return (SolarIconsBold.speedometerMax, 'Playback speed', onSpeed);
       case 'tracks':
-        return (Icons.subtitles_rounded, 'Audio & subtitles', onAudioSubs);
+        return (SolarIconsBold.subtitles, 'Audio & subtitles', onAudioSubs);
       case 'quality':
         // Nothing to switch inside the stream that's playing -> no button,
         // rather than a menu of other servers pretending to be qualities.
         if (state.qualities.isEmpty && c.mediaVideoTracks.length <= 1) {
           return null;
         }
-        return (Icons.high_quality_rounded, 'Quality', onQuality);
+        return (SolarIconsBold.clapperboard, 'Quality', onQuality);
       case 'sources':
-        return (Icons.layers_rounded, 'Sources', onSources);
+        return (SolarIconsBold.layers, 'Sources', onSources);
       case 'more':
-        return (Icons.more_vert_rounded, 'More', () => _showMore(context));
+        return (SolarIconsBold.menuDots, 'More', () => _showMore(context));
       case 'episodes':
         if (onEpisodes == null) return null;
-        return (Icons.video_library_outlined, 'Episodes', onEpisodes!);
+        return (SolarIconsBold.clapperboard, 'Episodes', onEpisodes!);
       case 'fit':
         return (_fitIcon(zoomLabel), 'Aspect ratio · $zoomLabel', onZoom);
       case 'rotate':
         return (
-          Icons.screen_rotation_rounded,
+          SolarIconsBold.smartphoneRotateOrientation,
           portraitMode ? 'Landscape' : 'Portrait',
           onRotate,
         );
       case 'decoder':
-        return (Icons.memory_rounded, 'Decoder · $decoderLabel', onDecoder);
+        return (SolarIconsBold.cpu, 'Decoder · $decoderLabel', onDecoder);
       case 'enhance':
         return (
-          enhanceActive
-              ? Icons.auto_awesome_rounded
-              : Icons.auto_awesome_outlined,
+          enhanceActive ? SolarIconsBold.stars : SolarIconsBold.stars,
           'Anime4K enhancement',
           onEnhance,
         );
       case 'colour':
-        return (Icons.palette_outlined, 'Colour', onColorProfile);
+        return (SolarIconsBold.palette, 'Colour', onColorProfile);
       case 'snapshot':
-        return (Icons.photo_camera_rounded, 'Snapshot', onScreenshot);
+        return (SolarIconsBold.camera, 'Snapshot', onScreenshot);
       case 'sleep':
         return (
-          sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+          sleepActive ? SolarIconsBold.moon : SolarIconsBold.moon,
           'Sleep timer',
           onSleep,
         );
       case 'pip':
         if (onPip == null) return null;
-        return (
-          Icons.picture_in_picture_alt_rounded,
-          'Picture-in-picture',
-          onPip!,
-        );
+        return (SolarIconsBold.pip, 'Picture-in-picture', onPip!);
     }
     return null; // unknown id — a layout from a newer build
   }
@@ -578,7 +572,7 @@ class _ControlsOverlay extends StatelessWidget {
                 children: [
                   IconButton(
                     icon: const Icon(
-                      Icons.arrow_back_rounded,
+                      SolarIconsBold.arrowLeft,
                       color: Colors.white,
                     ),
                     tooltip: context.l10n.back,
@@ -656,10 +650,7 @@ class _ControlsOverlay extends StatelessWidget {
                   // armed timer would show two of the same button.
                   if (sleepActive && !_placedAnywhere('sleep'))
                     IconButton(
-                      icon: Icon(
-                        Icons.bedtime_rounded,
-                        color: AppColors.accent,
-                      ),
+                      icon: Icon(SolarIconsBold.moon, color: AppColors.accent),
                       tooltip: context.l10n.sleepTimerOn,
                       onPressed: onSleep,
                     ),
@@ -669,7 +660,7 @@ class _ControlsOverlay extends StatelessWidget {
                   // looking down at the bar you're about to hide.
                   IconButton(
                     icon: const Icon(
-                      Icons.lock_open_rounded,
+                      SolarIconsBold.lockUnlocked,
                       color: Colors.white,
                     ),
                     tooltip: context.l10n.lockControls,
@@ -677,7 +668,7 @@ class _ControlsOverlay extends StatelessWidget {
                   ),
                   IconButton(
                     icon: const Icon(
-                      Icons.settings_rounded,
+                      SolarIconsBold.settings,
                       color: Colors.white,
                     ),
                     tooltip: context.l10n.settingsTooltip,
@@ -686,7 +677,7 @@ class _ControlsOverlay extends StatelessWidget {
                   if (onChat != null)
                     IconButton(
                       icon: const Icon(
-                        Icons.chat_bubble_outline_rounded,
+                        SolarIconsBold.chatRound,
                         color: Colors.white,
                       ),
                       tooltip: context.l10n.chat,
@@ -709,7 +700,7 @@ class _ControlsOverlay extends StatelessWidget {
             children: [
               if (multiEpisode) ...[
                 _TransportButton(
-                  icon: Icons.skip_previous_rounded,
+                  icon: SolarIconsBold.skipPrevious,
                   label: context.l10n.previousEpisode,
                   onTap: onPrev,
                 ),
@@ -766,7 +757,7 @@ class _ControlsOverlay extends StatelessWidget {
               if (multiEpisode) ...[
                 const SizedBox(width: 24),
                 _TransportButton(
-                  icon: Icons.skip_next_rounded,
+                  icon: SolarIconsBold.skipNext,
                   label: context.l10n.nextEpisode2,
                   onTap: hasNext
                       ? () {

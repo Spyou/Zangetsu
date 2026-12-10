@@ -1139,6 +1139,7 @@ class _HomeViewState extends State<_HomeView> {
     ];
     return _animated(
       ContentRow(
+        titleStyle: AppText.homeShelfTitle,
         title: section.title,
         itemWidth: posterRowWidth(context),
         itemWidthForIndex: (i) => widths[i],

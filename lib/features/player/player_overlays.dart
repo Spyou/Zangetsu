@@ -10,14 +10,14 @@ class _AdjustHud extends StatelessWidget {
   IconData get _icon {
     if (isBrightness) {
       return value < 0.35
-          ? Icons.brightness_low_rounded
-          : (value < 0.7
-                ? Icons.brightness_medium_rounded
-                : Icons.brightness_high_rounded);
+          ? SolarIconsBold.sun
+          : (value < 0.7 ? SolarIconsBold.sun : SolarIconsBold.sun);
     }
     return value <= 0.01
-        ? Icons.volume_off_rounded
-        : (value < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded);
+        ? SolarIconsBold.volumeCross
+        : (value < 0.5
+              ? SolarIconsBold.volumeSmall
+              : SolarIconsBold.volumeLoud);
   }
 
   @override
@@ -138,7 +138,9 @@ class _SeekIndicatorState extends State<_SeekIndicator>
     return Positioned.fill(
       child: IgnorePointer(
         child: Align(
-          alignment: left ? const Alignment(-0.55, 0) : const Alignment(0.55, 0),
+          alignment: left
+              ? const Alignment(-0.55, 0)
+              : const Alignment(0.55, 0),
           child: FadeTransition(
             opacity: curve,
             child: SlideTransition(
@@ -169,8 +171,8 @@ class _SeekIndicatorState extends State<_SeekIndicator>
                     ),
                     child: Icon(
                       left
-                          ? Icons.fast_rewind_rounded
-                          : Icons.fast_forward_rounded,
+                          ? SolarIconsBold.rewindBack
+                          : SolarIconsBold.rewindForward,
                       color: AppColors.accent,
                       size: 30,
                     ),
@@ -267,19 +269,26 @@ class _InfoOverlayState extends State<_InfoOverlay> {
         case 'speed':
           out[key] = '${st.rate}×';
         case 'atrack':
-          out[key] = _trackLabel(st.track.audio.id, st.track.audio.title,
-              st.track.audio.language);
+          out[key] = _trackLabel(
+            st.track.audio.id,
+            st.track.audio.title,
+            st.track.audio.language,
+          );
         case 'strack':
-          out[key] = _trackLabel(st.track.subtitle.id, st.track.subtitle.title,
-              st.track.subtitle.language);
+          out[key] = _trackLabel(
+            st.track.subtitle.id,
+            st.track.subtitle.title,
+            st.track.subtitle.language,
+          );
         case 'vcodec':
           out[key] = await c.mpvStat('video-codec') ?? '—';
         case 'acodec':
           out[key] = await c.mpvStat('audio-codec') ?? '—';
         case 'fps':
           final f = await c.mpvStat('estimated-vf-fps');
-          out[key] =
-              f == null ? '—' : (double.tryParse(f)?.toStringAsFixed(2) ?? f);
+          out[key] = f == null
+              ? '—'
+              : (double.tryParse(f)?.toStringAsFixed(2) ?? f);
         case 'vbitrate':
           out[key] = _bitrate(await c.mpvStat('video-bitrate'));
         case 'dropped':

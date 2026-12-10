@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/tracker/tracker_item_url.dart';
@@ -452,7 +453,11 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       ),
       child: Row(
         children: [
-          Icon(Icons.search_rounded, size: 18, color: AppColors.textSecondary),
+          Icon(
+            SolarIconsOutline.roundedMagnifier,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -565,7 +570,9 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
                       ),
                       const SizedBox(width: 8),
                       _pillIcon(
-                        _searching ? Icons.close_rounded : Icons.search_rounded,
+                        _searching
+                            ? Icons.close_rounded
+                            : SolarIconsOutline.roundedMagnifier,
                         l10n.search2,
                         _toggleSearch,
                         active: _query.isNotEmpty,
@@ -764,7 +771,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
           shape: const CircleBorder(),
         ),
         onPressed: controller.isOpen ? controller.close : controller.open,
-        icon: const Icon(Icons.more_vert_rounded, size: 18),
+        icon: const Icon(SolarIconsBold.menuDots, size: 18),
       ),
     );
   }

@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'engine/z_types.dart' show AudioTrack, SubtitleTrack, Track;
 import 'package:flutter/material.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:flutter/rendering.dart' show PaintingContext, RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -3420,7 +3421,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.play_arrow_rounded,
+                            SolarIconsBold.play,
                             color: Colors.white,
                             size: 20,
                           ),
@@ -3452,7 +3453,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                       alignment: Alignment.center,
                       child: const Icon(
-                        Icons.close_rounded,
+                        SolarIconsBold.closeCircle,
                         color: Colors.white,
                         size: 20,
                       ),
@@ -3496,7 +3497,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.skip_next, color: Colors.white, size: 20),
+                  Icon(SolarIconsBold.skipNext, color: Colors.white, size: 20),
                   SizedBox(width: 6),
                   Text(
                     'Next Episode',
@@ -3569,7 +3570,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  Icons.chat_bubble_outline_rounded,
+                  SolarIconsBold.chatRound,
                   color: AppColors.accent,
                   size: 28,
                 ),
@@ -4518,7 +4519,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         top: 6,
                         left: 6,
                         child: WatchPlayerButton(
-                          icon: Icons.arrow_back_ios_new_rounded,
+                          icon: SolarIconsBold.altArrowLeft,
                           label: context.l10n.back,
                           size: 32,
                           iconSize: 18,
@@ -4592,7 +4593,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 if (_sendingToTv)
                   const CircularProgressIndicator()
                 else
-                  const Icon(Icons.connected_tv_rounded, size: 48),
+                  const Icon(SolarIconsBold.tv, size: 48),
                 const SizedBox(height: 20),
                 Text(
                   _remoteError ??
@@ -4655,7 +4656,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.cloud_off, color: Colors.white54, size: 44),
+                  const Icon(
+                    SolarIconsBold.cloudBolt,
+                    color: Colors.white54,
+                    size: 44,
+                  ),
                   const SizedBox(height: 14),
                   Text(
                     _loadError!,
@@ -4769,7 +4774,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.error_outline,
+                        SolarIconsBold.dangerTriangle,
                         size: 40,
                         color: AppColors.textTertiary,
                       ),
@@ -5130,7 +5135,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(
-                                  Icons.fast_forward_rounded,
+                                  SolarIconsBold.rewindForward,
                                   color: Colors.white,
                                   size: 18,
                                 ),
@@ -5275,7 +5280,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _RoundIconButton(
-                                icon: Icons.lock_rounded,
+                                icon: SolarIconsBold.lock,
                                 onTap: _toggleLock,
                                 semanticLabel: 'Unlock controls',
                               ),
@@ -5372,7 +5377,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(
-                                Icons.keyboard_double_arrow_right_rounded,
+                                SolarIconsBold.doubleAltArrowRight,
                                 color: Colors.white,
                                 size: 22,
                               ),

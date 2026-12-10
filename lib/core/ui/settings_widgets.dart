@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../tv/tv_back_button.dart';
 import '../tv/tv_list_focusable.dart';
+import 'solar_icon.dart';
 import 'settings_search_target.dart';
 
 /// Opts a Settings subtree into the mobile surfaces and control theme.
@@ -260,10 +261,11 @@ class SettingsTile extends StatelessWidget {
       // Switches / custom trailings must not steal D-pad traversal on TV.
       trailingWidget = wrapTrailing ? ExcludeFocus(child: trailing!) : trailing;
     } else if (this.onTap != null) {
+      final chevron = Directionality.of(context) == TextDirection.rtl && mobile
+          ? Icons.chevron_left_rounded
+          : Icons.chevron_right_rounded;
       trailingWidget = Icon(
-        Directionality.of(context) == TextDirection.rtl && mobile
-            ? Icons.chevron_left_rounded
-            : Icons.chevron_right_rounded,
+        mobile ? solarIcon(chevron) : chevron,
         color: chevronColor,
         size: 20,
       );
@@ -284,7 +286,7 @@ class SettingsTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(mobile ? 12 : 10),
           ),
           child: Icon(
-            icon,
+            mobile ? solarIcon(icon) : icon,
             color: accented
                 ? accentTint
                 : mobile

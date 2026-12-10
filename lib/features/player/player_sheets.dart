@@ -188,7 +188,7 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
                   ),
                   _SheetRow(
                     label: context.l10n.subtitleStyle,
-                    icon: Icons.text_fields_rounded,
+                    icon: SolarIconsBold.text,
                     active: false,
                     onTap: () {
                       widget.onInteract();
@@ -303,7 +303,7 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
                             : (languageByPref(p)?.name ?? p.toUpperCase()));
                   return context.l10n.preferredLanguageColon(name);
                 }(),
-                icon: Icons.language_rounded,
+                icon: SolarIconsBold.global,
                 active: false,
                 onTap: () async {
                   final picked = await showSubtitleLanguagePicker(
@@ -351,7 +351,7 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
                     label: c.state.addonSubtitlesChecked && soft.isEmpty
                         ? 'No addon subtitles found · Retry'
                         : 'Reload addon subtitles',
-                    icon: Icons.refresh_rounded,
+                    icon: SolarIconsBold.refresh,
                     active: false,
                     onTap: () => unawaited(c.loadAddonSubtitles(retry: true)),
                   ),
@@ -397,20 +397,20 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
               if (!widget.castMode) ...[
                 _SheetRow(
                   label: context.l10n.searchSubtitlesOnline,
-                  icon: Icons.search_rounded,
+                  icon: SolarIconsOutline.roundedMagnifier,
                   active: false,
                   onTap: widget.onSearchOnline,
                 ),
                 _SheetRow(
                   label: context.l10n.loadFromFile,
-                  icon: Icons.upload_file,
+                  icon: SolarIconsBold.upload,
                   active: false,
                   onTap: widget.onLoadFile,
                 ),
                 if (c.softSubs.isNotEmpty || c.canTranslateSub)
                   _SheetRow(
                     label: context.l10n.translateSubtitles,
-                    icon: Icons.translate_rounded,
+                    icon: SolarIconsBold.translation,
                     active: false,
                     onTap: widget.onTranslate,
                   ),
@@ -619,9 +619,12 @@ class _OnlineSubtitleSheetState extends State<_OnlineSubtitleSheet> {
               style: AppText.body.copyWith(color: AppColors.textPrimary),
               decoration: InputDecoration(
                 hintText: context.l10n.movieOrShowTitle,
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                prefixIcon: const Icon(
+                  SolarIconsOutline.roundedMagnifier,
+                  size: 20,
+                ),
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+                  icon: const Icon(SolarIconsBold.arrowRight, size: 20),
                   tooltip: context.l10n.search,
                   onPressed: _search,
                 ),
@@ -1014,7 +1017,7 @@ class _SubtitleStyleSheetState extends State<_SubtitleStyleSheet> {
               ),
             _SheetRow(
               label: context.l10n.addFont,
-              icon: Icons.upload_file,
+              icon: SolarIconsBold.upload,
               active: false,
               onTap: _addCustomFont,
             ),
@@ -1127,7 +1130,7 @@ class _SubtitleStyleSheetState extends State<_SubtitleStyleSheet> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
         child: OutlinedButton.icon(
           onPressed: _resetToDefault,
-          icon: const Icon(Icons.restart_alt_rounded, size: 19),
+          icon: const Icon(SolarIconsBold.refresh, size: 19),
           label: Text(context.l10n.resetToDefault),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.textPrimary,
@@ -1236,7 +1239,7 @@ class _ColorSwatch extends StatelessWidget {
           ),
           child: active
               ? Icon(
-                  Icons.check_rounded,
+                  SolarIconsBold.verifiedCheck,
                   size: 18,
                   color: color.computeLuminance() > 0.5
                       ? Colors.black
@@ -1383,7 +1386,7 @@ class _TvStepperRowState extends State<_TvStepperRow> {
         child: Row(
           children: [
             Icon(
-              Icons.chevron_left,
+              SolarIconsBold.altArrowLeft,
               color: widget.onDec == null
                   ? AppColors.textTertiary
                   : AppColors.accent,
@@ -1399,7 +1402,7 @@ class _TvStepperRowState extends State<_TvStepperRow> {
               ),
             ),
             Icon(
-              Icons.chevron_right,
+              SolarIconsBold.altArrowRight,
               color: widget.onInc == null
                   ? AppColors.textTertiary
                   : AppColors.accent,
@@ -1916,13 +1919,13 @@ class _SheetRow extends StatelessWidget {
                 else ...[
                   if (active)
                     Icon(
-                      Icons.check_circle_rounded,
+                      SolarIconsBold.checkCircle,
                       color: AppColors.accent,
                       size: 20,
                     ),
                   if (onRemove != null)
                     IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      icon: const Icon(SolarIconsBold.closeCircle, size: 18),
                       // Free localised label so the bare icon isn't silent to
                       // screen readers.
                       tooltip: MaterialLocalizations.of(
@@ -2032,7 +2035,7 @@ class _DelayAdjusterState extends State<_DelayAdjuster> {
                 ),
               ),
               _stepBtn(
-                Icons.remove_rounded,
+                SolarIconsBold.minus,
                 () => _bump(-_step),
                 semanticLabel: context.l10n.decreaseDelay(
                   widget.label.toLowerCase(),
@@ -2052,7 +2055,7 @@ class _DelayAdjusterState extends State<_DelayAdjuster> {
                 ),
               ),
               _stepBtn(
-                Icons.add_rounded,
+                SolarIconsBold.plus,
                 () => _bump(_step),
                 semanticLabel: context.l10n.increaseDelay(
                   widget.label.toLowerCase(),
@@ -2061,7 +2064,7 @@ class _DelayAdjusterState extends State<_DelayAdjuster> {
               IconButton(
                 tooltip: context.l10n.reset,
                 icon: const Icon(
-                  Icons.restart_alt_rounded,
+                  SolarIconsBold.refresh,
                   color: AppColors.textSecondary,
                   size: 20,
                 ),
@@ -2136,7 +2139,7 @@ class _DelayAdjusterState extends State<_DelayAdjuster> {
               Expanded(
                 child: _syncBtn(
                   context.l10n.voiceHeard,
-                  Icons.hearing_rounded,
+                  SolarIconsBold.headphonesRoundSound,
                   voiceOn,
                   () => _capture(true),
                 ),
@@ -2145,7 +2148,7 @@ class _DelayAdjusterState extends State<_DelayAdjuster> {
               Expanded(
                 child: _syncBtn(
                   context.l10n.subtitleSeen,
-                  Icons.subtitles_rounded,
+                  SolarIconsBold.subtitles,
                   textOn,
                   () => _capture(false),
                 ),

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart';
@@ -715,7 +716,7 @@ void main() {
       // No main Download button (that one resolves video sources), but each
       // chapter row does carry its own download icon.
       expect(find.text('Download'), findsNothing);
-      expect(find.byIcon(Icons.file_download_outlined), findsWidgets);
+      expect(find.byIcon(SolarIconsBold.download), findsWidgets);
 
       // Tapping a chapter row pushes NovelReaderScreen.
       expect(find.byType(NovelReaderScreen), findsNothing);
@@ -1518,7 +1519,7 @@ void main() {
 
       // No ▶ anywhere on a reading page — not in the row, and the hero button
       // uses the book glyph.
-      expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+      expect(find.byIcon(SolarIconsBold.play), findsNothing);
 
       // Title as the source gave it; the number is already in it.
       expect(find.text('Chapter 1'), findsOneWidget);
@@ -1712,7 +1713,7 @@ void main() {
       expect(
         find.descendant(
           of: thumb.first,
-          matching: find.byIcon(Icons.play_arrow_rounded),
+          matching: find.byIcon(SolarIconsBold.play),
         ),
         findsOneWidget,
       );

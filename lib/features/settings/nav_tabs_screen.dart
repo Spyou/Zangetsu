@@ -545,10 +545,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _liquidPreviewIcon(DockTab tab, {required bool selected}) {
     final color = selected ? AppColors.accent : AppColors.textPrimary;
-    final glyph = dockGlyphFor(tab);
-    return glyph == null
-        ? Icon(_iconFor(tab, selected), size: 16, color: color)
-        : DockIcon(glyph, color: color, filled: selected, size: 16);
+    return Icon(
+      dockIconFor(tab),
+      size: dockIconSizeFor(tab) * 16 / 23,
+      color: color,
+    );
   }
 
   IconData _glassQualityIcon(GlassQuality quality) =>
@@ -712,16 +713,17 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _previewItem(DockTab t, bool active) {
     final color = active ? AppColors.accent : AppColors.textSecondary;
-    final glyph = dockGlyphFor(t);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
           height: 19,
           child: Center(
-            child: glyph != null
-                ? DockIcon(glyph, color: color, filled: active, size: 18)
-                : Icon(_iconFor(t, active), size: 18, color: color),
+            child: Icon(
+              dockIconFor(t),
+              size: dockIconSizeFor(t) * 18 / 23,
+              color: color,
+            ),
           ),
         ),
         const SizedBox(height: 2),
@@ -836,7 +838,6 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
 
   Widget _startRow(DockTab t) {
     final chosen = t == _start;
-    final glyph = dockGlyphFor(t);
     return Builder(
       builder: (ctx) {
         final scheme = Theme.of(ctx).colorScheme;
@@ -861,9 +862,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                         : SettingsPresentation.iconBadgeFill(ctx),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: glyph != null
-                      ? DockIcon(glyph, color: tint, filled: chosen, size: 20)
-                      : Icon(_iconFor(t, chosen), size: 20, color: tint),
+                  child: Icon(
+                    dockIconFor(t),
+                    size: dockIconSizeFor(t) * 20 / 23,
+                    color: tint,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -887,17 +890,9 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
     );
   }
 
-  IconData _iconFor(DockTab t, bool active) => switch (t) {
-    DockTab.downloads =>
-      active ? Icons.download_rounded : Icons.download_outlined,
-    DockTab.history => active ? Icons.history_rounded : Icons.history_outlined,
-    _ => active ? Icons.person_rounded : Icons.person_outline_rounded,
-  };
-
   Widget _row(DockTab t, {int? index}) {
     final l10n = context.l10n;
     final onBar = index != null;
-    final glyph = dockGlyphFor(t);
     return Builder(
       key: ValueKey('${onBar ? 'on' : 'off'}_${t.name}'),
       builder: (ctx) {
@@ -932,9 +927,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                   color: SettingsPresentation.iconBadgeFill(ctx),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: glyph != null
-                    ? DockIcon(glyph, color: tint, size: 20)
-                    : Icon(_iconFor(t, false), size: 20, color: tint),
+                child: Icon(
+                  dockIconFor(t),
+                  size: dockIconSizeFor(t) * 20 / 23,
+                  color: tint,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(

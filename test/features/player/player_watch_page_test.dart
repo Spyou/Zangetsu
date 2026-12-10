@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:watch_app/features/player/player_watch_page.dart';
 import 'package:watch_app/core/theme/app_colors.dart';
 import 'package:watch_app/core/ui/frosted_surface.dart';
@@ -498,7 +499,7 @@ void main() {
     );
     expect(find.text('Movie'), findsOneWidget);
     expect(find.text('Episodes (1)'), findsNothing);
-    expect(find.byIcon(Icons.grid_view_rounded), findsNothing);
+    expect(find.byIcon(SolarIconsBold.widget), findsNothing);
     await tester.ensureVisible(find.text('Film title'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Film title'));
@@ -794,7 +795,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.tap(find.byIcon(SolarIconsBold.menuDots));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reverse order'));
     await tester.pumpAndSettle();
@@ -827,7 +828,7 @@ void main() {
     );
 
     expect(find.text('Auto-play'), findsNothing);
-    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.tap(find.byIcon(SolarIconsBold.menuDots));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto-play'));
     await tester.pumpAndSettle();
@@ -890,7 +891,7 @@ void main() {
 
     // The page stays — title and times visible under the spinner.
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    expect(find.byIcon(SolarIconsBold.play), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('watch-play')),
@@ -1048,7 +1049,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.grid_view_rounded));
+    await tester.tap(find.byIcon(SolarIconsBold.widget));
     await tester.pumpAndSettle();
     expect(find.byType(SliverGrid), findsOneWidget);
     await tester.tap(find.text('2').first);
@@ -1074,7 +1075,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.tap(find.byIcon(SolarIconsOutline.roundedMagnifier));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '59');
     await tester.tap(find.text('Go'));
@@ -1109,16 +1110,16 @@ void main() {
           ),
         );
         if (reversed) {
-          await tester.tap(find.byIcon(Icons.more_vert_rounded));
+          await tester.tap(find.byIcon(SolarIconsBold.menuDots));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Reverse order'));
           await tester.pumpAndSettle();
         }
         if (grid) {
-          await tester.tap(find.byIcon(Icons.grid_view_rounded));
+          await tester.tap(find.byIcon(SolarIconsBold.widget));
           await tester.pumpAndSettle();
         }
-        await tester.tap(find.byIcon(Icons.search_rounded));
+        await tester.tap(find.byIcon(SolarIconsOutline.roundedMagnifier));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), '75');
         await tester.tap(find.text('Go'));
@@ -1174,9 +1175,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('watch-back')));
     await tester.tap(find.byKey(const ValueKey('watch-play')));
-    await tester.tap(find.byIcon(Icons.skip_previous_rounded));
-    await tester.tap(find.byIcon(Icons.skip_next_rounded));
-    await tester.tap(find.byIcon(Icons.fullscreen_rounded));
+    await tester.tap(find.byIcon(SolarIconsBold.skipPrevious));
+    await tester.tap(find.byIcon(SolarIconsBold.skipNext));
+    await tester.tap(find.byIcon(SolarIconsBold.fullScreen));
     final slider = tester.widget<Slider>(find.byType(Slider));
     slider.onChanged!(5000);
     // Dragging only moves the thumb; the seek lands once, on release.
@@ -1199,7 +1200,7 @@ void main() {
       buffering.add(true);
       await tester.pump();
       await tester.pump();
-      expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+      expect(find.byIcon(SolarIconsBold.play), findsNothing);
       final play = find.byKey(const ValueKey('watch-play'));
       expect(
         find.descendant(
@@ -1280,13 +1281,13 @@ void main() {
       await _pump(tester, _page(onServer: () => opened++));
       await tester.pump();
       final actions = find.ancestor(
-        of: find.byIcon(Icons.dns_outlined),
+        of: find.byIcon(SolarIconsBold.server),
         matching: find.byType(SingleChildScrollView),
       );
       final viewport = tester.getRect(actions);
       expect(viewport.left, 0);
       expect(viewport.right, 320);
-      final before = tester.getRect(find.byIcon(Icons.dns_outlined));
+      final before = tester.getRect(find.byIcon(SolarIconsBold.server));
       await tester.timedDrag(
         actions,
         const Offset(-20, 0),
@@ -1294,7 +1295,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.byIcon(Icons.dns_outlined)).left,
+        tester.getRect(find.byIcon(SolarIconsBold.server)).left,
         lessThan(before.left),
       );
       await tester.tap(find.text('Server'));
@@ -1329,7 +1330,7 @@ void main() {
         direction,
       );
       final time = tester.getRect(find.text('00:00 / 24:00'));
-      final fullscreen = tester.getRect(find.byIcon(Icons.fullscreen_rounded));
+      final fullscreen = tester.getRect(find.byIcon(SolarIconsBold.fullScreen));
       expect(time.center.dx, lessThan(fullscreen.center.dx));
       final rect = tester.getRect(slider);
       await tester.tapAt(Offset(rect.left + rect.width * .75, rect.center.dy));

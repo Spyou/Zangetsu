@@ -19,6 +19,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/solar_icon.dart';
 import '../../core/ui/states.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
@@ -499,7 +500,9 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
                     children: [
                       IconButton(
                         icon: Icon(
-                          on
+                          useMobileGlassHeader
+                              ? solarIcon(Icons.filter_list_rounded)
+                              : on
                               ? Icons.filter_list_rounded
                               : Icons.filter_list_outlined,
                           color: on ? AppColors.accent : null,
@@ -513,7 +516,11 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
                       // isn't one.
                       if (on)
                         IconButton(
-                          icon: const Icon(Icons.filter_list_off_rounded),
+                          icon: Icon(
+                            useMobileGlassHeader
+                                ? solarIcon(Icons.filter_list_off_rounded)
+                                : Icons.filter_list_off_rounded,
+                          ),
                           tooltip: context.l10n.clearFilters,
                           onPressed: () => context
                               .read<BrowseSourceCubit>()
@@ -789,7 +796,11 @@ class _SourceOverflowMenu extends StatelessWidget {
       builder: (context, snapshot) {
         final settingsReady = snapshot.data ?? false;
         return PopupMenuButton<VoidCallback>(
-          icon: const Icon(Icons.more_vert_rounded),
+          icon: Icon(
+            useMobileGlassHeader
+                ? solarIcon(Icons.more_vert_rounded)
+                : Icons.more_vert_rounded,
+          ),
           onSelected: (action) => action(),
           itemBuilder: (context) => [
             if (settingsReady)

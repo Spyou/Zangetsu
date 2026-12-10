@@ -580,7 +580,7 @@ class _EpisodesTabState extends State<_EpisodesTab> {
                   final last = eps.indexOf(chapters.last);
                   return ListTile(
                     leading: Icon(
-                      Icons.file_download_outlined,
+                      SolarIconsBold.download,
                       color: AppColors.accent,
                     ),
                     title: Text(
@@ -1745,7 +1745,7 @@ class _EpisodeRow extends StatelessWidget {
                                 child: Icon(
                                   unavailable
                                       ? Icons.hourglass_empty_rounded
-                                      : Icons.play_arrow_rounded,
+                                      : SolarIconsBold.play,
                                   color: unavailable
                                       ? Colors.white70
                                       : Colors.white,
@@ -1950,7 +1950,7 @@ class _ChapterDownloadIcon extends StatelessWidget {
           tooltip: context.l10n.downloadChapter,
           onPressed: onDownload,
           icon: const Icon(
-            Icons.file_download_outlined,
+            SolarIconsBold.download,
             color: AppColors.textPrimary,
             size: 24,
           ),

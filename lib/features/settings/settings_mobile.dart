@@ -176,7 +176,11 @@ extension _MobileSettings on _SettingsScreenState {
             child: Row(
               children: [
                 const SizedBox(width: 14),
-                Icon(Icons.search_rounded, size: 20, color: accent),
+                Icon(
+                  SolarIconsOutline.roundedMagnifier,
+                  size: 20,
+                  color: accent,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -219,7 +223,7 @@ extension _MobileSettings on _SettingsScreenState {
                       _mobileSearchLayout.value++;
                     },
                     icon: Icon(
-                      Icons.close_rounded,
+                      SolarIconsBold.closeCircle,
                       size: 18,
                       color: scheme.onSurface.withValues(alpha: 0.72),
                     ),
@@ -232,7 +236,7 @@ extension _MobileSettings on _SettingsScreenState {
         const SizedBox(width: 8),
         FloatingGlassCircleButton(
           buttonKey: const ValueKey('settings-search-close'),
-          icon: Icons.close_rounded,
+          icon: SolarIconsBold.closeCircle,
           iconSize: 20,
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           scrollProgress: 1,

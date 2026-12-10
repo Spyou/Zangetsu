@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solar_icons/solar_icons.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/ui/nav_prefs.dart';
 import 'package:watch_app/features/home/home_screen.dart';
@@ -13,7 +14,7 @@ void main() {
     );
   }
 
-  Finder downloadIcon() => find.byIcon(Icons.download_rounded);
+  Finder downloadIcon() => find.byIcon(SolarIconsBold.download);
 
   testWidgets('the download icon shows by default', (tester) async {
     await pumpAction(tester);

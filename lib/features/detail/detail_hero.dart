@@ -596,7 +596,7 @@ class _PlayButton extends StatelessWidget {
   const _PlayButton({
     required this.label,
     this.onPressed,
-    this.icon = Icons.play_arrow_rounded,
+    this.icon = SolarIconsBold.play,
     this.loading = false,
     this.pill = false,
   });
@@ -688,7 +688,7 @@ class _DownloadButton extends StatelessWidget {
                 width: 52,
                 height: 52,
                 child: Icon(
-                  Icons.file_download_outlined,
+                  SolarIconsBold.download,
                   color: Colors.white,
                   size: 24,
                   semanticLabel: label,
@@ -714,7 +714,7 @@ class _DownloadButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(
-                  Icons.file_download_outlined,
+                  SolarIconsBold.download,
                   color: Colors.white,
                   size: 24,
                 ),

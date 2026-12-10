@@ -48,7 +48,10 @@ class _PlayerSegmentSkipButtonState extends State<PlayerSegmentSkipButton>
       animation: _timer,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Text(widget.label, style: labelStyle.copyWith(color: Colors.white)),
+        child: Text(
+          widget.label,
+          style: labelStyle.copyWith(color: Colors.white),
+        ),
       ),
       builder: (context, label) {
         if (_timer.isCompleted && !widget.controlsVisible) {
@@ -102,10 +105,12 @@ class _SkipFillClipper extends CustomClipper<Rect> {
   final double progress;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * progress, size.height);
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * progress, size.height);
 
   @override
-  bool shouldReclip(_SkipFillClipper oldClipper) => progress != oldClipper.progress;
+  bool shouldReclip(_SkipFillClipper oldClipper) =>
+      progress != oldClipper.progress;
 }
 
 // MegaSkip — Aniyomi-style manual "jump forward N seconds" pill. A compact,
@@ -134,7 +139,7 @@ class _MegaSkipPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
-                Icons.keyboard_double_arrow_right_rounded,
+                SolarIconsBold.doubleAltArrowRight,
                 color: Colors.white,
                 size: 18,
               ),
@@ -174,20 +179,20 @@ class _RoundIconButton extends StatelessWidget {
     return _withTooltip(
       semanticLabel,
       Semantics(
-      button: true,
-      label: semanticLabel,
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.5),
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Icon(icon, color: Colors.white, size: 24),
+        button: true,
+        label: semanticLabel,
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.5),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Icon(icon, color: Colors.white, size: 24),
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -216,9 +221,9 @@ Widget _withTooltip(
 /// Aspect-mode icon. The fit button dropped its text label to keep every
 /// button the same width, so the icon has to carry which mode you're on.
 IconData _fitIcon(String label) => switch (label) {
-  'Fill' => Icons.crop_free_rounded,
-  'Stretch' => Icons.open_in_full_rounded,
-  _ => Icons.fit_screen_rounded,
+  'Fill' => SolarIconsBold.fullScreen,
+  'Stretch' => SolarIconsBold.fullScreen,
+  _ => SolarIconsBold.fullScreen,
 };
 
 /// One translucent capsule holding a set of [_BarButton]s. Grouping them means
@@ -361,7 +366,7 @@ class _AnimatedPlayPause extends StatelessWidget {
             ),
           ),
           child: Icon(
-            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            playing ? SolarIconsBold.pause : SolarIconsBold.play,
             key: ValueKey<bool>(playing),
             color: Colors.white,
             size: 34,

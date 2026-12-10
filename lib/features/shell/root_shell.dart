@@ -652,36 +652,13 @@ class _LiquidNavDock extends StatelessWidget {
   Widget _icon(DockTab tab, {bool selected = false}) {
     final color = selected ? AppColors.accent : AppColors.textPrimary;
     if (tab == DockTab.profile) {
-      final profile = sl.isRegistered<ViewerProfileStore>()
-          ? sl<ViewerProfileStore>().activeProfile
-          : null;
-      if (profile != null) {
-        final avatar = ClipOval(
-          child: ProfileAvatarFace(
-            profile: profile,
-            photoUrl: profilePhotoForFace(
-              profile: profile,
-              accountPhotoUrl: sl.isRegistered<AuthCubit>()
-                  ? sl<AuthCubit>().state.avatarUrl
-                  : null,
-            ),
-            iconSize: 18,
-            photoDiameter: 26,
-          ),
-        );
-        // The glass indicator renders a second, selected copy of nearby tabs.
-        return selected
-            ? avatar
-            : Hero(tag: viewerProfileHeroTag(profile.id), child: avatar);
-      }
-      return Icon(Icons.person_outline_rounded, color: color);
+      return _DockProfileIcon(
+        color: color,
+        photoDiameter: 26,
+        useHero: !selected,
+      );
     }
-    final glyph = dockGlyphFor(tab);
-    if (glyph != null) {
-      return DockIcon(glyph, color: color, filled: selected, size: 23);
-    }
-    final icons = _iconFor(tab)!;
-    return Icon(selected ? icons.$2 : icons.$1, color: color);
+    return Icon(dockIconFor(tab), color: color, size: dockIconSizeFor(tab));
   }
 
   Widget _profileIconTab(
@@ -944,8 +921,7 @@ class _FloatingDock extends StatelessWidget {
       : _DockItem(
           labelOpacity: labels,
           label: t.localizedLabel(context),
-          glyph: dockGlyphFor(t),
-          icon: _iconFor(t),
+          tab: t,
           selected: active == t,
           onTap: () => onSelected(t),
         );
@@ -1106,14 +1082,6 @@ class _FloatingDock extends StatelessWidget {
   }
 }
 
-/// (outline, filled) Material icons for tabs with no hand-drawn glyph.
-(IconData, IconData)? _iconFor(DockTab t) => switch (t) {
-  DockTab.downloads => (Icons.download_outlined, Icons.download_rounded),
-  DockTab.history => (Icons.history_outlined, Icons.history_rounded),
-  DockTab.sources => (Icons.extension_outlined, Icons.extension_rounded),
-  _ => null,
-};
-
 /// A quick spring "pop" for a dock icon the moment its tab becomes selected
 /// (scale 0.7 → 1.0 with a soft overshoot). Deselection doesn't animate —
 /// the motion belongs to the tab you're landing on.
@@ -1139,8 +1107,7 @@ class _DockPop extends StatelessWidget {
 class _DockItem extends StatelessWidget {
   const _DockItem({
     required this.label,
-    required this.glyph,
-    required this.icon,
+    required this.tab,
     required this.selected,
     required this.onTap,
     this.labelOpacity = 1,
@@ -1152,11 +1119,7 @@ class _DockItem extends StatelessWidget {
 
   final String label;
 
-  /// Hand-drawn glyph; null when [icon] carries the tab instead.
-  final DockGlyph? glyph;
-
-  /// (outline, filled) Material pair, used when [glyph] is null.
-  final (IconData, IconData)? icon;
+  final DockTab tab;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1188,13 +1151,11 @@ class _DockItem extends StatelessWidget {
                       child: Center(
                         child: _DockPop(
                           selected: selected,
-                          child: glyph != null
-                              ? DockIcon(glyph!, color: color, filled: selected)
-                              : Icon(
-                                  selected ? icon!.$2 : icon!.$1,
-                                  color: color,
-                                  size: 23,
-                                ),
+                          child: Icon(
+                            dockIconFor(tab),
+                            color: color,
+                            size: dockIconSizeFor(tab),
+                          ),
                         ),
                       ),
                     ),
@@ -1301,6 +1262,73 @@ Future<void> _switchProfile(
   }
 }
 
+class _DockProfileIcon extends StatelessWidget {
+  const _DockProfileIcon({
+    required this.color,
+    required this.photoDiameter,
+    this.useHero = true,
+    this.showRing = false,
+  });
+
+  final Color color;
+  final double photoDiameter;
+  final bool useHero;
+  final bool showRing;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = sl.isRegistered<ViewerProfileStore>()
+        ? sl<ViewerProfileStore>().activeProfile
+        : null;
+    final auth =
+        context.watch<AuthCubit?>() ??
+        (sl.isRegistered<AuthCubit>() ? sl<AuthCubit>() : null);
+    final accountPhoto = auth?.state.avatarUrl;
+    final photoUrl = profile == null
+        ? accountPhoto
+        : profilePhotoForFace(profile: profile, accountPhotoUrl: accountPhoto);
+    final iconSize = dockIconSizeFor(DockTab.profile);
+    final icon = Icon(
+      dockIconFor(DockTab.profile),
+      size: iconSize,
+      color: color,
+    );
+    if (photoUrl == null || photoUrl.isEmpty) return icon;
+
+    final avatar = Container(
+      width: photoDiameter,
+      height: photoDiameter,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: viewerProfileAvatarFill,
+        border: showRing
+            ? Border.all(color: AppColors.accent, width: 1.8)
+            : null,
+      ),
+      child: profile == null
+          ? Image(
+              image: CachedNetworkImageProvider(photoUrl),
+              fit: BoxFit.cover,
+              width: photoDiameter,
+              height: photoDiameter,
+              errorBuilder: (_, _, _) => icon,
+            )
+          : ProfileAvatarFace(
+              profile: profile,
+              photoUrl: photoUrl,
+              iconSize: iconSize,
+              photoDiameter: photoDiameter,
+              fallback: icon,
+            ),
+    );
+    return profile != null && useHero
+        ? Hero(tag: viewerProfileHeroTag(profile.id), child: avatar)
+        : avatar;
+  }
+}
+
 /// The Profile tab — the user's avatar when signed in (accent ring while
 /// active), a plain person glyph otherwise. Opens the same Settings screen
 /// the gear used to.
@@ -1320,9 +1348,6 @@ class _ProfileDockItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? AppColors.accent : AppColors.textSecondary;
-    final profile = sl.isRegistered<ViewerProfileStore>()
-        ? sl<ViewerProfileStore>().activeProfile
-        : null;
     return Expanded(
       // See [_DockItem]: the name has to survive the label folding away.
       child: Semantics(
@@ -1349,105 +1374,11 @@ class _ProfileDockItem extends StatelessWidget {
                       child: Center(
                         child: _DockPop(
                           selected: selected,
-                          child: profile == null
-                              ? BlocBuilder<AuthCubit, AuthState>(
-                                  builder: (context, auth) {
-                                    final ring = selected
-                                        ? Border.all(
-                                            color: AppColors.accent,
-                                            width: 1.8,
-                                          )
-                                        : null;
-                                    if (auth.isLoggedIn) {
-                                      final initial =
-                                          auth.displayName.isNotEmpty
-                                          ? auth.displayName[0].toUpperCase()
-                                          : '?';
-                                      return Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: ring,
-                                          color: AppColors.surface2,
-                                          image: auth.avatarUrl != null
-                                              ? DecorationImage(
-                                                  image:
-                                                      CachedNetworkImageProvider(
-                                                        auth.avatarUrl!,
-                                                      ),
-                                                  fit: BoxFit.cover,
-                                                )
-                                              : null,
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: auth.avatarUrl == null
-                                            ? Text(
-                                                initial,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: selected
-                                                      ? AppColors.accent
-                                                      : AppColors.textPrimary,
-                                                ),
-                                              )
-                                            : null,
-                                      );
-                                    }
-                                    // Signed out — quiet person glyph in a hairline circle.
-                                    return Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border:
-                                            ring ??
-                                            Border.all(
-                                              color: color,
-                                              width: 1.4,
-                                            ),
-                                      ),
-                                      child: Icon(
-                                        Icons.person_outline,
-                                        size: 15,
-                                        color: color,
-                                      ),
-                                    );
-                                  },
-                                )
-                              : Hero(
-                                  tag: viewerProfileHeroTag(profile.id),
-                                  child: Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: selected
-                                          ? Border.all(
-                                              color: AppColors.accent,
-                                              width: 1.8,
-                                            )
-                                          : null,
-                                      color: viewerProfileAvatarColor(
-                                        profile.avatar,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: ProfileAvatarFace(
-                                      profile: profile,
-                                      photoUrl: profilePhotoForFace(
-                                        profile: profile,
-                                        accountPhotoUrl:
-                                            sl.isRegistered<AuthCubit>()
-                                            ? sl<AuthCubit>().state.avatarUrl
-                                            : null,
-                                      ),
-                                      iconSize: 14,
-                                      photoDiameter: 24,
-                                    ),
-                                  ),
-                                ),
+                          child: _DockProfileIcon(
+                            color: color,
+                            photoDiameter: 24,
+                            showRing: selected,
+                          ),
                         ),
                       ),
                     ),
