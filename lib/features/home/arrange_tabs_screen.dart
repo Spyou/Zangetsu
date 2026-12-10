@@ -59,7 +59,13 @@ class _ArrangeTabsScreenState extends State<ArrangeTabsScreen> {
     appBar: floatingGlassPageAppBar(
       AppBar(
         title: const Text('Arrange tabs'),
-        actions: [TextButton(onPressed: _done, child: const Text('Done'))],
+        actions: [
+          IconButton(
+            tooltip: 'Done',
+            onPressed: _done,
+            icon: const Icon(Icons.check_rounded),
+          ),
+        ],
       ),
     ),
     body: ReorderableListView.builder(
