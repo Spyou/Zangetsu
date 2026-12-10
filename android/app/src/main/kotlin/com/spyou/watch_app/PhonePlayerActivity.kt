@@ -820,11 +820,12 @@ class PhonePlayerActivity : Activity() {
         btnPlay.setOnClickListener { togglePlay() }
         findViewById<View>(R.id.btn_previous).setOnClickListener {
             bumpControls()
-            if (currentIndex > 0) loadEpisode(currentIndex - 1)
+            if (glassSeekCard()) seekBy(-10_000)
+            else if (currentIndex > 0) loadEpisode(currentIndex - 1)
         }
         findViewById<View>(R.id.btn_next).setOnClickListener {
             bumpControls()
-            onNextTapped()
+            if (glassSeekCard()) seekBy(10_000) else onNextTapped()
         }
         findViewById<View>(R.id.btn_more).setOnClickListener {
             bumpControls()
@@ -1187,9 +1188,31 @@ class PhonePlayerActivity : Activity() {
         }
     }
 
+    /**
+     * Glass style on the portrait card: the two side buttons are the same
+     * back/forward 10 s as the landscape HUD, not previous/next episode.
+     */
+    private fun glassSeekCard() = glassStyle && watchPage &&
+        resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+
     private fun updateEpisodeNavigation() {
+        applyTransportButtons()
+        updateGlassNext()
+        refreshWatchInfo()
+    }
+
+    private fun applyTransportButtons() {
         val prev = findViewById<View>(R.id.btn_previous)
         val next = findViewById<View>(R.id.btn_next)
+        if (glassSeekCard()) {
+            for (v in listOf(prev, next)) {
+                v.visibility = View.VISIBLE
+                v.isEnabled = true
+                v.alpha = 1f
+                v.isFocusable = true
+            }
+            return
+        }
         val hasPrev = currentIndex > 0
         val hasNext = currentIndex + 1 < episodeCount
         prev.visibility = if (glassHudActive) View.GONE else if (hasPrev && !isMovie) View.VISIBLE else View.INVISIBLE
@@ -1200,8 +1223,6 @@ class PhonePlayerActivity : Activity() {
         next.alpha = if (hasNext) 1f else 0.4f
         prev.isFocusable = hasPrev
         next.isFocusable = hasNext
-        updateGlassNext()
-        refreshWatchInfo()
     }
 
     /** Like the classic Next: only when there is a next episode. */
@@ -1864,8 +1885,12 @@ class PhonePlayerActivity : Activity() {
             Triple(R.id.btn_previous, "previous", R.drawable.phone_player_previous),
             Triple(R.id.btn_next, "next", R.drawable.phone_player_next),
         )) {
+            val seekIcon = if (glassSeekCard() && id == R.id.btn_previous) R.drawable.phone_player_glass_rewind_10
+                else if (glassSeekCard() && id == R.id.btn_next) R.drawable.phone_player_glass_forward_10
+                else 0
             controls.findViewById<android.widget.ImageView>(id).setImageDrawable(
-                if (glassHudActive && id == R.id.btn_back) getDrawable(R.drawable.phone_player_glass_back)
+                if (seekIcon != 0) getDrawable(seekIcon)
+                else if (glassHudActive && id == R.id.btn_back) getDrawable(R.drawable.phone_player_glass_back)
                 else fullscreenIcon(if (mini && key == "back") "miniBack" else key) ?: getDrawable(fallback),
             )
         }
@@ -2030,6 +2055,7 @@ class PhonePlayerActivity : Activity() {
             timeText.text = timeLabel(player?.currentPosition ?: 0L, (player?.duration ?: 0L).coerceAtLeast(0L))
         }
         if (!glassHudActive) styleGlassPortraitCard(glassStyle && mini)
+        applyTransportButtons()
         if (::parentalGuide.isInitialized) {
             applyGuideMargins()
             syncGuidePlacement(animate = false)
@@ -5354,6 +5380,17 @@ class PhonePlayerActivity : Activity() {
         controls.alpha = 1f
         controls.scaleX = 1f
         controls.scaleY = 1f
+        // The hide animation slides the bars out; bringing the controls back
+        // mid-hide must also bring the bars back, or they stay shifted past the
+        // card edge (back arrow and the time row clipped).
+        for (id in listOf(R.id.top_bar, R.id.bottom_bar)) {
+            controls.findViewById<View>(id)?.let { it.animate().cancel(); it.translationY = 0f }
+        }
+        controls.findViewById<View>(R.id.transport_row)?.let {
+            it.animate().cancel()
+            it.scaleX = 1f
+            it.scaleY = 1f
+        }
     }
 
     /**

@@ -508,6 +508,16 @@ class _ControlsOverlay extends StatelessWidget {
     // Movies and one-off items have nowhere to step, so they get a lone play
     // button rather than two arrows that can never do anything.
     final multiEpisode = c.episodes.length > 1;
+    // Glass style, upright: the same back/forward 10 s as the landscape dock
+    // instead of the episode arrows.
+    final glassSeek =
+        portraitMode &&
+        sl.isRegistered<PlaybackPrefs>() &&
+        sl<PlaybackPrefs>().playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+    void seek(int seconds) {
+      c.seekBy(Duration(seconds: seconds));
+      onInteract();
+    }
 
     return Stack(
       fit: StackFit.expand,
@@ -707,7 +717,14 @@ class _ControlsOverlay extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (multiEpisode) ...[
+              if (glassSeek) ...[
+                _TransportButton(
+                  icon: Icons.replay_10_rounded,
+                  label: context.l10n.rewind10Seconds,
+                  onTap: () => seek(-10),
+                ),
+                const SizedBox(width: 24),
+              ] else if (multiEpisode) ...[
                 _TransportButton(
                   icon: Icons.skip_previous_rounded,
                   label: context.l10n.previousEpisode,
@@ -763,7 +780,14 @@ class _ControlsOverlay extends StatelessWidget {
                   );
                 },
               ),
-              if (multiEpisode) ...[
+              if (glassSeek) ...[
+                const SizedBox(width: 24),
+                _TransportButton(
+                  icon: Icons.forward_10_rounded,
+                  label: context.l10n.forward10Seconds,
+                  onTap: () => seek(10),
+                ),
+              ] else if (multiEpisode) ...[
                 const SizedBox(width: 24),
                 _TransportButton(
                   icon: Icons.skip_next_rounded,
