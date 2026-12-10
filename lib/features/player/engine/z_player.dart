@@ -58,7 +58,11 @@ abstract class ZPlayer {
 
   /// The video itself. [showEngineSubtitles] is for engines that draw their own
   /// subtitle overlay; the app normally draws subtitles itself.
-  Widget buildVideo({required BoxFit fit, bool showEngineSubtitles = false});
+  Widget buildVideo({
+    required BoxFit fit,
+    bool showEngineSubtitles = false,
+    Color fill = const Color(0xFF000000),
+  });
 
   /// Completes when the first frame is on screen.
   Future<void> get firstFrame;

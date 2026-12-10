@@ -37,6 +37,7 @@ import 'phone_playback_launch.dart';
 import 'episode_player_route.dart';
 import 'in_app_mini_player.dart';
 import 'player_engine_fallback.dart';
+import 'landscape_ambient_glow.dart';
 import 'wavy_seekbar.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_record.dart';
@@ -520,7 +521,8 @@ class _PlayerEngineHostState extends State<PlayerScreen> {
   }
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen>
+    with WidgetsBindingObserver {
   late final Future<bool> _glassBlurSupported =
       PhoneNativePlayer.supportsGlassBlur();
 
@@ -776,6 +778,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _appResumed =
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+        AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
     // Refresh the "enhancement shaders downloaded?" flag so the in-player picker
     // gates correctly (they're fetched on demand from Settings). Fire-and-forget.
     unawaited(ShaderPresets.refreshDownloaded());
@@ -881,12 +887,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// playing texture (a blurred backdrop needs no frame rate), only while
   /// the page is visible, never in background.
   Timer? _ambientTimer;
+  Timer? _ambientSeekDebounce;
+  Duration? _ambientTimerInterval;
   final StreamController<Uint8List?> _ambientFrames =
       StreamController<Uint8List?>.broadcast();
 
   /// Set once a glow color is up. A paused frame never changes, so there is
   /// nothing new to sample — sampling only runs while the picture moves.
   bool _ambientGlowReady = false;
+  bool _ambientForceSample = false;
+  bool _ambientSamplingInFlight = false;
 
   /// Permanent give-up kept killing the glow when the player was just slow
   /// to produce its first frame. Now misses only back the sampler off for
@@ -894,14 +904,87 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _ambientSkip = 0;
   int _ambientMisses = 0;
   int _ambientEp = -1;
+  int _ambientFirstFrameEp = -1;
 
-  void _startAmbientSampler() {
-    if (!_ready ||
-        !sl<PlaybackPrefs>().ambientPlayer ||
-        (_ambientTimer?.isActive ?? false)) {
+  bool _isLandscape = false;
+  bool _appResumed = true;
+  AmbientEdgeColors? _lastAmbientColors;
+
+  bool get _isLandscapeAmbientActive => shouldShowLandscapeAmbient(
+    ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
+    isTv: sl<AppMode>().isTv,
+    isWatchPage: _presentation == PlayerPresentation.watchPage,
+    portraitMode: _portraitMode,
+    isLandscape: _isLandscape,
+    inPip: _inPip,
+    docked: _docked,
+    appResumed: _appResumed,
+    fit: _fits[_fitIndex].$1,
+  );
+
+  bool get _shouldSampleAmbient =>
+      _ready &&
+      sl<PlaybackPrefs>().ambientPlayer &&
+      _appResumed &&
+      !_inPip &&
+      !_docked &&
+      (_presentation == PlayerPresentation.watchPage ||
+          _isLandscapeAmbientActive);
+
+  Duration get _desiredAmbientInterval => _isLandscapeAmbientActive
+      ? kLandscapeAmbientInterval
+      : const Duration(seconds: 6);
+
+  void _syncAmbientSampler() {
+    if (!_shouldSampleAmbient) {
+      _stopAmbientSampler();
       return;
     }
-    _ambientTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+    final interval = _desiredAmbientInterval;
+    if ((_ambientTimer?.isActive ?? false) &&
+        _ambientTimerInterval == interval) {
+      return;
+    }
+    if (_isLandscapeAmbientActive) _ambientForceSample = true;
+    _startAmbientSampler();
+  }
+
+  void _triggerImmediateAmbientSample({bool force = true}) {
+    if (!mounted || !_shouldSampleAmbient) return;
+    if (force) _ambientForceSample = true;
+    unawaited(_sampleAmbientFrame());
+  }
+
+  void _triggerSeekAmbientSample() {
+    if (!mounted || !_shouldSampleAmbient) return;
+    _ambientSeekDebounce?.cancel();
+    _ambientSeekDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) _triggerImmediateAmbientSample();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _appResumed) return;
+    if (mounted) {
+      setState(() => _appResumed = resumed);
+    } else {
+      _appResumed = resumed;
+    }
+    _syncAmbientSampler();
+  }
+
+  void _startAmbientSampler() {
+    final interval = _desiredAmbientInterval;
+    if (!_shouldSampleAmbient ||
+        ((_ambientTimer?.isActive ?? false) &&
+            _ambientTimerInterval == interval)) {
+      return;
+    }
+    _stopAmbientSampler();
+    _ambientTimerInterval = interval;
+    _ambientTimer = Timer.periodic(interval, (_) {
       _sampleAmbientFrame();
     });
     _sampleAmbientFrame();
@@ -910,13 +993,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _stopAmbientSampler() {
     _ambientTimer?.cancel();
     _ambientTimer = null;
+    _ambientSeekDebounce?.cancel();
+    _ambientSeekDebounce = null;
+    _ambientTimerInterval = null;
   }
 
   Future<void> _sampleAmbientFrame() async {
-    if (!mounted ||
-        !_ready ||
-        _presentation != PlayerPresentation.watchPage ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    if (!mounted || !_shouldSampleAmbient || _ambientSamplingInFlight) {
       return;
     }
     if (_ambientEp != _c.state.currentIndex) {
@@ -924,20 +1007,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _ambientMisses = 0;
       _ambientSkip = 0;
     }
+    final forced = _ambientForceSample;
+    _ambientForceSample = false;
     // Paused with a glow up: the frame is frozen, sampling it again only
-    // burns battery for identical bytes.
-    if (!_c.player.state.playing && _ambientGlowReady) return;
-    if (_ambientSkip > 0) {
+    // burns battery for identical bytes (unless a seek/rotation just landed).
+    if (!_c.player.state.playing && _ambientGlowReady && !forced) return;
+    if (!forced && _ambientSkip > 0) {
       _ambientSkip--;
       return;
     }
-    if (_ambientMisses >= 3) {
+    if (!forced && _ambientMisses >= 3) {
       // No readable frame three times in a row — back off a minute and
       // try again instead of giving up for the whole episode.
       _ambientMisses = 0;
       _ambientSkip = 10;
       return;
     }
+    _ambientSamplingInFlight = true;
     final sw = Stopwatch()..start();
     try {
       final bytes = await _c.player.screenshot();
@@ -951,7 +1037,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         );
         return;
       }
-      if (sw.elapsedMilliseconds > 800) _ambientSkip = 2;
+      if (_isLandscapeAmbientActive) {
+        if (sw.elapsedMilliseconds > 100) _ambientSkip = 1;
+      } else {
+        if (sw.elapsedMilliseconds > 800) _ambientSkip = 2;
+      }
       _ambientMisses = 0;
       _ambientGlowReady = true;
       if (!_ambientFrames.isClosed) _ambientFrames.add(bytes);
@@ -959,6 +1049,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
       _ambientMisses++;
       AppLogger.instance.log('[watch-ambient] frame error: $e');
+    } finally {
+      _ambientSamplingInFlight = false;
     }
   }
 
@@ -980,7 +1072,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _enterFullscreen({bool fromRotation = false, bool portrait = false}) {
-    _stopAmbientSampler();
     if (!fromRotation) _followSensor = false;
     _lastOrientation = MediaQuery.orientationOf(context);
     setState(() {
@@ -988,6 +1079,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _portraitMode = portrait;
       _presentation = PlayerPresentation.fullscreen;
     });
+    _syncAmbientSampler();
     _applyPlayerSystemUi();
     // Fullscreen holds the saved orientation, or follows the sensor.
     unawaited(_lockOrientation());
@@ -995,10 +1087,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _enterWatchPage({bool fromRotation = false}) {
     if (!fromRotation) _followSensor = false;
-    _startAmbientSampler();
     _lastOrientation = MediaQuery.orientationOf(context);
     setState(() => _presentation = PlayerPresentation.watchPage);
     _portraitMode = true;
+    _syncAmbientSampler();
     _applyPlayerSystemUi();
     unawaited(_lockOrientation());
   }
@@ -1010,9 +1102,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The remote 'Play on TV' form stays portrait with no player behind it.
-    if (_remotePlayback || !_watchPageEnabled || _docked) return;
     final current = MediaQuery.orientationOf(context);
+    _isLandscape = current == Orientation.landscape;
+    // The remote 'Play on TV' form stays portrait with no player behind it.
+    if (_remotePlayback || !_watchPageEnabled || _docked) {
+      _syncAmbientSampler();
+      return;
+    }
     if (_lastOrientation == null) {
       _applyInitialPresentation(current);
       return;
@@ -1028,6 +1124,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _enterWatchPage(fromRotation: true);
     } else if (next == PlayerPresentation.fullscreen) {
       _enterFullscreen(fromRotation: true);
+    } else {
+      _syncAmbientSampler();
     }
   }
 
@@ -1042,10 +1140,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _presentation = initial;
     _applyPlayerSystemUi();
     if (initial == PlayerPresentation.watchPage) {
-      _startAmbientSampler();
       _portraitMode = true;
+      _syncAmbientSampler();
       unawaited(_lockOrientation());
     } else {
+      _syncAmbientSampler();
       _applyOrientationWhenCovered();
     }
   }
@@ -1211,6 +1310,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _followSensor = false;
       _portraitMode = !_portraitMode;
     });
+    _syncAmbientSampler();
     unawaited(_lockOrientation());
     _bumpControls();
   }
@@ -1474,6 +1574,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             'pos=${_c.player.state.position.inSeconds}s',
           );
           setState(() => _inPip = inPip);
+          _syncAmbientSampler();
           if (!inPip && _docked) {
             SystemChrome.setPreferredOrientations(const [
               DeviceOrientation.portraitUp,
@@ -1653,9 +1754,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _orientationApplied = false;
           if (_presentation == PlayerPresentation.fullscreen) {
             _applyOrientationWhenCovered();
-          } else {
-            _startAmbientSampler();
           }
+          _syncAmbientSampler();
           _applyPlayerSystemUi();
           restore();
         },
@@ -2122,8 +2222,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // playing/buffering, released on pause. Set up here (not _initInApp) because
     // _c isn't built until this point.
     _playingSub = _c.player.stream.playing.listen((_) => _syncWakelock());
+    _c.onUserSeek = _triggerSeekAmbientSample;
+    unawaited(
+      _c.player.firstFrame.then((_) {
+        if (mounted) _triggerImmediateAmbientSample();
+      }),
+    );
     _guideSub = _c.player.stream.width.listen((w) {
-      if ((w ?? 0) > 0) _maybeShowGuide();
+      if ((w ?? 0) > 0) {
+        _maybeShowGuide();
+        if (_ambientFirstFrameEp != _c.state.currentIndex) {
+          _ambientFirstFrameEp = _c.state.currentIndex;
+          _triggerImmediateAmbientSample();
+        }
+      }
     });
     _bufferingSub = _c.player.stream.buffering.listen((_) => _syncWakelock());
     _syncWakelock();
@@ -2169,9 +2281,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _pillPosSub = _c.player.stream.position.listen(_syncNextUpPill);
     if (mounted) setState(() => _ready = true);
-    if (_presentation == PlayerPresentation.watchPage) {
-      _startAmbientSampler();
-    }
+    _syncAmbientSampler();
     _scheduleHide();
   }
 
@@ -2315,6 +2425,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fullscreenRotationPull.dispose();
     _minimizeRequests.dispose();
     _orientationTurns?.cancel();
@@ -2377,6 +2488,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     WakelockPlus.disable();
     final routeLease = _routeTeardownLease;
     if (_ready) {
+      _c.onUserSeek = null;
       _c.close();
       unawaited(
         _c.nativeTeardown.whenComplete(() {
@@ -2811,6 +2923,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _cycleFit() {
     setState(() => _fitIndex = (_fitIndex + 1) % _fits.length);
+    _syncAmbientSampler();
     _bumpControls(); // the top-bar zoom label reflects the new mode
   }
 
@@ -3274,7 +3387,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _c.player.buildVideo(fit: _fits[_fitIndex].$1),
+                    _c.player.buildVideo(
+                      fit: _fits[_fitIndex].$1,
+                      fill: _isLandscapeAmbientActive
+                          ? Colors.transparent
+                          : Colors.black,
+                    ),
                     if (!_c.styledSubtitlesOn)
                       StreamBuilder<List<String>>(
                         stream: _c.player.stream.subtitle,
@@ -3623,11 +3741,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _toggleAmbientPlayer() async {
     final next = !sl<PlaybackPrefs>().ambientPlayer;
     await sl<PlaybackPrefs>().setAmbientPlayer(next);
-    if (next) {
-      _startAmbientSampler();
-    } else {
-      _stopAmbientSampler();
-    }
+    _syncAmbientSampler();
     if (mounted) setState(() {});
   }
 
@@ -4004,7 +4118,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onSelectSeason: (s) => setState(() => _watchSeason = s),
       serverName: _c.state.active?.label,
       onTogglePlay: _c.togglePlay,
-      onSeek: (d) => _c.player.seek(d),
+      onSeek: (d) {
+        _c.player.seek(d);
+        _triggerSeekAmbientSample();
+      },
       onSeekBy: _locked ? null : _c.seekBy,
       doubleTapSeconds: _seekSeconds,
       onHoldSpeedChanged: !_holdSpeedEnabled || _locked
@@ -4822,6 +4939,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  Positioned.fill(
+                    child: LandscapeAmbientGlow(
+                      active: _isLandscapeAmbientActive,
+                      frameStream: _ambientFrames.stream,
+                      initialColors: _lastAmbientColors,
+                      onColorsChanged: (c) => _lastAmbientColors = c,
+                    ),
+                  ),
                   WatchPageRotationPreview(
                     pull: _fullscreenRotationPull,
                     child: _buildVideoSurface(),

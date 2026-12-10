@@ -354,33 +354,18 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
   /// Decodes one grab tiny and keeps its mood color. Decoding small keeps
   /// this cheap; a corrupt read never swaps the glow out.
   Future<void> _applyAmbientBytes(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64);
-      final frame = await codec.getNextFrame();
-      final img = frame.image;
-      final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final w = img.width;
-      final h = img.height;
-      img.dispose();
-      if (data == null || !mounted) return;
-      final c = ambientGlowColor(data, w, h);
-      if (!mounted) return;
-      // A near-black grab on top of an existing glow adds nothing — a
-      // paused black frame must not paint the wash away.
-      final lum = _luminance(c.top) + _luminance(c.bottom);
-      if (lum < 28 && _glowRev > 0) return;
-      setState(() {
-        _glowTop = c.top;
-        _glowBottom = c.bottom;
-        _glowRev++;
-      });
-    } catch (_) {
-      // Undecodable grab — keep the previous glow.
-    }
+    final c = await decodeAmbientGlowColor(bytes);
+    if (c == null || !mounted) return;
+    // A near-black grab on top of an existing glow adds nothing — a
+    // paused black frame must not paint the wash away.
+    final lum = ambientLuminance(c.top) + ambientLuminance(c.bottom);
+    if (lum < 28 && _glowRev > 0) return;
+    setState(() {
+      _glowTop = c.top;
+      _glowBottom = c.bottom;
+      _glowRev++;
+    });
   }
-
-  static int _luminance(Color c) =>
-      ((c.r * 255).round() + (c.g * 255).round() + (c.b * 255).round()) ~/ 3;
 
   /// Seeds the wash from the cover art so the page glows before (or without)
   /// any live frame. Runs once per cover; live frames always win afterwards.
