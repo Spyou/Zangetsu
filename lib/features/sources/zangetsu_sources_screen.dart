@@ -28,6 +28,7 @@ import 'sources_search_field.dart';
 import 'sources_ui.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../l10n/l10n.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 part 'zangetsu_sources_screen_phone.dart';
 part 'zangetsu_sources_screen_tv.dart';

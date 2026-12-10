@@ -13,6 +13,7 @@ import '../provider/provider_registry.dart';
 import '../zmode/zmode_ids.dart';
 import 'source_repository.dart';
 import '../../features/sources/source_settings_screen.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 /// Whether [id] has its own settings screen to open. Aniyomi (`ani:`) and
 /// Mihon (`mihon:`) report this at runtime through their extension
@@ -90,7 +91,7 @@ Future<void> openSourceSettings(
   }
   if (id.startsWith('cs:') && context.mounted) {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      SettingsContainerExpandRoute<void>(
         builder: (_) =>
             SourceSettingsScreen(sourceId: id, repoUrl: '', displayName: name),
       ),
@@ -103,7 +104,7 @@ Future<void> openSourceSettings(
     final prefs = await manager.sourcePreferences(id);
     if (prefs.isEmpty || !context.mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      SettingsContainerExpandRoute<void>(
         builder: (_) => SourcePrefsScreen(
           title: name,
           prefs: prefs,
@@ -117,7 +118,7 @@ Future<void> openSourceSettings(
   // repo it was installed from.
   if (sl<ProviderManager>().get(id) != null && context.mounted) {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      SettingsContainerExpandRoute<void>(
         builder: (_) => SourceSettingsScreen(
           sourceId: id,
           repoUrl: sl<ProviderRegistry>().entryFor(id)?.originRepoUrl ?? '',
@@ -156,7 +157,7 @@ Future<void> _openExtensionSettings(
     return;
   }
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    SettingsContainerExpandRoute<void>(
       builder: (_) => SourcePrefsScreen(
         title: name,
         prefs: prefs!,

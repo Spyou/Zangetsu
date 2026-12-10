@@ -27,6 +27,7 @@ import 'sources_ui.dart';
 
 import '../../core/models/source_pref.dart';
 import '../../l10n/l10n.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 part 'mangayomi_sources_screen_tv.dart';
 
@@ -389,7 +390,7 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     if (!mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      SettingsContainerExpandRoute<void>(
         builder: (sheetContext) => prefs.isEmpty && _isTv
             // TV: a D-pad Back button in place of the app bar's.
             ? Scaffold(

@@ -458,7 +458,7 @@ class _CsScreenSourceRowState extends State<_CsScreenSourceRow> {
               icon: const Icon(Icons.tune_rounded, size: 20),
               color: AppColors.textSecondary,
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
+                SettingsContainerExpandRoute(
                   builder: (_) => SourceSettingsScreen(
                     sourceId: source.sourceId,
                     repoUrl: '',
