@@ -1099,6 +1099,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ),
   );
 
+  sl<ActiveSourceCubit>().onRestored = () {
+    if (sl.isRegistered<HomeCubit>()) sl<HomeCubit>().load();
+  };
+
   // App-wide content mode (anime/manga/novel), persisted, with a separate
   // remembered active source per mode so switching modes never disturbs the
   // anime source pick. Registered right after ActiveSourceCubit since it
