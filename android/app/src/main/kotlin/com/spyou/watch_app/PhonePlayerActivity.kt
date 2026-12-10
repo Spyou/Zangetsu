@@ -395,7 +395,9 @@ class PhonePlayerActivity : Activity() {
             null
         }
         docked = true
-        updateAmbientState()
+        // Only stop sampling: repainting the background here covers the app
+        // behind the shrinking card for a few frames.
+        stopAmbient()
         pip.autoEnter = false
         updateDockPip()
         PhonePlayerBridge.channel?.invokeMethod(
