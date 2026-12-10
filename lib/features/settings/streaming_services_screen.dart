@@ -7,7 +7,6 @@ import '../../core/models/home_section.dart';
 import '../../core/models/media_item.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/streaming_prefs.dart';
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/tmdb_catalogue.dart';
@@ -74,11 +73,9 @@ class _StreamingServicesScreenState extends State<StreamingServicesScreen> {
     final l10n = context.l10n;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: floatingGlassPageAppBar(
-        AppBar(
-          backgroundColor: AppColors.bg,
-          title: Text(l10n.streamingServices, style: AppText.headline),
-        ),
+      appBar: AppBar(
+        backgroundColor: AppColors.bg,
+        title: Text(l10n.streamingServices, style: AppText.headline),
       ),
       body: FutureBuilder<List<StreamingService>>(
         future: _future,
@@ -118,13 +115,14 @@ class _StreamingServicesScreenState extends State<StreamingServicesScreen> {
                   // Same proportions as the Home rail's cards, and the same
                   // widget — the two must not drift into different designs for
                   // the same thing.
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 150,
-                    // The card's own ratio plus room for the caption.
-                    childAspectRatio: 128 / 92,
-                    mainAxisSpacing: 14,
-                    crossAxisSpacing: 12,
-                  ),
+                  gridDelegate:
+                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 150,
+                        // The card's own ratio plus room for the caption.
+                        childAspectRatio: 128 / 92,
+                        mainAxisSpacing: 14,
+                        crossAxisSpacing: 12,
+                      ),
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => _tile(services[i]),
                     childCount: services.length,

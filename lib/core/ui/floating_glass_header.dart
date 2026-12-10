@@ -8,6 +8,7 @@ import '../theme/app_text.dart';
 import '../theme/theme_controller.dart';
 import 'liquid_nav_glass.dart';
 import 'nav_prefs.dart';
+import 'performance_prefs.dart';
 import 'settings_widgets.dart';
 
 bool get useMobileGlassHeader =>
@@ -71,7 +72,11 @@ FloatingGlassStyle resolveFloatingGlassStyle(
 
 Listenable _glassListenable() {
   final navPrefs = sl.isRegistered<NavPrefs>() ? sl<NavPrefs>() : null;
-  return Listenable.merge([?navPrefs, ThemeController.revision]);
+  return Listenable.merge([
+    ?navPrefs,
+    ThemeController.revision,
+    PerformancePrefs.revision,
+  ]);
 }
 
 class _GlassClusterScope extends InheritedWidget {
@@ -160,6 +165,30 @@ class FloatingGlassMotion extends StatelessWidget {
   );
 }
 
+/// Performance mode stand-in for a glass surface: flat, opaque, no blur, no
+/// shader. Same size and shape, so layouts don't move.
+Widget _flatSurface(
+  BuildContext context, {
+  required Widget child,
+  double? width,
+  double? height,
+  required double radius,
+  EdgeInsetsGeometry padding = EdgeInsets.zero,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    width: width,
+    height: height,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+    ),
+    child: Material(type: MaterialType.transparency, child: child),
+  );
+}
+
 /// Circular 44x44 Liquid Glass icon or widget button for floating top bars.
 class FloatingGlassCircleButton extends StatelessWidget {
   const FloatingGlassCircleButton({
@@ -196,23 +225,35 @@ class FloatingGlassCircleButton extends StatelessWidget {
       final fg = iconColor ?? style.foreground;
       final effectiveFg = onPressed == null ? fg.withValues(alpha: 0.42) : fg;
       final content = child ?? Icon(icon, size: iconSize, color: effectiveFg);
-      Widget button = GlassContainer(
-        key: buttonKey,
-        useOwnLayer: true,
-        width: size,
-        height: size,
-        padding: EdgeInsets.zero,
-        quality: style.quality,
-        settings: style.settings,
-        shape: LiquidRoundedSuperellipse(borderRadius: size / 2),
-        child: Material(
-          type: MaterialType.transparency,
+      if (PerformancePrefs.enabled) {
+        Widget flat = _flatSurface(
+          context,
+          width: size,
+          height: size,
+          radius: size / 2,
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onPressed,
             child: Center(child: content),
           ),
-        ),
+        );
+        if (tooltip != null && tooltip!.isNotEmpty) {
+          flat = Tooltip(message: tooltip!, child: flat);
+        }
+        return Semantics(button: true, label: tooltip, child: flat);
+      }
+      // GlassButton gives the dock's jelly press + drag stretch.
+      Widget button = GlassButton.custom(
+        key: buttonKey,
+        useOwnLayer: true,
+        width: size,
+        height: size,
+        quality: style.quality,
+        settings: style.settings,
+        shape: const LiquidOval(),
+        enabled: onPressed != null,
+        onTap: onPressed ?? () {},
+        child: content,
       );
       if (tooltip != null && tooltip!.isNotEmpty) {
         button = Tooltip(message: tooltip!, child: button);
@@ -319,15 +360,30 @@ class FloatingGlassActionGroup extends StatelessWidget {
           context,
           scrollProgress: scrollProgress,
         );
+        if (PerformancePrefs.enabled) {
+          return _GlassClusterScope(
+            scrollProgress: scrollProgress,
+            child: _flatSurface(
+              context,
+              height: height,
+              width: children.length == 1 ? height : null,
+              radius: height / 2,
+              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+            ),
+          );
+        }
         return _GlassClusterScope(
           scrollProgress: scrollProgress,
-          child: GlassContainer(
+          child: GlassButton.custom(
             useOwnLayer: true,
+            // One action: an exact circle, not a 44x44 capsule's near-oval.
+            width: children.length == 1 ? height : null,
             height: height,
-            padding: padding,
             quality: style.quality,
             settings: style.settings,
-            shape: LiquidRoundedSuperellipse(borderRadius: height / 2),
+            shape: LiquidRoundedRectangle(borderRadius: height / 2),
+            stretch: 0.3,
+            onTap: () {},
             child: Material(
               type: MaterialType.transparency,
               child: Row(mainAxisSize: MainAxisSize.min, children: children),
@@ -367,6 +423,16 @@ class FloatingGlassPill extends StatelessWidget {
         scrollProgress: scrollProgress,
       );
       final radius = borderRadius ?? ((height ?? 44) / 2);
+      if (PerformancePrefs.enabled) {
+        return _flatSurface(
+          context,
+          width: width,
+          height: height,
+          radius: radius,
+          padding: padding,
+          child: child,
+        );
+      }
       return GlassContainer(
         useOwnLayer: true,
         width: width,
@@ -374,7 +440,7 @@ class FloatingGlassPill extends StatelessWidget {
         padding: padding,
         quality: style.quality,
         settings: style.settings,
-        shape: LiquidRoundedSuperellipse(borderRadius: radius),
+        shape: LiquidRoundedRectangle(borderRadius: radius),
         child: Material(type: MaterialType.transparency, child: child),
       );
     },
@@ -464,6 +530,25 @@ class FloatingGlassHeaderBar extends StatelessWidget {
   }
 }
 
+/// Turns a plain [IconButton] into a glass cluster action (same jelly as the
+/// back button); anything else is left as it is.
+Widget floatingGlassAction(Widget action) {
+  if (action is IconButton && action.icon is Icon) {
+    final icon = action.icon as Icon;
+    if (icon.icon != null) {
+      return FloatingGlassClusterAction(
+        key: action.key,
+        icon: icon.icon,
+        tooltip: action.tooltip,
+        onPressed: action.onPressed,
+        iconColor: icon.color ?? action.color,
+        iconSize: icon.size ?? action.iconSize ?? 21,
+      );
+    }
+  }
+  return action;
+}
+
 /// Reuses a screen's toolbar contents in a safe-area glass header. Keeping
 /// the toolbar in Scaffold's app-bar slot reserves space above the body,
 /// including space for an existing tab bar.
@@ -487,23 +572,6 @@ class _FloatingGlassPageAppBar extends StatelessWidget
   @override
   Size get preferredSize =>
       Size.fromHeight(kToolbarHeight + (_bottom?.preferredSize.height ?? 0));
-
-  Widget _glassAction(Widget action) {
-    if (action is IconButton && action.icon is Icon) {
-      final icon = action.icon as Icon;
-      if (icon.icon != null) {
-        return FloatingGlassClusterAction(
-          key: action.key,
-          icon: icon.icon,
-          tooltip: action.tooltip,
-          onPressed: action.onPressed,
-          iconColor: icon.color ?? action.color,
-          iconSize: icon.size ?? action.iconSize ?? 21,
-        );
-      }
-    }
-    return action;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -557,7 +625,7 @@ class _FloatingGlassPageAppBar extends StatelessWidget
             },
             actions: [
               for (final action in toolbar.actions ?? const <Widget>[])
-                _glassAction(action),
+                floatingGlassAction(action),
             ],
           ),
           ?_bottom,

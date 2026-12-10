@@ -57,6 +57,7 @@ import '../profiles/synced_profile_lock_store.dart';
 import '../profiles/profile_avatar_uploader.dart';
 import '../search/title_suggestion_service.dart';
 import '../ui/animation_prefs.dart';
+import '../ui/performance_prefs.dart';
 import '../ui/detail_prefs.dart';
 import '../playback/parental_guide_service.dart';
 import '../playback/skip_service.dart';
@@ -511,6 +512,7 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   await SearchHistory.init();
   sl.registerSingleton<SearchHistory>(SearchHistory());
   await AnimationPrefs.init(); // list/grid reveal toggle (phone/iOS only)
+  await PerformancePrefs.init(); // one-switch low-end mode (default off)
   await DetailPrefs.init(); // episode lists open reversed when enabled
   await IncognitoMode.init(); // privacy: pause history/tracking/RPC when on
   await PinnedSources.init(); // favourite sources pinned atop the source picker
@@ -1096,6 +1098,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
       },
     ),
   );
+
+  sl<ActiveSourceCubit>().onRestored = () {
+    if (sl.isRegistered<HomeCubit>()) sl<HomeCubit>().load();
+  };
 
   // App-wide content mode (anime/manga/novel), persisted, with a separate
   // remembered active source per mode so switching modes never disturbs the

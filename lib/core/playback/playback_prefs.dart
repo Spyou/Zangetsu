@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
+import 'package:watch_app/core/ui/performance_prefs.dart';
 
 /// Subtitle font families bundled in the app (registered in pubspec's
 /// `flutter: fonts:`). Used by the player's Subtitle-style font picker; the
@@ -1069,7 +1070,8 @@ class PlaybackPrefs {
   /// The mpv-style ambient glow behind the portrait player (both mpv and the
   /// native player sample the frame and tint the backdrop). On by default.
   bool get ambientPlayer =>
-      _box.get('ambientPlayer', defaultValue: true) as bool;
+      !PerformancePrefs.enabled &&
+      (_box.get('ambientPlayer', defaultValue: true) as bool);
   Future<void> setAmbientPlayer(bool value) => _box.put('ambientPlayer', value);
 
   /// Show the link list before every episode plays, instead of auto-picking.
@@ -1294,9 +1296,6 @@ class PlaybackPrefs {
 
   // ── Link prefetching & pre-caching (all off by default) ───────────────────
 
-
-
-
   /// Also buffer a few seconds of the next episode before it starts.
   bool get cacheNextEpisodeEarly => Hive.isBoxOpen(boxName)
       ? _box.get('cacheNextEpisodeEarly', defaultValue: false) == true
@@ -1347,11 +1346,17 @@ class PlaybackPrefs {
     _ => playerGlassAuto,
   };
 
-  String get playerUiStyle => Hive.isBoxOpen(boxName)
+  // Performance mode forces the cheap look everywhere these are read (the
+  // Flutter player, the native player's launch args, the settings summary).
+  // The saved choice is untouched, so turning the mode off restores it.
+  String get playerUiStyle =>
+      Hive.isBoxOpen(boxName) && !PerformancePrefs.enabled
       ? normalizePlayerUiStyle(_box.get('playerUiStyle'))
       : playerUiClassic;
 
-  String get playerGlassBlur => Hive.isBoxOpen(boxName)
+  String get playerGlassBlur => PerformancePrefs.enabled
+      ? playerGlassOff
+      : Hive.isBoxOpen(boxName)
       ? normalizePlayerGlassBlur(_box.get('playerGlassBlur'))
       : playerGlassAuto;
 
@@ -1371,7 +1376,8 @@ class PlaybackPrefs {
 
   /// Active seekbar style across Android Native Player and Flutter MPV:
   /// `'normal'` (default) or `'wavy'`.
-  String get seekbarStyle => Hive.isBoxOpen(boxName)
+  String get seekbarStyle =>
+      Hive.isBoxOpen(boxName) && !PerformancePrefs.enabled
       ? normalizeSeekbarStyle(_box.get('seekbarStyle'))
       : seekbarStyleNormal;
 

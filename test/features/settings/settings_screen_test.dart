@@ -294,7 +294,7 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AppBar), findsOneWidget);
+    // The header is a plain scroll-away title + glass buttons, not an AppBar.
     expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
     expect(find.text('Settings'), findsWidgets);
     expect(find.text('Settings.'), findsNothing);

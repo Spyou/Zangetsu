@@ -17,6 +17,7 @@ import '../../../core/models/media_item.dart';
 import '../../../core/mode/content_mode.dart';
 import '../../../core/mode/content_mode_cubit.dart';
 import '../../../core/platform/apple_tv.dart';
+import '../../../core/state/active_source_cubit.dart';
 import '../../../core/repository/catalogue_repository.dart';
 import '../../../core/tracker/tracker.dart';
 import '../../../core/tracker/tracker_hub.dart';
@@ -240,6 +241,13 @@ class HomeCubit extends Cubit<HomeState> {
                   : state.rows,
             ),
     );
+
+    // The saved source (Mihon/Aniyomi) is still loading: wait for it instead of
+    // fetching the wrong thing. Its boot step reloads Home when it is ready.
+    if (sl.isRegistered<ActiveSourceCubit>() &&
+        sl<ActiveSourceCubit>().restoring) {
+      return;
+    }
 
     // Tracker pick + fetch start alongside the provider fetch, so the two
     // never serialize. Best-effort throughout: no tracker, no rows.

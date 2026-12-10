@@ -1,3 +1,4 @@
+import '../../core/ui/floating_glass_header.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';

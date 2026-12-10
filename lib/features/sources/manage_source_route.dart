@@ -8,6 +8,7 @@ import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
 import 'nuvio_sources_screen.dart';
 import 'zangetsu_sources_screen.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 /// Opens the Sources screen that owns [sourceId], so the user can uninstall it
 /// where uninstalling already lives.
@@ -49,5 +50,5 @@ Future<void> openManageSource(BuildContext context, String sourceId) async {
   if (screen == null) return;
   await Navigator.of(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => screen));
+  ).push(SettingsContainerExpandRoute<void>(builder: (_) => screen));
 }

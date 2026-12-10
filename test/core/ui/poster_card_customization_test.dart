@@ -579,13 +579,13 @@ void main() {
       const MaterialApp(home: PosterCardSettingsScreen()),
     );
     await tester.scrollUntilVisible(
-      find.text('Genre'),
+      find.text('Genres'),
       120,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     var genreTile = find.ancestor(
-      of: find.text('Genre'),
+      of: find.text('Genres'),
       matching: find.byType(SettingsTile),
     );
     var genreSwitch = find.descendant(
@@ -601,13 +601,13 @@ void main() {
       const MaterialApp(home: PosterCardSettingsScreen()),
     );
     await tester.scrollUntilVisible(
-      find.text('Genre'),
+      find.text('Genres'),
       120,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     genreTile = find.ancestor(
-      of: find.text('Genre'),
+      of: find.text('Genres'),
       matching: find.byType(SettingsTile),
     );
     genreSwitch = find.descendant(of: genreTile, matching: find.byType(Switch));
@@ -1150,7 +1150,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Poster cards'), findsOneWidget);
+    expect(find.text('Poster appearance'), findsOneWidget);
     expect(find.text('Landscape'), findsOneWidget);
 
     await tester.scrollUntilVisible(

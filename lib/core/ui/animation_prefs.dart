@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
+import 'package:watch_app/core/ui/performance_prefs.dart';
 
 /// How a list/grid card enters. [rise] is the default — the fade + lift that
 /// reads as motion without being showy; the other two are for people who want
@@ -29,7 +30,8 @@ class AnimationPrefs {
 
   /// Live value read by every reveal. On by default; off means cards appear
   /// with no animation at all.
-  static bool listAnimations = true;
+  static bool get listAnimations => _listAnimations && !PerformancePrefs.enabled;
+  static bool _listAnimations = true;
 
   /// Which entrance to use when [listAnimations] is on.
   static ListAnimStyle style = ListAnimStyle.rise;
@@ -45,12 +47,12 @@ class AnimationPrefs {
 
   static Future<void> init() async {
     final box = await _open();
-    listAnimations = box.get(_key, defaultValue: true) as bool;
+    _listAnimations = box.get(_key, defaultValue: true) as bool;
     style = _styleFromName(box.get(_styleKey) as String?);
   }
 
   static Future<void> setListAnimations(bool value) async {
-    listAnimations = value;
+    _listAnimations = value;
     revision.value++;
     await (await _open()).put(_key, value);
   }

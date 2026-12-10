@@ -1,6 +1,21 @@
 import 'package:flutter/material.dart';
+import '../ui/performance_prefs.dart';
 import 'app_colors.dart';
 import 'app_text.dart';
+
+/// Performance mode: screens just appear, no slide/zoom transition.
+class _InstantTransitions extends PageTransitionsBuilder {
+  const _InstantTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
 
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.dark(
@@ -15,7 +30,18 @@ ThemeData buildAppTheme() {
     fontFamilyFallback: AppText.fontFamilyFallback,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.bg,
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: PerformancePrefs.enabled
+        ? NoSplash.splashFactory
+        : InkSparkle.splashFactory,
+    pageTransitionsTheme: PerformancePrefs.enabled
+        ? const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _InstantTransitions(),
+              TargetPlatform.iOS: _InstantTransitions(),
+              TargetPlatform.fuchsia: _InstantTransitions(),
+            },
+          )
+        : null,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,

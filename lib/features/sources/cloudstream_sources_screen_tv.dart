@@ -559,7 +559,7 @@ class _CsScreenTvSourceRow extends StatelessWidget {
           // Settings gear.
           TvListFocusable(
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              SettingsContainerExpandRoute<void>(
                 builder: (_) => SourceSettingsScreen(
                   sourceId: source.sourceId,
                   repoUrl: '',

@@ -514,7 +514,7 @@ class _ZInstalledRow extends StatelessWidget {
             icon: const Icon(Icons.tune_rounded, size: 20),
             color: AppColors.textSecondary,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
+              SettingsContainerExpandRoute(
                 builder: (_) => SourceSettingsScreen(
                   sourceId: entry.name,
                   repoUrl: entry.originRepoUrl,

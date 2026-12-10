@@ -10822,6 +10822,42 @@ abstract class AppLocalizations {
   /// **'Privacy & advanced'**
   String get settingsPrivacyAdvanced;
 
+  /// No description provided for @settingsPerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get settingsPerformance;
+
+  /// No description provided for @performanceMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance mode'**
+  String get performanceMode;
+
+  /// No description provided for @performanceModeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns off glass blur, animations and screen transitions so the app runs smoother on slower phones.'**
+  String get performanceModeSubtitle;
+
+  /// No description provided for @performanceModeDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Performance mode?'**
+  String get performanceModeDialogTitle;
+
+  /// No description provided for @performanceModeDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This makes the app lighter on slower phones.\n\nTurned off:\n• Glass and blur effects (buttons, search, dock)\n• Animations and screen transitions\n• The Liquid dock (the plain dock is used)\n• Trailer autoplay on the detail page\n• Nuvio Larp player style, glass blur, wavy seekbar and the ambient player glow (Classic player is used)\n\nStays the same:\n• All your sources, downloads, history and settings\n• Playback, subtitles and everything else\n\nYour earlier choices are kept and come back when you turn it off.'**
+  String get performanceModeDialogBody;
+
+  /// No description provided for @performanceModeTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get performanceModeTurnOn;
+
   /// No description provided for @settingsAutoSkip.
   ///
   /// In en, this message translates to:

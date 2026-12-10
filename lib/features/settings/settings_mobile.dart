@@ -27,6 +27,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
     ('languages', ['titleLanguage', 'metadata', 'appLanguage']),
   ],
   SettingsPageId.privacy: [
+    ('settingsPerformance', ['performanceMode']),
     ('privacy', ['privacy']),
     ('settingsNetwork', ['dns', 'chooseLinkFirst']),
     ('backupAndRestore', ['backup']),
@@ -37,6 +38,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
 String _mobileSectionLabel(AppLocalizations l, String id) => switch (id) {
   'sources' => l.sources,
   'settingsNetwork' => l.settingsNetwork,
+  'settingsPerformance' => l.settingsPerformance,
   'sourceUpdates' => l.sourceUpdates,
   'downloads' => l.downloads,
   'storage' => l.storage,
@@ -112,9 +114,15 @@ extension _MobileSettings on _SettingsScreenState {
                           onPressed: _openMobileSearch,
                         ),
                       ],
-                topOverlay: searchActive
-                    ? _buildMobileSearchTopBar(context, l, accent)
+                topOverlay: searchActive || _searchExiting
+                    ? _buildMobileSearchTopBar(
+                        context,
+                        l,
+                        accent,
+                        open: searchActive,
+                      )
                     : null,
+                overlayExiting: _searchExiting && !searchActive,
                 body: SettingsSearchList(
                   key: PageStorageKey(
                     query.isEmpty ? 'settings-browse' : 'settings-results',
@@ -142,10 +150,13 @@ extension _MobileSettings on _SettingsScreenState {
       return;
     }
     _mobileSearching = true;
+    _searchExiting = false;
     _syncShellBackIntercept();
     _mobileSearchLayout.value++;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _mobileSearchFocus.requestFocus();
+    // Raise the keyboard once the pill has finished opening: doing both at
+    // once makes the first frames heavy enough to swallow the animation.
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      if (mounted && _mobileSearching) _mobileSearchFocus.requestFocus();
     });
   }
 
@@ -155,77 +166,120 @@ extension _MobileSettings on _SettingsScreenState {
     _mobileSearchFocus.unfocus();
     if (_mobileSearching) {
       _mobileSearching = false;
+      // Keep the pill mounted while it slides back into the search button.
+      _searchExiting = true;
       _syncShellBackIntercept();
       _mobileSearchLayout.value++;
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted || !_searchExiting) return;
+        _searchExiting = false;
+        _syncShellBackIntercept();
+        _mobileSearchLayout.value++;
+      });
     }
   }
 
   Widget _buildMobileSearchTopBar(
     BuildContext context,
     AppLocalizations l,
-    Color accent,
-  ) {
+    Color accent, {
+    required bool open,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
-          child: FloatingGlassPill(
-            height: 44,
-            borderRadius: 22,
-            scrollProgress: 1,
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                Icon(Icons.search_rounded, size: 20, color: accent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('settings-search-field'),
-                    controller: _searchCtrl,
-                    focusNode: _mobileSearchFocus,
-                    autofocus: true,
-                    onChanged: (value) => _settingsCubit.setQuery(value.trim()),
-                    onSubmitted: (_) => _mobileSearchFocus.unfocus(),
-                    textInputAction: TextInputAction.search,
-                    cursorColor: accent,
-                    style: AppText.body.copyWith(
-                      fontSize: 15,
-                      color: scheme.onSurface,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: l.settingsSearchHint,
-                      hintStyle: AppText.body.copyWith(
-                        fontSize: 15,
-                        color: scheme.onSurface.withValues(alpha: 0.68),
-                      ),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      border: InputBorder.none,
+          // Grows leftwards out of the search button's spot. The header height
+          // is fixed, so only this one glass pill changes size per frame; its
+          // contents are laid out at full width and clipped, never squashed.
+          child: LayoutBuilder(
+            builder: (context, box) => TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: open ? 1 : 0),
+              duration: !MediaQuery.disableAnimationsOf(context)
+                  ? Duration(milliseconds: open ? 260 : 180)
+                  : Duration.zero,
+              curve: Curves.easeOutCubic,
+              // Opening grows out of the button; closing just fades in place,
+              // so nothing is resized or re-blurred while the keyboard hides.
+              builder: (context, t, content) => Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Opacity(
+                  opacity: open ? 1 : t,
+                  child: FloatingGlassPill(
+                    width: open ? 44 + (box.maxWidth - 44) * t : box.maxWidth,
+                    height: 44,
+                    borderRadius: 22,
+                    scrollProgress: 1,
+                    child: content!,
+                  ),
+                ),
+              ),
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  minWidth: 0,
+                  maxWidth: box.maxWidth,
+                  child: SizedBox(
+                    width: box.maxWidth,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 14),
+                        Icon(Icons.search_rounded, size: 20, color: accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('settings-search-field'),
+                            controller: _searchCtrl,
+                            focusNode: _mobileSearchFocus,
+                            onChanged: (value) =>
+                                _settingsCubit.setQuery(value.trim()),
+                            onSubmitted: (_) => _mobileSearchFocus.unfocus(),
+                            textInputAction: TextInputAction.search,
+                            cursorColor: accent,
+                            style: AppText.body.copyWith(
+                              fontSize: 15,
+                              color: scheme.onSurface,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: l.settingsSearchHint,
+                              hintStyle: AppText.body.copyWith(
+                                fontSize: 15,
+                                color: scheme.onSurface.withValues(alpha: 0.68),
+                              ),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                              ),
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        if (_searchCtrl.text.isNotEmpty)
+                          IconButton(
+                            tooltip: l.clear,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 36,
+                            ),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              _settingsCubit.setQuery('');
+                              _mobileSearchFocus.requestFocus();
+                              _mobileSearchLayout.value++;
+                            },
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: scheme.onSurface.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                      ],
                     ),
                   ),
                 ),
-                if (_searchCtrl.text.isNotEmpty)
-                  IconButton(
-                    tooltip: l.clear,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 36,
-                      height: 36,
-                    ),
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      _settingsCubit.setQuery('');
-                      _mobileSearchFocus.requestFocus();
-                      _mobileSearchLayout.value++;
-                    },
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: scheme.onSurface.withValues(alpha: 0.72),
-                    ),
-                  ),
-                const SizedBox(width: 4),
-              ],
+              ),
             ),
           ),
         ),

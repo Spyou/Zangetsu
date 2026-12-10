@@ -370,7 +370,7 @@ void main() {
         ),
       );
 
-      expect(find.byType(GlassContainer), findsNWidgets(2));
+      expect(find.byType(GlassButton), findsNWidgets(2));
       expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
       final searchIcon = tester.widget<Icon>(find.byIcon(Icons.search_rounded));
       expect(searchIcon.color, customAccent);
@@ -378,7 +378,7 @@ void main() {
         tester.getSize(
           find.ancestor(
             of: find.byIcon(Icons.arrow_back_ios_new_rounded),
-            matching: find.byType(GlassContainer),
+            matching: find.byType(GlassButton),
           ),
         ),
         const Size(44, 44),

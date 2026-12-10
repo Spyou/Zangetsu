@@ -27,6 +27,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/liquid_nav_glass.dart';
+import '../../core/ui/performance_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/ui_strings.dart';
 import '../../l10n/l10n.dart';
@@ -122,6 +123,10 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
+/// Performance mode forces the plain floating dock (no glass shader).
+NavBarStyle _effectiveNavStyleOf(NavPrefs prefs) =>
+    PerformancePrefs.enabled ? NavBarStyle.dock : prefs.style;
+
 class _RootShellState extends State<RootShell>
     with SingleTickerProviderStateMixin {
   /// The tab showing, by identity. Was an int index into a hardcoded five —
@@ -148,6 +153,7 @@ class _RootShellState extends State<RootShell>
   late final NavPrefs _navPrefs = sl.isRegistered<NavPrefs>()
       ? sl<NavPrefs>()
       : NavPrefs();
+  NavBarStyle get _effectiveNavStyle => _effectiveNavStyleOf(_navPrefs);
 
   /// Cached for the scroll callback: don't read local storage during scrolling.
   late bool _keepDockExpanded = _navPrefs.keepDockExpanded;
@@ -156,6 +162,7 @@ class _RootShellState extends State<RootShell>
   /// within 2s exits the app; the first just shows the "press back again" toast.
   DateTime? _lastBackPress;
   final ValueNotifier<int> _searchFocusSignal = ValueNotifier<int>(0);
+  final GlobalKey _profileDockKey = GlobalKey();
   late final _homePage = HomeScreen(activeDockTab: _selectedTab);
   late final _deferredHomePage = HomeScreen(
     activeDockTab: _selectedTab,
@@ -289,7 +296,7 @@ class _RootShellState extends State<RootShell>
     super.dispose();
   }
 
-  void _onTabSelected(DockTab tab) {
+  void _onTabSelected(DockTab tab, [BuildContext? originContext]) {
     if (tab == DockTab.search) {
       _searchFocusSignal.value++;
     }
@@ -384,9 +391,7 @@ class _RootShellState extends State<RootShell>
                     deferInactiveTabs ? _deferredHomePage : _homePage,
                   DockTab.search => _searchPage,
                   DockTab.myList => const MyListScreen(),
-                  DockTab.profile => const SettingsScreen(
-                    showBackButton: false,
-                  ),
+                  DockTab.profile => const SettingsScreen(showBackButton: false),
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.
                   DockTab.downloads => const DownloadsScreen(showBack: false),
@@ -484,6 +489,7 @@ class _RootShellState extends State<RootShell>
               _selectedTab,
               dockHiddenBySection,
               HomeCataloguePrefs.revision,
+              PerformancePrefs.revision,
             ]),
             builder: (context, _) {
               // Slide the dock away only when a Settings section is open AND the
@@ -496,7 +502,7 @@ class _RootShellState extends State<RootShell>
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (modesEnabled && _navPrefs.style == NavBarStyle.dock)
+                  if (modesEnabled && _effectiveNavStyle == NavBarStyle.dock)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: BlocBuilder<ContentModeCubit, ContentMode>(
@@ -567,7 +573,7 @@ class _RootShellState extends State<RootShell>
                             final tabs = _visibleTabs();
                             final effectiveCollapsed =
                                 collapsed && !_keepDockExpanded;
-                            if (_navPrefs.style == NavBarStyle.liquid) {
+                            if (_effectiveNavStyle == NavBarStyle.liquid) {
                               return _LiquidNavDock(
                                 tabs: tabs,
                                 active: _tab,

@@ -16,6 +16,7 @@ import '../../core/platform/apple_tv.dart';
 import '../../core/mihon/mihon_extension_service.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/ui/nav_prefs.dart';
+import '../../core/ui/performance_prefs.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/models/watch_status.dart';
 import '../../core/tracker/tracker_hub.dart';
@@ -149,7 +150,40 @@ class _HomeView extends StatefulWidget {
   State<_HomeView> createState() => _HomeViewState();
 }
 
-class _HomeViewState extends State<_HomeView> {
+class _HomeViewState extends State<_HomeView>
+    with SingleTickerProviderStateMixin {
+  /// How far the page is pulled down past its top, in px (0 at rest). The
+  /// banner grows with it and eases back when the finger lifts.
+  final ValueNotifier<double> _pull = ValueNotifier<double>(0);
+  double _pullFrom = 0;
+  late final AnimationController _pullBack =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 320),
+      )..addListener(() {
+        _pull.value =
+            _pullFrom * (1 - Curves.easeOutCubic.transform(_pullBack.value));
+      });
+  static const double _maxPull = 200;
+
+  bool _onPullNotification(ScrollNotification n) {
+    if (PerformancePrefs.enabled || n.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (n is OverscrollNotification &&
+        n.overscroll < 0 &&
+        n.dragDetails != null) {
+      _pullBack.stop();
+      // Gets heavier the further you pull, like rubber.
+      final grip = 0.55 * (1 - _pull.value / _maxPull);
+      _pull.value = (_pull.value - n.overscroll * grip).clamp(0, _maxPull);
+    } else if (n is ScrollEndNotification && _pull.value > 0) {
+      _pullFrom = _pull.value;
+      _pullBack.forward(from: 0);
+    }
+    return false; // pull-to-refresh above still sees it
+  }
+
   final _repo = sl<CatalogueRepository>();
   final _myList = sl<MyListStore>();
   final _sourceCatalogueController = SourceCatalogueHomeController();
@@ -296,6 +330,8 @@ class _HomeViewState extends State<_HomeView> {
 
   @override
   void dispose() {
+    _pullBack.dispose();
+    _pull.dispose();
     _widgetLinkSub?.cancel();
     _sourceCatalogueModeSubscription?.cancel();
     _sourceCatalogueSelection.removeListener(
@@ -1593,7 +1629,7 @@ class _HomeViewState extends State<_HomeView> {
                           _headerScrollOffset.value = next;
                         }
                       }
-                      return false;
+                      return _onPullNotification(notification);
                     },
                     child: CustomScrollView(
                       slivers: [
@@ -1613,6 +1649,7 @@ class _HomeViewState extends State<_HomeView> {
                               }
 
                               return HomeBannerHeader(
+                                pull: _pull,
                                 bannerStyle: BannerStyle.current,
                                 hasHero: hasHero && !noSourceForMode,
                                 loading:
