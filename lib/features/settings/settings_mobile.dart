@@ -173,6 +173,7 @@ extension _MobileSettings on _SettingsScreenState {
       Future<void>.delayed(const Duration(milliseconds: 300), () {
         if (!mounted || !_searchExiting) return;
         _searchExiting = false;
+        _syncShellBackIntercept();
         _mobileSearchLayout.value++;
       });
     }
@@ -195,17 +196,22 @@ extension _MobileSettings on _SettingsScreenState {
             builder: (context, box) => TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: open ? 1 : 0),
               duration: !MediaQuery.disableAnimationsOf(context)
-                  ? const Duration(milliseconds: 260)
+                  ? Duration(milliseconds: open ? 260 : 180)
                   : Duration.zero,
               curve: Curves.easeOutCubic,
+              // Opening grows out of the button; closing just fades in place,
+              // so nothing is resized or re-blurred while the keyboard hides.
               builder: (context, t, content) => Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: FloatingGlassPill(
-                  width: 44 + (box.maxWidth - 44) * t,
-                  height: 44,
-                  borderRadius: 22,
-                  scrollProgress: 1,
-                  child: content!,
+                child: Opacity(
+                  opacity: open ? 1 : t,
+                  child: FloatingGlassPill(
+                    width: open ? 44 + (box.maxWidth - 44) * t : box.maxWidth,
+                    height: 44,
+                    borderRadius: 22,
+                    scrollProgress: 1,
+                    child: content!,
+                  ),
                 ),
               ),
               child: ClipRect(

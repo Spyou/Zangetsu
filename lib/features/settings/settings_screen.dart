@@ -347,6 +347,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       dockHiddenBySection.value =
           s.openSection != null ||
           _mobileSearching ||
+          // Bring the dock back after the pill has finished shrinking, not
+          // during it — together they make the slide-out stutter.
+          _searchExiting ||
           _mobileSearchFocus.hasFocus;
     }
   }
