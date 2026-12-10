@@ -2038,7 +2038,6 @@ class PhonePlayerActivity : Activity() {
             view.background = disc()
         }
         if (glass) controls.findViewById<View>(R.id.btn_back).background = GlassPillDrawable()
-        controls.findViewById<View>(R.id.watch_expand)?.background = if (glass) GlassPillDrawable() else null
     }
 
     private fun shouldUseGlassHud() = glassStyle && glassHudReady && !watchPage &&
