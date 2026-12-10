@@ -1,3 +1,4 @@
+import 'floating_glass_header.dart';
 import 'package:flutter/material.dart';
 
 import '../app_mode.dart';
@@ -104,41 +105,44 @@ PreferredSizeWidget settingsAppBar(
   VoidCallback? onBack,
 }) {
   final tvBack = showBack && _isTvDevice();
-  return AppBar(
-    // TV settings lists don't clip (the focus outline paints outside a row),
-    // so rows scrolled up would show through a clear bar. Paint it solid.
-    backgroundColor: _isTvDevice() ? AppColors.bg : null,
-    surfaceTintColor: _isTvDevice() ? Colors.transparent : null,
-    titleSpacing: tvBack ? 8 : (showBack ? 4 : 16),
-    automaticallyImplyLeading: showBack && !tvBack && onBack == null,
-    toolbarHeight: tvBack ? 72 : kToolbarHeight,
-    title: tvBack
-        ? Row(
-            children: [
-              TvBackButton(onPressed: onBack),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppText.barTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+  // Phones get the glass header (jelly back + actions); TV keeps the plain bar.
+  return floatingGlassPageAppBar(
+    AppBar(
+      // TV settings lists don't clip (the focus outline paints outside a row),
+      // so rows scrolled up would show through a clear bar. Paint it solid.
+      backgroundColor: _isTvDevice() ? AppColors.bg : null,
+      surfaceTintColor: _isTvDevice() ? Colors.transparent : null,
+      titleSpacing: tvBack ? 8 : (showBack ? 4 : 16),
+      automaticallyImplyLeading: showBack && !tvBack && onBack == null,
+      toolbarHeight: tvBack ? 72 : kToolbarHeight,
+      title: tvBack
+          ? Row(
+              children: [
+                TvBackButton(onPressed: onBack),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppText.barTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
-          )
-        : Text(title, style: AppText.barTitle),
-    actions: actions,
-    leading: showBack && !tvBack && onBack != null
-        ? IconButton(
-            tooltip: 'Back',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
-          )
-        : null,
-    bottom: const PreferredSize(
-      preferredSize: Size.fromHeight(1),
-      child: Divider(height: 1, thickness: 1, color: AppColors.hairline),
+              ],
+            )
+          : Text(title, style: AppText.barTitle),
+      actions: actions,
+      leading: showBack && !tvBack && onBack != null
+          ? IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+            )
+          : null,
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, thickness: 1, color: AppColors.hairline),
+      ),
     ),
   );
 }

@@ -36,27 +36,29 @@ class _AniScreenPhoneViewState extends State<_AniScreenPhoneView> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.aniyomi, style: AppText.barTitle),
-          actions: [
-            IconButton(
-              tooltip: context.l10n.languages,
-              icon: const Icon(Icons.language_rounded),
-              onPressed: () => showSourceLanguageSheet(
-                context,
-                sl<AnimeLangPrefs>(),
-                present: presentLangCodes(
-                  sl<AniyomiManager>().all,
-                  (p) => p is AniyomiProvider ? p.info.lang : '',
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.aniyomi, style: AppText.barTitle),
+            actions: [
+              IconButton(
+                tooltip: context.l10n.languages,
+                icon: const Icon(Icons.language_rounded),
+                onPressed: () => showSourceLanguageSheet(
+                  context,
+                  sl<AnimeLangPrefs>(),
+                  present: presentLangCodes(
+                    sl<AniyomiManager>().all,
+                    (p) => p is AniyomiProvider ? p.info.lang : '',
+                  ),
                 ),
               ),
-            ),
-          ],
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
         floatingActionButton: sourcesFab(
           onPressed: widget.onAddRepo,

@@ -28,13 +28,15 @@ class _CsPhoneViewState extends State<_CsPhoneView> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.cloudStream, style: AppText.barTitle),
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.cloudStream, style: AppText.barTitle),
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
         floatingActionButton: sourcesFab(
           onPressed: () => _showAddCsRepoDialog(context),

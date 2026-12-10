@@ -1,3 +1,4 @@
+import '../../core/ui/floating_glass_header.dart';
 import 'locked_sources_banner.dart';
 import '../../core/profiles/profile_sources.dart';
 import '../../core/ui/global_messenger.dart';
@@ -181,30 +182,32 @@ class _MihonScreenPhoneViewState extends State<_MihonScreenPhoneView> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.mihon, style: AppText.barTitle),
-          actions: [
-            IconButton(
-              tooltip: context.l10n.languages,
-              icon: const Icon(Icons.language_rounded),
-              onPressed: () => showSourceLanguageSheet(
-                context,
-                sl<MangaLangPrefs>(),
-                // Offer what's installed, not just the built-in list —
-                // otherwise a language this screen hides has no row to
-                // turn it back on.
-                present: presentLangCodes(
-                  sl<MihonManager>().all,
-                  (p) => p.info.lang,
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.mihon, style: AppText.barTitle),
+            actions: [
+              IconButton(
+                tooltip: context.l10n.languages,
+                icon: const Icon(Icons.language_rounded),
+                onPressed: () => showSourceLanguageSheet(
+                  context,
+                  sl<MangaLangPrefs>(),
+                  // Offer what's installed, not just the built-in list —
+                  // otherwise a language this screen hides has no row to
+                  // turn it back on.
+                  present: presentLangCodes(
+                    sl<MihonManager>().all,
+                    (p) => p.info.lang,
+                  ),
                 ),
               ),
-            ),
-          ],
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
         floatingActionButton: sourcesFab(
           onPressed: widget.onAddRepo,

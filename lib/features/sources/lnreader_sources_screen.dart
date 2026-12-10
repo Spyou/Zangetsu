@@ -1,3 +1,4 @@
+import '../../core/ui/floating_glass_header.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
@@ -273,23 +274,25 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
       length: 3,
       child: Scaffold(
         backgroundColor: AppColors.bg,
-        appBar: AppBar(
-          title: Text(context.l10n.lnreader, style: AppText.barTitle),
-          actions: [
-            // Only worth showing when the catalog actually spans more than one
-            // language (otherwise there's nothing to filter).
-            if (_state == _LoadState.loaded && _availableLangs.length > 1)
-              IconButton(
-                tooltip: context.l10n.languages,
-                icon: const Icon(Icons.language_rounded),
-                onPressed: _openLanguageSheet,
-              ),
-          ],
-          bottom: sourcesTabBar([
-            context.l10n.installed,
-            context.l10n.repositories,
-            'Updates',
-          ]),
+        appBar: floatingGlassPageAppBar(
+          AppBar(
+            title: Text(context.l10n.lnreader, style: AppText.barTitle),
+            actions: [
+              // Only worth showing when the catalog actually spans more than one
+              // language (otherwise there's nothing to filter).
+              if (_state == _LoadState.loaded && _availableLangs.length > 1)
+                IconButton(
+                  tooltip: context.l10n.languages,
+                  icon: const Icon(Icons.language_rounded),
+                  onPressed: _openLanguageSheet,
+                ),
+            ],
+            bottom: sourcesTabBar([
+              context.l10n.installed,
+              context.l10n.repositories,
+              'Updates',
+            ]),
+          ),
         ),
         floatingActionButton: sourcesFab(
           onPressed: _showAddRepoDialog,

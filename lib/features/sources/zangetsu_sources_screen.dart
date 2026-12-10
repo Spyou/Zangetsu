@@ -1,3 +1,4 @@
+import '../../core/ui/floating_glass_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 

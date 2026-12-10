@@ -530,6 +530,25 @@ class FloatingGlassHeaderBar extends StatelessWidget {
   }
 }
 
+/// Turns a plain [IconButton] into a glass cluster action (same jelly as the
+/// back button); anything else is left as it is.
+Widget floatingGlassAction(Widget action) {
+  if (action is IconButton && action.icon is Icon) {
+    final icon = action.icon as Icon;
+    if (icon.icon != null) {
+      return FloatingGlassClusterAction(
+        key: action.key,
+        icon: icon.icon,
+        tooltip: action.tooltip,
+        onPressed: action.onPressed,
+        iconColor: icon.color ?? action.color,
+        iconSize: icon.size ?? action.iconSize ?? 21,
+      );
+    }
+  }
+  return action;
+}
+
 /// Reuses a screen's toolbar contents in a safe-area glass header. Keeping
 /// the toolbar in Scaffold's app-bar slot reserves space above the body,
 /// including space for an existing tab bar.
@@ -553,23 +572,6 @@ class _FloatingGlassPageAppBar extends StatelessWidget
   @override
   Size get preferredSize =>
       Size.fromHeight(kToolbarHeight + (_bottom?.preferredSize.height ?? 0));
-
-  Widget _glassAction(Widget action) {
-    if (action is IconButton && action.icon is Icon) {
-      final icon = action.icon as Icon;
-      if (icon.icon != null) {
-        return FloatingGlassClusterAction(
-          key: action.key,
-          icon: icon.icon,
-          tooltip: action.tooltip,
-          onPressed: action.onPressed,
-          iconColor: icon.color ?? action.color,
-          iconSize: icon.size ?? action.iconSize ?? 21,
-        );
-      }
-    }
-    return action;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -623,7 +625,7 @@ class _FloatingGlassPageAppBar extends StatelessWidget
             },
             actions: [
               for (final action in toolbar.actions ?? const <Widget>[])
-                _glassAction(action),
+                floatingGlassAction(action),
             ],
           ),
           ?_bottom,

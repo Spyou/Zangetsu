@@ -223,7 +223,12 @@ class _SettingsFloatingControls extends StatelessWidget {
         ),
         if (hasGlassActions)
           FloatingGlassActionGroup(children: glassActions!)
+        else if (hasRawActions && actions!.every((a) => a is IconButton))
+          FloatingGlassActionGroup(
+            children: [for (final a in actions!) floatingGlassAction(a)],
+          )
         else if (hasRawActions)
+          // Text buttons etc. don't fit the fixed-size jelly group.
           FloatingGlassPill(
             height: 48,
             borderRadius: 24,

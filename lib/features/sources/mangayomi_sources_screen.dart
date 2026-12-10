@@ -1,3 +1,4 @@
+import '../../core/ui/floating_glass_header.dart';
 import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
 
@@ -414,9 +415,11 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
             // looks like a load failure.
             ? Scaffold(
                 backgroundColor: AppColors.bg,
-                appBar: AppBar(
-                  backgroundColor: AppColors.bg,
-                  title: Text(source.name, style: AppText.headline),
+                appBar: floatingGlassPageAppBar(
+                  AppBar(
+                    backgroundColor: AppColors.bg,
+                    title: Text(source.name, style: AppText.headline),
+                  ),
                 ),
                 body: EmptyState(
                   icon: Icons.tune,
@@ -479,27 +482,29 @@ class _MangayomiSourcesScreenState extends State<MangayomiSourcesScreen>
     final offeredLangs = _presentLangs();
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: Text('Mangayomi', style: AppText.barTitle),
-        actions: [
-          if (_langPrefs != null)
-            IconButton(
-              tooltip: 'Languages',
-              onPressed: () => _pickLanguages(isTv),
-              icon: const Icon(Icons.language_rounded),
-            ),
-          if (isTv)
-            IconButton(
-              tooltip: 'Add repository',
-              onPressed: _addRepository,
-              icon: const Icon(Icons.add_rounded),
-            ),
-        ],
-        bottom: sourcesTabBar(const [
-          'Installed',
-          'Repositories',
-          'Updates',
-        ], controller: _tabs),
+      appBar: floatingGlassPageAppBar(
+        AppBar(
+          title: Text('Mangayomi', style: AppText.barTitle),
+          actions: [
+            if (_langPrefs != null)
+              IconButton(
+                tooltip: 'Languages',
+                onPressed: () => _pickLanguages(isTv),
+                icon: const Icon(Icons.language_rounded),
+              ),
+            if (isTv)
+              IconButton(
+                tooltip: 'Add repository',
+                onPressed: _addRepository,
+                icon: const Icon(Icons.add_rounded),
+              ),
+          ],
+          bottom: sourcesTabBar(const [
+            'Installed',
+            'Repositories',
+            'Updates',
+          ], controller: _tabs),
+        ),
       ),
       floatingActionButton: isTv
           ? null
