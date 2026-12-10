@@ -1,6 +1,7 @@
 package com.spyou.watch_app
 
 import android.os.SystemClock
+import android.util.Log
 import android.webkit.CookieManager
 import com.spyou.watch_app.mihon.WebViewVisits
 import java.util.concurrent.ConcurrentHashMap
@@ -220,12 +221,15 @@ object NovelHttp {
         resolvedUserAgent()?.let { ua ->
             val sent = headers.entries
                 .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-            if (sent == null || sent.contains("Windows NT")) {
+            if (sent == null) {
                 requestBuilder.header("User-Agent", ua)
             }
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        val built = requestBuilder.build()
+        val sentUa = built.header("User-Agent").orEmpty()
+        val hadClearance = (CookieManager.getInstance().getCookie(url) ?: "").contains("cf_clearance")
+        val res = try { client.newCall(built).execute().use { response ->
             val respBody = response.body?.string() ?: ""
             // A header can legitimately repeat (Set-Cookie); join the way HTTP
             // itself does so nothing is silently dropped.
@@ -238,7 +242,17 @@ object NovelHttp {
                 response.request.url.toString(),
                 respHeaders,
                 looksLikeChallenge(response.code, response.headers),
-            )
+            ).also {
+                Log.i("NovelHttp", "${built.method} ${built.url.host}${built.url.encodedPath} -> ${response.code} " +
+                    "server=${response.headers["server"]} cfMitigated=${response.headers["cf-mitigated"]} " +
+                    "cfClearance=$hadClearance bytes=${respBody.length} ua=${sentUa.take(60)} q=${built.url.encodedQuery} " +
+                    "title=${Regex("<title>([^<]*)").find(respBody)?.groupValues?.get(1)?.take(80)} " +
+                    "list=${respBody.contains("j_category_wrapper")} head=${respBody.take(200).replace(Regex("\\s+"), " ")}")
+            }
+        } } catch (e: Exception) {
+            Log.w("NovelHttp", "${built.method} ${built.url.host}${built.url.encodedPath} FAILED $e")
+            throw e
         }
+        res
     }
 }

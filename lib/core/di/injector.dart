@@ -779,7 +779,21 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
             {
               'url': url,
               'method': method,
-              'headers': mergedHeaders.map((k, v) => MapEntry(k, v.toString())),
+              // Android fills in the device UA itself when none is sent and
+              // leaves a plugin's own UA alone (WebNovel serves an unparseable
+              // layout to a mobile UA). So drop OUR default UA unless the
+              // plugin set one.
+              'headers': ({
+                ...mergedHeaders,
+              }..removeWhere(
+                  (k, _) =>
+                      Platform.isAndroid &&
+                      k == 'User-Agent' &&
+                      !pluginHeaders.keys.any(
+                        (p) => p.toLowerCase() == 'user-agent',
+                      ),
+                ))
+                  .map((k, v) => MapEntry(k, v.toString())),
               'body': init['body'] is String
                   ? init['body'] as String
                   : init['body']?.toString(),
