@@ -79,7 +79,14 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
           ValueListenableBuilder<double>(
             valueListenable: _scrollOffset,
             builder: (context, offset, _) => FloatingGlassHeaderBar(
-              title: context.l10n.sources,
+              titleContent: Text(
+                context.l10n.sources,
+                maxLines: 1,
+                style: AppText.headline.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
               actions: [
                 FloatingGlassClusterAction(
