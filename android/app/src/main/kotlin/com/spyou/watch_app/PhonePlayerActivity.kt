@@ -2357,15 +2357,21 @@ class PhonePlayerActivity : Activity() {
         val insets = windowInsets?.getInsets(
             WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars(),
         ) ?: Insets.NONE
-        val side = maxOf(insets.left, insets.right) + dp(20)
+        // Margins scale with the width: 20 / 24 / 28 at the sides, 16 / 20 / 24
+        // at the top and bottom. The camera gap replaces the side margin when
+        // it is bigger; it is not added to it.
+        val widthDp = resources.configuration.screenWidthDp
+        val base = dp(if (widthDp >= 1440) 28 else if (widthDp >= 1024) 24 else 20)
+        val edge = dp(if (widthDp >= 1440) 24 else if (widthDp >= 1024) 20 else 16)
+        val side = maxOf(insets.left, insets.right, base)
         glassSideInset = side
-        glassBottomInset = insets.bottom + dp(16)
+        glassBottomInset = insets.bottom + edge
         val top = controls.findViewById<View>(R.id.top_bar)
         val bottom = controls.findViewById<View>(R.id.bottom_bar)
         top.layoutParams = (top.layoutParams as FrameLayout.LayoutParams).apply {
             marginStart = side
             marginEnd = side
-            topMargin = insets.top + dp(14)
+            topMargin = insets.top + edge
         }
         bottom.layoutParams = (bottom.layoutParams as FrameLayout.LayoutParams).apply {
             marginStart = side

@@ -115,8 +115,14 @@ class _GlassDockState extends State<_GlassDock>
             final compact = constraints.maxHeight < 280;
             final wide = constraints.maxWidth >= 560;
             final mediaPadding = MediaQuery.paddingOf(context);
-            final side = math.max(mediaPadding.left, mediaPadding.right) +
-                (wide ? 20.0 : 12.0);
+            // Margins scale with the width: 20 / 24 / 28 at the sides, and
+            // 16 / 20 / 24 at the top and bottom. The camera gap replaces the
+            // side margin when it is bigger; it is not added to it.
+            final w = constraints.maxWidth;
+            final base = w >= 1440 ? 28.0 : (w >= 1024 ? 24.0 : 20.0);
+            final edge = w >= 1440 ? 24.0 : (w >= 1024 ? 20.0 : 16.0);
+            final side =
+                math.max(math.max(mediaPadding.left, mediaPadding.right), base);
             final active = controller.state.active;
             final live = prefs.playerGlassBlur != PlaybackPrefs.playerGlassOff &&
                 device.data == true &&
@@ -175,7 +181,7 @@ class _GlassDockState extends State<_GlassDock>
                   right: false,
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      side, wide ? 14 : 10, side, wide ? 16 : 10,
+                      side, edge, side, edge,
                     ),
                     child: Stack(children: [
                       Align(
