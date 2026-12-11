@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:spyou_mpv/spyou_mpv.dart' as spyou;
 
+import '../../../core/playback/mpv_renderer.dart';
 import 'z_player.dart';
 
 /// [ZPlayer] on top of the spyou_mpv plugin.
@@ -68,9 +69,10 @@ class SpyouZPlayer implements ZPlayer {
     required bool libass,
     required bool audioOnly,
   }) async {
+    final vo = audioOnly ? 'null' : await mpvRenderer();
     final p = await spyou.MpvPlayer.create(
       options: {
-        'vo': audioOnly ? 'null' : 'gpu-next',
+        'vo': vo,
         'hwdec': 'auto',
         // Same split as before: with styled subtitles mpv draws them, otherwise
         // the app draws plain text itself and mpv must stay quiet.
