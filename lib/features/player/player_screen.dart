@@ -911,7 +911,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   AmbientEdgeColors? _lastAmbientColors;
 
   bool get _isLandscapeAmbientActive => shouldShowLandscapeAmbient(
-    ambientEnabled: sl<PlaybackPrefs>().ambientPlayer,
+    ambientEnabled: sl<PlaybackPrefs>().ambientLandscape,
     isTv: sl<AppMode>().isTv,
     isWatchPage: _presentation == PlayerPresentation.watchPage,
     portraitMode: _portraitMode,
@@ -924,11 +924,11 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   bool get _shouldSampleAmbient =>
       _ready &&
-      sl<PlaybackPrefs>().ambientPlayer &&
       _appResumed &&
       !_inPip &&
       !_docked &&
-      (_presentation == PlayerPresentation.watchPage ||
+      ((_presentation == PlayerPresentation.watchPage &&
+              sl<PlaybackPrefs>().ambientPlayer) ||
           _isLandscapeAmbientActive);
 
   Duration get _desiredAmbientInterval => _isLandscapeAmbientActive
@@ -3731,7 +3731,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       onMinimize: _minimizeAction,
       onPip: _pipSupported ? _enterPip : null,
       onSwitchPlayer: _canSwitchToNative ? _switchToNativePlayer : null,
-      ambientActive: sl<PlaybackPrefs>().ambientPlayer,
+      ambientActive:
+          sl<PlaybackPrefs>().ambientPlayer ||
+          sl<PlaybackPrefs>().ambientLandscape,
       onAmbientToggle: _toggleAmbientPlayer,
     );
   }
@@ -3739,8 +3741,35 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Flips the "Ambient player screen" setting from the player's own More
   /// sheet — same pref both engines read, so Settings stays in sync too.
   Future<void> _toggleAmbientPlayer() async {
-    final next = !sl<PlaybackPrefs>().ambientPlayer;
-    await sl<PlaybackPrefs>().setAmbientPlayer(next);
+    final prefs = sl<PlaybackPrefs>();
+    final current =
+        (prefs.ambientPlayer ? 1 : 0) + (prefs.ambientLandscape ? 2 : 0);
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Ambient glow'),
+        children: [
+          for (final (value, label) in const [
+            (0, 'Off'),
+            (1, 'Portrait'),
+            (2, 'Landscape'),
+            (3, 'Portrait and landscape'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, value),
+              child: Row(
+                children: [
+                  Expanded(child: Text(label)),
+                  if (value == current) const Icon(Icons.check_rounded),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await prefs.setAmbientPlayer(picked & 1 != 0);
+    await prefs.setAmbientLandscape(picked & 2 != 0);
     _syncAmbientSampler();
     if (mounted) setState(() {});
   }
@@ -5383,7 +5412,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                           enhanceActive:
                               sl<PlaybackPrefs>().videoShaderStyle != 'off',
                           onColorProfile: _openColorProfileSheet,
-                          ambientActive: sl<PlaybackPrefs>().ambientPlayer,
+                          ambientActive:
+                              sl<PlaybackPrefs>().ambientPlayer ||
+                              sl<PlaybackPrefs>().ambientLandscape,
                           onAmbientToggle: _toggleAmbientPlayer,
                         ),
                       ),

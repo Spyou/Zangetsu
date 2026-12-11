@@ -69,8 +69,8 @@ void main() {
       expect(eval(fit: BoxFit.fill), isFalse);
     });
 
-    test('uses 900ms sampling cadence, 480/750ms crossfade, and #000000 base tokens', () {
-      expect(kLandscapeAmbientInterval, const Duration(milliseconds: 900));
+    test('uses 3s sampling cadence, 480/750ms crossfade, and #000000 base tokens', () {
+      expect(kLandscapeAmbientInterval, const Duration(seconds: 3));
       expect(kLandscapeAmbientFadeDuration, const Duration(milliseconds: 750));
       expect(
         kLandscapeAmbientSceneCutFadeDuration,

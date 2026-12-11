@@ -549,6 +549,7 @@ class PhonePlayerActivity : Activity() {
     private var refreshedForbiddenLinks = false
     private var autoplayNext = true
     private var ambientEnabled = true
+    private var ambientLandscape = false
     private var seekMs = 10_000L
     private var megaSkipEnabled = true
     private var megaSkipSeconds = 85
@@ -797,6 +798,7 @@ class PhonePlayerActivity : Activity() {
         )
         styleNextUpCard()
         ambientEnabled = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED, true)
+        ambientLandscape = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AMBIENT_LANDSCAPE, false)
         val seekbarStyleExtra = intent.getStringExtra(PhonePlayerIntent.EXTRA_SEEKBAR_STYLE)
         wavySeekbar = seekbarStyleExtra == "wavy"
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
@@ -2372,7 +2374,7 @@ class PhonePlayerActivity : Activity() {
             R.string.phone_player_title_quality to { showQualityMenu() },
             R.string.phone_player_menu_display to { showDisplayMenu() },
             R.string.phone_player_menu_decoder to { showDecoderMenu() },
-            (if (ambientEnabled) R.string.phone_player_menu_ambient_on
+            (if (ambientEnabled || ambientLandscape) R.string.phone_player_menu_ambient_on
                 else R.string.phone_player_menu_ambient_off) to { toggleAmbient() },
         )
         PhonePlayerSheet(this)
@@ -2549,7 +2551,7 @@ class PhonePlayerActivity : Activity() {
 
     internal fun isLandscapeAmbientActive(): Boolean =
         shouldRunLandscapeAmbient(
-            ambientEnabled = ambientEnabled,
+            ambientEnabled = ambientLandscape,
             isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
             watchPage = watchPage,
             inPip = isInPictureInPictureMode || inPipMode,
@@ -2572,7 +2574,7 @@ class PhonePlayerActivity : Activity() {
             // Reattach the glow if a previous layout pass flattened it to black;
             // a fresh page starts unfaded. Off (ambientEnabled == false) stays
             // plain black and never (re)starts sampling.
-            val ambient = if (ambientEnabled) ambientLayer else null
+            val ambient = if (ambientEnabled || isLandscapeAmbientActive()) ambientLayer else null
             if (ambient != null) {
                 ambientDrawable?.alpha = 255
                 ambientInfoDrawable?.alpha = 255
@@ -4073,10 +4075,21 @@ class PhonePlayerActivity : Activity() {
      * [updateOrientationLayout] already knows how to apply/clear the glow and
      * start/stop sampling, so re-running it is the whole live-apply step. */
     private fun toggleAmbient() {
-        ambientEnabled = !ambientEnabled
-        updateOrientationLayout()
-        bumpControls()
-        PhonePlayerBridge.channel?.invokeMethod("setAmbientPlayer", mapOf("value" to ambientEnabled))
+        val items = arrayOf("Off", "Portrait", "Landscape", "Portrait and landscape")
+        val current = (if (ambientEnabled) 1 else 0) + (if (ambientLandscape) 2 else 0)
+        android.app.AlertDialog.Builder(this, R.style.PhonePlayerDialog)
+            .setTitle("Ambient glow")
+            .setSingleChoiceItems(items, current) { d, which ->
+                ambientEnabled = which and 1 != 0
+                ambientLandscape = which and 2 != 0
+                updateOrientationLayout()
+                bumpControls()
+                val ch = PhonePlayerBridge.channel
+                ch?.invokeMethod("setAmbientPlayer", mapOf("value" to ambientEnabled))
+                ch?.invokeMethod("setAmbientLandscape", mapOf("value" to ambientLandscape))
+                d.dismiss()
+            }
+            .showForPlayer()
     }
 
     private fun cycleDisplayMode() {
@@ -4239,7 +4252,7 @@ class PhonePlayerActivity : Activity() {
             add(R.string.phone_player_menu_decoder, R.drawable.phone_player_display) { showDecoderMenu() }
         }
         add(R.string.phone_player_menu_switch_player, R.drawable.phone_player_sources) { requestManualSwitch() }
-        val ambientLabel = if (ambientEnabled) R.string.phone_player_menu_ambient_on
+        val ambientLabel = if (ambientEnabled || ambientLandscape) R.string.phone_player_menu_ambient_on
             else R.string.phone_player_menu_ambient_off
         add(ambientLabel, R.drawable.phone_player_display) { toggleAmbient() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

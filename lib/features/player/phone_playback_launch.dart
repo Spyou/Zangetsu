@@ -314,6 +314,7 @@ Map<String, dynamic> phonePlayerArgs({
   bool stremioSubtitles = false,
   bool autoPlayerFallback = false,
   bool ambientPlayer = true,
+  bool ambientLandscape = false,
   String seekbarStyle = PlaybackPrefs.seekbarStyleNormal,
   String playerUiStyle = PlaybackPrefs.playerUiClassic,
   String playerGlassBlur = PlaybackPrefs.playerGlassAuto,
@@ -357,6 +358,7 @@ Map<String, dynamic> phonePlayerArgs({
     if (stremioSubtitles) 'stremioSubtitles': true,
     if (autoPlayerFallback) 'autoPlayerFallback': true,
     'ambientPlayer': ambientPlayer,
+    'ambientLandscape': ambientLandscape,
     'seekbarStyle': PlaybackPrefs.normalizeSeekbarStyle(seekbarStyle),
     // No url: the Activity opens on its loading screen and asks Dart for the
     // episode over the channel, so the user never waits on a blank route.
@@ -868,6 +870,7 @@ class PhoneNativePlayer {
           onEngineFallback != null &&
           prefs.autoPlayerFallback,
       ambientPlayer: prefs.ambientPlayer,
+      ambientLandscape: prefs.ambientLandscape,
       seekbarStyle: prefs.seekbarStyle,
       playerUiStyle: prefs.playerUiStyle,
       playerGlassBlur: prefs.playerGlassBlur,
@@ -2029,6 +2032,13 @@ class PhoneNativePlayer {
           payload['positionMs'] =
               (args?['positionMs'] as num?)?.toInt() ?? payload['positionMs'];
           return payload;
+        }
+      case 'setAmbientLandscape':
+        {
+          final value = _callArgs(call)?['value'] as bool?;
+          if (value == null) return null;
+          await sl<PlaybackPrefs>().setAmbientLandscape(value);
+          return null;
         }
       case 'setAutoplayNext':
         {

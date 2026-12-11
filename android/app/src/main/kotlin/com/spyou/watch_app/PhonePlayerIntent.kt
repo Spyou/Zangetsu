@@ -81,6 +81,7 @@ object PhonePlayerIntent {
     const val EXTRA_SESSION = "sessionId" // Dart session; guards late updates
     const val EXTRA_AUTO_ENGINE_FALLBACK = "autoPlayerFallback"
     const val EXTRA_AMBIENT_ENABLED = "ambientPlayer"
+    const val EXTRA_AMBIENT_LANDSCAPE = "ambientLandscape"
     const val EXTRA_SEEKBAR_STYLE = "seekbarStyle"
 
     const val EXTRA_PLAYER_UI_STYLE = "playerUiStyle"

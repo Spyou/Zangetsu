@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 
 import 'watch_page_info.dart';
 
-/// Sampling cadence for landscape ambient mode (~900ms, auto-backing off on slow devices).
-const Duration kLandscapeAmbientInterval = Duration(milliseconds: 900);
+/// Sampling cadence for landscape ambient mode (auto-backing off on slow
+/// devices). Each sample is a full mpv screenshot, so this is kept slow: a
+/// background glow doesn't need more, and 900ms made video hitch.
+const Duration kLandscapeAmbientInterval = Duration(seconds: 3);
 
 /// Deep pure-black base color behind the soft wave-like radial glows.
 const Color kLandscapeAmbientBaseColor = Color(0xFF000000);

@@ -860,6 +860,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             'playerControls',
             'portraitVideoEdgeToEdge',
             'ambientPlayer',
+            'ambientLandscape',
             'orientationLock',
           ],
           id: 'display',
@@ -1443,6 +1444,22 @@ _toggleRow(
                   if (mounted) setState(() {});
                 },
               ),
+              ),
+            ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'ambientLandscape',
+              child: _lockedByPerformance(
+                _toggleRow(
+                  icon: Icons.gradient_outlined,
+                  title: 'Ambient in landscape',
+                  subtitle: 'Soft glow around the video in fullscreen',
+                  value: _prefs.ambientLandscape,
+                  onChanged: (v) async {
+                    await _prefs.setAmbientLandscape(v);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (!sl<AppMode>().isTv)

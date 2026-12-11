@@ -291,6 +291,8 @@ object PhonePlayerBridge {
                 call.argument<Boolean>("autoPlayerFallback") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED,
                 call.argument<Boolean>("ambientPlayer") ?: true)
+            i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_LANDSCAPE,
+                call.argument<Boolean>("ambientLandscape") ?: false)
             call.argument<Map<String, Any?>>("controlLayout")?.let {
                 i.putExtra(PhonePlayerIntent.EXTRA_CONTROLS, org.json.JSONObject(it).toString())
             }
