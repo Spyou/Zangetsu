@@ -19,6 +19,9 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Same colour as the launch window and the light theme. The default
+             here is the system dark grey (#303030), which flashed for a few
+             frames when the theme swapped. -->
+        <item name="android:windowBackground">@color/launch_bg</item>
     </style>
 </resources>
