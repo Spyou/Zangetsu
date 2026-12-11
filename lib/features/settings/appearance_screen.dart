@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import '../../core/ui/glass_prefs.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -625,6 +626,30 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 ),
                 onTap: _pickAnimStyle,
               ),
+            // Top bars and buttons only; the navbar has its own style setting.
+            if (mobile) ...[
+              _switchTile(
+                icon: Icons.blur_on_rounded,
+                searchId: 'glassBars',
+                title: 'Liquid glass',
+                subtitle: 'Off shows see-through bars and buttons, no blur',
+                value: GlassPrefs.glass,
+                onChanged: GlassPrefs.setGlass,
+              ),
+              SettingsTile(
+                icon: Icons.vertical_align_top_rounded,
+                searchId: 'floatingBar',
+                title: 'App bar',
+                subtitle: _barModeBlurb(GlassPrefs.barMode),
+                trailing: Text(
+                  _barModeName(GlassPrefs.barMode),
+                  style: AppText.caption.copyWith(
+                    color: SettingsPresentation.subtitleColor(context),
+                  ),
+                ),
+                onTap: _pickBarMode,
+              ),
+            ],
           ],
         ),
         // ── Behaviour ─────────────────────────────────────────────────────
@@ -836,6 +861,37 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       );
   String _animStyleName(BuildContext context) => _animStyle(context).$2;
   String _animStyleBlurb(BuildContext context) => _animStyle(context).$3;
+
+  static String _barModeName(BarMode m) => switch (m) {
+    BarMode.floating => 'Floating',
+    BarMode.pinned => 'Pinned',
+    BarMode.sticky => 'Sticky',
+  };
+
+  static String _barModeBlurb(BarMode m) => switch (m) {
+    BarMode.floating => 'Hides as you scroll down, returns as you scroll up',
+    BarMode.pinned => 'Always stays at the top',
+    BarMode.sticky => 'Scrolls away, comes back only at the very top',
+  };
+
+  Future<void> _pickBarMode() async {
+    final picked = await showSettingsOptionSheet<BarMode>(
+      context,
+      title: 'App bar',
+      options: [
+        for (final m in BarMode.values)
+          SettingsSheetOption(
+            value: m,
+            title: _barModeName(m),
+            subtitle: _barModeBlurb(m),
+          ),
+      ],
+      current: GlassPrefs.barMode,
+    );
+    if (picked == null) return;
+    await GlassPrefs.setBarMode(picked);
+    if (mounted) setState(() {});
+  }
 
   /// Style picker. Was three rows always on the page; a sheet keeps the screen
   /// short and matches how the other settings pickers behave.

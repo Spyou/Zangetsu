@@ -8,6 +8,7 @@ import '../di/injector.dart';
 import '../theme/app_text.dart';
 import '../theme/theme_controller.dart';
 import 'liquid_nav_glass.dart';
+import 'glass_prefs.dart';
 import 'nav_prefs.dart';
 import 'performance_prefs.dart';
 import 'settings_widgets.dart';
@@ -77,6 +78,7 @@ Listenable _glassListenable() {
     ?navPrefs,
     ThemeController.revision,
     PerformancePrefs.revision,
+    GlassPrefs.revision,
   ]);
 }
 
@@ -174,14 +176,22 @@ Widget _flatSurface(
   EdgeInsetsGeometry padding = EdgeInsets.zero,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  // Glass off (and not in Performance mode): the old see-through look, a 50%
+  // tint with a hairline and no blur. Performance mode stays opaque.
+  final seeThrough = !GlassPrefs.glass && !PerformancePrefs.enabled;
+  final isLight = Theme.of(context).brightness == Brightness.light;
   return Container(
     width: width,
     height: height,
     padding: padding,
     decoration: BoxDecoration(
-      color: scheme.surfaceContainerHigh,
+      color: seeThrough
+          ? (isLight ? Colors.white : Colors.black).withValues(alpha: 0.5)
+          : scheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+      border: Border.all(
+        color: scheme.onSurface.withValues(alpha: seeThrough ? 0.16 : 0.08),
+      ),
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );
@@ -223,7 +233,7 @@ class FloatingGlassCircleButton extends StatelessWidget {
       final fg = iconColor ?? style.foreground;
       final effectiveFg = onPressed == null ? fg.withValues(alpha: 0.42) : fg;
       final content = child ?? Icon(icon, size: iconSize, color: effectiveFg);
-      if (PerformancePrefs.enabled) {
+      if (PerformancePrefs.enabled || !GlassPrefs.glass) {
         Widget flat = _flatSurface(
           context,
           width: size,
@@ -358,7 +368,7 @@ class FloatingGlassActionGroup extends StatelessWidget {
           context,
           scrollProgress: scrollProgress,
         );
-        if (PerformancePrefs.enabled) {
+        if (PerformancePrefs.enabled || !GlassPrefs.glass) {
           return _GlassClusterScope(
             scrollProgress: scrollProgress,
             child: _flatSurface(
@@ -421,7 +431,7 @@ class FloatingGlassPill extends StatelessWidget {
         scrollProgress: scrollProgress,
       );
       final radius = borderRadius ?? ((height ?? 44) / 2);
-      if (PerformancePrefs.enabled) {
+      if (PerformancePrefs.enabled || !GlassPrefs.glass) {
         return _flatSurface(
           context,
           width: width,
@@ -643,6 +653,16 @@ class FloatingGlassScrollHide {
 
   void onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return;
+    final mode = GlassPrefs.barMode;
+    if (mode == BarMode.pinned) {
+      hidden.value = false;
+      return;
+    }
+    if (mode == BarMode.sticky) {
+      // Gone as soon as you leave the top, back only when you return to it.
+      hidden.value = n.metrics.pixels > _topZone;
+      return;
+    }
     final pixels = n.metrics.pixels;
     if (pixels <= _topZone) {
       hidden.value = false;

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:watch_app/core/theme/app_colors.dart';
 import 'package:watch_app/core/ui/floating_glass_header.dart';
+import 'package:watch_app/core/ui/glass_prefs.dart';
 import 'package:watch_app/core/ui/settings_widgets.dart';
 
 void main() {
@@ -323,6 +324,9 @@ void main() {
       const customAccent = Color(0xFF38BDF8);
       AppColors.accent = customAccent;
       addTearDown(() => AppColors.accent = oldAccent);
+      // Liquid glass is off by default; this test is about the glass look.
+      GlassPrefs.glass = true;
+      addTearDown(() => GlassPrefs.glass = false);
 
       final scrollProgress = ValueNotifier<double>(0.0);
       addTearDown(scrollProgress.dispose);

@@ -21,6 +21,7 @@ import 'core/app_config.dart';
 import 'core/app_mode.dart';
 import 'core/boot_network.dart';
 import 'core/di/injector.dart';
+import 'core/ui/glass_prefs.dart';
 import 'core/ui/performance_prefs.dart';
 import 'core/ui/splash_style.dart';
 import 'core/hive/safe_box.dart';
@@ -664,6 +665,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     // change has to rebuild MaterialApp — same as an accent change.
     AppFontPrefs.revision.addListener(_onThemeChanged);
     PerformancePrefs.revision.addListener(_onThemeChanged);
+    GlassPrefs.revision.addListener(_onThemeChanged);
     LocaleController.revision.addListener(_onLocaleChanged);
     ZModePrefs.revision.addListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.addListener(_onMetadataProviderChanged);
@@ -678,6 +680,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
     ThemeController.revision.removeListener(_onThemeChanged);
     AppFontPrefs.revision.removeListener(_onThemeChanged);
     PerformancePrefs.revision.removeListener(_onThemeChanged);
+    GlassPrefs.revision.removeListener(_onThemeChanged);
     LocaleController.revision.removeListener(_onLocaleChanged);
     ZModePrefs.revision.removeListener(_onStreamKindChanged);
     MetadataProviderPrefs.revision.removeListener(_onMetadataProviderChanged);
