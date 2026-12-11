@@ -211,7 +211,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         var current: java.lang.ref.WeakReference<android.app.Activity>? = null
     }
 
+    private val campaignDisplay = FirebaseCampaignDisplay(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        campaignDisplay.attach()
         // FlutterActivity did this for us, before its own super.onCreate: swap the
         // splash LaunchTheme for NormalTheme once the process is up, so the window
         // background behind Flutter is the flat app colour rather than the splash
@@ -312,6 +315,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     }
 
     override fun onPause() {
+        campaignDisplay.setHomeVisible(false)
         // Stop sending remote input (held keys, volume) once the screen goes away.
         RemoteCompanionBridge.shared?.releaseControl()
         playerOrientationObserver?.disable()
@@ -472,6 +476,15 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // does it too.
         if (configuredEngine === flutterEngine) return
         configuredEngine = flutterEngine
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zangetsu/firebase_campaigns")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setHomeVisible") {
+                    result.notImplemented()
+                } else {
+                    campaignDisplay.setHomeVisible(call.arguments == true)
+                    result.success(null)
+                }
+            }
         // "zangetsu/companion": Dart <-> native for the phone remote. On the TV,
         // CompanionReceiver uses it to ask Dart for catalogue actions, and Dart
         // reports catalogue `playbackError`s here; every other call goes to the
@@ -2174,6 +2187,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     }
 
     override fun onDestroy() {
+        campaignDisplay.close()
         companionRemote.detach(this)
         // Only the activity that owns the receiver tears it down (a recreated
         // activity may already have taken over).

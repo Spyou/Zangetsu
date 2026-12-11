@@ -285,6 +285,13 @@ val patchNextlib = tasks.register("patchNextlibLibNames") {
 // Bundles the CloudStream runtime so .cs3 plugins can be DexClassLoaded against
 // it. GPL-3.0 — see docs/cloudstream-integration-spec.md §7.
 dependencies {
+    implementation("com.google.firebase:firebase-inappmessaging-display:22.0.3")
+    constraints {
+        implementation("com.google.firebase:protolite-well-known-types:19.0.0") {
+            because("18.0.1 duplicates DescriptorProtos from CloudStream's protobuf-javalite")
+        }
+    }
+
     // Phone remote QR pairing scanner (Apache-2.0, see NOTICE.md).
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")

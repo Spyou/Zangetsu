@@ -16,16 +16,21 @@ import java.net.URL
 internal fun ImageView.loadPlaybackArtwork(
     url: String?,
     headers: Map<String, String> = emptyMap(),
+    onFailed: () -> Unit = {},
     onLoaded: () -> Unit = {},
 ) {
     if (url.isNullOrBlank()) return
     tag = url
     Thread {
-        val bitmap = readPlaybackArtwork(url, headers) ?: return@Thread
+        val bitmap = readPlaybackArtwork(url, headers)
         post {
             if (isAttachedToWindow && tag == url) {
-                setImageBitmap(bitmap)
-                onLoaded()
+                if (bitmap == null) {
+                    onFailed()
+                } else {
+                    setImageBitmap(bitmap)
+                    onLoaded()
+                }
             }
         }
     }.start()

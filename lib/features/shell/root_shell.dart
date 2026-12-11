@@ -21,6 +21,7 @@ import '../../core/profiles/viewer_profile_avatar.dart';
 import '../../core/profiles/profile_shell_scope.dart';
 import '../../core/profiles/profile_lock_store.dart';
 import '../../core/reading/read_history.dart';
+import '../../core/notify/home_in_app_messaging.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
@@ -387,8 +388,10 @@ class _RootShellState extends State<RootShell>
           child: !_visitedTabs.contains(t)
               ? const SizedBox.shrink()
               : switch (t) {
-                  DockTab.home =>
-                    deferInactiveTabs ? _deferredHomePage : _homePage,
+                  DockTab.home => HomeInAppMessaging(
+                    selected: _tab == DockTab.home,
+                    child: deferInactiveTabs ? _deferredHomePage : _homePage,
+                  ),
                   DockTab.search => _searchPage,
                   DockTab.myList => const MyListScreen(),
                   DockTab.profile => const SettingsScreen(showBackButton: false),
