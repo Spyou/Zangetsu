@@ -146,6 +146,16 @@ Widget _buildUnderTest({
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
+class _CountdownPlaybackPrefs extends PlaybackPrefs {
+  @override
+  int nextEpisodeCountdownSeconds = 30;
+
+  @override
+  Future<void> setNextEpisodeCountdownSeconds(int value) async {
+    nextEpisodeCountdownSeconds = value;
+  }
+}
+
 void main() {
   late ActiveSourceCubit activeCubit;
   late Directory hiveDir;
@@ -223,6 +233,50 @@ void main() {
     // Leaf tiles live inside sections, not on the root.
     expect(find.text('Providers'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
+  });
+
+  testWidgets('TV countdown picker saves a value and allows D-pad navigation', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = _CountdownPlaybackPrefs();
+    GetIt.instance.pushNewScope(
+      init: (scope) => scope.registerSingleton<PlaybackPrefs>(prefs),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const PlaybackSettingsScreen(loadCacheInfo: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final countdown = find.text('Next Episode countdown');
+    await tester.scrollUntilVisible(countdown, 250);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(countdown)).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(prefs.nextEpisodeCountdownSeconds, 29);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      focused.findAncestorWidgetOfExactType<TvListFocusable>()?.semanticLabel,
+      contains('filler'),
+    );
   });
 
   testWidgets('TV SettingsScreen History category is D-pad reachable', (
