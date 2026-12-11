@@ -810,6 +810,8 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         'portrait video full width mini player',
       ),
       ('ambientPlayer', l.ambientPlayer, 'glow portrait'),
+      ('ambientLandscape', 'Ambient in landscape', 'glow fullscreen'),
+      ('defaultAspect', 'Default aspect ratio', 'fit zoom stretch fill video size'),
       ('orientationLock', l.orientationLock, 'rotate portrait landscape'),
     ],
     'display',

@@ -778,6 +778,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void initState() {
     super.initState();
+    _fitIndex = switch (sl<PlaybackPrefs>().defaultAspect) {
+      'zoom' => 1, // BoxFit.cover
+      'stretch' => 2, // BoxFit.fill
+      _ => 0,
+    };
     _appResumed =
         (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
         AppLifecycleState.resumed;

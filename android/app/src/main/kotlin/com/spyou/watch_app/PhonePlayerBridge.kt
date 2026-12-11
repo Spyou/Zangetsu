@@ -293,6 +293,8 @@ object PhonePlayerBridge {
                 call.argument<Boolean>("ambientPlayer") ?: true)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_LANDSCAPE,
                 call.argument<Boolean>("ambientLandscape") ?: false)
+            i.putExtra(PhonePlayerIntent.EXTRA_DEFAULT_ASPECT,
+                call.argument<String>("defaultAspect") ?: "fit")
             call.argument<Map<String, Any?>>("controlLayout")?.let {
                 i.putExtra(PhonePlayerIntent.EXTRA_CONTROLS, org.json.JSONObject(it).toString())
             }
