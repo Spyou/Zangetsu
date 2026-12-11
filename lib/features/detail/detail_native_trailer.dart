@@ -123,6 +123,7 @@ class _NativeHeroTrailerState extends State<_NativeHeroTrailer>
     final hdUrl = sl<PlaybackPrefs>().trailerHd
         ? (await svc.streamUrlHd(widget.videoId))?.video
         : null;
+    if (!mounted) return;
     final url = hdUrl ?? await svc.streamUrl(widget.videoId, low: true);
     if (!mounted) return;
     if (url == null || url.isEmpty) {

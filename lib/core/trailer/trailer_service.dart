@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:dio/dio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
@@ -65,6 +67,16 @@ class TrailerService {
   /// them fresh each time you want to play (the hero / fullscreen do exactly
   /// that), never persist them.
   Future<String?> streamUrl(String youtubeId, {bool low = false}) async {
+    // Parsing the watch page is synchronous. Only send IDs and URLs across
+    // the isolate boundary so the HTTP client stays in the worker.
+    try {
+      return await Isolate.run(() => _resolveMuxed(youtubeId, low));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> _resolveMuxed(String youtubeId, bool low) async {
     final yt = YoutubeExplode();
     try {
       final manifest = await yt.videos.streamsClient.getManifest(youtubeId);
@@ -76,8 +88,6 @@ class TrailerService {
           ? muxed.sortByVideoQuality().last
           : muxed.withHighestBitrate();
       return pick.url.toString();
-    } catch (_) {
-      return null;
     } finally {
       yt.close();
     }
@@ -91,6 +101,16 @@ class TrailerService {
   /// back to [streamUrl] (the light muxed 360p). Same short-lived-URL rule:
   /// resolve fresh, never persist.
   Future<({String video, String audio})?> streamUrlHd(String youtubeId) async {
+    try {
+      return await Isolate.run(() => _resolveHd(youtubeId));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<({String video, String audio})?> _resolveHd(
+    String youtubeId,
+  ) async {
     final yt = YoutubeExplode();
     try {
       final manifest = await yt.videos.streamsClient.getManifest(youtubeId);
@@ -102,13 +122,12 @@ class TrailerService {
       videoOnly.sort(
         (a, b) => b.videoResolution.height.compareTo(a.videoResolution.height),
       );
-      final atMost1080 =
-          videoOnly.where((s) => s.videoResolution.height <= 1080);
+      final atMost1080 = videoOnly.where(
+        (s) => s.videoResolution.height <= 1080,
+      );
       final video = atMost1080.isNotEmpty ? atMost1080.first : videoOnly.last;
       final audio = audioOnly.withHighestBitrate();
       return (video: video.url.toString(), audio: audio.url.toString());
-    } catch (_) {
-      return null;
     } finally {
       yt.close();
     }

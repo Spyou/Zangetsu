@@ -183,8 +183,12 @@ class _StubSourceRepository implements SourceRepository {
     return await searchGates?[sourceId]?.future ?? const [];
   }
 
+  final prefetched = <String>[];
+
   @override
-  void prefetch(String url, {String? sourceId}) {}
+  void prefetch(String url, {String? sourceId}) {
+    prefetched.add(url);
+  }
 
   @override
   String get sourceId => 'test';
@@ -535,6 +539,34 @@ void main() {
     }
     await tester.pump(); // let the cubit's load() resolve
     await tester.pump(); // MatchLine's own build-time resolve, if any
+  }
+
+  for (final leave in [false, true]) {
+    testWidgets(
+      leave
+          ? 'Back cancels pending episode prefetch during the fade'
+          : 'staying on detail prefetches the episode once',
+      (tester) async {
+        final source = _StubSourceRepository(_plainDetail);
+        await pumpDetail(
+          tester,
+          _plainItem,
+          _plainDetail,
+          source: source,
+          entering: true,
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(source.prefetched, isEmpty);
+        if (leave) {
+          Navigator.of(tester.element(find.byType(DetailScreen))).pop();
+          await tester.pump();
+        }
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(DetailScreen), findsOneWidget);
+        expect(source.prefetched, leave ? isEmpty : equals(['/e1']));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   testWidgets('compact Sub / Dub sits in the phone episode header', (

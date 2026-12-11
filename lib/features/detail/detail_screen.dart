@@ -575,6 +575,7 @@ class _DetailViewState extends State<_DetailView>
 
   bool _showAppBarTitle = false;
   bool _hasEntered = false;
+  bool _closing = false;
   Animation<double>? _routeAnimation;
 
   // The episode url we've already kicked a background source-prefetch for, so we
@@ -592,10 +593,19 @@ class _DetailViewState extends State<_DetailView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final animation = route?.animation;
     if (identical(animation, _routeAnimation)) return;
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
     _routeAnimation = animation;
+    // A committed pop starts the exit fade. A cancelled back gesture or a
+    // player covering this page should keep the detail work alive.
+    route?.popped.then((_) {
+      if (!mounted || _routeAnimation != animation) return;
+      _closing = true;
+      _prefetchTimer?.cancel();
+      _playerWarmupTimer?.cancel();
+    });
     if (animation == null || animation.status == AnimationStatus.completed) {
       _hasEntered = true;
     } else {
@@ -774,7 +784,7 @@ class _DetailViewState extends State<_DetailView>
   /// Repaint the pinned app bar in the new tint: it paints the same wash as the
   /// body, so the bar must follow the extracted colour to stay opaque.
   void _onTintChanged() {
-    if (mounted) setState(() {});
+    if (mounted && !_closing) setState(() {});
   }
 
   /// Any theme change rebuilds: picks up the Title artwork toggle being
@@ -894,7 +904,7 @@ class _DetailViewState extends State<_DetailView>
   /// source is already matched, so opening a detail page never starts an
   /// Auto Resolve sweep across every installed provider.
   void _maybePrefetch(String epUrl, String sourceId) {
-    if (sourceId == stremioSourceId) return;
+    if (_closing || sourceId == stremioSourceId) return;
     if (_prefetchedEpUrl == epUrl) return;
     final zMode = sourceId == ZmodeIds.sourceId;
     if (zMode && _zModeMatchedSource() == null) return;
@@ -2565,6 +2575,7 @@ class _DetailViewState extends State<_DetailView>
           Material(
             type: MaterialType.transparency,
             child: BlocBuilder<DetailCubit, DetailState>(
+              buildWhen: (_, _) => !_closing,
               builder: (context, state) {
                 // Loading and loaded are two different screens; crossfade
                 // between them so the page never blinks from one to the other.
