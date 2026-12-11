@@ -389,13 +389,18 @@ class TvNativePlayer {
         }
         return null;
       case 'trackingTick':
-        // Slow heartbeat from the native player while it plays. Position-only:
-        // no resume/history write, just the live tracker timeline.
+        // Slow heartbeat from the native player while it plays. Saves the
+        // resume position and Continue Watching locally (no forced cloud push),
+        // so an abrupt exit still leaves the title in the row, and feeds the
+        // live tracker timeline.
         final args = (call.arguments as Map).cast<String, dynamic>();
         final index = (args['index'] as num?)?.toInt() ?? -1;
         if (index < 0 || index >= _episodes.length) return null;
         final position = (args['positionMs'] as num?)?.toInt() ?? 0;
         final duration = (args['durationMs'] as num?)?.toInt() ?? 0;
+        if (args['playing'] == true) {
+          _saveLocal(index, position, duration, flush: false);
+        }
         final progressive = _progressiveSources;
         if (progressive != null &&
             duration > 0 &&
@@ -967,14 +972,12 @@ class TvNativePlayer {
   static Map<String, dynamic> _streamPayload(VideoSource src, int positionMs) =>
       {..._srcMap(src), 'positionMs': positionMs};
 
-  static void _saveProgress(
-    int index,
-    int posMs,
-    int durMs, {
-    bool completed = false,
-  }) {
-    if (index < 0 || index >= _episodes.length || durMs <= 0 || posMs <= 0)
+  /// Resume position + Continue Watching, nothing else. The heartbeat calls this
+  /// with [flush] false so a killed app loses seconds, not the whole episode.
+  static void _saveLocal(int index, int posMs, int durMs, {bool flush = true}) {
+    if (index < 0 || index >= _episodes.length || durMs <= 0 || posMs <= 0) {
       return;
+    }
     final ep = _episodes[index];
     _resume?.save(
       _sourceId,
@@ -1000,8 +1003,21 @@ class TvNativePlayer {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
         malId: _malId,
       ),
-      flush: true,
+      flush: flush,
     );
+  }
+
+  static void _saveProgress(
+    int index,
+    int posMs,
+    int durMs, {
+    bool completed = false,
+  }) {
+    if (index < 0 || index >= _episodes.length || durMs <= 0 || posMs <= 0) {
+      return;
+    }
+    final ep = _episodes[index];
+    _saveLocal(index, posMs, durMs);
     _tracker?.maybeScrobble(
       index: index,
       episode: ep,
