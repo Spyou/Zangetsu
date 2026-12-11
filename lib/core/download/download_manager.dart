@@ -865,22 +865,44 @@ class DownloadManager extends ChangeNotifier {
   /// non-Android and on any native failure, so callers fall back to a `.ts`.
   Future<bool> _remuxToMp4(String input, String output) async {
     if (!Platform.isAndroid) return false;
+    // A stream that kept its audio in a separate rendition left it beside the
+    // video (see HlsDownloader); mux it back in so the episode has sound.
+    final audio = '$input$hlsAudioSuffix';
+    final hasAudio = await File(audio).exists();
     try {
-      final ok = await _downloadChannel
-          .invokeMethod<bool>('remuxTsToMp4', {
-            'input': input,
-            'output': output,
-          })
-          // MediaMuxer can sit forever on a stream it cannot parse, and a
-          // native call that never returns is not an error — nothing throws,
-          // the await simply never completes and the download is stuck at
-          // 100% until the app is force-stopped. Falling back to the .ts
-          // costs seeking; hanging costs the download.
-          .timeout(_remuxTimeout, onTimeout: () => false);
-      return ok ?? false;
+      var ok = await _remux(input, output, hasAudio ? audio : null);
+      if (!ok && hasAudio) {
+        // The audio file may be in a form the muxer can't read: a picture
+        // without sound still beats losing the remux.
+        debugPrint('[dl] remux with separate audio failed, retrying without');
+        ok = await _remux(input, output, null);
+      }
+      return ok;
     } catch (_) {
       return false;
+    } finally {
+      if (hasAudio) {
+        try {
+          await File(audio).delete();
+        } catch (_) {}
+      }
     }
+  }
+
+  Future<bool> _remux(String input, String output, String? audio) async {
+    final ok = await _downloadChannel
+        .invokeMethod<bool>('remuxTsToMp4', {
+          'input': input,
+          'output': output,
+          'audio': ?audio,
+        })
+        // MediaMuxer can sit forever on a stream it cannot parse, and a
+        // native call that never returns is not an error — nothing throws,
+        // the await simply never completes and the download is stuck at
+        // 100% until the app is force-stopped. Falling back to the .ts
+        // costs seeking; hanging costs the download.
+        .timeout(_remuxTimeout, onTimeout: () => false);
+    return ok ?? false;
   }
 
   /// Long enough for a slow phone to stream-copy a 1080p episode, short

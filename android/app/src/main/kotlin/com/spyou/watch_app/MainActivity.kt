@@ -702,11 +702,12 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "remuxTsToMp4" -> {
                         val input = call.argument<String>("input")
                         val output = call.argument<String>("output")
+                        val audio = call.argument<String>("audio")?.takeIf { it.isNotEmpty() }
                         if (input.isNullOrEmpty() || output.isNullOrEmpty()) {
                             result.error("BAD_ARGS", "input/output required", null)
                         } else {
                             Thread {
-                                val ok = com.spyou.watch_app.download.TsRemuxer.remux(input, output)
+                                val ok = com.spyou.watch_app.download.TsRemuxer.remux(input, output, audio)
                                 runOnUiThread { result.success(ok) }
                             }.start()
                         }

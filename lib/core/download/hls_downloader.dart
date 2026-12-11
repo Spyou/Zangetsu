@@ -7,6 +7,11 @@ import 'package:pointycastle/export.dart';
 import '../playback/hls.dart';
 import 'webvtt_merge.dart';
 
+/// Added to a download's output path for the separate audio track it saves
+/// beside the video, so the remux can find it again without extra bookkeeping
+/// (including after the app restarts mid-way).
+const String hlsAudioSuffix = '.audio';
+
 /// Downloads an HLS (m3u8) stream to a single local file by fetching every
 /// segment, decrypting AES-128 if needed, and concatenating into one .mp4.
 /// Handles both flavors: plain TS segments (concatenated directly) and fMP4
@@ -54,6 +59,46 @@ class HlsDownloader {
     final mediaUrl = media.$1;
     final playlist = media.$2;
 
+    // 1b. A master can keep its audio in a separate rendition, so the video
+    // segments alone are silent. Fetch that track first (it is small) into a
+    // sidecar the remux muxes back in. A master that doesn't ask for one, and
+    // any audio that is already inside the video, take none of this.
+    final audio = media.$3;
+    final audioPath = '$outputPath$hlsAudioSuffix';
+    var hasAudioFile = false;
+    try {
+      if (await File(audioPath).exists()) await File(audioPath).delete();
+    } catch (_) {}
+    if (audio != null) {
+      final err = await download(
+        url: audio.uri,
+        headers: headers,
+        outputPath: audioPath,
+        preferredQuality: 'best',
+        onProgress: (p) => onProgress(p * _audioShare),
+        canceled: canceled,
+        connections: connections,
+      );
+      if (err == null) {
+        hasAudioFile = true;
+      } else if (canceled()) {
+        return err;
+      } else if (audio.videoOnly) {
+        // The video cannot play without it: fail honestly rather than save a
+        // silent episode.
+        return 'audio track failed ($err)';
+      }
+      // Otherwise it may well be an alternate the video doesn't need: go on.
+    }
+    void report(double p) =>
+        onProgress(hasAudioFile ? _audioShare + p * (1 - _audioShare) : p);
+    Future<void> dropAudio() async {
+      if (!hasAudioFile) return;
+      try {
+        await File(audioPath).delete();
+      } catch (_) {}
+    }
+
     // 2. Parse segments + (optional) AES-128 key reference.
     final pl = _parseMedia(playlist, mediaUrl);
     if (pl.segments.isEmpty) return 'empty playlist (no segments)';
@@ -62,7 +107,10 @@ class HlsDownloader {
     Uint8List? key;
     if (pl.keyUrl != null) {
       key = await _fetchBytes(pl.keyUrl!, headers);
-      if (key == null || key.length != 16) return 'AES key fetch failed';
+      if (key == null || key.length != 16) {
+        await dropAudio();
+        return 'AES key fetch failed';
+      }
     }
 
     // 4. Download segments with bounded parallelism, writing strictly in order.
@@ -121,7 +169,7 @@ class HlsDownloader {
           sink.add(pending.remove(nextWrite)!);
           nextWrite++;
           done++;
-          onProgress(done / total);
+          report(done / total);
         }
       }
     }
@@ -137,6 +185,7 @@ class HlsDownloader {
         try {
           if (await file.exists()) await file.delete();
         } catch (_) {}
+        await dropAudio();
         return 'init segment fetch failed';
       }
       sink.add(init);
@@ -150,6 +199,7 @@ class HlsDownloader {
       try {
         if (await file.exists()) await file.delete();
       } catch (_) {}
+      await dropAudio();
       if (canceled()) return 'canceled';
       return failReason ?? 'incomplete ($nextWrite/$total segments)';
     }
@@ -258,18 +308,26 @@ class HlsDownloader {
     return out;
   }
 
-  Future<(String, String)?> _resolveMediaPlaylist(
+  /// The share of a download's progress bar the audio track takes.
+  static const double _audioShare = 0.08;
+
+  /// (mediaUrl, playlistText, separate audio the master offers for it).
+  Future<(String, String, ({String uri, bool videoOnly})?)?>
+  _resolveMediaPlaylist(
     String url,
     Map<String, String> headers,
     String preferredQuality,
   ) async {
     var current = url;
+    ({String uri, bool videoOnly})? audio;
     for (var depth = 0; depth < 3; depth++) {
       final text = await _fetchText(current, headers);
       if (text == null) return null;
       final variants = parseHlsMaster(text, current);
-      if (variants.isEmpty) return (current, text); // it's a media playlist
-      current = _pickVariant(variants, preferredQuality).url;
+      if (variants.isEmpty) return (current, text, audio); // a media playlist
+      final picked = _pickVariant(variants, preferredQuality).url;
+      audio = hlsAudioForVariant(text, current, picked);
+      current = picked;
     }
     return null;
   }
