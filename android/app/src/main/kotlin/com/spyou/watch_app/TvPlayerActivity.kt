@@ -848,6 +848,7 @@ class TvPlayerActivity : Activity() {
     // counter, sampled once a second (same approach as the phone player).
     private var lastRxBytes = -1L
     private var lastRxAt = 0L
+    private var speedSeenAt = 0L
     private val speedTick = object : Runnable {
         override fun run() {
             val view = startupArtwork.findViewById<TextView>(R.id.loading_speed)
@@ -860,15 +861,18 @@ class TvPlayerActivity : Activity() {
                         view.text = if (perSec >= 1024 * 1024) "%.1f MB/s".format(perSec / (1024 * 1024))
                         else "${(perSec / 1024).toInt()} KB/s"
                         view.visibility = View.VISIBLE
-                    } else {
-                        view.visibility = View.GONE
+                        speedSeenAt = now
+                    } else if (now - speedSeenAt > SPEED_HOLD_MS) {
+                        // Invisible, not gone: the slot stays so nothing shifts. A short
+                        // dip keeps the last value rather than blinking.
+                        view.visibility = View.INVISIBLE
                     }
                 }
                 lastRxBytes = rx
                 lastRxAt = now
                 handler.postDelayed(this, 1000)
             } else {
-                view.visibility = View.GONE
+                view.visibility = View.INVISIBLE
             }
         }
     }
@@ -877,11 +881,9 @@ class TvPlayerActivity : Activity() {
         if (startupArtwork.visibility != View.VISIBLE) return
         startupArtwork.visibility = View.GONE
         startupArtwork.findViewById<PlaybackTitlePulse>(R.id.loading_title_pulse).stopPulse()
-        for (id in listOf(R.id.loading_backdrop, R.id.loading_logo)) {
-            startupArtwork.findViewById<android.widget.ImageView>(id).apply {
-                tag = null
-                setImageDrawable(null)
-            }
+        startupArtwork.findViewById<android.widget.ImageView>(R.id.loading_backdrop).apply {
+            tag = null
+            setImageDrawable(null)
         }
     }
 
@@ -889,8 +891,9 @@ class TvPlayerActivity : Activity() {
         val root = findViewById<android.widget.FrameLayout>(R.id.player_root)
         startupArtwork = layoutInflater.inflate(R.layout.phone_player_loading_overlay, root, false)
         root.addView(startupArtwork, root.indexOfChild(loading))
-        val title = startupArtwork.findViewById<TextView>(R.id.loading_title)
-        title.text = intent.getStringExtra(EXTRA_TITLE)
+        startupArtwork.findViewById<View>(R.id.loading_mark).contentDescription =
+            intent.getStringExtra(EXTRA_TITLE)
+        fitLoadingMark(startupArtwork)
         // Logo / show name + status only; the episode line stays off the loader.
         startupArtwork.findViewById<TextView>(R.id.loading_episode).visibility = View.GONE
         startupArtwork.findViewById<TextView>(R.id.loading_status)
@@ -900,17 +903,9 @@ class TvPlayerActivity : Activity() {
         ).orEmpty()
         startupArtwork.findViewById<android.widget.ImageView>(R.id.loading_backdrop)
             .loadPlaybackArtwork(intent.getStringExtra("loadingArtwork"), headers)
-        val logo = startupArtwork.findViewById<android.widget.ImageView>(R.id.loading_logo)
         val pulse = startupArtwork.findViewById<PlaybackTitlePulse>(R.id.loading_title_pulse)
-        val loadingLogoUrl = intent.getStringExtra("loadingLogo")
         pulse.startPulse()
         handler.postDelayed(speedTick, 1000)
-        logo.loadPlaybackArtwork(loadingLogoUrl) {
-            logo.contentDescription = title.text
-            logo.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            logo.visibility = View.VISIBLE
-            title.visibility = View.GONE
-        }
     }
 
     private fun loadStream(

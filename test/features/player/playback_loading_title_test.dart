@@ -33,25 +33,80 @@ void main() {
     );
   });
 
-  testWidgets('title is visible immediately and keeps pulsing', (tester) async {
+  testWidgets('shows the mark and the status, not the show title', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: PlaybackLoadingTitle(title: 'Series', status: 'Starting…'),
       ),
     );
-    expect(find.text('Series'), findsOneWidget);
-    expect(find.byType(ClipPath), findsNothing);
-    final motion = find.byKey(const ValueKey('startup-title-motion'));
-    await tester.pump(const Duration(milliseconds: 500));
-    final firstScale = tester.widget<Transform>(motion).transform.entry(0, 0);
-    await tester.pump(const Duration(milliseconds: 600));
-    final nextScale = tester.widget<Transform>(motion).transform.entry(0, 0);
-    expect(nextScale, greaterThan(firstScale));
+    expect(find.text('Starting…'), findsOneWidget);
+    expect(find.text('Series'), findsNothing);
+    expect(find.byKey(const ValueKey('loading-mark')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('keeps the title and status visible with reduced motion', (
+  testWidgets('the mark does not move when the speed line comes and goes', (
+    tester,
+  ) async {
+    var bytes = '0';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlaybackLoadingTitle(
+          title: 'Series',
+          status: 'Starting…',
+          speed: () async => bytes,
+        ),
+      ),
+    );
+    final mark = find.byKey(const ValueKey('loading-mark'));
+    final status = find.text('Starting…');
+    final markAt = tester.getTopLeft(mark);
+    final statusAt = tester.getTopLeft(status);
+
+    bytes = '2097152';
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(find.text('2.0 MB/s'), findsOneWidget);
+    expect(tester.getTopLeft(mark), markAt);
+    expect(tester.getTopLeft(status), statusAt);
+
+    // A short dip keeps the last value instead of blinking.
+    bytes = '0';
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(find.text('2.0 MB/s'), findsOneWidget);
+
+    // Long silence lets it go, still without moving anything.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(tester.getTopLeft(mark), markAt);
+    expect(tester.getTopLeft(status), statusAt);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a speed reader wired late does not shift the layout', (
+    tester,
+  ) async {
+    Widget app(Future<String?> Function()? speed) => MaterialApp(
+      home: PlaybackLoadingTitle(
+        title: 'Series',
+        status: 'Starting…',
+        speed: speed,
+      ),
+    );
+    await tester.pumpWidget(app(null));
+    final mark = find.byKey(const ValueKey('loading-mark'));
+    final before = tester.getTopLeft(mark);
+    await tester.pumpWidget(app(() async => '0'));
+    expect(tester.getTopLeft(mark), before);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('reduced motion shows the finished mark and no replay timer', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -65,8 +120,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Episode title'), findsOneWidget);
     expect(find.text('Starting playback…'), findsOneWidget);
-    expect(find.byKey(const ValueKey('startup-title-motion')), findsNothing);
+    expect(find.byKey(const ValueKey('loading-mark')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
   });
 }

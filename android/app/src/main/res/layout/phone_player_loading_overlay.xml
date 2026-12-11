@@ -3,6 +3,7 @@
     android:id="@+id/loading_overlay"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:clipChildren="false"
     android:background="@android:color/black">
 
     <!-- The scrim below is deliberately translucent, meant to darken the
@@ -22,10 +23,18 @@
         android:layout_height="match_parent"
         android:background="@drawable/phone_player_loading_scrim" />
 
+    <!-- Soft black pool in the middle so the mark reads over any artwork. It
+         fills the overlay and never grows past half its short side, so nothing
+         clips it into a hard edge. -->
+    <com.spyou.watch_app.LoadingFadeView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:clipChildren="false"
         android:gravity="center"
         android:orientation="vertical"
         android:paddingStart="32dp"
@@ -34,28 +43,16 @@
         <com.spyou.watch_app.PlaybackTitlePulse
             android:id="@+id/loading_title_pulse"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:clipChildren="false">
 
-            <ImageView
-                android:id="@+id/loading_logo"
-                android:layout_width="match_parent"
-                android:layout_height="150dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/loading_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:maxLines="2"
-                android:textColor="@color/phone_player_on_surface"
-                android:textSize="30sp"
-                android:textStyle="bold" />
+            <!-- The app's mark, fading in and breathing slowly (PlaybackTitlePulse).
+                 The show's own title and logo are not drawn here any more. -->
+            <com.spyou.watch_app.ZangetsuMarkView
+                android:id="@+id/loading_mark"
+                android:layout_width="@dimen/phone_player_loading_mark_size"
+                android:layout_height="@dimen/phone_player_loading_mark_size"
+                android:layout_gravity="center" />
         </com.spyou.watch_app.PlaybackTitlePulse>
 
         <TextView
@@ -85,20 +82,21 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:gravity="center"
+            android:gravity="top|center_horizontal"
+            android:maxLines="2"
+            android:minHeight="40dp"
             android:textColor="@color/phone_player_on_surface_variant"
             android:textSize="13sp" />
 
         <TextView
             android:id="@+id/loading_speed"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_height="16dp"
             android:alpha="0.6"
             android:gravity="center"
             android:textColor="@color/phone_player_on_surface_variant"
             android:textSize="11sp"
-            android:visibility="gone" />
+            android:visibility="invisible" />
 
         <LinearLayout
             android:id="@+id/loading_actions"

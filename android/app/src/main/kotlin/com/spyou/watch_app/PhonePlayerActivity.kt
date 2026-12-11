@@ -97,7 +97,6 @@ class PhonePlayerActivity : Activity() {
 
     private lateinit var loadingOverlay: View
     private lateinit var loadingBackdrop: android.widget.ImageView
-    private lateinit var loadingTitle: android.widget.TextView
     private lateinit var loadingEpisode: android.widget.TextView
     private lateinit var loadingStatus: android.widget.TextView
     private var loadingSpeed: android.widget.TextView? = null
@@ -107,6 +106,7 @@ class PhonePlayerActivity : Activity() {
     // tiny and bursty — 11 KB/s next to 5 MB/s — so they made a poor monitor.)
     private var lastRxBytes = -1L
     private var lastRxAt = 0L
+    private var speedSeenAt = 0L
     private val speedTick = object : Runnable {
         override fun run() {
             val view = loadingSpeed
@@ -119,8 +119,11 @@ class PhonePlayerActivity : Activity() {
                         view.text = if (perSec >= 1024 * 1024) "%.1f MB/s".format(perSec / (1024 * 1024))
                         else "${(perSec / 1024).toInt()} KB/s"
                         view.visibility = View.VISIBLE
-                    } else {
-                        view.visibility = View.GONE
+                        speedSeenAt = now
+                    } else if (now - speedSeenAt > SPEED_HOLD_MS) {
+                        // Invisible, not gone: the slot stays so nothing shifts. A short
+                        // dip keeps the last value rather than blinking.
+                        view.visibility = View.INVISIBLE
                     }
                 }
                 lastRxBytes = rx
@@ -720,7 +723,6 @@ class PhonePlayerActivity : Activity() {
         loading = findViewById(R.id.loading)
         loadingOverlay = findViewById(R.id.loading_overlay)
         loadingBackdrop = findViewById(R.id.loading_backdrop)
-        loadingTitle = findViewById(R.id.loading_title)
         loadingEpisode = findViewById(R.id.loading_episode)
         // The loader carries only the logo / show name + status; the episode line
         // ("Episode 1 · S1 · E1") stays off it. Text is still set, just never shown.
@@ -733,10 +735,11 @@ class PhonePlayerActivity : Activity() {
             loadEpisode(currentIndex)
         }
         findViewById<View>(R.id.btn_loading_back).setOnClickListener { finish() }
-        loadingTitle.text = intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE) ?: ""
+        findViewById<View>(R.id.loading_mark).contentDescription =
+            intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE) ?: ""
         loadingEpisode.text = intent.getStringExtra(PhonePlayerIntent.EXTRA_EP_LABEL) ?: ""
         loadingTitlePulse = findViewById(R.id.loading_title_pulse)
-        val loadingLogoUrl = intent.getStringExtra("loadingLogo")
+        fitLoadingMark(loadingOverlay)
         loadingTitlePulse.startPulse()
         val artworkHeaders = PhonePlayerIntent.headersFromArray(
             intent.getStringArrayExtra("loadingArtworkHeaders"),
@@ -745,14 +748,6 @@ class PhonePlayerActivity : Activity() {
             intent.getStringExtra("loadingArtwork"),
             artworkHeaders,
         )
-        val logo = findViewById<android.widget.ImageView>(R.id.loading_logo)
-        logo.loadPlaybackArtwork(loadingLogoUrl) {
-            if (loadingOverlay.visibility != View.VISIBLE || loadingActions.visibility == View.VISIBLE) return@loadPlaybackArtwork
-            logo.contentDescription = loadingTitle.text
-            logo.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            logo.visibility = View.VISIBLE
-            loadingTitle.visibility = View.GONE
-        }
         controls = findViewById(R.id.controls)
         // No horizontal cutout inset on the controls, same as the mpv player.
         // The camera sits mid-edge, well clear of the top and bottom bars, and
@@ -1157,11 +1152,14 @@ class PhonePlayerActivity : Activity() {
         controls.animate().cancel()
         controls.visibility = View.GONE
         loadingOverlay.visibility = View.VISIBLE
-        if (loadingActions.visibility == View.VISIBLE) {
-            loadingTitlePulse.visibility = View.VISIBLE
-            loadingTitlePulse.startPulse()
-        }
+        // Every time the loader shows (first episode, a switch, a retry) the mark
+        // plays from the start; hideLoading() stops it wherever it was.
+        loadingTitlePulse.visibility = View.VISIBLE
+        loadingTitlePulse.startPulse()
         loadingActions.visibility = View.GONE
+        // An error hides the speed line outright; give its slot back so the first
+        // reading after a retry doesn't make the layout jump.
+        loadingSpeed?.visibility = View.INVISIBLE
         setLoadErrorHeading(false)
         loadingStatus.visibility = View.VISIBLE
         loadingEpisode.text = episodeLabel ?: episodeText.text

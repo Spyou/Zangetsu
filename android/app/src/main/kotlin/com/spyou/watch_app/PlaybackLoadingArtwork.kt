@@ -74,10 +74,11 @@ class PlaybackTitlePulse @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
     private var pulse: ObjectAnimator? = null
 
+    /** The mark fades in after a short beat, then breathes slowly (1.0 -> 1.04
+     *  over two seconds). It is drawn once and only scaled by the GPU. */
     fun startPulse() {
         stopPulse()
         if (android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
-        // Soft fade-in after a short beat so the logo doesn't pop on screen.
         alpha = 0f
         animate().alpha(1f).setStartDelay(400).setDuration(700).start()
         pulse = ObjectAnimator.ofPropertyValuesHolder(
@@ -105,5 +106,29 @@ class PlaybackTitlePulse @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         stopPulse()
         super.onDetachedFromWindow()
+    }
+}
+
+/** A dip in download speed shorter than this keeps the last value on the loader. */
+internal const val SPEED_HOLD_MS = 2_500L
+
+/**
+ * Sizes the loader's mark from the space it sits in: a third of the short side,
+ * 56-140dp (up to 200dp on a big screen such as a TV). The Flutter loader uses
+ * the same rule, so the mark is the same size in the mpv and Android players.
+ */
+internal fun fitLoadingMark(overlay: android.view.View) {
+    val density = overlay.resources.displayMetrics.density
+    overlay.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+        val shortSide = minOf(r - l, b - t)
+        val maxDp = if (shortSide / density >= 500f) 200f else 140f
+        val side = (shortSide * 0.34f).coerceIn(56f * density, maxDp * density).toInt()
+        val mark = v.findViewById<android.view.View>(R.id.loading_mark) ?: return@addOnLayoutChangeListener
+        val lp = mark.layoutParams
+        if (lp.width != side || lp.height != side) {
+            lp.width = side
+            lp.height = side
+            mark.layoutParams = lp
+        }
     }
 }

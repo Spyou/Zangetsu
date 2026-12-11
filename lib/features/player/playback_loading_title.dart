@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
+import 'loading_mark.dart';
 
 Map<String, String>? playbackArtworkHeaders(
   String? artwork,
@@ -20,9 +21,12 @@ Map<String, String>? playbackArtworkHeaders(
       : null;
 }
 
-/// Startup screen content: big logo (or title text), slow pulse, soft fade-in,
-/// and the status line underneath. One widget for every player path so mpv and
-/// ExoPlayer look the same.
+/// Startup screen content: the Zangetsu mark breathing slowly, the
+/// status line under it and a speed line under that. One widget for every
+/// player path so mpv and the Flutter TV launch look the same.
+///
+/// The mark, the status and the speed each have a fixed slot, so nothing moves
+/// when the speed line comes and goes or the status text changes.
 class PlaybackLoadingTitle extends StatelessWidget {
   const PlaybackLoadingTitle({
     super.key,
@@ -32,82 +36,89 @@ class PlaybackLoadingTitle extends StatelessWidget {
     this.speed,
   });
 
+  /// Only read aloud; the loader shows the app's mark, not the show's title.
   final String title;
   final String status;
+
+  /// Kept so callers don't change; the show's own logo is no longer drawn.
   final String? logo;
 
   /// Reads the current download speed in bytes/s (null if unknown). Polled
-  /// once a second; the line stays hidden while there's nothing to show.
+  /// every 700 ms; its slot is always reserved so the layout never shifts.
   final Future<String?> Function()? speed;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     // Sized from the box it sits in, so the small portrait video box doesn't
-    // get a full-screen-sized logo.
-    builder: (context, c) => _build(
-      context,
-      Size(
-        c.maxWidth.isFinite ? c.maxWidth : MediaQuery.sizeOf(context).width,
-        c.maxHeight.isFinite ? c.maxHeight : MediaQuery.sizeOf(context).height,
-      ),
-    ),
+    // get a full-screen-sized mark.
+    builder: (context, c) {
+      final w = c.maxWidth.isFinite
+          ? c.maxWidth
+          : MediaQuery.sizeOf(context).width;
+      final h = c.maxHeight.isFinite
+          ? c.maxHeight
+          : MediaQuery.sizeOf(context).height;
+      return _build(context, math.min(w, h));
+    },
   );
 
-  Widget _build(BuildContext context, Size size) {
-    final logoUrl = logo?.trim() ?? '';
-    final text = title.trim();
-    final still = MediaQuery.disableAnimationsOf(context);
-    Widget motion(Widget child) =>
-        still ? child : _StartupTitlePulse(child: child);
-
-    final titleText = Text(
-      text,
-      textAlign: TextAlign.center,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: size.width < 600 ? (size.height < 300 ? 22 : 30) : 42,
-        fontWeight: FontWeight.w800,
-      ),
+  Widget _build(BuildContext context, double shortSide) {
+    // A third of the short side, 56-140; a big screen (TV) is allowed up to 200.
+    final markSize = (shortSide * 0.34).clamp(
+      56.0,
+      shortSide >= 500 ? 200.0 : 140.0,
     );
-    final textOrSpinner = text.isEmpty
-        ? const SizedBox(
-            width: 54,
-            height: 54,
-            child: CircularProgressIndicator(
-              strokeWidth: 3,
-              color: Colors.white,
-            ),
-          )
-        : motion(titleText);
-
-    final logoBox = SizedBox(
-      width: math.min(320, size.width - 48),
-      height: math.min(180, size.height * 0.4),
-      child: CachedNetworkImage(
-        key: ValueKey(logoUrl),
-        imageUrl: logoUrl,
-        fit: BoxFit.contain,
-        memCacheWidth: 720,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        // Slot stays empty while it loads: no title text flashing first.
-        placeholder: (_, _) => const SizedBox.shrink(),
-        errorWidget: (_, _, _) => Center(child: textOrSpinner),
-        imageBuilder: (_, provider) => motion(
-          Image(image: provider, fit: BoxFit.contain, semanticLabel: title),
-        ),
-      ),
-    );
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            logoUrl.isNotEmpty ? logoBox : textOrSpinner,
+            // A soft black pool behind the mark so it reads over any artwork.
+            // It is drawn larger than the slot and doesn't take layout space.
+            SizedBox(
+              width: markSize,
+              height: markSize,
+              child: OverflowBox(
+                maxWidth: markSize * 3,
+                maxHeight: markSize * 3,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IgnorePointer(
+                      child: Container(
+                        key: const ValueKey('loading-fade'),
+                        width: markSize * 3,
+                        height: markSize * 3,
+                        decoration: const BoxDecoration(
+                          // Many gentle steps, so there is no visible edge.
+                          gradient: RadialGradient(
+                            colors: [
+                              Color(0x59000000),
+                              Color(0x40000000),
+                              Color(0x24000000),
+                              Color(0x0F000000),
+                              Color(0x00000000),
+                            ],
+                            stops: [0, 0.3, 0.55, 0.8, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Semantics(
+                      label: title,
+                      child: ExcludeSemantics(
+                        child: LoadingMark(
+                          key: const ValueKey('loading-mark'),
+                          size: markSize,
+                          animate: !MediaQuery.disableAnimationsOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),
@@ -128,12 +139,76 @@ class PlaybackLoadingTitle extends StatelessWidget {
                 ),
               ),
             ),
-            if (speed != null) _SpeedLine(read: speed!),
+            // Reserved even when no reader is wired yet, so the line appearing
+            // later can't push the mark and the status up.
+            SizedBox(
+              height: 16,
+              child: speed == null ? null : _SpeedLine(read: speed!),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The mark fades in after a short beat, then breathes slowly (1.0 → 1.04 over
+/// two seconds) while the screen waits. It is drawn once and only scaled, so it
+/// costs next to nothing. Reduced motion shows it still.
+class LoadingMark extends StatefulWidget {
+  const LoadingMark({super.key, required this.size, this.animate = true});
+
+  final double size;
+  final bool animate;
+
+  @override
+  State<LoadingMark> createState() => _LoadingMarkState();
+}
+
+class _LoadingMarkState extends State<LoadingMark>
+    with TickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+    value: widget.animate ? 0 : 1,
+  );
+  late final Animation<double> _opacity = CurvedAnimation(
+    parent: _fade,
+    curve: const Interval(400 / 1100, 1),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      _pulse.repeat(reverse: true);
+      _fade.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: widget.size,
+    height: widget.size,
+    child: FadeTransition(
+      opacity: _opacity,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 1, end: 1.04).animate(_pulse),
+        child: RepaintBoundary(child: LoadingMarkPaint(size: widget.size)),
+      ),
+    ),
+  );
 }
 
 class _SpeedLine extends StatefulWidget {
@@ -146,8 +221,14 @@ class _SpeedLine extends StatefulWidget {
 }
 
 class _SpeedLineState extends State<_SpeedLine> {
+  /// A dip to nothing shorter than this keeps the last value on screen, so a
+  /// bursty connection doesn't make the line blink.
+  static const _hold = Duration(milliseconds: 2500);
+
   String? _text;
+  DateTime _lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _timer;
+  bool _reading = false;
 
   @override
   void initState() {
@@ -155,19 +236,23 @@ class _SpeedLineState extends State<_SpeedLine> {
     _timer = Timer.periodic(const Duration(milliseconds: 700), (_) => _poll());
   }
 
-  bool _reading = false;
-
   Future<void> _poll() async {
     if (_reading) return;
     _reading = true;
     final bytes = double.tryParse(await widget.read() ?? '') ?? 0;
     _reading = false;
-    final text = bytes <= 0
-        ? null
-        : bytes >= 1024 * 1024
-        ? '${(bytes / 1048576).toStringAsFixed(1)} MB/s'
-        : '${(bytes / 1024).round()} KB/s';
-    if (mounted && text != _text) setState(() => _text = text);
+    if (!mounted) return;
+    final now = DateTime.now();
+    final String? next;
+    if (bytes > 0) {
+      _lastSeen = now;
+      next = bytes >= 1024 * 1024
+          ? '${(bytes / 1048576).toStringAsFixed(1)} MB/s'
+          : '${(bytes / 1024).round()} KB/s';
+    } else {
+      next = now.difference(_lastSeen) < _hold ? _text : null;
+    }
+    if (next != _text) setState(() => _text = next);
   }
 
   @override
@@ -181,61 +266,12 @@ class _SpeedLineState extends State<_SpeedLine> {
     excluding: _text == null,
     child: AnimatedOpacity(
       opacity: _text == null ? 0 : 1,
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 300),
       child: Text(
         _text ?? '0 KB/s',
+        textAlign: TextAlign.center,
         style: const TextStyle(color: Color(0x8FFFFFFF), fontSize: 11),
       ),
     ),
   );
-}
-
-class _StartupTitlePulse extends StatefulWidget {
-  const _StartupTitlePulse({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_StartupTitlePulse> createState() => _StartupTitlePulseState();
-}
-
-class _StartupTitlePulseState extends State<_StartupTitlePulse>
-    with TickerProviderStateMixin {
-  // Slow, even breathing: 1.0 -> 1.04 over 2s.
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 2),
-  )..repeat(reverse: true);
-  // Fades in after a short beat so nothing pops on screen.
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..forward();
-  late final Animation<double> _opacity = CurvedAnimation(
-    parent: _fade,
-    curve: const Interval(400 / 1100, 1),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: AnimatedBuilder(
-        animation: _pulse,
-        child: widget.child,
-        builder: (context, child) => Transform.scale(
-          key: const ValueKey('startup-title-motion'),
-          scale: 1 + 0.04 * _pulse.value,
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    _fade.dispose();
-    super.dispose();
-  }
 }

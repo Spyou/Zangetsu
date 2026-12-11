@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="phone_player_top_scrim_height">110dp</dimen>
+    <dimen name="phone_player_loading_mark_size">120dp</dimen>
     <dimen name="phone_player_bottom_scrim_height">170dp</dimen>
     <!-- Mini-player (portrait card) washes: shallower than fullscreen. -->
     <dimen name="phone_player_top_scrim_height_portrait">64dp</dimen>
