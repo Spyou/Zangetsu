@@ -7,7 +7,6 @@ import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'placement_slide.dart';
-import 'reveal_item.dart';
 
 /// An edge-bleed horizontal content row with an optional header and "See All" link.
 ///
@@ -90,20 +89,7 @@ class _ContentRowState extends State<ContentRow> {
 
   List<String> _prevKeys = const [];
 
-  // Cards that are on screen when the row first appears just show; only cards
-  // that scroll in sideways play the entrance. Vertical page scroll brings
-  // whole rows into view and shouldn't make every poster animate.
-  static const int _plainCards = 3;
   final ScrollController _scroll = ScrollController();
-  bool _scrolledSideways = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(() {
-      if (!_scrolledSideways && _scroll.offset > 8) _scrolledSideways = true;
-    });
-  }
 
   @override
   void dispose() {
@@ -167,11 +153,11 @@ class _ContentRowState extends State<ContentRow> {
               // With a screen reader on, build every item (not just the lazy
               // window) so TalkBack can focus each one and the row auto-scrolls to
               // it — otherwise horizontal swipe navigation stalls at the first few.
-              // Sighted users get Flutter's default lazy window: a bigger one
-              // builds more cards the moment a row scrolls into view.
+              // Sighted users get the 600px lazy window, so cards are already
+              // there when a row is swiped.
               cacheExtent: MediaQuery.of(context).accessibleNavigation
                   ? double.infinity
-                  : null,
+                  : 600,
               itemCount: widget.itemCount,
               // Keyed cells: each entry's element (image included) travels to
               // its new slot instead of a fresh card remounting there with a
@@ -216,23 +202,9 @@ class _ContentRowState extends State<ContentRow> {
                     width:
                         widget.itemWidthForIndex?.call(index) ??
                         widget.itemWidth,
-                    child: RepaintBoundary(
-                      // The first cards are on screen the moment the row appears
-                      // and never reveal, so they skip the wrapper (and its
-                      // visibility detector). Only for unkeyed rows: a keyed
-                      // card can change index, which would swap its shape.
-                      child: key == null && index < _plainCards
-                          ? slot
-                          : RevealItem(
-                              index: index,
-                              shouldReveal: () => _scrolledSideways,
-                              // The slide rides INSIDE the entrance wrapper for
-                              // the same reason — and stays mounted (zero travel
-                              // when still) so the subtree shape never changes
-                              // and cached images never remount.
-                              child: slot,
-                            ),
-                    ),
+                    // Cards are on screen from the first frame (the poster itself
+                    // fades in), so a row never shows an empty slot.
+                    child: RepaintBoundary(child: slot),
                   ),
                 );
               },
