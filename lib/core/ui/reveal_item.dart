@@ -24,7 +24,12 @@ class RevealItem extends StatefulWidget {
     required this.index,
     required this.child,
     this.shouldReveal,
+    this.startShown = false,
   });
+
+  /// Skips the entrance: the card is fully shown from its first frame, so it
+  /// never sits invisible waiting for the visibility check.
+  final bool startShown;
 
   /// Asked once, when the card first becomes visible. Returning false shows
   /// the card at once with no entrance. Null means always reveal.
@@ -72,6 +77,10 @@ class _RevealItemState extends State<RevealItem>
       vsync: this,
       duration: const Duration(milliseconds: 380),
     );
+    if (widget.startShown) {
+      _c!.value = 1;
+      _fired = true;
+    }
   }
 
   @override
