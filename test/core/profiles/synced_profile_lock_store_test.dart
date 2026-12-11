@@ -1,9 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:watch_app/core/backup/library_backup.dart';
+import 'package:watch_app/core/backup/settings_backup.dart';
+import 'package:watch_app/core/profiles/profile_local_data.dart';
+import 'package:watch_app/core/profiles/profile_scope.dart';
 import 'package:watch_app/core/profiles/profile_lock_remote.dart';
 import 'package:watch_app/core/profiles/synced_profile_lock_store.dart';
 import 'package:watch_app/core/profiles/profile_lock_store.dart';
@@ -530,6 +536,200 @@ void main() {
       );
     },
   );
+
+  group('backup flow after switching accounts, with real boxes', () {
+    late Directory dir;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('backup_flow_test');
+      Hive.init(dir.path);
+      // Opened the way the app opens them: mostly Box<Map>, two untyped.
+      await Hive.openBox<Map>('resume_positions');
+      await Hive.openBox('list_status');
+      await Hive.openBox('list_categories');
+      await Hive.openBox<Map>('read_positions');
+      await Hive.openBox<Map>('watch_history');
+      await Hive.openBox<Map>('my_list');
+      await Hive.openBox<Map>('read_history');
+      final profiles = await Hive.openBox('viewer_profiles');
+      await profiles.put('profiles:account-a', ['A secret profile']);
+      await profiles.put('profiles:account-b', ['B profile']);
+      await profiles.put('ask_on_launch', true);
+      remote.locked = false;
+      await create().isLocked('private'); // account A leaves a lock note
+      owner = 'account-b';
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+
+    SyncedProfileLockStore real() => SyncedProfileLockStore(
+      remote: remote,
+      currentUserId: () => owner,
+      storage: storage,
+      biometrics: _Biometrics(),
+      hasLocalData: profileHasLocalData,
+    );
+
+    Map<String, dynamic> settingsBackup() =>
+        SettingsBackup(currentUserId: () => owner).build()['viewer_profiles']
+            as Map<String, dynamic>;
+
+    test(
+      'an empty old profile no longer blocks, and its details stay out',
+      () async {
+        await real().requireBackupAccess();
+        final exported = settingsBackup();
+        expect(
+          exported.keys,
+          containsAll(['profiles:account-b', 'ask_on_launch']),
+        );
+        expect(exported.containsKey('profiles:account-a'), isFalse);
+        expect(jsonEncode(exported), isNot(contains('A secret profile')));
+      },
+    );
+
+    test(
+      'restoring the profile data brings the block back for the next export',
+      () async {
+        // Empty profile: the restore is allowed.
+        await real().requireBackupAccess();
+        // An older backup brings the profile's rows back.
+        await LibraryBackup().merge({
+          'profileMyList': {
+            profileScopedKey('private', 'src::show-1'): {
+              'sourceId': 'src',
+              'id': 'show-1',
+              'title': 'Back again',
+            },
+          },
+        });
+        expect(await profileHasLocalData('private'), isTrue);
+        // The note was kept, so the next export is protected again.
+        await expectLater(
+          real().requireBackupAccess(),
+          throwsA(
+            isA<ProfileLockException>().having(
+              (e) => e.code,
+              'code',
+              'backup_other_account',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('data still on the phone keeps the block', () async {
+      await Hive.box<Map>(
+        'resume_positions',
+      ).put(profileScopedKey('private', 'show'), {'pos': 1});
+      await expectLater(
+        real().requireBackupAccess(),
+        throwsA(
+          isA<ProfileLockException>().having(
+            (e) => e.code,
+            'code',
+            'backup_other_account',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'an old default-profile note needs the whole default bucket empty',
+      () async {
+        storage.values.removeWhere(
+          (k, _) => k.startsWith('synced_profile_status_'),
+        );
+        storage.values['synced_profile_status_account-a_default'] = jsonEncode({
+          'locked': false,
+        });
+        await Hive.box<Map>('watch_history').put('legacy-key', {'title': 'x'});
+        await expectLater(
+          real().requireBackupAccess(),
+          throwsA(isA<ProfileLockException>()),
+        );
+        await Hive.box<Map>('watch_history').clear();
+        await real().requireBackupAccess();
+        expect(
+          storage.values.containsKey('synced_profile_status_account-a_default'),
+          isTrue, // skipped for this check, not deleted
+        );
+      },
+    );
+  });
+
+  group('another account\'s leftover lock note', () {
+    SyncedProfileLockStore withData(Future<bool> Function(String) hasData) =>
+        SyncedProfileLockStore(
+          remote: remote,
+          currentUserId: () => owner,
+          storage: storage,
+          biometrics: _Biometrics(),
+          hasLocalData: hasData,
+        );
+
+    Future<void> cacheNoteForAccountA() async {
+      remote.locked = false;
+      await create().isLocked('private');
+      owner = 'account-b';
+    }
+
+    bool hasNote() => storage.values.keys.any(
+      (k) => k.startsWith('synced_profile_status_account-a_'),
+    );
+
+    test(
+      'is skipped, and the backup goes ahead, when no data is left',
+      () async {
+        await cacheNoteForAccountA();
+        expect(hasNote(), isTrue);
+        final asked = <String>[];
+        await withData((id) async {
+          asked.add(id);
+          return false;
+        }).requireBackupAccess();
+        expect(asked, ['private']);
+        expect(hasNote(), isTrue); // skipped for this check, not deleted
+      },
+    );
+
+    test(
+      'checks every way the key can split, so an underscore cannot hide data',
+      () async {
+        storage.values['synced_profile_status_acc_x_my_profile'] = jsonEncode({
+          'locked': false,
+        });
+        owner = 'account-b';
+        final asked = <String>[];
+        await expectLater(
+          withData((id) async {
+            asked.add(id);
+            return id == 'profile';
+          }).requireBackupAccess(),
+          throwsA(isA<ProfileLockException>()),
+        );
+        expect(asked, containsAll(['x_my_profile', 'my_profile', 'profile']));
+      },
+    );
+
+    test('still blocks the backup while that profile has data', () async {
+      await cacheNoteForAccountA();
+      await expectLater(
+        withData((_) async => true).requireBackupAccess(),
+        throwsA(
+          isA<ProfileLockException>().having(
+            (e) => e.code,
+            'code',
+            'backup_other_account',
+          ),
+        ),
+      );
+      expect(hasNote(), isTrue);
+    });
+  });
 
   test(
     'last known unlocked status works offline and refreshes on reconnect',

@@ -17,6 +17,7 @@ class SyncedProfileLockStore extends ProfileLockStore {
     this.onGrantsChanged,
     this.isolateGuestData,
     this.isOffline,
+    this.hasLocalData,
   }) : _remote = remote,
        _currentUserId = currentUserId,
        _secure = storage ?? const FlutterSecureStorage();
@@ -27,6 +28,11 @@ class SyncedProfileLockStore extends ProfileLockStore {
   final void Function(Map<String, String>)? onGrantsChanged;
   final Future<void> Function()? isolateGuestData;
   final bool Function()? isOffline;
+
+  /// Whether this phone still holds a profile's data. Lets a backup ignore an
+  /// old account's lock note once nothing of that profile is left. Without it
+  /// every other-account note blocks the backup, as before.
+  final Future<bool> Function(String profileId)? hasLocalData;
   final _grants = <String, ({String token, int version, DateTime expires})>{};
   final _versions = <String, int>{};
   final _recoveryCodes = <String, String>{};
@@ -655,6 +661,30 @@ class SyncedProfileLockStore extends ProfileLockStore {
     }
   }
 
+  /// `synced_profile_status_<owner>_<profile>`: true when the profile it names
+  /// has no data left on this phone.
+  ///
+  /// Owner and profile are joined by `_`, which an id may also contain, so
+  /// every split point is tried and the note only counts as empty when none of
+  /// them has data. Anything unreadable counts as not empty.
+  Future<bool> _isEmptyForeignStatus(String key) async {
+    final check = hasLocalData;
+    if (check == null) return false;
+    final rest = key.substring('synced_profile_status_'.length);
+    var splits = 0;
+    for (var i = rest.indexOf('_'); i >= 0; i = rest.indexOf('_', i + 1)) {
+      splits++;
+      final String profileId;
+      try {
+        profileId = Uri.decodeComponent(rest.substring(i + 1));
+      } on ArgumentError {
+        return false;
+      }
+      if (await check(profileId)) return false;
+    }
+    return splits > 0;
+  }
+
   Future<void> requireBackupAccess() async {
     final owner = _checkOwner();
     final saved = await _secure.readAll();
@@ -669,6 +699,11 @@ class SyncedProfileLockStore extends ProfileLockStore {
         throw const ProfileLockException('invalid_response');
       }
       if (prefix == null || !entry.key.startsWith(prefix)) {
+        // Another account's note. With none of that profile's data on the
+        // phone there is nothing to protect right now, so this check skips it.
+        // The note itself stays: an older backup can bring the profile's data
+        // back, and the next export needs the note to protect it.
+        if (await _isEmptyForeignStatus(entry.key)) continue;
         throw const ProfileLockException('backup_other_account');
       }
     }
