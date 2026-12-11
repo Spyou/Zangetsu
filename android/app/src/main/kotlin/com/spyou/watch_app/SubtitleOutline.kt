@@ -2,7 +2,6 @@ package com.spyou.watch_app
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextDirectionHeuristics
@@ -39,17 +38,22 @@ object SubtitleOutline {
 
     /** Text cues get the outline; picture cues (PGS and friends) pass through. */
     fun apply(cues: List<Cue>, look: Look, color: Int): List<Cue> {
-        val plain = look.border <= 0f && look.blur <= 0f && look.shadow <= 0f
         return cues.map { cue ->
             val text = cue.text ?: return@map cue
             // Always plain text: whatever styling the file carried is dropped.
             cue.buildUpon()
-                .setText(if (plain) text.toString() else outlined(text.toString(), look, color))
+                .setText(outlined(text.toString(), look, color))
                 .build()
         }
     }
 
-    /** Each word is its own span so lines still wrap between words. */
+    /**
+     * Each word is its own span so lines still wrap between words. Media3's
+     * outline edge type draws the whole layout twice, outline pass first and
+     * fill pass second (the way libass does for MPV). Each word draws its
+     * halo in the first pass and its fill in the second, so no word's thick
+     * outline can paint over a neighbour's letters.
+     */
     internal fun outlined(text: String, look: Look, color: Int): SpannableString {
         val out = SpannableString(text)
         var i = 0
@@ -57,13 +61,14 @@ object SubtitleOutline {
             if (text[i].isWhitespace()) { i++; continue }
             var j = i
             while (j < text.length && !text[j].isWhitespace()) j++
-            out.setSpan(OutlinedWordSpan(look, color, TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, i, j - i)), i, j, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, i, j - i)
+            out.setSpan(WordSpan(look, color, rtl), i, j, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             i = j
         }
         return out
     }
 
-    private class OutlinedWordSpan(
+    private class WordSpan(
         private val look: Look,
         private val color: Int,
         private val rtl: Boolean,
@@ -80,6 +85,11 @@ object SubtitleOutline {
             canvas: Canvas, text: CharSequence, start: Int, end: Int,
             x: Float, top: Int, y: Int, bottom: Int, paint: Paint,
         ) {
+            // Media3's fill pass uses FILL; its outline pass uses a stroke style.
+            if (paint.style == Paint.Style.FILL) {
+                canvas.drawTextRun(text, start, end, start, end, x, y.toFloat(), rtl, paint)
+                return
+            }
             val k = paint.textSize / 22f
             val halo = Paint(paint)
             halo.color = color
@@ -87,20 +97,17 @@ object SubtitleOutline {
                 halo.style = Paint.Style.STROKE
                 halo.strokeJoin = Paint.Join.ROUND
                 halo.strokeWidth = look.border * k * 2f
+            } else {
+                halo.style = Paint.Style.FILL
             }
             if (look.blur > 0f) {
                 halo.setShadowLayer(look.blur * k, 0f, 0f, color)
             } else if (look.shadow > 0f) {
                 halo.setShadowLayer(1.5f * k, look.shadow * k, look.shadow * k, 0xB3000000.toInt())
             }
-            // Shape both passes in the same direction so Arabic letters join
-            // and their marks stay attached to the outlined glyphs. The halo goes
-            // down as a path: stroked glyph runs clip narrow Arabic letters.
-            val path = Path()
-            // Same first-strong direction rule as the `rtl` flag below.
-            halo.getTextPath(text.toString(), start, end, x, y.toFloat(), path)
-            canvas.drawPath(path, halo)
-            canvas.drawPath(path, Paint(paint).apply { style = Paint.Style.FILL })
+            if (look.border > 0f || look.blur > 0f || look.shadow > 0f) {
+                canvas.drawTextRun(text, start, end, start, end, x, y.toFloat(), rtl, halo)
+            }
         }
     }
 }

@@ -3594,8 +3594,9 @@ class PhonePlayerActivity : Activity() {
                 subtitleForeground,
                 subtitleBackground,
                 android.graphics.Color.TRANSPARENT,
-                // The outline is drawn per word by SubtitleOutline instead.
-                CaptionStyleCompat.EDGE_TYPE_NONE,
+                // Two passes (outline, then fill); SubtitleOutline's word spans
+                // draw their own halo in the first one.
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                 subtitleEdgeColor,
                 subtitleTypeface,
             ))
