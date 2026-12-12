@@ -154,6 +154,8 @@ dependencies:
   background_downloader: 9.5.5
   permission_handler: ^11.3.1
   flutter_background_service: ^5.1.0
+  zangetsu_ios_hls:
+    path: packages/zangetsu_ios_hls
   # Local notifications for "new episode" alerts on subscribed shows.
   flutter_local_notifications: ^17.2.4
   # Discord Rich Presence: gateway WebSocket + secure storage for the

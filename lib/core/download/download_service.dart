@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -32,6 +34,7 @@ class DownloadService {
 
   static const _android = MethodChannel('zangetsu/hls_service');
   static const _worker = MethodChannel('zangetsu/hls_worker');
+  static const _iosHls = MethodChannel('zangetsu/ios_hls');
   static Directory? _workerDocuments;
   static Future<Directory> _documents() async =>
       _workerDocuments ?? await getApplicationDocumentsDirectory();
@@ -61,6 +64,9 @@ class DownloadService {
       );
     } else {
       _service.invoke(method, data);
+      if (Platform.isIOS && (method == 'cancel' || method == 'pause')) {
+        unawaited(_controlIosTransfer(method, data?['id'] as String?));
+      }
     }
   }
 
@@ -302,13 +308,19 @@ Future<void> _runDownloadWorker({
 
       emit('downloading', _notificationData(job));
 
+      final useNativeIos =
+          Platform.isIOS &&
+          job['keepPrivate'] is bool &&
+          job['customUri'] == null;
+      var nativeIosCompleted = useNativeIos && await _attachIosTransfer(id);
+      Future<List<OfflineSubtitle>>? subtitles;
       final progressClock = Stopwatch()..start();
       var lastProgressMs = 0;
       var previousNetworkBytes = 0;
       var networkBytes = 0;
       var verifiedBytes = 0;
       String? failReason;
-      for (var attempt = 0; ; attempt++) {
+      for (var attempt = 0; !nativeIosCompleted; attempt++) {
         if (shouldStop()) break;
         if (networkChange.isCompleted) networkChange = Completer<void>();
         final nextNetwork = networkChange.future;
@@ -330,6 +342,22 @@ Future<void> _runDownloadWorker({
             verifiedBytes += bytes;
             if (!cached) networkBytes += bytes;
           },
+          nativeTransfer: useNativeIos
+              ? (urls, fragmented) async {
+                  final offline = await (subtitles ??= saveSubtitles());
+                  if (shouldStop()) return false;
+                  nativeIosCompleted = await _transferIos(
+                    id: id,
+                    urls: urls,
+                    headers: headers,
+                    output: outputPath,
+                    connections: connections ?? 4,
+                    fragmented: fragmented,
+                    subtitleRecords: offline.map((sub) => sub.toMap()).toList(),
+                  );
+                  return nativeIosCompleted;
+                }
+              : null,
           onProgress: (p) {
             final now = progressClock.elapsedMilliseconds;
             final elapsed = now - lastProgressMs;
@@ -375,7 +403,20 @@ Future<void> _runDownloadWorker({
         return;
       }
 
-      final savedSubtitles = await saveSubtitles();
+      if (nativeIosCompleted) {
+        final marker = File(
+          '${(await DownloadService.resultsDir()).path}/$id.json',
+        );
+        if (await marker.exists()) {
+          final result = jsonDecode(await marker.readAsString()) as Map;
+          await journal.remove(id);
+          await journal.clearCheckpoints(id);
+          emit('done', Map<String, dynamic>.from(result));
+        }
+        return;
+      }
+
+      final savedSubtitles = await (subtitles ??= saveSubtitles());
       final subtitleRecords = savedSubtitles.map((s) => s.toMap()).toList();
       if (shouldStop() || await journal.job(id) == null) return;
       final customUri = job['customUri'] as String?;
@@ -744,5 +785,65 @@ Future<String> _finalizeAndroid(
     return local;
   } finally {
     if (canceled() && local != input) await _deleteIfPresent(File(local));
+  }
+}
+
+Future<void> _controlIosTransfer(String method, String? id) async {
+  if (id == null) return;
+  try {
+    await DownloadService._iosHls.invokeMethod<void>(method, {'id': id});
+  } on PlatformException {
+    // The worker also checks the durable journal before publication.
+  } on MissingPluginException {
+    // Native transfer is optional on other Apple builds.
+  }
+}
+
+Future<bool> _attachIosTransfer(String id) async {
+  try {
+    return await DownloadService._iosHls.invokeMethod<bool>('attach', {
+          'id': id,
+        }) ??
+        false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
+Future<bool> _transferIos({
+  required String id,
+  required List<String> urls,
+  required Map<String, String> headers,
+  required String output,
+  required int connections,
+  required bool fragmented,
+  required List<Map<String, dynamic>> subtitleRecords,
+}) async {
+  final docs = await DownloadService._documents();
+  if (!output.startsWith('${docs.path}/')) return false;
+  final identity = sha256.convert(
+    utf8.encode(jsonEncode([urls, headers, fragmented])),
+  );
+  try {
+    return await DownloadService._iosHls.invokeMethod<bool>('transfer', {
+          'id': id,
+          'identity': identity.toString(),
+          'urls': urls,
+          'headers': {
+            'User-Agent': 'Mozilla/5.0 (Zangetsu) Chrome/120.0',
+            ...headers,
+          },
+          'output': output.substring(docs.path.length + 1),
+          'connections': connections,
+          'fragmented': fragmented,
+          'subtitleRecords': jsonEncode(subtitleRecords),
+        }) ??
+        false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
   }
 }

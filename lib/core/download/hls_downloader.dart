@@ -52,6 +52,7 @@ class HlsDownloader {
     int? connections,
     Directory? checkpointDirectory,
     void Function(int bytes, bool cached)? onSegmentBytes,
+    Future<bool> Function(List<String> urls, bool fragmented)? nativeTransfer,
   }) async {
     // Segment-fetch parallelism for THIS download (clamped); defaults to 4.
     final concurrency = (connections ?? _concurrency).clamp(
@@ -118,6 +119,25 @@ class HlsDownloader {
     }
     if (pl.segments.isEmpty) return 'empty playlist (no segments)';
 
+    // The native iOS path only accepts complete, clear playlists whose
+    // concatenation is already playable. Keep the provider-compatible worker
+    // for separate renditions, byte ranges, encryption and changing maps.
+    if (nativeTransfer != null &&
+        audio == null &&
+        !canceled() &&
+        playlist.contains('#EXT-X-ENDLIST') &&
+        !playlist.contains('#EXT-X-KEY:') &&
+        !playlist.contains('#EXT-X-BYTERANGE:') &&
+        !playlist.contains('#EXT-X-DISCONTINUITY') &&
+        RegExp(r'#EXT-X-MAP:').allMatches(playlist).length <= 1 &&
+        pl.initRange == null &&
+        await nativeTransfer([
+          if (pl.initUrl case final init?) init,
+          ...pl.segments,
+        ], pl.initUrl != null)) {
+      onProgress(1);
+      return null;
+    }
     if (canceled()) return 'canceled';
 
     final keys = <String, Uint8List>{};
