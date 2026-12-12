@@ -26,7 +26,6 @@ import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
-import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/liquid_nav_glass.dart';
 import '../../core/ui/performance_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
@@ -861,9 +860,9 @@ class _LiquidGlassTabBar extends StatelessWidget {
       final expandedWidth = modesEnabled
           ? constraints.maxWidth
           : math.max(compactWidth, constraints.maxWidth - 64);
-      final reduceMotion =
-          !AnimationPrefs.listAnimations ||
-          MediaQuery.disableAnimationsOf(context);
+      // System reduce-motion and Performance mode only (main.dart folds the
+      // latter into this flag). "Animate lists" is about list reveals, not the dock.
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
       return TweenAnimationBuilder<double>(
         tween: Tween(end: collapsed ? 1 : 0),
         duration: reduceMotion

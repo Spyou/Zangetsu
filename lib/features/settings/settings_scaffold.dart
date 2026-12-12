@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
@@ -13,8 +12,10 @@ import 'settings_controls.dart';
 bool get useMobileSettings =>
     !sl.isRegistered<AppMode>() || !sl<AppMode>().isTv;
 
+/// Follows system reduce-motion and Performance mode only. The "Animate lists"
+/// switch is for list reveals and must not turn Settings transitions off.
 bool settingsAnimationsEnabled(BuildContext context) =>
-    AnimationPrefs.listAnimations && !MediaQuery.disableAnimationsOf(context);
+    !MediaQuery.disableAnimationsOf(context);
 
 /// Height of the solid app bar below the status bar.
 const _barHeight = 60.0;
