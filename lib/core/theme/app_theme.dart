@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import '../ui/performance_prefs.dart';
 import 'app_colors.dart';
@@ -37,7 +38,9 @@ ThemeData buildAppTheme() {
         ? const PageTransitionsTheme(
             builders: {
               TargetPlatform.android: _InstantTransitions(),
-              TargetPlatform.iOS: _InstantTransitions(),
+              // Keep the native slide on iOS: it is what carries the
+              // edge swipe-back, and it costs next to nothing to draw.
+              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
               TargetPlatform.fuchsia: _InstantTransitions(),
             },
           )
