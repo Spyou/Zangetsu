@@ -44,7 +44,7 @@ object TsRemuxer {
      * [audioPath], when given, is a separate audio-only file (an HLS stream whose
      * master keeps audio in its own rendition). Its first audio track is muxed in
      * beside the video, the two inputs interleaved by timestamp. If it can't be
-     * read the whole call fails, and the caller retries without it.
+     * read the whole call fails.
      */
     fun remux(inputPath: String, outputPath: String, audioPath: String? = null): Boolean {
         val sources = ArrayList<Src>()
@@ -54,7 +54,7 @@ object TsRemuxer {
         var samples = 0
         var seams = 0
         try {
-            Log.i(TAG, "remux ${File(inputPath).length()} B -> $outputPath audio=${audioPath != null}")
+            Log.i(TAG, "remux ${File(inputPath).length()} B audio=${audioPath != null}")
             val main = Src(0, MediaExtractor().apply { setDataSource(inputPath) })
             sources.add(main)
             if (main.extractor.trackCount == 0) return false
@@ -75,8 +75,10 @@ object TsRemuxer {
                     main.indexMap[i] = muxer.addTrack(format)
                     main.extractor.selectTrack(i)
                 } catch (e: Exception) {
-                    // Unsupported-in-MP4 track — leave it unselected/unmapped.
-                    Log.w(TAG, "addTrack[$i] mime=$mime unsupported: ${e.message}")
+                    Log.w(TAG, "addTrack[$i] mime=$mime unsupported")
+                    if (mime?.startsWith("audio/") == true || mime?.startsWith("video/") == true) {
+                        return false
+                    }
                 }
             }
             if (main.indexMap.isEmpty()) { Log.w(TAG, "no addable tracks -> keep .ts"); return false }
@@ -97,7 +99,7 @@ object TsRemuxer {
                     if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
                         maxInputSize = maxOf(maxInputSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
                     }
-                    audio.indexMap[i] = muxer.addTrack(format) // throws -> caller retries without audio
+                    audio.indexMap[i] = muxer.addTrack(format)
                     audio.extractor.selectTrack(i)
                     added = true
                     break
@@ -126,7 +128,9 @@ object TsRemuxer {
             val segMaxRaw = HashMap<Int, Long>() // max raw PTS since last (re)base
             val offset = HashMap<Int, Long>()    // added to raw PTS
             val maxOut = HashMap<Int, Long>()    // max output PTS emitted
+            val tracksWithSamples = HashSet<Int>()
             while (true) {
+                if (Thread.currentThread().isInterrupted) return false
                 // Interleave the inputs by timestamp: MediaMuxer buffers whatever
                 // the other track hasn't caught up to, so writing all the video and
                 // then all the audio would hold the whole episode in memory.
@@ -183,12 +187,13 @@ object TsRemuxer {
                         0
                     }
                 muxer.writeSampleData(muxTrack, buffer, info)
+                tracksWithSamples.add(muxTrack)
                 extractor.advance()
                 samples++
             }
-            ok = true
+            ok = tracksWithSamples.isNotEmpty() && sources.all { tracksWithSamples.containsAll(it.indexMap.values) }
         } catch (e: Throwable) {
-            Log.w(TAG, "remux threw after samples=$samples seams=$seams: ${e.javaClass.simpleName}: ${e.message}")
+            Log.w(TAG, "remux threw after samples=$samples seams=$seams: ${e.javaClass.simpleName}")
             ok = false
         } finally {
             if (started) { try { muxer?.stop() } catch (e: Throwable) { Log.w(TAG, "muxer.stop threw: ${e.message}"); ok = false } }

@@ -17,6 +17,13 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
+    // Flutter's integration_test plugin declares a dynamic runner version (1.2+).
+    // Match the app's pinned test runner to avoid remote Maven metadata lookups.
+    if (name == "integration_test") {
+        configurations.configureEach {
+            resolutionStrategy.force("androidx.test:runner:1.6.2")
+        }
+    }
     project.evaluationDependsOn(":app")
 }
 

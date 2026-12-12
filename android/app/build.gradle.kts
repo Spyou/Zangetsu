@@ -95,7 +95,10 @@ android {
     // harmless to the per-ABI (arm) split builds.
     packaging {
         jniLibs {
-            excludes += listOf("**/x86/**", "**/x86_64/**")
+            // Allow emulator ABIs for instrumentation tests without changing release outputs.
+            if (System.getenv("ZANGETSU_DOWNLOADS_EMULATOR") != "1") {
+                excludes += listOf("**/x86/**", "**/x86_64/**")
+            }
             // Piper voice engine: downloaded on first use (see PiperStore), so it
             // adds nothing to the APK. Names are specific to sherpa-onnx.
             excludes += listOf(
@@ -297,6 +300,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    if (System.getenv("ZANGETSU_DOWNLOADS_EMULATOR") == "1") {
+        debugImplementation("androidx.test:runner:1.6.2")
+        debugImplementation("androidx.test.ext:junit:1.2.1")
+    }
     val discordSdk = rootProject.file("discord-sdk/discord_partner_sdk.aar")
     if (noDiscord) {
         logger.warn("ZANGETSU_NO_DISCORD: skipping proprietary Discord SDK.")

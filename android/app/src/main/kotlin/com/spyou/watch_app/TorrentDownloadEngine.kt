@@ -44,12 +44,22 @@ class TorrentDownloadEngine(
     private val handles = Collections.synchronizedMap(HashMap<String, TorrentHandle>())
     private val saveTree = Collections.synchronizedMap(HashMap<String, String?>())
     private val done = Collections.synchronizedSet(HashSet<String>())
+    private val paused = Collections.synchronizedSet(HashSet<String>())
     // Torrents accepted while >= MAX_ACTIVE are running.
     private data class Pending(val id: String, val uri: String, val saveTreeUri: String?)
     private val pending = Collections.synchronizedList(ArrayList<Pending>())
     @Volatile private var poller: Thread? = null
 
     init {
+        com.spyou.watch_app.download.DownloadNotifications.from(context).torrentControl = { action, id ->
+            if (handles.containsKey(id) && !done.contains(id)) {
+                when (action) {
+                    "pause" -> pause(id)
+                    "resume" -> resume(id)
+                    "cancel" -> cancel(id)
+                }
+            }
+        }
         method.setMethodCallHandler { call, result ->
             when (call.method) {
                 "enqueue" -> {
@@ -90,6 +100,13 @@ class TorrentDownloadEngine(
         id: String, status: String, progress: Double = 0.0, peers: Int = 0,
         downSpeed: Long = 0, filePath: String? = null, error: String? = null,
     ) = main.post {
+        val displayState = when (status) {
+            "copying" -> "finalizing"
+            else -> status
+        }
+        com.spyou.watch_app.download.DownloadNotifications.from(context).event(
+            "torrent", displayState, mapOf("id" to id, "progress" to progress, "speed" to downSpeed),
+        )
         eventSink?.success(
             mapOf(
                 "id" to id, "status" to status, "progress" to progress,
@@ -192,7 +209,7 @@ class TorrentDownloadEngine(
                 try {
                     val snapshot = synchronized(handles) { HashMap(handles) }
                     for ((id, h) in snapshot) {
-                        if (!h.isValid || done.contains(id)) continue
+                        if (!h.isValid || done.contains(id) || paused.contains(id)) continue
                         val st = h.status()
                         if (st.isFinished || st.isSeeding) {
                             done.add(id)
@@ -275,11 +292,13 @@ class TorrentDownloadEngine(
     }
 
     private fun pause(id: String) {
+        if (handles.containsKey(id)) paused.add(id)
         try { handles[id]?.pause() } catch (_: Throwable) {}
         emit(id, "paused")
     }
 
     private fun resume(id: String) {
+        paused.remove(id)
         val h = handles[id]
         if (h != null) {
             try { h.resume() } catch (_: Throwable) {}
@@ -297,11 +316,13 @@ class TorrentDownloadEngine(
             try { session?.remove(h) } catch (_: Throwable) {}
         }
         cleanup(id)
+        emit(id, "canceled")
         startNext()
     }
 
     private fun cleanup(id: String) {
         done.remove(id)
+        paused.remove(id)
         saveTree.remove(id)
         unpersist(id)
         try { File(context.filesDir, "torrent_downloads/$id").deleteRecursively() } catch (_: Throwable) {}
