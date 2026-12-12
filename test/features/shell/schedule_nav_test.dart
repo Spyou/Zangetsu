@@ -478,7 +478,10 @@ void main() {
         addTearDown(DockScrollCollapse.reset);
         dockCollapsedByScroll.value = true;
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 130));
+        final bar = tester.widget<GlassTabBar>(navigation);
+        expect(bar.backgroundQuality ?? bar.quality, bar.quality);
+        await tester.pump(const Duration(milliseconds: 370));
         collapsedWidth = tester.getSize(navigation).width;
         DockScrollCollapse.reset();
         await tester.pump();

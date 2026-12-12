@@ -888,9 +888,6 @@ class _LiquidGlassTabBar extends StatelessWidget {
                 labelFontSize: math.max(0.01, 10 * (1 - progress)),
                 iconLabelSpacing: 4 * (1 - progress),
                 quality: quality,
-                backgroundQuality: progress == 0 || progress == 1
-                    ? quality
-                    : GlassQuality.minimal,
                 settings: settings,
                 indicatorColor: AppColors.accent.withValues(alpha: 0.14),
                 selectedIconColor: AppColors.accent,

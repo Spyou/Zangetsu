@@ -156,14 +156,7 @@ class _HomeViewState extends State<_HomeView>
   /// banner grows with it and eases back when the finger lifts.
   final ValueNotifier<double> _pull = ValueNotifier<double>(0);
   double _pullFrom = 0;
-  late final AnimationController _pullBack =
-      AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 320),
-      )..addListener(() {
-        _pull.value =
-            _pullFrom * (1 - Curves.easeOutCubic.transform(_pullBack.value));
-      });
+  late final AnimationController _pullBack;
   static const double _maxPull = 200;
 
   bool _onPullNotification(ScrollNotification n) {
@@ -229,6 +222,14 @@ class _HomeViewState extends State<_HomeView>
   @override
   void initState() {
     super.initState();
+    _pullBack =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 320),
+        )..addListener(() {
+          _pull.value =
+              _pullFrom * (1 - Curves.easeOutCubic.transform(_pullBack.value));
+        });
     _listenForWidgetResume();
     _sourceCatalogueSelection = HomeCataloguePrefs.sourceSelection;
     _sourceCatalogueSelection.addListener(_onSourceCatalogueSelectionChanged);
