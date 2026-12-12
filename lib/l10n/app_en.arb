@@ -3632,5 +3632,8 @@
 				"type": "String"
 			}
 		}
-	}
+	},
+	"downloadLiveUpdates": "Live download updates",
+	"downloadLiveUpdatesSubtitle": "Show active download progress on supported Android system surfaces.",
+	"downloadLiveUpdatesSettings": "System Live Update settings"
 }

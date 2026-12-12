@@ -3015,5 +3015,8 @@
 	"playerGlassBlurHelp": "適用於 Nuvio Larp。",
 	"playerGlassLive": "即時",
 	"playerGlassEndsAt": "預計 {time} 結束",
-	"playerGlassEpisode": "第{episode}集"
+	"playerGlassEpisode": "第{episode}集",
+	"downloadLiveUpdates": "下載即時更新",
+	"downloadLiveUpdatesSubtitle": "在支援的 Android 系統介面上顯示進行中的下載進度。",
+	"downloadLiveUpdatesSettings": "系統即時更新設定"
 }

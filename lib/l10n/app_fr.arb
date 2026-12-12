@@ -3015,5 +3015,8 @@
 	"playerGlassBlurHelp": "S’applique à Nuvio Larp.",
 	"playerGlassLive": "En direct",
 	"playerGlassEndsAt": "Se termine à {time}",
-	"playerGlassEpisode": "É{episode}"
+	"playerGlassEpisode": "É{episode}",
+	"downloadLiveUpdates": "Mises à jour en direct des téléchargements",
+	"downloadLiveUpdatesSubtitle": "Affiche la progression des téléchargements actifs sur les surfaces système Android compatibles.",
+	"downloadLiveUpdatesSettings": "Paramètres système des mises à jour en direct"
 }

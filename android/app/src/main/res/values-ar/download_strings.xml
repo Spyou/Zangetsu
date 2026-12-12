@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">تنزيلات الفيديو</string>
+    <string name="dl_n_items">جارٍ تنزيل %1$d عناصر</string>
+    <string name="dl_active_queued">%1$d نشطة · %2$d في الانتظار</string>
+    <string name="dl_size_downloaded">تم تنزيل %1$s</string>
+    <string name="dl_preparing_all">جارٍ تجهيز التنزيلات</string>
+    <string name="dl_activity">نشاط التنزيل</string>
+    <string name="dl_open">التنزيلات</string>
+    <string name="dl_state_queued">في الانتظار</string>
+    <string name="dl_state_paused">متوقف مؤقتًا</string>
+    <string name="dl_state_waiting">في انتظار الشبكة</string>
+    <string name="dl_state_retrying">إعادة المحاولة</string>
+    <string name="dl_state_finalizing">جارٍ إنهاء التنزيل</string>
+    <string name="dl_state_failed">فشل التنزيل</string>
+    <string name="dl_state_preparing">جارٍ تجهيز التنزيل</string>
+    <string name="dl_state_downloading">جارٍ التنزيل</string>
+    <string name="dl_sec_left">متبقي %1$d ث</string>
+    <string name="dl_min_left">متبقي %1$d د</string>
+    <string name="dl_short_count">%1$d تنزيل</string>
+    <string name="dl_pause">إيقاف مؤقت</string>
+    <string name="dl_resume">استئناف</string>
+    <string name="dl_cancel">إلغاء</string>
+    <string name="dl_retry">إعادة المحاولة</string>
+</resources>

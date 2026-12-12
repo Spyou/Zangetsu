@@ -6663,4 +6663,15 @@ class AppLocalizationsId extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'E$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Pembaruan unduhan langsung';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Tampilkan progres unduhan aktif di tampilan sistem Android yang didukung.';
+
+  @override
+  String get downloadLiveUpdatesSettings =>
+      'Pengaturan Pembaruan Langsung sistem';
 }

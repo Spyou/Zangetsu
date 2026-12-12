@@ -3015,5 +3015,8 @@
 	"playerGlassBlurHelp": "适用于 Nuvio Larp。",
 	"playerGlassLive": "实时",
 	"playerGlassEndsAt": "预计 {time} 结束",
-	"playerGlassEpisode": "第{episode}集"
+	"playerGlassEpisode": "第{episode}集",
+	"downloadLiveUpdates": "下载实时更新",
+	"downloadLiveUpdatesSubtitle": "在支持的 Android 系统界面上显示进行中的下载进度。",
+	"downloadLiveUpdatesSettings": "系统实时更新设置"
 }

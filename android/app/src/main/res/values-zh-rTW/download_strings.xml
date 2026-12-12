@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">影片下載</string>
+    <string name="dl_n_items">正在下載 %1$d 個項目</string>
+    <string name="dl_active_queued">%1$d 項進行中 · %2$d 項排隊中</string>
+    <string name="dl_size_downloaded">已下載 %1$s</string>
+    <string name="dl_preparing_all">正在準備下載</string>
+    <string name="dl_activity">下載活動</string>
+    <string name="dl_open">下載</string>
+    <string name="dl_state_queued">排隊中</string>
+    <string name="dl_state_paused">已暫停</string>
+    <string name="dl_state_waiting">等待網路</string>
+    <string name="dl_state_retrying">正在重試</string>
+    <string name="dl_state_finalizing">正在完成下載</string>
+    <string name="dl_state_failed">下載失敗</string>
+    <string name="dl_state_preparing">正在準備下載</string>
+    <string name="dl_state_downloading">下載中</string>
+    <string name="dl_sec_left">剩餘 %1$d 秒</string>
+    <string name="dl_min_left">剩餘 %1$d 分鐘</string>
+    <string name="dl_short_count">%1$d 項</string>
+    <string name="dl_pause">暫停</string>
+    <string name="dl_resume">繼續</string>
+    <string name="dl_cancel">取消</string>
+    <string name="dl_retry">重試</string>
+</resources>

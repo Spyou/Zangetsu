@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">Video downloads</string>
+    <string name="dl_n_items">Downloading %1$d items</string>
+    <string name="dl_active_queued">%1$d active · %2$d queued</string>
+    <string name="dl_size_downloaded">%1$s downloaded</string>
+    <string name="dl_preparing_all">Preparing downloads</string>
+    <string name="dl_activity">Download activity</string>
+    <string name="dl_open">Downloads</string>
+    <string name="dl_state_queued">Queued</string>
+    <string name="dl_state_paused">Paused</string>
+    <string name="dl_state_waiting">Waiting for network</string>
+    <string name="dl_state_retrying">Retrying</string>
+    <string name="dl_state_finalizing">Finalizing download</string>
+    <string name="dl_state_failed">Download failed</string>
+    <string name="dl_state_preparing">Preparing download</string>
+    <string name="dl_state_downloading">Downloading</string>
+    <string name="dl_sec_left">%1$d sec left</string>
+    <string name="dl_min_left">%1$d min left</string>
+    <string name="dl_short_count">%1$d dl</string>
+    <string name="dl_pause">Pause</string>
+    <string name="dl_resume">Resume</string>
+    <string name="dl_cancel">Cancel</string>
+    <string name="dl_retry">Retry</string>
+</resources>

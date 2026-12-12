@@ -11601,6 +11601,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'E{episode}'**
   String playerGlassEpisode(String episode);
+
+  /// No description provided for @downloadLiveUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Live download updates'**
+  String get downloadLiveUpdates;
+
+  /// No description provided for @downloadLiveUpdatesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show active download progress on supported Android system surfaces.'**
+  String get downloadLiveUpdatesSubtitle;
+
+  /// No description provided for @downloadLiveUpdatesSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'System Live Update settings'**
+  String get downloadLiveUpdatesSettings;
 }
 
 class _AppLocalizationsDelegate

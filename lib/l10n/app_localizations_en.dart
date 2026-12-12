@@ -6637,4 +6637,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'E$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Live download updates';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Show active download progress on supported Android system surfaces.';
+
+  @override
+  String get downloadLiveUpdatesSettings => 'System Live Update settings';
 }

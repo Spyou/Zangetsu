@@ -6539,4 +6539,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return '第$episode話';
   }
+
+  @override
+  String get downloadLiveUpdates => 'ダウンロードのライブ更新';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      '対応する Android のシステム画面に、実行中のダウンロードの進行状況を表示します。';
+
+  @override
+  String get downloadLiveUpdatesSettings => 'システムのライブ更新設定';
 }
