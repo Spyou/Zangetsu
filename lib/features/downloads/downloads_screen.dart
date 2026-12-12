@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+
 import '../../core/cache/app_image_cache.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
@@ -567,6 +568,8 @@ class _DownloadPoster extends StatelessWidget {
       ),
       DownloadStatus.finalizing => l10n.downloadFinalizing,
       DownloadStatus.queued => l10n.downloadQueued,
+      DownloadStatus.waitingForNetwork => l10n.offlineTitle,
+      DownloadStatus.retrying => l10n.downloadPreparing,
       DownloadStatus.resolving => l10n.downloadPreparing,
       DownloadStatus.failed => l10n.downloadFailedStatus,
       DownloadStatus.unsupported => l10n.notAvailableOfflineYet,
@@ -1022,6 +1025,8 @@ class DownloadTile extends StatelessWidget {
       DownloadStatus.paused => l10n.downloadPausedProgress(pct),
       DownloadStatus.finalizing => l10n.downloadFinalizing,
       DownloadStatus.queued => l10n.downloadQueued,
+      DownloadStatus.waitingForNetwork => l10n.offlineTitle,
+      DownloadStatus.retrying => l10n.downloadPreparing,
       DownloadStatus.resolving => l10n.downloadPreparing,
       DownloadStatus.unsupported => record.error ?? l10n.notAvailableOfflineYet,
       DownloadStatus.failed => record.error ?? l10n.downloadFailedStatus,

@@ -3,6 +3,8 @@ enum DownloadStatus {
   queued, // accepted, waiting to resolve a source
   resolving, // calling the provider to find a direct-file stream
   downloading,
+  waitingForNetwork,
+  retrying,
   // Bytes are all fetched; the file is still being joined, remuxed and moved.
   // Its own state because that work rewrites the whole file — a minute or more
   // on a big episode — and showing 100% through it reads as a stuck download.
@@ -142,6 +144,9 @@ class DownloadRecord {
       status == DownloadStatus.queued ||
       status == DownloadStatus.resolving ||
       status == DownloadStatus.downloading ||
+      status == DownloadStatus.waitingForNetwork ||
+      status == DownloadStatus.retrying ||
+      status == DownloadStatus.finalizing ||
       status == DownloadStatus.paused;
 
   DownloadRecord copyWith({

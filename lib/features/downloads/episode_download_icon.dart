@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/di/injector.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_record.dart';
@@ -70,7 +71,11 @@ class EpisodeDownloadIcon extends StatelessWidget {
           backgroundColor: AppColors.surface2,
         ),
       ),
-      DownloadStatus.queued || DownloadStatus.resolving => const SizedBox(
+      DownloadStatus.waitingForNetwork ||
+      DownloadStatus.retrying ||
+      DownloadStatus.finalizing ||
+      DownloadStatus.queued ||
+      DownloadStatus.resolving => const SizedBox(
         width: 18,
         height: 18,
         child: CircularProgressIndicator(
@@ -98,7 +103,11 @@ class EpisodeDownloadIcon extends StatelessWidget {
     final label = switch (status) {
       DownloadStatus.done => l10n.downloaded,
       DownloadStatus.downloading || DownloadStatus.paused => l10n.downloading,
-      DownloadStatus.queued || DownloadStatus.resolving => l10n.downloading,
+      DownloadStatus.waitingForNetwork ||
+      DownloadStatus.retrying ||
+      DownloadStatus.finalizing ||
+      DownloadStatus.queued ||
+      DownloadStatus.resolving => l10n.downloading,
       DownloadStatus.unsupported => l10n.downloadUnsupported,
       DownloadStatus.failed => l10n.retryDownload,
       _ => l10n.downloadEpisode,

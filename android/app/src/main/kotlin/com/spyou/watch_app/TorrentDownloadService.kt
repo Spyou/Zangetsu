@@ -1,14 +1,11 @@
 package com.spyou.watch_app
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
+import com.spyou.watch_app.download.DownloadNotifications
 
 /**
  * Minimal foreground service whose ONLY job is to keep the app process alive
@@ -20,37 +17,21 @@ class TorrentDownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val n = buildNotification()
+        val n = DownloadNotifications.from(this).foreground(DownloadNotifications.TORRENT)
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTI_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            startForeground(DownloadNotifications.TORRENT, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            startForeground(NOTI_ID, n)
+            startForeground(DownloadNotifications.TORRENT, n)
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun buildNotification(): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL, "Torrent downloads",
-                        NotificationManager.IMPORTANCE_LOW,
-                    ),
-                )
-            }
-        }
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Downloading torrents…")
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
     }
 
-    companion object {
-        private const val CHANNEL = "torrent_downloads"
-        private const val NOTI_ID = 4201
+    override fun onDestroy() {
+        DownloadNotifications.from(this).foregroundStopped(DownloadNotifications.TORRENT)
+        super.onDestroy()
     }
 }
