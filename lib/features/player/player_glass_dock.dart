@@ -116,7 +116,9 @@ class _GlassDockState extends State<_GlassDock>
             final wide = constraints.maxWidth >= 560;
             final mediaPadding = MediaQuery.paddingOf(context);
             final base = wide ? 20.0 : 12.0;
-            final side = prefs.playerRespectNotch
+            // iPhone has no system-bar fallback like the native Android player,
+            // so keep the notch inset there whatever the setting says.
+            final side = (prefs.playerRespectNotch || Platform.isIOS)
                 ? math.max(math.max(mediaPadding.left, mediaPadding.right), base)
                 : base;
             final active = controller.state.active;
