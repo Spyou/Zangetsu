@@ -518,7 +518,12 @@ class _ControlsOverlay extends StatelessWidget {
     final prefs = sl.isRegistered<PlaybackPrefs>() ? sl<PlaybackPrefs>() : null;
     final glassSeek =
         portraitMode && prefs?.playerUiStyle == PlaybackPrefs.playerUiGlassDock;
-    final respectNotch = prefs?.playerRespectNotch ?? false;
+    // Camera-cutout space, same on both sides. SafeArea left/right would add
+    // it on the camera edge only and the two margins stop matching.
+    final cutout = MediaQuery.paddingOf(context);
+    final notchSide = (prefs?.playerRespectNotch ?? false)
+        ? math.max(cutout.left, cutout.right)
+        : 0.0;
     void seek(int seconds) {
       c.seekBy(Duration(seconds: seconds));
       onInteract();
@@ -574,8 +579,8 @@ class _ControlsOverlay extends StatelessWidget {
           right: 0,
           child: SafeArea(
             bottom: false,
-            left: respectNotch,
-            right: respectNotch,
+            left: false,
+            right: false,
             child: Padding(
               // 32, not the bottom block's 44, and the difference is on
               // purpose: these are IconButtons, which reserve 12px around the
@@ -583,7 +588,10 @@ class _ControlsOverlay extends StatelessWidget {
               // 40px button out to the 48px minimum touch target). 32 + 12 puts
               // the back arrow on 44 — the exact line the bottom capsules start
               // at. Writing 44 here would land it at 56 and overshoot inward.
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 4),
+              padding: EdgeInsets.symmetric(
+                horizontal: math.max(32, notchSide),
+                vertical: 4,
+              ),
               child: Row(
                 children: [
                   IconButton(
@@ -816,13 +824,18 @@ class _ControlsOverlay extends StatelessWidget {
             curve: Curves.easeOutCubic,
             child: SafeArea(
               top: false,
-              left: respectNotch,
-              right: respectNotch,
+              left: false,
+              right: false,
               child: Padding(
                 // One margin for the whole block — timestamp, progress bar and
                 // both button groups share it, so every edge lines up. Kept wide
                 // so the controls sit clear of the screen edges.
-                padding: const EdgeInsets.fromLTRB(44, 0, 44, 14),
+                padding: EdgeInsets.fromLTRB(
+                  math.max(44, notchSide),
+                  0,
+                  math.max(44, notchSide),
+                  14,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
