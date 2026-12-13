@@ -515,10 +515,10 @@ class _ControlsOverlay extends StatelessWidget {
     final multiEpisode = c.episodes.length > 1;
     // Glass style, upright: the same back/forward 10 s as the landscape dock
     // instead of the episode arrows.
+    final prefs = sl.isRegistered<PlaybackPrefs>() ? sl<PlaybackPrefs>() : null;
     final glassSeek =
-        portraitMode &&
-        sl.isRegistered<PlaybackPrefs>() &&
-        sl<PlaybackPrefs>().playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+        portraitMode && prefs?.playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+    final respectNotch = prefs?.playerRespectNotch ?? false;
     void seek(int seconds) {
       c.seekBy(Duration(seconds: seconds));
       onInteract();
@@ -574,13 +574,8 @@ class _ControlsOverlay extends StatelessWidget {
           right: 0,
           child: SafeArea(
             bottom: false,
-            // Vertical insets only. Now that the window draws into the display
-            // cutout, the horizontal safe inset is the camera's — and it exists
-            // on one edge only, so honouring it shunts the whole bar sideways
-            // and the margins stop matching. The cutout sits mid-edge; this bar
-            // is pinned to the top, so they never meet.
-            left: false,
-            right: false,
+            left: respectNotch,
+            right: respectNotch,
             child: Padding(
               // 32, not the bottom block's 44, and the difference is on
               // purpose: these are IconButtons, which reserve 12px around the
@@ -821,13 +816,8 @@ class _ControlsOverlay extends StatelessWidget {
             curve: Curves.easeOutCubic,
             child: SafeArea(
               top: false,
-              // Vertical inset only — the bottom one keeps the bar clear of the
-              // gesture nav. See the top bar for why the horizontal cutout inset
-              // is skipped: it lands on one edge only and pushed this whole block
-              // sideways, leaving a fat gap on the camera side and a thin one
-              // opposite. The camera sits mid-edge, well clear of this bar.
-              left: false,
-              right: false,
+              left: respectNotch,
+              right: respectNotch,
               child: Padding(
                 // One margin for the whole block — timestamp, progress bar and
                 // both button groups share it, so every edge lines up. Kept wide

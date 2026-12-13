@@ -37,4 +37,44 @@ void main() {
     await prefs.setPlayerGlassBlur('invalid');
     expect(prefs.playerGlassBlur, 'auto');
   });
+
+  group('Respect display cutout', () {
+    late PlaybackPrefs prefs;
+
+    setUp(() async {
+      final directory = await Directory.systemTemp.createTemp('notch_prefs');
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      Hive.init(directory.path);
+      prefs = PlaybackPrefs();
+    });
+
+    test('defaults to false before and after opening the box', () async {
+      expect(prefs.playerRespectNotch, isFalse);
+      await PlaybackPrefs.init();
+      expect(prefs.playerRespectNotch, isFalse);
+    });
+
+    test('ignores non-bool values', () async {
+      await PlaybackPrefs.init();
+      final box = Hive.box(PlaybackPrefs.boxName);
+      for (final value in ['true', 1, null]) {
+        await box.put('playerRespectNotch', value);
+        expect(prefs.playerRespectNotch, isFalse);
+      }
+    });
+
+    test('persists true and false across box reopen', () async {
+      await PlaybackPrefs.init();
+      for (final value in [true, false]) {
+        await prefs.setPlayerRespectNotch(value);
+        await Hive.box(PlaybackPrefs.boxName).close();
+        await PlaybackPrefs.init();
+        expect(Hive.box(PlaybackPrefs.boxName).get('playerRespectNotch'), value);
+        expect(prefs.playerRespectNotch, value);
+      }
+    });
+  });
 }

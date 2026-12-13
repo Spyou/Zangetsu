@@ -3164,6 +3164,8 @@
 	"playerUiClassic": "كلاسيكي",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "تمويه الزجاج",
+	"playerRespectNotch": "مراعاة فتحة الشاشة",
+	"playerRespectNotchHelp": "إبعاد عناصر التحكم في المشغّل عن فتحة الكاميرا في الوضع الأفقي",
 	"playerGlassBlurHelp": "ينطبق على Nuvio Larp.",
 	"playerGlassLive": "مباشر",
 	"playerGlassEndsAt": "ينتهي عند {time}",

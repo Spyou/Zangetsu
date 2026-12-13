@@ -1372,6 +1372,12 @@ class PlaybackPrefs {
       ? normalizePlayerUiStyle(_box.get('playerUiStyle'))
       : playerUiClassic;
 
+  bool get playerRespectNotch =>
+      Hive.isBoxOpen(boxName) && _box.get('playerRespectNotch') == true;
+
+  Future<void> setPlayerRespectNotch(bool value) =>
+      _box.put('playerRespectNotch', value);
+
   String get playerGlassBlur => PerformancePrefs.enabled
       ? playerGlassOff
       : Hive.isBoxOpen(boxName)

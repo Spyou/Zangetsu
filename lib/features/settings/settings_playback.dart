@@ -896,6 +896,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             'seekbarStyle',
             'playerControls',
             'portraitVideoEdgeToEdge',
+            'playerRespectNotch',
             'ambientPlayer',
             'ambientLandscape',
             'defaultAspect',
@@ -1485,6 +1486,20 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 value: _prefs.portraitVideoEdgeToEdge,
                 onChanged: (v) async {
                   await _prefs.setPortraitVideoEdgeToEdge(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'playerRespectNotch',
+              child: _toggleRow(
+                icon: Icons.stay_current_landscape_outlined,
+                title: context.l10n.playerRespectNotch,
+                subtitle: context.l10n.playerRespectNotchHelp,
+                value: _prefs.playerRespectNotch,
+                onChanged: (v) async {
+                  await _prefs.setPlayerRespectNotch(v);
                   if (mounted) setState(() {});
                 },
               ),

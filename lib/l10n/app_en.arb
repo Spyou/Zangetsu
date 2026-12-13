@@ -3615,6 +3615,8 @@
 	"playerUiClassic": "Classic",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "Glass blur",
+	"playerRespectNotch": "Respect display cutout",
+	"playerRespectNotchHelp": "Keep player controls clear of the camera notch in landscape",
 	"playerGlassBlurHelp": "Applies to Nuvio Larp.",
 	"playerGlassLive": "Live",
 	"playerGlassEndsAt": "Ends at {time}",

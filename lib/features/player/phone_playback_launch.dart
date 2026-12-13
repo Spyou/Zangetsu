@@ -331,6 +331,7 @@ Map<String, dynamic> phonePlayerArgs({
   String? loadingLogo,
   String playerOrientation = 'landscape',
   bool portraitVideoEdgeToEdge = false,
+  bool playerRespectNotch = false,
   Map<String, List<String>>? controlLayout,
   Map<String, dynamic>? watchData,
   String? showDescription,
@@ -424,6 +425,7 @@ Map<String, dynamic> phonePlayerArgs({
     'coverHeaders': coverHeaders ?? const <String, String>{},
     'playerOrientation': playerOrientation,
     'portraitVideoEdgeToEdge': portraitVideoEdgeToEdge,
+    'playerRespectNotch': playerRespectNotch,
     'controlLayout': ?controlLayout,
     'watchData': ?watchData,
     'showDescription': ?showDescription,
@@ -940,6 +942,7 @@ class PhoneNativePlayer {
       loadingLogo: loadingLogo,
       playerOrientation: prefs.playerOrientation,
       portraitVideoEdgeToEdge: prefs.portraitVideoEdgeToEdge,
+      playerRespectNotch: prefs.playerRespectNotch,
       controlLayout: {
         'top': prefs.playerBarTop ?? PlayerControlsConfig.defaultTop,
         'left': prefs.playerBarLeft ?? PlayerControlsConfig.defaultLeft,

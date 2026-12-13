@@ -3012,6 +3012,8 @@
 	"playerUiClassic": "クラシック",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "ガラスのぼかし",
+	"playerRespectNotch": "画面の切り欠きを避ける",
+	"playerRespectNotchHelp": "横向き表示でプレーヤーの操作ボタンがカメラの切り欠きに重ならないようにします",
 	"playerGlassBlurHelp": "Nuvio Larp に適用されます。",
 	"playerGlassLive": "ライブ",
 	"playerGlassEndsAt": "終了時刻 {time}",

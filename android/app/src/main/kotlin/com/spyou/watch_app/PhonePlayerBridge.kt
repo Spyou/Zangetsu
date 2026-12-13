@@ -495,6 +495,10 @@ object PhonePlayerBridge {
                     call.argument<Any>(PhonePlayerIntent.EXTRA_PLAYER_GLASS_BLUR),
                 ),
             )
+            i.putExtra(
+                PhonePlayerIntent.EXTRA_PLAYER_RESPECT_NOTCH,
+                call.argument<Boolean>(PhonePlayerIntent.EXTRA_PLAYER_RESPECT_NOTCH) ?: false,
+            )
             if (playerUiStyle == "glass_dock") {
                 val showLogo = call.argument<Boolean>(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO) ?: false
                 i.putExtra(PhonePlayerIntent.EXTRA_GLASS_TITLE_LOGO, showLogo)
