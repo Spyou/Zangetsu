@@ -3012,6 +3012,8 @@
 	"playerUiClassic": "Classique",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "Flou du verre",
+	"playerRespectNotch": "Respecter la découpe de l’écran",
+	"playerRespectNotchHelp": "Éloigner les commandes du lecteur de l’encoche de la caméra en mode paysage",
 	"playerGlassBlurHelp": "S’applique à Nuvio Larp.",
 	"playerGlassLive": "En direct",
 	"playerGlassEndsAt": "Se termine à {time}",

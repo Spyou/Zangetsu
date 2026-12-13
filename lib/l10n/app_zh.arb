@@ -3012,6 +3012,8 @@
 	"playerUiClassic": "经典",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "玻璃模糊",
+	"playerRespectNotch": "避开屏幕开孔",
+	"playerRespectNotchHelp": "横屏时让播放器控件避开摄像头开孔",
 	"playerGlassBlurHelp": "适用于 Nuvio Larp。",
 	"playerGlassLive": "实时",
 	"playerGlassEndsAt": "预计 {time} 结束",

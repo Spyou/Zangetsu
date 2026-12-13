@@ -3163,6 +3163,8 @@
 	"playerUiClassic": "Klasik",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "Cam bulanıklığı",
+	"playerRespectNotch": "Ekran çentiğini dikkate al",
+	"playerRespectNotchHelp": "Yatay modda oynatıcı kontrollerini kamera çentiğinden uzak tut",
 	"playerGlassBlurHelp": "Nuvio Larp için geçerlidir.",
 	"playerGlassLive": "Canlı",
 	"playerGlassEndsAt": "Bitiş saati {time}",

@@ -6675,6 +6675,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get playerGlassBlur => 'Glasunschärfe';
 
   @override
+  String get playerRespectNotch => 'Displayaussparung berücksichtigen';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Bedienelemente im Querformat von der Kameraaussparung fernhalten';
+
+  @override
   String get playerGlassBlurHelp => 'Gilt für Nuvio Larp.';
 
   @override

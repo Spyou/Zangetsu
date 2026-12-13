@@ -3012,6 +3012,8 @@
 	"playerUiClassic": "Klassisch",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "Glasunschärfe",
+	"playerRespectNotch": "Displayaussparung berücksichtigen",
+	"playerRespectNotchHelp": "Bedienelemente im Querformat von der Kameraaussparung fernhalten",
 	"playerGlassBlurHelp": "Gilt für Nuvio Larp.",
 	"playerGlassLive": "Live",
 	"playerGlassEndsAt": "Endet um {time}",

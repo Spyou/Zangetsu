@@ -6649,6 +6649,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get playerGlassBlur => 'Buram kaca';
 
   @override
+  String get playerRespectNotch => 'Hindari takik layar';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Jauhkan kontrol pemutar dari takik kamera dalam orientasi lanskap';
+
+  @override
   String get playerGlassBlurHelp => 'Berlaku untuk Nuvio Larp.';
 
   @override

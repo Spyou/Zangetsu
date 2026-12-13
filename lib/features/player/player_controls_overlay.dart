@@ -515,10 +515,15 @@ class _ControlsOverlay extends StatelessWidget {
     final multiEpisode = c.episodes.length > 1;
     // Glass style, upright: the same back/forward 10 s as the landscape dock
     // instead of the episode arrows.
+    final prefs = sl.isRegistered<PlaybackPrefs>() ? sl<PlaybackPrefs>() : null;
     final glassSeek =
-        portraitMode &&
-        sl.isRegistered<PlaybackPrefs>() &&
-        sl<PlaybackPrefs>().playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+        portraitMode && prefs?.playerUiStyle == PlaybackPrefs.playerUiGlassDock;
+    // Camera-cutout space, same on both sides. SafeArea left/right would add
+    // it on the camera edge only and the two margins stop matching.
+    final cutout = MediaQuery.paddingOf(context);
+    final notchSide = (prefs?.playerRespectNotch ?? false)
+        ? math.max(cutout.left, cutout.right)
+        : 0.0;
     void seek(int seconds) {
       c.seekBy(Duration(seconds: seconds));
       onInteract();
@@ -574,11 +579,6 @@ class _ControlsOverlay extends StatelessWidget {
           right: 0,
           child: SafeArea(
             bottom: false,
-            // Vertical insets only. Now that the window draws into the display
-            // cutout, the horizontal safe inset is the camera's — and it exists
-            // on one edge only, so honouring it shunts the whole bar sideways
-            // and the margins stop matching. The cutout sits mid-edge; this bar
-            // is pinned to the top, so they never meet.
             left: false,
             right: false,
             child: Padding(
@@ -588,7 +588,10 @@ class _ControlsOverlay extends StatelessWidget {
               // 40px button out to the 48px minimum touch target). 32 + 12 puts
               // the back arrow on 44 — the exact line the bottom capsules start
               // at. Writing 44 here would land it at 56 and overshoot inward.
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 4),
+              padding: EdgeInsets.symmetric(
+                horizontal: math.max(32, notchSide),
+                vertical: 4,
+              ),
               child: Row(
                 children: [
                   IconButton(
@@ -821,18 +824,18 @@ class _ControlsOverlay extends StatelessWidget {
             curve: Curves.easeOutCubic,
             child: SafeArea(
               top: false,
-              // Vertical inset only — the bottom one keeps the bar clear of the
-              // gesture nav. See the top bar for why the horizontal cutout inset
-              // is skipped: it lands on one edge only and pushed this whole block
-              // sideways, leaving a fat gap on the camera side and a thin one
-              // opposite. The camera sits mid-edge, well clear of this bar.
               left: false,
               right: false,
               child: Padding(
                 // One margin for the whole block — timestamp, progress bar and
                 // both button groups share it, so every edge lines up. Kept wide
                 // so the controls sit clear of the screen edges.
-                padding: const EdgeInsets.fromLTRB(44, 0, 44, 14),
+                padding: EdgeInsets.fromLTRB(
+                  math.max(44, notchSide),
+                  0,
+                  math.max(44, notchSide),
+                  14,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -11578,6 +11578,18 @@ abstract class AppLocalizations {
   /// **'Glass blur'**
   String get playerGlassBlur;
 
+  /// No description provided for @playerRespectNotch.
+  ///
+  /// In en, this message translates to:
+  /// **'Respect display cutout'**
+  String get playerRespectNotch;
+
+  /// No description provided for @playerRespectNotchHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep player controls clear of the camera notch in landscape'**
+  String get playerRespectNotchHelp;
+
   /// No description provided for @playerGlassBlurHelp.
   ///
   /// In en, this message translates to:

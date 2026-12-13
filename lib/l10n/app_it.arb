@@ -3012,6 +3012,8 @@
 	"playerUiClassic": "Classica",
 	"playerUiGlassDock": "Nuvio Larp",
 	"playerGlassBlur": "Sfocatura del vetro",
+	"playerRespectNotch": "Rispetta il ritaglio dello schermo",
+	"playerRespectNotchHelp": "Tieni i comandi del lettore lontani dalla tacca della fotocamera in orizzontale",
 	"playerGlassBlurHelp": "Si applica a Nuvio Larp.",
 	"playerGlassLive": "Dal vivo",
 	"playerGlassEndsAt": "Termina alle {time}",
