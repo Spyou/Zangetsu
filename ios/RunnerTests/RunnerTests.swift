@@ -45,6 +45,23 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(completions, 1)
   }
 
+  func testDownloadActivityStateClampsAndLabelsProgress() throws {
+    guard #available(iOS 16.2, *) else { return }
+    typealias State = DownloadActivityAttributes.ContentState
+    let running = State(title: "Episode", subtitle: "1080p", status: "downloading", progress: 0.427)
+    XCTAssertEqual(running.percent, 42)
+    XCTAssertFalse(running.isTerminal)
+    XCTAssertNil(State(title: "", subtitle: "", status: "downloading", progress: .nan).percent)
+    XCTAssertNil(State(title: "", subtitle: "", status: "downloading", progress: -1).percent)
+    XCTAssertEqual(State(title: "", subtitle: "", status: "finalizing", progress: 1.5).percent, 100)
+    XCTAssertEqual(State(title: "", subtitle: "", status: "done", progress: 0).percent, 100)
+    for status in ["done", "failed", "paused", "canceled", "unsupported"] {
+      XCTAssertTrue(State(title: "", subtitle: "", status: status, progress: nil).isTerminal)
+    }
+    let data = try JSONEncoder().encode(running)
+    XCTAssertEqual(try JSONDecoder().decode(State.self, from: data), running)
+  }
+
   func testExample() {
     // If you add code to the Runner application, consider adding tests here.
     // See https://developer.apple.com/documentation/xctest for more information about using XCTest.

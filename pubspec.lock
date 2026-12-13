@@ -2586,6 +2586,14 @@ packages:
       url: "https://github.com/Spyou/Zangetsu-Source-Bridge.git"
     source: git
     version: "0.1.0"
+  zangetsu_ios_hls:
+    dependency: "direct main"
+    description:
+      path: "packages/zangetsu_ios_hls"
+      relative: true
+    source: path
+    version: "0.0.1"
+
 sdks:
   dart: ">=3.12.2 <4.0.0"
   flutter: ">=3.44.0"

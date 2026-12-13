@@ -2123,9 +2123,40 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
+  static const _iosActivity = MethodChannel('zangetsu/download_activity');
+  final _iosActivityAt = <String, int>{};
+
+  Future<void> _observeIosActivity(DownloadRecord rec) async {
+    try {
+      await _iosActivity.invokeMethod<void>('observe', {
+        'id': rec.id,
+        'title': rec.showTitle,
+        'subtitle': _notificationSubtitle(rec),
+        'status': rec.status.name,
+        'progress': rec.progress,
+      });
+    } on MissingPluginException {
+      // Older builds and Apple TV do not expose ActivityKit.
+    } on PlatformException {
+      // The download must not depend on notification delivery.
+    }
+  }
+
   void _put(DownloadRecord rec) {
+    final previous = _records[rec.id];
     _records[rec.id] = rec;
     _box.put(rec.id, rec.toMap());
+    if (!Platform.isIOS || isAppleTv) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (previous?.status != rec.status ||
+        now - (_iosActivityAt[rec.id] ?? 0) >= 2000) {
+      if (rec.isActive) {
+        _iosActivityAt[rec.id] = now;
+      } else {
+        _iosActivityAt.remove(rec.id);
+      }
+      unawaited(_observeIosActivity(rec));
+    }
   }
 
   /// Deterministic record id. Includes the SHOW id because providers like

@@ -1,0 +1,17 @@
+name: zangetsu_ios_hls
+description: Native background transfer for compatible Zangetsu HLS downloads.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: ZangetsuIosHlsPlugin
