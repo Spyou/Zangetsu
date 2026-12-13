@@ -1,5 +1,5 @@
 sync.zangetsu.online {
-	@authRouting path /auth-routing/v1.json
+	@authRouting path /auth-routing/v1.json /auth-templates/recovery.html
 	handle @authRouting {
 		root * /opt/zangetsu-sync/public
 		header Cache-Control "no-store"

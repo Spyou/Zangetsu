@@ -18,15 +18,27 @@ const publicJwk = await crypto.subtle.exportKey('jwk', keys.publicKey);
 publicJwk.kid = 'avatar-test-key';
 publicJwk.alg = 'ES256';
 
+const vpsIssuer = 'https://sb.zangetsu.online/auth/v1';
+const vpsKeys = await crypto.subtle.generateKey(
+  { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+);
+const vpsJwk = {
+  ...await crypto.subtle.exportKey('jwk', vpsKeys.publicKey),
+  kid: publicJwk.kid,
+  alg: 'ES256',
+};
+
 before(() => {
   globalThis.fetch = async (input, init) => {
-    if (String(input) === jwksUrl) {
-      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+    if ([jwksUrl, `${vpsIssuer}/.well-known/jwks.json`].includes(String(input))) {
+      assert.equal(init.redirect, 'manual');
+      const key = String(input) === jwksUrl ? publicJwk : vpsJwk;
+      return new Response(JSON.stringify({ keys: [key] }), {
         headers: { 'content-type': 'application/json' },
       });
     }
     if (String(input).startsWith('https://sync.example/')) {
-      assert.equal(init.redirect, 'error');
+      assert.equal(init.redirect, 'manual');
       assert.equal(JSON.parse(init.body).p_action, 'asset_delete_access');
       return new Response(JSON.stringify({ok: true}), {status: 200});
     }
@@ -46,7 +58,7 @@ function base64url(value) {
   return Buffer.from(value).toString('base64url');
 }
 
-async function token({ header = {}, claims = {} } = {}) {
+async function token({ header = {}, claims = {}, signingKey = keys.privateKey } = {}) {
   const tokenHeader = {
     alg: 'ES256',
     kid: publicJwk.kid,
@@ -66,7 +78,7 @@ async function token({ header = {}, claims = {} } = {}) {
   const data = `${head}.${body}`;
   const signature = await crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' },
-    keys.privateKey,
+    signingKey,
     encoder.encode(data),
   );
   return `${data}.${base64url(signature)}`;
@@ -421,3 +433,18 @@ for (const [host, status] of [['locked', 403], ['offline', 503]]) {
     assert.equal(env.deletes.length, 0);
   });
 }
+
+test('avatar requests use only the claimed issuer’s signing keys', async () => {
+  const env = environment();
+  const url = `https://avatars.example/avatars/${userId}/12000000-0000-4000-8000-000000000002.jpg`;
+  const vpsClaims = { iss: vpsIssuer };
+  const good = await token({ claims: vpsClaims, signingKey: vpsKeys.privateKey });
+  const wrong = await token({ claims: vpsClaims });
+  const unknown = await token({ claims: { iss: 'https://untrusted.example/auth/v1' } });
+  const anonymous = await token({ claims: { ...vpsClaims, is_anonymous: true }, signingKey: vpsKeys.privateKey });
+  assert.equal((await worker.fetch(deleteRequest(good, url), env)).status, 200);
+  for (const jwt of [wrong, unknown, anonymous]) {
+    assert.equal((await worker.fetch(deleteRequest(jwt, url), env)).status, 401);
+  }
+  assert.deepEqual(env.deletes, [`avatars/${userId}/12000000-0000-4000-8000-000000000002.jpg`]);
+});
