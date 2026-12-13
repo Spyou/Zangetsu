@@ -1,5 +1,7 @@
 package com.spyou.watch_app.download
 
+import com.spyou.watch_app.R
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -75,7 +77,7 @@ internal class DownloadNotifications(private val context: Context) {
         foregroundIds.add(id)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Video downloads", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL, context.getString(R.string.dl_channel_name), NotificationManager.IMPORTANCE_LOW),
             )
         }
         handler.post(mainUpdate)
@@ -187,7 +189,7 @@ internal class DownloadNotifications(private val context: Context) {
         val queued = available.count { it.state == "queued" }
         val title = when {
             selected != null -> selected.title
-            available.size > 1 -> "Downloading ${available.size} items"
+            available.size > 1 -> context.getString(R.string.dl_n_items, available.size)
             else -> "Zangetsu"
         }
         val state = selected?.state ?: "downloading"
@@ -196,26 +198,26 @@ internal class DownloadNotifications(private val context: Context) {
             val transferred = available.mapNotNull { it.bytes }
             val speed = available.mapNotNull { it.speed }.sum()
             listOfNotNull(
-                "$running active · $queued queued",
-                transferred.takeIf { it.isNotEmpty() }?.sum()?.let { "${size(it)} downloaded" },
+                context.getString(R.string.dl_active_queued, running, queued),
+                transferred.takeIf { it.isNotEmpty() }?.sum()?.let { context.getString(R.string.dl_size_downloaded, size(it)) },
                 speed.takeIf { it > 0 }?.toLong()?.let { "${size(it)}/s" },
             ).joinToString(" · ")
-        } else "Preparing downloads"
+        } else context.getString(R.string.dl_preparing_all)
         val open = openIntent()
         val ongoing = foregroundIds.isNotEmpty() || state == "downloading"
         val publicVersion = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Zangetsu")
-            .setContentText("Download activity")
+            .setContentText(context.getString(R.string.dl_activity))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
         val actions = mutableListOf<Pair<String, PendingIntent>>()
         if (selected != null) {
             for (command in availableControls(selected)) {
-                actions += command.replaceFirstChar { it.uppercase() } to actionIntent(command, selected.id)
+                actions += controlLabel(command) to actionIntent(command, selected.id)
             }
         }
-        actions += "Downloads" to open
+        actions += context.getString(R.string.dl_open) to open
         if (Build.VERSION.SDK_INT >= 36) {
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -242,7 +244,7 @@ internal class DownloadNotifications(private val context: Context) {
                 if (percent != null) {
                     builder.setShortCriticalText("$percent%")
                 } else if (available.size > 1) {
-                    builder.setShortCriticalText("$activelyDownloading dl")
+                    builder.setShortCriticalText(context.getString(R.string.dl_short_count, activelyDownloading))
                 }
             }
             val notification = builder.build()
@@ -268,6 +270,13 @@ internal class DownloadNotifications(private val context: Context) {
             .build()
     }
 
+    private fun controlLabel(command: String): String = context.getString(when (command) {
+        "pause" -> R.string.dl_pause
+        "resume" -> R.string.dl_resume
+        "cancel" -> R.string.dl_cancel
+        else -> R.string.dl_retry
+    })
+
     private fun availableControls(transfer: Transfer): List<String> = when (transfer.engine) {
         "hls" -> controls(transfer.state)
         "torrent" -> if (torrentControl != null && transfer.state in setOf("downloading", "paused"))
@@ -277,23 +286,23 @@ internal class DownloadNotifications(private val context: Context) {
 
     private fun details(transfer: Transfer, percent: Int?): String {
         if (transfer.state != "downloading") return when (transfer.state) {
-            "queued" -> "Queued"
-            "paused" -> "Paused"
-            "waitingForNetwork" -> "Waiting for network"
-            "retrying" -> "Retrying"
-            "finalizing" -> "Finalizing download"
-            "failed" -> "Download failed"
-            else -> "Preparing download"
+            "queued" -> context.getString(R.string.dl_state_queued)
+            "paused" -> context.getString(R.string.dl_state_paused)
+            "waitingForNetwork" -> context.getString(R.string.dl_state_waiting)
+            "retrying" -> context.getString(R.string.dl_state_retrying)
+            "finalizing" -> context.getString(R.string.dl_state_finalizing)
+            "failed" -> context.getString(R.string.dl_state_failed)
+            else -> context.getString(R.string.dl_state_preparing)
         }
         val bytes = transfer.bytes
         val total = transfer.total
         val speed = transfer.speed
         return listOfNotNull(
             percent?.let { "$it%" },
-            bytes?.let { if (total != null) "${size(it)} / ${size(total)}" else "${size(it)} downloaded" },
+            bytes?.let { if (total != null) "${size(it)} / ${size(total)}" else context.getString(R.string.dl_size_downloaded, size(it)) },
             speed?.toLong()?.let { "${size(it)}/s" },
-            etaSeconds(transfer)?.let { if (it < 60) "$it sec left" else "${ceil(it / 60.0).toInt()} min left" },
-        ).joinToString(" · ").ifEmpty { "Downloading" }
+            etaSeconds(transfer)?.let { if (it < 60) context.getString(R.string.dl_sec_left, it.toInt()) else context.getString(R.string.dl_min_left, ceil(it / 60.0).toInt()) },
+        ).joinToString(" · ").ifEmpty { context.getString(R.string.dl_state_downloading) }
     }
 
     private fun size(bytes: Long): String = Formatter.formatShortFileSize(context, bytes)

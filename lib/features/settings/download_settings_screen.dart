@@ -85,10 +85,8 @@ class _DownloadSettingsScreenState extends State<DownloadSettingsScreen> {
           ),
           if (_liveSupported) ...[
             SwitchListTile(
-              title: const Text('Live download updates'),
-              subtitle: const Text(
-                'Show active download progress on supported Android system surfaces.',
-              ),
+              title: Text(context.l10n.downloadLiveUpdates),
+              subtitle: Text(context.l10n.downloadLiveUpdatesSubtitle),
               value: _liveEnabled,
               onChanged: (value) async {
                 await DownloadService.setLiveUpdates(value);
@@ -96,7 +94,7 @@ class _DownloadSettingsScreenState extends State<DownloadSettingsScreen> {
               },
             ),
             ListTile(
-              title: const Text('System Live Update settings'),
+              title: Text(context.l10n.downloadLiveUpdatesSettings),
               trailing: const Icon(Icons.open_in_new),
               onTap: DownloadService.openPromotionSettings,
             ),

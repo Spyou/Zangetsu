@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">Video indirmeleri</string>
+    <string name="dl_n_items">%1$d öğe indiriliyor</string>
+    <string name="dl_active_queued">%1$d etkin · %2$d sırada</string>
+    <string name="dl_size_downloaded">%1$s indirildi</string>
+    <string name="dl_preparing_all">İndirmeler hazırlanıyor</string>
+    <string name="dl_activity">İndirme etkinliği</string>
+    <string name="dl_open">İndirilenler</string>
+    <string name="dl_state_queued">Sırada</string>
+    <string name="dl_state_paused">Duraklatıldı</string>
+    <string name="dl_state_waiting">Ağ bekleniyor</string>
+    <string name="dl_state_retrying">Yeniden deneniyor</string>
+    <string name="dl_state_finalizing">İndirme tamamlanıyor</string>
+    <string name="dl_state_failed">İndirme başarısız</string>
+    <string name="dl_state_preparing">İndirme hazırlanıyor</string>
+    <string name="dl_state_downloading">İndiriliyor</string>
+    <string name="dl_sec_left">%1$d sn kaldı</string>
+    <string name="dl_min_left">%1$d dk kaldı</string>
+    <string name="dl_short_count">%1$d indirme</string>
+    <string name="dl_pause">Duraklat</string>
+    <string name="dl_resume">Sürdür</string>
+    <string name="dl_cancel">İptal</string>
+    <string name="dl_retry">Yeniden dene</string>
+</resources>

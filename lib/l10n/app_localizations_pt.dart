@@ -6692,4 +6692,15 @@ class AppLocalizationsPt extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'E$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Atualizações de download ao vivo';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Mostra o progresso dos downloads ativos nas superfícies do sistema Android compatíveis.';
+
+  @override
+  String get downloadLiveUpdatesSettings =>
+      'Configurações de atualizações ao vivo do sistema';
 }

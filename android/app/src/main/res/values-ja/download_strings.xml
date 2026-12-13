@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">動画のダウンロード</string>
+    <string name="dl_n_items">%1$d 件をダウンロード中</string>
+    <string name="dl_active_queued">%1$d 件実行中 · %2$d 件待機中</string>
+    <string name="dl_size_downloaded">%1$s ダウンロード済み</string>
+    <string name="dl_preparing_all">ダウンロードを準備中</string>
+    <string name="dl_activity">ダウンロードの状況</string>
+    <string name="dl_open">ダウンロード</string>
+    <string name="dl_state_queued">待機中</string>
+    <string name="dl_state_paused">一時停止中</string>
+    <string name="dl_state_waiting">ネットワーク待ち</string>
+    <string name="dl_state_retrying">再試行中</string>
+    <string name="dl_state_finalizing">ダウンロードを完了中</string>
+    <string name="dl_state_failed">ダウンロードに失敗しました</string>
+    <string name="dl_state_preparing">ダウンロードを準備中</string>
+    <string name="dl_state_downloading">ダウンロード中</string>
+    <string name="dl_sec_left">残り %1$d 秒</string>
+    <string name="dl_min_left">残り %1$d 分</string>
+    <string name="dl_short_count">%1$d 件</string>
+    <string name="dl_pause">一時停止</string>
+    <string name="dl_resume">再開</string>
+    <string name="dl_cancel">キャンセル</string>
+    <string name="dl_retry">再試行</string>
+</resources>

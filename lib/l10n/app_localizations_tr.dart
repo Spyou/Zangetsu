@@ -6658,4 +6658,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'B$episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'Canlı indirme güncellemeleri';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'Etkin indirmelerin ilerlemesini desteklenen Android sistem alanlarında gösterir.';
+
+  @override
+  String get downloadLiveUpdatesSettings => 'Sistem Canlı Güncelleme ayarları';
 }

@@ -6494,6 +6494,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return '第$episode集';
   }
+
+  @override
+  String get downloadLiveUpdates => '下载实时更新';
+
+  @override
+  String get downloadLiveUpdatesSubtitle => '在支持的 Android 系统界面上显示进行中的下载进度。';
+
+  @override
+  String get downloadLiveUpdatesSettings => '系统实时更新设置';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11740,4 +11749,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String playerGlassEpisode(String episode) {
     return '第$episode集';
   }
+
+  @override
+  String get downloadLiveUpdates => '下載即時更新';
+
+  @override
+  String get downloadLiveUpdatesSubtitle => '在支援的 Android 系統介面上顯示進行中的下載進度。';
+
+  @override
+  String get downloadLiveUpdatesSettings => '系統即時更新設定';
 }

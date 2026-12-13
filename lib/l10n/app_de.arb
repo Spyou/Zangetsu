@@ -3015,5 +3015,8 @@
 	"playerGlassBlurHelp": "Gilt für Nuvio Larp.",
 	"playerGlassLive": "Live",
 	"playerGlassEndsAt": "Endet um {time}",
-	"playerGlassEpisode": "F{episode}"
+	"playerGlassEpisode": "F{episode}",
+	"downloadLiveUpdates": "Live-Download-Updates",
+	"downloadLiveUpdatesSubtitle": "Zeigt den Fortschritt aktiver Downloads auf unterstützten Android-Systemoberflächen an.",
+	"downloadLiveUpdatesSettings": "Systemeinstellungen für Live-Updates"
 }

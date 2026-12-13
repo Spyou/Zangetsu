@@ -6723,4 +6723,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String playerGlassEpisode(String episode) {
     return 'الحلقة $episode';
   }
+
+  @override
+  String get downloadLiveUpdates => 'تحديثات التنزيل المباشرة';
+
+  @override
+  String get downloadLiveUpdatesSubtitle =>
+      'اعرض تقدّم التنزيلات النشطة على واجهات نظام Android المدعومة.';
+
+  @override
+  String get downloadLiveUpdatesSettings => 'إعدادات التحديثات المباشرة للنظام';
 }

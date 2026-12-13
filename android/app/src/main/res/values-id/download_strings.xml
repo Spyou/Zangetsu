@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_channel_name">Unduhan video</string>
+    <string name="dl_n_items">Mengunduh %1$d item</string>
+    <string name="dl_active_queued">%1$d aktif · %2$d antrean</string>
+    <string name="dl_size_downloaded">%1$s diunduh</string>
+    <string name="dl_preparing_all">Menyiapkan unduhan</string>
+    <string name="dl_activity">Aktivitas unduhan</string>
+    <string name="dl_open">Unduhan</string>
+    <string name="dl_state_queued">Dalam antrean</string>
+    <string name="dl_state_paused">Dijeda</string>
+    <string name="dl_state_waiting">Menunggu jaringan</string>
+    <string name="dl_state_retrying">Mencoba lagi</string>
+    <string name="dl_state_finalizing">Menyelesaikan unduhan</string>
+    <string name="dl_state_failed">Unduhan gagal</string>
+    <string name="dl_state_preparing">Menyiapkan unduhan</string>
+    <string name="dl_state_downloading">Mengunduh</string>
+    <string name="dl_sec_left">%1$d dtk lagi</string>
+    <string name="dl_min_left">%1$d mnt lagi</string>
+    <string name="dl_short_count">%1$d unduhan</string>
+    <string name="dl_pause">Jeda</string>
+    <string name="dl_resume">Lanjutkan</string>
+    <string name="dl_cancel">Batal</string>
+    <string name="dl_retry">Coba lagi</string>
+</resources>

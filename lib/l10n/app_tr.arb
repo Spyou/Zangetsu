@@ -3166,5 +3166,8 @@
 	"playerGlassBlurHelp": "Nuvio Larp için geçerlidir.",
 	"playerGlassLive": "Canlı",
 	"playerGlassEndsAt": "Bitiş saati {time}",
-	"playerGlassEpisode": "B{episode}"
+	"playerGlassEpisode": "B{episode}",
+	"downloadLiveUpdates": "Canlı indirme güncellemeleri",
+	"downloadLiveUpdatesSubtitle": "Etkin indirmelerin ilerlemesini desteklenen Android sistem alanlarında gösterir.",
+	"downloadLiveUpdatesSettings": "Sistem Canlı Güncelleme ayarları"
 }
