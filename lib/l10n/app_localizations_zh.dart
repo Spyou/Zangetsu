@@ -6480,6 +6480,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerGlassBlur => '玻璃模糊';
 
   @override
+  String get playerRespectNotch => '避开屏幕开孔';
+
+  @override
+  String get playerRespectNotchHelp => '横屏时让播放器控件避开摄像头开孔';
+
+  @override
   String get playerGlassBlurHelp => '适用于 Nuvio Larp。';
 
   @override
@@ -11733,6 +11739,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get playerGlassBlur => '玻璃模糊';
+
+  @override
+  String get playerRespectNotch => '避開螢幕開孔';
+
+  @override
+  String get playerRespectNotchHelp => '橫向顯示時讓播放器控制項避開相機開孔';
 
   @override
   String get playerGlassBlurHelp => '適用於 Nuvio Larp。';

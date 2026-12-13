@@ -6709,6 +6709,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerGlassBlur => 'تمويه الزجاج';
 
   @override
+  String get playerRespectNotch => 'مراعاة فتحة الشاشة';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'إبعاد عناصر التحكم في المشغّل عن فتحة الكاميرا في الوضع الأفقي';
+
+  @override
   String get playerGlassBlurHelp => 'ينطبق على Nuvio Larp.';
 
   @override

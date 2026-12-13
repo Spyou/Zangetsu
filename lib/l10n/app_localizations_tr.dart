@@ -6644,6 +6644,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get playerGlassBlur => 'Cam bulanıklığı';
 
   @override
+  String get playerRespectNotch => 'Ekran çentiğini dikkate al';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Yatay modda oynatıcı kontrollerini kamera çentiğinden uzak tut';
+
+  @override
   String get playerGlassBlurHelp => 'Nuvio Larp için geçerlidir.';
 
   @override

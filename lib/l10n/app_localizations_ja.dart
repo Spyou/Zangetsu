@@ -6525,6 +6525,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playerGlassBlur => 'ガラスのぼかし';
 
   @override
+  String get playerRespectNotch => '画面の切り欠きを避ける';
+
+  @override
+  String get playerRespectNotchHelp => '横向き表示でプレーヤーの操作ボタンがカメラの切り欠きに重ならないようにします';
+
+  @override
   String get playerGlassBlurHelp => 'Nuvio Larp に適用されます。';
 
   @override

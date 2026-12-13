@@ -6675,6 +6675,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playerGlassBlur => 'Flou du verre';
 
   @override
+  String get playerRespectNotch => 'Respecter la découpe de l’écran';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Éloigner les commandes du lecteur de l’encoche de la caméra en mode paysage';
+
+  @override
   String get playerGlassBlurHelp => 'S’applique à Nuvio Larp.';
 
   @override

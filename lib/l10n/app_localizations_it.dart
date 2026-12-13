@@ -6663,6 +6663,13 @@ class AppLocalizationsIt extends AppLocalizations {
   String get playerGlassBlur => 'Sfocatura del vetro';
 
   @override
+  String get playerRespectNotch => 'Rispetta il ritaglio dello schermo';
+
+  @override
+  String get playerRespectNotchHelp =>
+      'Tieni i comandi del lettore lontani dalla tacca della fotocamera in orizzontale';
+
+  @override
   String get playerGlassBlurHelp => 'Si applica a Nuvio Larp.';
 
   @override
