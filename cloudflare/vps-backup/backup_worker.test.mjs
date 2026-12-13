@@ -76,3 +76,18 @@ test("rejects unauthenticated and malformed uploads", async () => {
   assert.equal(malformed.status, 413);
   assert.equal(r2.objects.size, 0);
 });
+
+test("accepts an accounts-database backup name", async () => {
+  const r2 = storage();
+  const bytes = new TextEncoder().encode("accounts");
+  const name = `zangetsu-auth-2026-10-19T033000Z-${"a".repeat(64)}.dump`;
+  const put = await worker.fetch(
+    putRequest(`https://backup.test/v1/backup/${name}`, {
+      Authorization: `Bearer ${token}`,
+      "Content-Length": String(bytes.byteLength),
+      "X-Backup-SHA256": "a".repeat(64),
+    }, bytes),
+    { BACKUP_TOKEN: token, BACKUPS: r2.binding },
+  );
+  assert.equal(put.status, 201);
+});
