@@ -3337,13 +3337,22 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         )
     }
 
+    /** True on the mpv screen: it streams torrents, so they never need a player switch. */
+    protected open val handlesTorrents: Boolean get() = false
+
     internal fun failover(forbidden: Boolean = false) {
         if (failoverInFlight || engineFallbackRequested) return
         val channel = PhonePlayerBridge.channel
         // A torrent can never play in ExoPlayer — yield to mpv even when the
         // auto-switch toggle is off. Mirrors Dart isTorrentUrl (magnet: / .torrent).
         val u = currentUrl.trim().lowercase()
-        val unplayableTorrent = u.startsWith("magnet:") || u.endsWith(".torrent")
+        val isTorrent = u.startsWith("magnet:") || u.endsWith(".torrent")
+        // The mpv screen plays torrents itself, so a failed one tries the next link, not ExoPlayer.
+        if (handlesTorrents && isTorrent) {
+            failoverMirrors(forbidden)
+            return
+        }
+        val unplayableTorrent = isTorrent
         if ((!intent.getBooleanExtra(PhonePlayerIntent.EXTRA_AUTO_ENGINE_FALLBACK, false) && !unplayableTorrent) || channel == null) {
             failoverMirrors(forbidden)
             return

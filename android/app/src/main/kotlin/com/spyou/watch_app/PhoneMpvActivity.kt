@@ -233,6 +233,8 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             subs = subs.map { Triple(it.uri.toString(), it.label?.toString(), it.language) })
     }
 
+    override val handlesTorrents: Boolean get() = true
+
     override fun startTimeoutMs(url: String): Long = if (isTorrent(url)) 240_000L else 30_000L
 
     private fun openTorrent(
