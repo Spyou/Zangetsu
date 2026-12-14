@@ -150,12 +150,12 @@ class MpvEngine(
     private var streamHeaders: Map<String, String> = emptyMap()
 
     /**
-     * Hands [use] where to read the subtitle from. Styled mode saves a remote file first, with
+     * Hands [use] where to read the subtitle from. A remote file is saved first, with
      * the stream's headers: some hosts only answer with the Cloudflare cookie, which mpv's own
      * fetch doesn't have. Any failure falls back to the original link.
      */
     private fun subSource(url: String, use: (String) -> Unit) {
-        if (!styled || !url.startsWith("http", ignoreCase = true)) { use(url); return }
+        if (!url.startsWith("http", ignoreCase = true)) { use(url); return }
         Thread {
             val local = runCatching {
                 val ext = url.substringBefore('?').substringAfterLast('.', "").lowercase()
