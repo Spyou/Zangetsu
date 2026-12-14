@@ -3773,7 +3773,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 showSubtitleStyle()
             },
             styled?.let {
-                PhonePlayerSheet.SheetRow(if (it) "Styled: On" else "Styled: Off", icon = R.drawable.sheet_ic_captions) {
+                PhonePlayerSheet.SheetRow(if (it) "libass: On" else "libass: Off", icon = R.drawable.sheet_ic_captions) {
                     setStyledSubtitles(!it)
                 }
             },
