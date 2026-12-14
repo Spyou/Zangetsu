@@ -630,6 +630,8 @@ class PhoneNativePlayer {
     return {
       'vo': await mpvRenderer(),
       'hwdec': prefs.hwdecValue,
+      // Not an mpv option: the native screen reads it (libass draws the subtitles).
+      'styledSubtitles': prefs.styledSubtitles ? 'yes' : 'no',
       'glsl-shaders': await ShaderPresets.mpvValue(
         prefs.videoShaderTier,
         prefs.videoShaderStyle,

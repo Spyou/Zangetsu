@@ -23,7 +23,16 @@ import online.zangetsu.spyou_mpv.MpvPlayer
  * screen can swap engines without rewriting every call. Only what the screen needs.
  * All callbacks arrive on the main thread.
  */
-class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : VideoEngine {
+/**
+ * [styled]: mpv draws the subtitles itself with libass (signs, karaoke, the fansub's own
+ * fonts and positions) and the screen's own text overlay stays empty. Off: mpv only supplies
+ * the text and the screen draws it with the user's size / outline / colour.
+ */
+class MpvEngine(
+    private val context: Context,
+    options: Map<String, String> = emptyMap(),
+    private val styled: Boolean = false,
+) : VideoEngine {
     interface Listener {
         fun onFirstFrame() {}
         fun onStateChanged(state: Int) {}
@@ -53,8 +62,8 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
     private var pendingSubs: List<Triple<String, String?, String?>> = emptyList()
 
     init {
-        // The screen draws subtitles itself (so its size/outline settings apply); mpv only supplies the text.
-        mpv.setOption("sub-visibility", "no")
+        // Plain mode: the screen draws subtitles itself (so its size/outline settings apply); mpv only supplies the text.
+        mpv.setOption("sub-visibility", if (styled) "yes" else "no")
         // Lighter software (libavcodec) decoding: spread over cores, skip the loop filter on
         // non-key frames, allow fast shortcuts. Does nothing while a hardware decoder is used.
         mpv.setOption("vd-lavc-threads", "4")
@@ -125,8 +134,35 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
 
     /** Load a subtitle file/URL into the playing video and show it. */
     fun addSubtitle(url: String, title: String?, language: String?) {
-        mpv.command(listOf("sub-add", url, "select", title ?: "", language ?: ""))
+        subSource(url) { mpv.command(listOf("sub-add", it, "select", title ?: "", language ?: "")) }
         rememberSubs(listOf(Triple(url, title, language)))
+    }
+
+    private var streamHeaders: Map<String, String> = emptyMap()
+
+    /**
+     * Hands [use] where to read the subtitle from. Styled mode saves a remote file first, with
+     * the stream's headers: some hosts only answer with the Cloudflare cookie, which mpv's own
+     * fetch doesn't have. Any failure falls back to the original link.
+     */
+    private fun subSource(url: String, use: (String) -> Unit) {
+        if (!styled || !url.startsWith("http", ignoreCase = true)) { use(url); return }
+        Thread {
+            val local = runCatching {
+                val ext = url.substringBefore('?').substringAfterLast('.', "").lowercase()
+                    .takeIf { it in setOf("ass", "ssa", "srt", "vtt") } ?: "ass"
+                val file = java.io.File(context.cacheDir, "softsub_${url.hashCode().toUInt()}.$ext")
+                if (!file.exists()) {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 10_000; c.readTimeout = 15_000
+                    streamHeaders.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                    check(c.responseCode in 200..299)
+                    c.inputStream.use { i -> file.outputStream().use { i.copyTo(it) } }
+                }
+                file.path
+            }.getOrDefault(url)
+            use(local)
+        }.start()
     }
 
     /** Subtitles added from outside the file, shown to the screen as the media item's configs. */
@@ -195,6 +231,7 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
     fun open(url: String, headers: Map<String, String>, startMs: Long, play: Boolean = true,
              subs: List<Triple<String, String?, String?>> = emptyList()) {
         pendingSubs = subs
+        streamHeaders = headers
         currentMediaItem = MediaItem.fromUri(url)
         currentTracks = Tracks.EMPTY
         loaded = false; ended = false; buffering = false; firstFrameSent = false
@@ -224,7 +261,7 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
             "file-loaded" -> {
                 loaded = true; emitState()
                 // Subtitles that came with the stream; the first becomes active unless mpv already picked one.
-                pendingSubs.forEach { (u, t, l) -> mpv.command(listOf("sub-add", u, "auto", t ?: "", l ?: "")) }
+                pendingSubs.forEach { (u, t, l) -> subSource(u) { mpv.command(listOf("sub-add", it, "auto", t ?: "", l ?: "")) } }
                 rememberSubs(pendingSubs)
                 pendingSubs = emptyList()
             }
@@ -253,7 +290,8 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
             "track-list" -> (value as? String)?.let { runCatching { parseTracks(it) } }
             "sub-text" -> {
                 val t = (value as? String).orEmpty()
-                cues = if (t.isBlank()) emptyList() else listOf(Cue.Builder().setText(t).build())
+                // Styled: libass already drew it into the picture.
+                cues = if (styled || t.isBlank()) emptyList() else listOf(Cue.Builder().setText(t).build())
                 listener?.onCues(cues)
             }
             "seeking" -> if (value == false) listener?.onSeekDone()

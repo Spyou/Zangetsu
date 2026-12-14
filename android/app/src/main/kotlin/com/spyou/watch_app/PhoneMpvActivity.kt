@@ -114,11 +114,12 @@ class PhoneMpvActivity : PhonePlayerActivity() {
     }
 
     override fun createPlayer(mode: String): VideoEngine {
-        val opts = runCatching {
+        val all = runCatching {
             val j = org.json.JSONObject(intent.getStringExtra("mpvOptions") ?: "{}")
             j.keys().asSequence().associateWith { j.getString(it) }
         }.getOrDefault(emptyMap())
-        val engine = MpvEngine(this, opts)
+        // "styledSubtitles" is ours, not an mpv option.
+        val engine = MpvEngine(this, all - "styledSubtitles", styled = all["styledSubtitles"] == "yes")
         engine.setListener(object : MpvEngine.Listener {
             override fun onFirstFrame() {
                 playbackStarted = true
