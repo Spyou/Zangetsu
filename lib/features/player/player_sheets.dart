@@ -306,7 +306,7 @@ class _AudioSubsSheetState extends State<_AudioSubsSheet> {
                 icon: Icons.language_rounded,
                 active: false,
                 onTap: () async {
-                  final picked = await showSubtitleLanguagePicker(
+                  final picked = await showPlayerSubtitleLanguagePicker(
                     context,
                     sl<PlaybackPrefs>().subtitlePreference,
                   );
@@ -804,6 +804,38 @@ Future<void> openSubtitleStyleSheet(
             onInteract: onInteract,
             onStyleChanged: onStyleChanged,
           ),
+        ),
+      );
+    },
+  );
+}
+
+/// Subtitle-language picker in the player sheet look (Settings and TV keep the shared one).
+/// Returns '' (Auto), 'off', a language iso1, or null when dismissed.
+Future<String?> showPlayerSubtitleLanguagePicker(
+  BuildContext context,
+  String current, {
+  ValueChanged<ModalRoute<dynamic>?>? onRoute,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      onRoute?.call(ModalRoute.of(sheetContext));
+      _SheetRow row(String label, String value) => _SheetRow(
+        label: label,
+        active: current == value,
+        onTap: () => Navigator.pop(sheetContext, value),
+      );
+      return _SheetSurface(
+        child: _SheetColumn(
+          header: 'Subtitle language',
+          children: [
+            row('Auto', ''),
+            row('Off', 'off'),
+            for (final lang in kSubtitleLanguages) row(lang.name, lang.iso1),
+          ],
         ),
       );
     },

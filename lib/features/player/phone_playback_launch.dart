@@ -43,7 +43,6 @@ import '../../core/playback/subtitle_translate_service.dart';
 import '../../core/playback/subtitle_encode_skew.dart';
 import '../../core/playback/subtitle_font_stage.dart';
 import '../../core/playback/tv_track_helpers.dart';
-import '../../core/ui/subtitle_language_picker.dart';
 import '../../core/playback/watch_history.dart';
 import '../../core/playback/tv_playback_helpers.dart' show shouldScrobble;
 import '../../core/theme/app_colors.dart';
@@ -59,6 +58,7 @@ import 'player_screen.dart'
     show
         openSubtitleStyleSheet,
         showOnlineSubtitleSheet,
+        showPlayerSubtitleLanguagePicker,
         showTranslateLanguageSheet;
 import 'subtitle_style.dart';
 import 'watch_page_info.dart';
@@ -1220,7 +1220,7 @@ class PhoneNativePlayer {
     unawaited(navigator.push(cover));
     try {
       final prefs = sl<PlaybackPrefs>();
-      final picked = await showSubtitleLanguagePicker(
+      final picked = await showPlayerSubtitleLanguagePicker(
         navigator.context,
         prefs.subtitlePreference,
         onRoute: (route) => _subtitleStyleRoute = route,
