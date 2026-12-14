@@ -1440,16 +1440,19 @@ class _SheetSurface extends StatelessWidget {
                 ),
               ),
             ),
-            ColoredBox(
-              color: const Color(0xFC000000),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  MediaQuery.of(context).padding.bottom + 20,
+            // Flexible: the content gets the room that is left, so its lists can scroll.
+            Flexible(
+              child: ColoredBox(
+                color: const Color(0xFC000000),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    0,
+                    16,
+                    MediaQuery.of(context).padding.bottom + 20,
+                  ),
+                  child: child,
                 ),
-                child: child,
               ),
             ),
           ],
