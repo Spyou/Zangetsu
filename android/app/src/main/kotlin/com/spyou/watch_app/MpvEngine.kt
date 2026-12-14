@@ -55,6 +55,11 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
     init {
         // The screen draws subtitles itself (so its size/outline settings apply); mpv only supplies the text.
         mpv.setOption("sub-visibility", "no")
+        // Lighter software (libavcodec) decoding: spread over cores, skip the loop filter on
+        // non-key frames, allow fast shortcuts. Does nothing while a hardware decoder is used.
+        mpv.setOption("vd-lavc-threads", "4")
+        mpv.setOption("vd-lavc-skiploopfilter", "nonkey")
+        mpv.setOption("vd-lavc-fast", "yes")
     }
 
     fun setListener(l: Listener?) { listener = l }
