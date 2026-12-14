@@ -310,7 +310,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // returns a real Activity instead of null; otherwise those prefs are never
         // read back and the selection reverts on restart.
         com.lagradost.cloudstream3.CommonActivity.setActivityInstance(this)
-        if (!openingExplicitDestination) PhonePlayerActivity.active?.reopenPausedPip()
+        if (!openingExplicitDestination) PhonePlayers.active()?.reopenPausedPip()
         openingExplicitDestination = false
     }
 
@@ -332,7 +332,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         if (pip.consumeDismissal()) {
             pip.onControl?.invoke(PipController.DISMISSED)
         } else if (!isInPictureInPictureMode) {
-            PhonePlayerActivity.active?.pauseDock()
+            PhonePlayers.active()?.pauseDock()
         }
     }
 
@@ -832,7 +832,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // Same channel both ways now: Dart arms auto-PiP and pushes playback
         // state down it, and a tapped window button comes back up it.
         pip.onControl = { control ->
-            val dock = PhonePlayerActivity.active?.takeIf { it.docked }
+            val dock = PhonePlayers.active()?.takeIf { it.docked }
             if (dock == null) pipChannel.invokeMethod(control, null)
             else dock.onDockPipControl(control)
         }

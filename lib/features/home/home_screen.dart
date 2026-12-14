@@ -90,6 +90,7 @@ import '../auth/auth_cubit.dart';
 import '../auth/reconnect.dart';
 import '../detail/detail_screen.dart';
 import '../history/history_screen.dart';
+import '../player/native_mpv_route.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
 import '../../core/ui/floating_glass_header.dart';
@@ -817,7 +818,7 @@ class _HomeViewState extends State<_HomeView>
   /// or override here, so the choice is exactly [PlaybackPrefs]'s package.
   bool get _nativePlayerHandoff =>
       Platform.isAndroid &&
-      sl<PlaybackPrefs>().externalPlayerPackage ==
+      routedPlayer(sl<PlaybackPrefs>().externalPlayerPackage) ==
           PlaybackPrefs.androidPlayerId;
 
   // The Continue Watching widget opens zangetsu://resume?s=<source>&id=<show>.

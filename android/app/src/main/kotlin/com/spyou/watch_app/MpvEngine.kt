@@ -1,0 +1,258 @@
+package com.spyou.watch_app
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.SurfaceView
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.text.Cue
+import org.json.JSONArray
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.TrackSelectionParameters
+import online.zangetsu.spyou_mpv.MpvPlayer
+
+/**
+ * libmpv behind the same member names the phone player screen uses on ExoPlayer, so the
+ * screen can swap engines without rewriting every call. Only what the screen needs.
+ * All callbacks arrive on the main thread.
+ */
+class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : VideoEngine {
+    interface Listener {
+        fun onFirstFrame() {}
+        fun onStateChanged(state: Int) {}
+        fun onPlayWhenReadyChanged(playWhenReady: Boolean) {}
+        fun onVideoSize(width: Int, height: Int) {}
+        fun onSeekDone() {}
+        fun onError(message: String) {}
+        fun onTracksChanged(tracks: Tracks) {}
+        fun onCues(cues: List<Cue>) {}
+    }
+
+    private val mpv = MpvPlayer(context, 0x4D50, options, ::onEvent)
+    private val main = Handler(Looper.getMainLooper())
+    private var listener: Listener? = null
+
+    private var positionSec = 0.0
+    private var durationSec = -1.0
+    private var cacheEndSec = 0.0
+    private var paused = true
+    private var buffering = false
+    private var ended = false
+    private var loaded = false
+    private var firstFrameSent = false
+    private var videoW = 0
+    private var videoH = 0
+    private var lastState = -1
+    private var pendingSubs: List<Triple<String, String?, String?>> = emptyList()
+
+    init {
+        // The screen draws subtitles itself (so its size/outline settings apply); mpv only supplies the text.
+        mpv.setOption("sub-visibility", "no")
+    }
+
+    fun setListener(l: Listener?) { listener = l }
+
+    /** The surface mpv draws into. Add it to the layout once. */
+    fun createSurface(): SurfaceView = mpv.createHostView()
+
+    // ---- the ExoPlayer-shaped part ----------------------------------------------------
+
+    override val currentPosition: Long get() = (positionSec * 1000).toLong()
+    override val duration: Long get() = if (durationSec > 0) (durationSec * 1000).toLong() else C.TIME_UNSET
+    override val bufferedPosition: Long get() = (cacheEndSec * 1000).toLong()
+    override val isPlaying: Boolean get() = loaded && !paused && !buffering && !ended
+    override val playbackState: Int
+        get() = when {
+            ended -> Player.STATE_ENDED
+            !loaded || buffering -> Player.STATE_BUFFERING
+            else -> Player.STATE_READY
+        }
+    override var playWhenReady: Boolean
+        get() = !paused
+        set(v) { play(v) }
+    override val videoSize: VideoSize get() = VideoSize(videoW, videoH)
+    override var playbackParameters: PlaybackParameters = PlaybackParameters.DEFAULT
+        set(v) { field = v; mpv.setProperty("speed", "%.3f".format(java.util.Locale.US, v.speed)) }
+    override var volume: Float = 1f
+        set(v) { field = v; mpv.setProperty("volume", "%.1f".format(java.util.Locale.US, v * 100f)) }
+
+    // Tracks come from mpv's track-list; group ids are "a<id>", "s<id>", "v<id>".
+    override var currentTracks: Tracks = Tracks.EMPTY
+        private set
+    // Picks made through the usual ExoPlayer-style parameters are forwarded to mpv.
+    override var trackSelectionParameters: TrackSelectionParameters = TrackSelectionParameters.DEFAULT
+        set(v) { field = v; applySelection(v) }
+    private var cues: List<Cue> = emptyList()
+    override val currentCues: CueGroup get() = CueGroup(cues, 0L)
+    override var currentMediaItem: MediaItem? = null
+    override val isCurrentMediaItemLive: Boolean get() = false
+
+    override fun pause() = play(false)
+    override fun play() = play(true)
+    private fun play(on: Boolean) {
+        paused = !on
+        mpv.setPause(!on)
+        listener?.onPlayWhenReadyChanged(on)
+        emitState()
+    }
+
+    private fun applySelection(p: TrackSelectionParameters) {
+        for ((type, prop, prefix) in listOf(
+            Triple(C.TRACK_TYPE_TEXT, "sid", 's'),
+            Triple(C.TRACK_TYPE_AUDIO, "aid", 'a'),
+        )) {
+            val pick = p.overrides.keys.firstOrNull { it.id.startsWith(prefix) && p.overrides[it]!!.type == type }
+            when {
+                type in p.disabledTrackTypes -> mpv.setProperty(prop, "no")
+                pick != null -> mpv.setProperty(prop, pick.id.substring(1))
+            }
+        }
+    }
+
+    fun setSubtitleDelay(ms: Int) = mpv.setProperty("sub-delay", "%.3f".format(java.util.Locale.US, ms / 1000.0))
+
+    /** Load a subtitle file/URL into the playing video and show it. */
+    fun addSubtitle(url: String, title: String?, language: String?) {
+        mpv.command(listOf("sub-add", url, "select", title ?: "", language ?: ""))
+        rememberSubs(listOf(Triple(url, title, language)))
+    }
+
+    /** Subtitles added from outside the file, shown to the screen as the media item's configs. */
+    private fun rememberSubs(subs: List<Triple<String, String?, String?>>) {
+        val base = currentMediaItem ?: return
+        val added = (base.localConfiguration?.subtitleConfigurations.orEmpty()) + subs.map { (u, t, l) ->
+            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(u)).setLabel(t).setLanguage(l).build()
+        }
+        currentMediaItem = base.buildUpon().setSubtitleConfigurations(added).build()
+    }
+
+    /** Switch the decoder live: hwdec is a normal mpv property and re-inits the decoder in place. */
+    fun setDecoder(mode: String) = mpv.setProperty("hwdec", when (mode) {
+        "sw" -> "no"
+        "auto" -> "auto-safe"
+        "direct" -> "mediacodec"
+        else -> "mediacodec-copy"
+    })
+
+    private fun parseTracks(json: String) {
+        val groups = ArrayList<Tracks.Group>()
+        val arr = JSONArray(json)
+        for (i in 0 until arr.length()) {
+            val t = arr.getJSONObject(i)
+            val codec = t.optString("codec").ifEmpty { "x-mpv" }
+            val (prefix, mime) = when (t.optString("type")) {
+                "audio" -> 'a' to "audio/$codec"
+                "sub" -> 's' to "text/x-mpv"
+                "video" -> 'v' to "video/$codec"
+                else -> continue
+            }
+            val id = prefix + t.optInt("id").toString()
+            val format = Format.Builder().setId(id).setSampleMimeType(mime)
+                .setLanguage(t.optString("lang").ifEmpty { null })
+                .setLabel(t.optString("title").ifEmpty { null })
+                .setHeight(t.optInt("demux-h", Format.NO_VALUE))
+                .setChannelCount(t.optInt("demux-channel-count", Format.NO_VALUE))
+                .build()
+            groups += Tracks.Group(
+                TrackGroup(id, format), false,
+                intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(t.optBoolean("selected")),
+            )
+        }
+        currentTracks = Tracks(groups)
+        listener?.onTracksChanged(currentTracks)
+    }
+
+    override fun seekToDefaultPosition() = seekTo(0)
+
+    override fun seekTo(positionMs: Long) {
+        positionSec = positionMs / 1000.0
+        mpv.seek(positionSec)
+    }
+
+    /** Load [url] (with HTTP [headers]) and start at [startMs]. */
+    fun open(url: String, headers: Map<String, String>, startMs: Long, play: Boolean = true,
+             subs: List<Triple<String, String?, String?>> = emptyList()) {
+        pendingSubs = subs
+        currentMediaItem = MediaItem.fromUri(url)
+        currentTracks = Tracks.EMPTY
+        loaded = false; ended = false; buffering = false; firstFrameSent = false
+        positionSec = startMs / 1000.0; durationSec = -1.0
+        paused = !play
+        if (headers.isNotEmpty()) {
+            mpv.setOption("http-header-fields", headers.entries.joinToString(",") { "${it.key}: ${it.value}".replace(",", "\\,") })
+        }
+        mpv.open(url, if (startMs > 0) startMs / 1000.0 else null, play)
+        emitState()
+    }
+
+    override fun release() {
+        listener = null
+        mpv.release()
+    }
+
+    // ---- mpv events ----------------------------------------------------------------------
+
+    private fun emitState() {
+        val s = playbackState
+        if (s != lastState) { lastState = s; listener?.onStateChanged(s) }
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onEvent(e: Map<String, Any?>) {
+        when (e["event"]) {
+            "file-loaded" -> {
+                loaded = true; emitState()
+                // Subtitles that came with the stream; the first becomes active unless mpv already picked one.
+                pendingSubs.forEach { (u, t, l) -> mpv.command(listOf("sub-add", u, "auto", t ?: "", l ?: "")) }
+                rememberSubs(pendingSubs)
+                pendingSubs = emptyList()
+            }
+            "end-file" -> {
+                val m = e["value"] as? Map<*, *>
+                when (m?.get("reason")) {
+                    "eof" -> { ended = true; emitState() }
+                    "error" -> listener?.onError((m["error"] as? String) ?: "playback failed")
+                }
+            }
+            "property" -> onProperty(e["name"] as? String ?: return, e["value"])
+        }
+    }
+
+    private fun onProperty(name: String, value: Any?) {
+        when (name) {
+            "time-pos" -> (value as? Number)?.let { positionSec = it.toDouble() }
+            "duration" -> (value as? Number)?.let { durationSec = it.toDouble() }
+            "demuxer-cache-time" -> (value as? Number)?.let { cacheEndSec = it.toDouble() }
+            "pause" -> (value as? Boolean)?.let {
+                if (paused != it) { paused = it; listener?.onPlayWhenReadyChanged(!it) }
+                emitState()
+            }
+            "paused-for-cache" -> (value as? Boolean)?.let { buffering = it; emitState() }
+            "eof-reached" -> (value as? Boolean)?.let { if (it) { ended = true; emitState() } }
+            "track-list" -> (value as? String)?.let { runCatching { parseTracks(it) } }
+            "sub-text" -> {
+                val t = (value as? String).orEmpty()
+                cues = if (t.isBlank()) emptyList() else listOf(Cue.Builder().setText(t).build())
+                listener?.onCues(cues)
+            }
+            "seeking" -> if (value == false) listener?.onSeekDone()
+            "video-params/w" -> (value as? Number)?.let { videoW = it.toInt(); sizeChanged() }
+            "video-params/h" -> (value as? Number)?.let { videoH = it.toInt(); sizeChanged() }
+            "core-idle" -> if (value == false && loaded && !firstFrameSent) {
+                firstFrameSent = true
+                listener?.onFirstFrame()
+            }
+        }
+    }
+
+    private fun sizeChanged() {
+        if (videoW > 0 && videoH > 0) listener?.onVideoSize(videoW, videoH)
+    }
+}

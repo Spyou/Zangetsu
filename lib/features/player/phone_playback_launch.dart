@@ -26,7 +26,11 @@ import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart' show episodeNumberInt;
 import '../../core/models/video_source.dart';
+import '../../core/playback/mpv_renderer.dart';
 import '../../core/playback/playback_prefs.dart';
+import '../../core/torrent/torrent_prefs.dart';
+import '../../core/torrent/torrent_service.dart';
+import 'shader_presets.dart';
 import '../../core/playback/title_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/source_selection.dart';
@@ -550,10 +554,12 @@ Future<bool> launchPhonePlayback({
   PlayerEngineFallback? engineFallback,
   void Function(PhonePlaybackFailure)? onEngineFallback,
   bool forceInitialResume = false,
+  bool mpvEngine = false,
   ({Widget content, VoidCallback restore})? Function()? onDocked,
   void Function(bool reveal)? onMinimizing,
 }) async {
   return PhoneNativePlayer.play(
+    mpvEngine: mpvEngine,
     sourceId: sourceId,
     episodes: episodes,
     startIndex: startIndex,
@@ -615,6 +621,29 @@ class PhoneNativePlayer {
   }
 
   static const _ch = MethodChannel('zangetsu/phone_player');
+  // Which engine the native screen uses: libmpv (the "mpv" choice) or ExoPlayer.
+  static bool _mpvEngine = false;
+
+  /// The same mpv setup the Flutter mpv player applies: renderer, decoder, Anime4K shaders.
+  static Future<Map<String, String>> _mpvOptions(PlaybackPrefs prefs) async {
+    final on = prefs.videoShaderStyle != 'off';
+    return {
+      'vo': await mpvRenderer(),
+      'hwdec': prefs.hwdecValue,
+      'glsl-shaders': await ShaderPresets.mpvValue(
+        prefs.videoShaderTier,
+        prefs.videoShaderStyle,
+      ),
+      'deband': on ? 'yes' : 'no',
+      ...mpvScalerOptions(
+        enhancementEnabled: on,
+        highQuality: prefs.videoShaderTier == 'high',
+      ),
+      'volume-max': '200',
+      'cache-pause': 'yes',
+      'cache-pause-wait': '2',
+    };
+  }
 
   static Future<bool> supportsGlassBlur() async {
     if (!Platform.isAndroid) return false;
@@ -635,6 +664,66 @@ class PhoneNativePlayer {
   static int? _dockedSession;
   static Completer<void>? _dockFrame;
   static final _dockPlaying = StreamController<bool>.broadcast();
+
+  static String? _nativeTorrentId;
+  static StreamSubscription<TorrentProgress>? _nativeTorrentSub;
+
+  static Future<Map<String, String>> _startNativeTorrent(
+    String url,
+    int? fileIndex,
+    int session,
+  ) async {
+    await _stopNativeTorrent();
+    void say(String text) =>
+        _ch.invokeMethod<bool>('torrentStatus', {'sessionId': session, 'text': text});
+    say('Finding peers…');
+    final sub = sl<TorrentService>().events().listen((p) {
+      say(switch (p.state) {
+        TorrentState.finding => 'Finding peers…',
+        TorrentState.buffering =>
+          'Buffering ${(p.bufferPct * 100).clamp(0, 100).toStringAsFixed(0)}%'
+              '${p.peers > 0 ? ' · ${p.peers} peers' : ''}',
+        TorrentState.ready => 'Starting…',
+        TorrentState.error => 'Finding peers…',
+      });
+    });
+    _nativeTorrentSub = sub;
+    try {
+      final t = await sl<TorrentService>().startStream(
+        url,
+        allowMobileData: sl<TorrentPrefs>().allowMobileData,
+        fileIndex: fileIndex,
+      );
+      await sub.cancel();
+      if (identical(_nativeTorrentSub, sub)) _nativeTorrentSub = null;
+      _nativeTorrentId = t.id;
+      return {'url': t.localUrl};
+    } catch (e) {
+      await sub.cancel();
+      if (identical(_nativeTorrentSub, sub)) _nativeTorrentSub = null;
+      throw PlatformException(
+        code: 'torrent_failed',
+        message: (e is PlatformException && e.code == 'wifi_only')
+            ? 'Torrents are set to Wi-Fi only. Turn on mobile data for torrents '
+                  'in Settings › Torrents.'
+            : "Couldn't stream this torrent — no peers or it timed out. "
+                  'Try another source.',
+      );
+    }
+  }
+
+  static Future<void> _stopNativeTorrent() async {
+    final id = _nativeTorrentId;
+    final sub = _nativeTorrentSub;
+    _nativeTorrentId = null;
+    _nativeTorrentSub = null;
+    try {
+      await Future.wait<void>([
+        if (id != null) sl<TorrentService>().stop(id),
+        if (sub != null) sub.cancel(),
+      ]);
+    } catch (_) {}
+  }
 
   static Future<void> _dockCommand(String method, int session) async {
     await _ch.invokeMethod<bool>(method, {'sessionId': session});
@@ -761,6 +850,7 @@ class PhoneNativePlayer {
   /// Returns false when the Activity cannot be started; stream errors are
   /// shown inside the native player so the user can retry or leave.
   static Future<bool> play({
+    bool mpvEngine = false,
     required String sourceId,
     required List<Episode> episodes,
     required int startIndex,
@@ -853,6 +943,7 @@ class PhoneNativePlayer {
     final prefs = sl<PlaybackPrefs>();
     _autoResume = prefs.autoResume;
     _seedSource = initialSource;
+    _mpvEngine = mpvEngine;
     _stremioSources.clear();
     _startIndex = startIndex;
     _resumeOverride = resumePosition;
@@ -1011,6 +1102,8 @@ class PhoneNativePlayer {
     phoneNativeStarted.value = false;
     phoneNativeInFront.value = false;
     _closed = Completer<Map<String, dynamic>?>();
+    args['engine'] = _mpvEngine ? 'mpv' : 'exo';
+    if (_mpvEngine) args['mpvOptions'] = await _mpvOptions(prefs);
     final launched = await _ch.invokeMethod<bool>('launch', args) ?? false;
     if (!launched) {
       _closed = null;
@@ -1941,6 +2034,22 @@ class PhoneNativePlayer {
           category: _category,
         );
         return true;
+      case 'resolveTorrent':
+        // The native mpv screen can't open a magnet: start the torrent here and hand back
+        // the local stream. Progress goes down as short status lines.
+        final args = _callArgs(call);
+        final session = args?['sessionId'];
+        final url = args?['url'] as String?;
+        if (url == null || (session != null && session != _sessionId)) {
+          throw PlatformException(code: 'bad_request');
+        }
+        int? fileIndex;
+        for (final list in _engineSources.values) {
+          for (final candidate in list) {
+            if (candidate.url == url) fileIndex = candidate.torrentFileIndex;
+          }
+        }
+        return _startNativeTorrent(url, fileIndex, _sessionId);
       case 'sourcesFor':
         final args = _callArgs(call);
         final index = (args?['index'] as num?)?.toInt() ?? -1;
@@ -2129,6 +2238,7 @@ class PhoneNativePlayer {
         }
         _pendingEngineFailure = null;
         _engineSources.clear();
+        await _stopNativeTorrent();
         _onEngineFallback = null;
         _engineFallback = null;
         if (_closed?.isCompleted == false) _closed!.complete(args);

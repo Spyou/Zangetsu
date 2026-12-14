@@ -64,7 +64,7 @@ object PhonePlayerBridge {
                     val session = (args as? Number)?.toLong()
                     val view = LayoutInflater.from(context)
                         .inflate(R.layout.phone_player_dock, null) as PlayerView
-                    val owner = PhonePlayerActivity.active?.takeIf { it.sessionId == session }
+                    val owner = PhonePlayers.active()?.takeIf { it.sessionId == session }
                     owner?.attachDockView(view)
                     return object : PlatformView {
                         override fun getView(): View = view
@@ -78,15 +78,21 @@ object PhonePlayerBridge {
             when (call.method) {
                 "glassBlurSupported" -> result.success(PlayerGlassDevice.supportsLiveBlur(activity))
                 "launch" -> launch(activity, call, result)
+                "torrentStatus" -> {
+                    val session = call.argument<Number>("sessionId")?.toLong()
+                    PhonePlayers.active()?.takeIf { it.sessionId == session }
+                        ?.setStatus(call.argument<String>("text").orEmpty())
+                    result.success(true)
+                }
                 "dockShown" -> {
                     // The app's mini player is on screen: the native card can leave.
                     val session = call.argument<Number>("sessionId")?.toLong()
-                    PhonePlayerActivity.active?.takeIf { it.sessionId == session }?.completeDockHandoff()
+                    PhonePlayers.active()?.takeIf { it.sessionId == session }?.completeDockHandoff()
                     result.success(true)
                 }
                 "toggleDockPlayback", "closeDock", "restoreDock" -> {
                     val session = call.argument<Number>("sessionId")?.toLong()
-                    val owner = PhonePlayerActivity.active?.takeIf { it.sessionId == session }
+                    val owner = PhonePlayers.active()?.takeIf { it.sessionId == session }
                     result.success(owner?.dockCommand(call.method) == true)
                 }
                 // Early start for the next episode (off unless the user turned it on;
@@ -124,7 +130,7 @@ object PhonePlayerBridge {
                 // must not paint over the live player's screen.
                 "updateMetadata" -> {
                     val session = (call.argument<Number>("sessionId") ?: -1).toLong()
-                    val target = PhonePlayerActivity.active
+                    val target = PhonePlayers.active()
                     if (target != null && target.sessionId == session) {
                         target.onMetadataUpdate(
                             (call.argument<String>("showDescription") ?: "").ifEmpty { null },
@@ -135,7 +141,7 @@ object PhonePlayerBridge {
                     }
                 }
                 "showToast" -> {
-                    val target = PhonePlayerActivity.active
+                    val target = PhonePlayers.active()
                     val session = call.argument<Number>("sessionId")?.toLong()
                     val text = call.argument<String>("text")
                     if (target != null && target.sessionId == session && !text.isNullOrBlank()) {
@@ -146,7 +152,7 @@ object PhonePlayerBridge {
                     }
                 }
                 "addLocalSubtitle" -> {
-                    val target = PhonePlayerActivity.active
+                    val target = PhonePlayers.active()
                     val session = call.argument<Number>("sessionId")?.toLong()
                     val path = call.argument<String>("path")
                     if (target != null && target.sessionId == session && !path.isNullOrBlank()) {
@@ -161,7 +167,7 @@ object PhonePlayerBridge {
                     }
                 }
                 "setSubtitlePreference" -> {
-                    val target = PhonePlayerActivity.active
+                    val target = PhonePlayers.active()
                     val session = call.argument<Number>("sessionId")?.toLong()
                     val value = call.argument<String>("value")
                     if (target != null && target.sessionId == session && value != null) {
@@ -172,7 +178,7 @@ object PhonePlayerBridge {
                     }
                 }
                 "updateSubtitleStyle" -> {
-                    val target = PhonePlayerActivity.active
+                    val target = PhonePlayers.active()
                     val session = call.argument<Number>("sessionId")?.toLong()
                     val scale = call.argument<Number>("scale")?.toFloat()
                     val position = call.argument<Number>("position")?.toInt()
@@ -200,7 +206,7 @@ object PhonePlayerBridge {
 
     fun dispose() {
         watchData = null
-        PhonePlayerActivity.active?.takeIf { it.docked }?.finish()
+        PhonePlayers.active()?.takeIf { it.docked }?.finish()
         flutterHost = null
         channel?.setMethodCallHandler(null)
         channel = null
@@ -209,6 +215,13 @@ object PhonePlayerBridge {
     /** Shows one of Dart's Flutter sheets over the player; [method] says which. */
     internal fun openFlutterSheet(
         player: PhonePlayerActivity,
+        method: String,
+        extra: Map<String, Any?> = emptyMap(),
+    ): Dialog? = openFlutterSheet(player as Activity, player.sessionId, method, extra)
+
+    internal fun openFlutterSheet(
+        player: Activity,
+        sessionId: Long,
         method: String,
         extra: Map<String, Any?> = emptyMap(),
     ): Dialog? {
@@ -220,7 +233,7 @@ object PhonePlayerBridge {
         if (original.attachedFlutterEngine !== engine || host.isDestroyed) return null
         val texture = FlutterTextureView(player).apply { isOpaque = false }
         val overlay = FlutterView(player, texture)
-        val args = mapOf("sessionId" to player.sessionId) + extra
+        val args = mapOf("sessionId" to sessionId) + extra
         var closedByFlutter = false
         val dialog = object : Dialog(player, android.R.style.Theme_DeviceDefault_NoActionBar) {
             @Deprecated("Flutter handles back navigation in the overlay")
@@ -286,7 +299,12 @@ object PhonePlayerBridge {
         try {
             watchData = ((call.argument<Number>("sessionId") ?: 0).toLong() to
                 call.argument<Map<String, Any?>>("watchData").orEmpty())
-            val i = Intent(activity, PhonePlayerActivity::class.java)
+            // Settings → "Use mpv in Android Player" sends engine=mpv; the dev flag still forces it.
+            val mpvScreen = call.argument<String>("engine") == "mpv" ||
+                activity.getSharedPreferences("zangetsu_dev", Context.MODE_PRIVATE)
+                    .getBoolean("phone_mpv", false)
+            val i = Intent(activity,
+                if (mpvScreen) PhoneMpvActivity::class.java else PhonePlayerActivity::class.java)
             i.putExtra(PhonePlayerIntent.EXTRA_AUTO_ENGINE_FALLBACK,
                 call.argument<Boolean>("autoPlayerFallback") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED,
@@ -306,6 +324,7 @@ object PhonePlayerBridge {
                 ),
             )
             call.argument<String>("mimeType")?.let { i.putExtra(PhonePlayerIntent.EXTRA_MIME, it) }
+            call.argument<Map<*, *>>("mpvOptions")?.let { i.putExtra("mpvOptions", org.json.JSONObject(it).toString()) }
             call.argument<String>("drmKid")?.let { i.putExtra(PhonePlayerIntent.EXTRA_DRM_KID, it) }
             call.argument<String>("drmKey")?.let { i.putExtra(PhonePlayerIntent.EXTRA_DRM_KEY, it) }
             i.putExtra(

@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart' as preview;
+import '../player/native_mpv_route.dart';
 import '../player/engine/z_types.dart' show Media;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1997,12 +1998,12 @@ class _DetailViewState extends State<_DetailView>
           episodePlayerRoute(
             nativeHandoff:
                 Platform.isAndroid &&
-                stremioPlayerPackage(
+                routedPlayer(stremioPlayerPackage(
                       widget.item.sourceId,
                       initialSource,
                       playerOverride?.package ??
                           sl<PlaybackPrefs>().externalPlayerPackage,
-                    ) ==
+                    )) ==
                     PlaybackPrefs.androidPlayerId,
             builder: (_) => PlayerScreen(
               playerOverride: playerOverride?.package,

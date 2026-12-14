@@ -27,6 +27,7 @@ import '../../core/ui/list_status_sheet.dart';
 import '../../core/ui/media_info_sheet.dart';
 import '../detail/detail_screen.dart';
 import '../home/home_screen.dart' show readerFor;
+import '../player/native_mpv_route.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
 
@@ -205,7 +206,7 @@ class _HistoryScreenState extends State<HistoryScreen>
       episodePlayerRoute(
         nativeHandoff:
             Platform.isAndroid &&
-            sl<PlaybackPrefs>().externalPlayerPackage ==
+            routedPlayer(sl<PlaybackPrefs>().externalPlayerPackage) ==
                 PlaybackPrefs.androidPlayerId,
         builder: (_) => PlayerScreen(
           sourceId: e.sourceId,
