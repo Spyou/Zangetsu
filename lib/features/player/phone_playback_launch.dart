@@ -28,6 +28,7 @@ import '../../core/models/episode_title.dart' show episodeNumberInt;
 import '../../core/models/video_source.dart';
 import '../../core/playback/mpv_renderer.dart';
 import '../../core/playback/playback_prefs.dart';
+import 'player_controller.dart' show PlayerCubit;
 import '../../core/torrent/torrent_prefs.dart';
 import '../../core/torrent/torrent_service.dart';
 import 'shader_presets.dart';
@@ -604,9 +605,14 @@ Future<bool> launchPhonePlayback({
 /// Resolution and persistence stay in Dart; the Activity is only a player.
 /// Only one player is on screen at a time, so plain statics hold the session.
 class PhoneNativePlayer {
-  static String _glassEpisodeLabel(AppLocalizations l10n, Episode episode, int index) {
+  static String _glassEpisodeLabel(
+    AppLocalizations l10n,
+    Episode episode,
+    int index,
+  ) {
     final season = episode.season;
-    final number = seasonEpisodeOf(_episodes, episode) ?? episodeNumberInt(episode);
+    final number =
+        seasonEpisodeOf(_episodes, episode) ?? episodeNumberInt(episode);
     final ordinal = number == null
         ? ''
         : season == null
@@ -627,9 +633,25 @@ class PhoneNativePlayer {
   /// The same mpv setup the Flutter mpv player applies: renderer, decoder, Anime4K shaders.
   static Future<Map<String, String>> _mpvOptions(PlaybackPrefs prefs) async {
     final on = prefs.videoShaderStyle != 'off';
+    final fontsDir = await PlayerCubit.subtitleFontsDir();
     return {
       'vo': await mpvRenderer(),
       'hwdec': prefs.hwdecValue,
+      // Same buffering the Flutter mpv player uses (Settings → Buffer and cache).
+      'cache': 'yes',
+      'cache-secs': '${prefs.bufferSecs}',
+      'demuxer-readahead-secs': '${prefs.bufferSecs}',
+      'demuxer-max-bytes': prefs.bufferMaxBytes,
+      'demuxer-max-back-bytes': prefs.bufferMaxBackBytes,
+      // Scraped HLS often has fake segment extensions; keep the whitelist the plugin sets.
+      'demuxer-lavf-o':
+          'protocol_whitelist=[file,crypto,data,http,https,tcp,tls],'
+          'extension_picky=0,allowed_extensions=ALL,http_persistent=0,'
+          'analyzeduration=2000000',
+      // Fonts libass can use (bundled, downloaded, user-added) and the saved subtitle style.
+      if (fontsDir != null) 'sub-fonts-dir': fontsDir,
+      if (fontsDir != null) 'sub-font-provider': 'auto',
+      ...PlayerCubit.mpvSubtitleStyle(prefs),
       // Not an mpv option: the native screen reads it (libass draws the subtitles).
       'styledSubtitles': prefs.styledSubtitles ? 'yes' : 'no',
       'glsl-shaders': await ShaderPresets.mpvValue(
@@ -657,6 +679,7 @@ class PhoneNativePlayer {
       return false;
     }
   }
+
   static ({Widget content, VoidCallback restore})? Function()? _onDocked;
 
   /// The player started (true) or gave up (false) shrinking into the mini
@@ -676,8 +699,10 @@ class PhoneNativePlayer {
     int session,
   ) async {
     await _stopNativeTorrent();
-    void say(String text) =>
-        _ch.invokeMethod<bool>('torrentStatus', {'sessionId': session, 'text': text});
+    void say(String text) => _ch.invokeMethod<bool>('torrentStatus', {
+      'sessionId': session,
+      'text': text,
+    });
     say('Finding peers…');
     final sub = sl<TorrentService>().events().listen((p) {
       say(switch (p.state) {
@@ -972,20 +997,25 @@ class PhoneNativePlayer {
       seekbarStyle: prefs.seekbarStyle,
       playerUiStyle: prefs.playerUiStyle,
       playerGlassBlur: prefs.playerGlassBlur,
-      glassTitleLogo: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+      glassTitleLogo:
+          prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
           ThemeController.titleLogo,
-      glassEpisodeLabels: prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
-              !_isMovie && glassL10n != null
+      glassEpisodeLabels:
+          prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
+              !_isMovie &&
+              glassL10n != null
           ? [
               for (var i = 0; i < _episodes.length; i++)
                 _glassEpisodeLabel(glassL10n, _episodes[i], i),
             ]
           : null,
-      glassStrings: glassL10n == null ? null : {
-        'endsAt': glassL10n.playerGlassEndsAt('%1\$s'),
-        'rewind': glassL10n.rewind10Seconds,
-        'forward': glassL10n.forward10Seconds,
-      },
+      glassStrings: glassL10n == null
+          ? null
+          : {
+              'endsAt': glassL10n.playerGlassEndsAt('%1\$s'),
+              'rewind': glassL10n.rewind10Seconds,
+              'forward': glassL10n.forward10Seconds,
+            },
       startIndex: startIndex,
       accentColor: AppColors.accent.toARGB32(),
       softwareDecoding: prefs.videoDecoder == 'sw',

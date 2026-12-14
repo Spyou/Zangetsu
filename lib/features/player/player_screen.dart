@@ -407,11 +407,13 @@ class PlayerScreen extends StatefulWidget {
   // Recovery keeps a stable host while replacing only the player session.
   // ignore: no_logic_in_create_state
   State<PlayerScreen> createState() {
-    final preferred = routedPlayer(stremioPlayerPackage(
-      sourceId,
-      initialSource,
-      playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
-    ));
+    final preferred = routedPlayer(
+      stremioPlayerPackage(
+        sourceId,
+        initialSource,
+        playerOverride ?? sl<PlaybackPrefs>().externalPlayerPackage,
+      ),
+    );
     // Not gated on autoPlayerFallback: a torrent must yield native→mpv even
     // with the toggle off (see tryOtherPlayer), and only this host actually
     // performs the swap via onEngineChange. Without it that handoff silently
@@ -829,6 +831,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       isAndroid: Platform.isAndroid,
       chosenPlayer: _chosenPlayer,
       initialSource: widget.initialSource,
+      nativeMpv: _nativeMpv,
     )) {
       case PhonePlayerRoute.exo:
         _launchExoThenPop();
@@ -1892,7 +1895,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<bool> _recoverUnavailableNative() async {
     final source = widget.initialSource;
     final index = widget.startIndex;
+    // The native mpv screen failing to open must not recover into itself.
     if (!mounted ||
+        _nativeMpv ||
         !widget.engineRecovery ||
         !_canTryOtherPlayer ||
         source == null ||

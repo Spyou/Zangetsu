@@ -291,6 +291,13 @@ object PhonePlayerBridge {
         if (resumed) lifecycle.appIsResumed() else lifecycle.appIsPaused()
     }
 
+    /** Loading the class loads the native libraries; a failure here would be a crash later. */
+    private val libmpvLoads: Boolean by lazy {
+        runCatching { Class.forName("is.xyz.mpv.MPV") }
+            .onFailure { android.util.Log.w("PhonePlayerBridge", "libmpv won't load", it) }
+            .isSuccess
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun launch(activity: Activity, call: MethodCall, result: MethodChannel.Result) {
         // url is optional: without it the Activity opens on its own loading
@@ -300,7 +307,14 @@ object PhonePlayerBridge {
             watchData = ((call.argument<Number>("sessionId") ?: 0).toLong() to
                 call.argument<Map<String, Any?>>("watchData").orEmpty())
             // Settings → "Use mpv in Android Player" sends engine=mpv.
-            val mpvScreen = call.argument<String>("engine") == "mpv"
+            val wantMpv = call.argument<String>("engine") == "mpv"
+            // libmpv can fail to load on some devices (old Android, odd ABIs). Opening the mpv
+            // screen then would crash the app, so use the Android Player instead.
+            val mpvScreen = wantMpv && libmpvLoads
+            if (wantMpv && !mpvScreen) {
+                android.widget.Toast.makeText(activity,
+                    "mpv isn't available on this device, using Android Player", android.widget.Toast.LENGTH_LONG).show()
+            }
             val i = Intent(activity,
                 if (mpvScreen) PhoneMpvActivity::class.java else PhonePlayerActivity::class.java)
             i.putExtra(PhonePlayerIntent.EXTRA_AUTO_ENGINE_FALLBACK,

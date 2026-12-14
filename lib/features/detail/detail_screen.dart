@@ -2000,12 +2000,14 @@ class _DetailViewState extends State<_DetailView>
           episodePlayerRoute(
             nativeHandoff:
                 Platform.isAndroid &&
-                routedPlayer(stremioPlayerPackage(
-                      widget.item.sourceId,
-                      initialSource,
-                      playerOverride?.package ??
-                          sl<PlaybackPrefs>().externalPlayerPackage,
-                    )) ==
+                routedPlayer(
+                      stremioPlayerPackage(
+                        widget.item.sourceId,
+                        initialSource,
+                        playerOverride?.package ??
+                            sl<PlaybackPrefs>().externalPlayerPackage,
+                      ),
+                    ) ==
                     PlaybackPrefs.androidPlayerId,
             builder: (_) => PlayerScreen(
               playerOverride: playerOverride?.package,

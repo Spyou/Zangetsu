@@ -22,12 +22,17 @@ PhonePlayerRoute resolvePhonePlayerRoute({
   required bool isAndroid,
   required String chosenPlayer,
   VideoSource? initialSource,
+  // The native screen is running its mpv engine (an Android phone on "mpv").
+  // That screen streams torrents itself, so a torrent seed stays on it.
+  bool nativeMpv = false,
 }) {
   if (isAndroid && chosenPlayer == PlaybackPrefs.androidPlayerId) {
     // A torrent seed can't be handed to ExoPlayer — open it in mpv (which
     // streams torrents) instead of failing in native first. Episode-list
     // flows (null seed) resolve later and yield via the engine fallback.
-    if (initialSource != null && isNativeBlockedTorrent(initialSource)) {
+    if (!nativeMpv &&
+        initialSource != null &&
+        isNativeBlockedTorrent(initialSource)) {
       return PhonePlayerRoute.inApp;
     }
     return PhonePlayerRoute.exo;

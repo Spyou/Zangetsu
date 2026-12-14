@@ -415,23 +415,23 @@ class PlayerCubit extends Cubit<PlayerState> {
   String _activeCategory;
 
   // Only unused preparation is shared; every session owns and disposes its core.
-  late final ZPlayer player =
-      sl<MpvPlayerPool>().acquire(libass: sl<PlaybackPrefs>().styledSubtitles)
-        // Read the first time the picture is shown, as the old VideoController was.
-        ..applyVideoConfig(
-          () => ZVideoConfig(
-            // Apple only, see [_configHwdec]. Null elsewhere keeps the engine's
-            // own default (and its emulator fallback).
-            hwdec: _configHwdec(),
-            // Creation-time: mpv cannot switch `vo` live. Only gpu-next while
-            // Anime4K is on, see [_resolveVideoOutput].
-            vo: _resolveVideoOutput(),
-            // TV only: cap the output at 720p so a weak GPU is not compositing a
-            // full 1080p/4K texture every frame. Phones keep full resolution.
-            width: sl<AppMode>().isTv ? 1280 : null,
-            height: sl<AppMode>().isTv ? 720 : null,
-          ),
-        );
+  late final ZPlayer
+  player = sl<MpvPlayerPool>().acquire(libass: sl<PlaybackPrefs>().styledSubtitles)
+    // Read the first time the picture is shown, as the old VideoController was.
+    ..applyVideoConfig(
+      () => ZVideoConfig(
+        // Apple only, see [_configHwdec]. Null elsewhere keeps the engine's
+        // own default (and its emulator fallback).
+        hwdec: _configHwdec(),
+        // Creation-time: mpv cannot switch `vo` live. Only gpu-next while
+        // Anime4K is on, see [_resolveVideoOutput].
+        vo: _resolveVideoOutput(),
+        // TV only: cap the output at 720p so a weak GPU is not compositing a
+        // full 1080p/4K texture every frame. Phones keep full resolution.
+        width: sl<AppMode>().isTv ? 1280 : null,
+        height: sl<AppMode>().isTv ? 720 : null,
+      ),
+    );
   final PlayerLifecycleGate _lifecycle = PlayerLifecycleGate();
   Future<void>? _nativeTeardown;
 
@@ -1042,6 +1042,19 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// style picker) can actually resolve them. Best-effort, never throws.
   Future<void> _setupSubtitleFonts(ZMpv p) async {
     try {
+      final path = await subtitleFontsDir();
+      if (path == null) return;
+      // 'auto' → on Android (no fontconfig) libass uses the embedded provider,
+      // which scans sub-fonts-dir; the family name in sub-font then matches.
+      await p.setProperty('sub-fonts-dir', path);
+      await p.setProperty('sub-font-provider', 'auto');
+    } catch (_) {}
+  }
+
+  /// The on-disk folder libass reads subtitle fonts from; the bundled fonts are
+  /// copied into it once. Null when it can't be prepared. Never throws.
+  static Future<String?> subtitleFontsDir() async {
+    try {
       final dir = await writableAppSubdir('sub_fonts');
       if (!_subFontsExtracted) {
         // Only Inter (UI) + Noto Sans (libass fallback) ship in the APK; the
@@ -1066,11 +1079,10 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (sel.isNotEmpty) unawaited(SubtitleFontService.instance.ensure(sel));
         _subFontsExtracted = true;
       }
-      // 'auto' → on Android (no fontconfig) libass uses the embedded provider,
-      // which scans sub-fonts-dir; the family name in sub-font then matches.
-      await p.setProperty('sub-fonts-dir', dir.path);
-      await p.setProperty('sub-font-provider', 'auto');
-    } catch (_) {}
+      return dir.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   void init(int index) {
@@ -4007,6 +4019,22 @@ class PlayerCubit extends Cubit<PlayerState> {
     final p = player.mpv;
     if (p == null) return;
     final prefs = sl<PlaybackPrefs>();
+    // Each property is set independently so a single rejected value can't abort
+    // the rest (the old single try/catch did).
+    for (final e in mpvSubtitleStyle(prefs).entries) {
+      try {
+        await p.setProperty(e.key, e.value);
+      } catch (_) {}
+    }
+    // media_kit renders text subtitles via a Flutter overlay (not libass), so
+    // the above mpv props are ignored in practice — the real styling is the
+    // Video's SubtitleViewConfiguration. Bump so the player screen rebuilds it.
+    subtitleStyleRev.value++;
+  }
+
+  /// The mpv subtitle properties for the saved style: used by the Flutter mpv player
+  /// and handed to the native mpv screen, so both style libass the same way.
+  static Map<String, String> mpvSubtitleStyle(PlaybackPrefs prefs) {
     // Text colour: prefer the new hex pref (#RRGGBBAA → mpv #AARRGGBB), else
     // fall back to the legacy white/yellow token.
     final color =
@@ -4018,55 +4046,31 @@ class PlayerCubit extends Cubit<PlayerState> {
     final back = bgOpacity > 0
         ? '#${_alphaHex(bgOpacity)}000000'
         : (prefs.subtitleBackground ? '#A0000000' : '#00000000');
-    // Each property is set independently so a single rejected value can't abort
-    // the rest (the old single try/catch did).
-    Future<void> set(String k, String v) async {
-      try {
-        await p.setProperty(k, v);
-      } catch (_) {}
-    }
-
-    // ASS/SSA subtitles carry their OWN embedded styling. With libass ON
-    // (styled subtitles) keep it faithful — 'no' preserves signs/karaoke/
-    // positions, which is the whole point; the style sheet then governs only
-    // plain srt/vtt. With libass OFF this value is inert (a Flutter overlay
-    // renders text), but 'force' stays the sensible default there.
-    await set(
-      'sub-ass-override',
-      sl<PlaybackPrefs>().styledSubtitles ? 'no' : 'force',
-    );
-    await set('sub-scale', prefs.subtitleScale.toString());
-    if (prefs.subtitleFont.isNotEmpty) {
-      await set('sub-font', prefs.subtitleFont);
-    }
-    await set('sub-color', color);
-    await set('sub-back-color', back);
-    // Outline preset → libass. This used to be a hardcoded border size, so
-    // every preset (glow, bold, drop shadow…) drew the same thin black edge
-    // and only the Flutter overlay ever honoured the choice — the preview
-    // promised a look libass never delivered.
-    //
     // libass has no "glow": a glow IS a coloured border with the blur turned
-    // up, which is what `sub-blur` does. The numbers mirror
-    // [buildSubtitleShadows] so both renderers land in the same place.
+    // up, which is what `sub-blur` does.
     final o = libassOutline(
       prefs.subtitleOutlineType,
       prefs.subtitleOutlineWidth,
     );
     final outlineColor =
         _mpvColor(prefs.subtitleOutlineColorHex) ?? '#FF000000';
-    await set('sub-border-color', outlineColor);
-    await set('sub-border-size', o.border.toStringAsFixed(1));
-    await set('sub-blur', o.blur.toStringAsFixed(1));
-    await set('sub-shadow-offset', o.shadow.toStringAsFixed(1));
-    // Shadows follow the outline colour, so a drop shadow reads as the user's
-    // choice rather than a second, always-black effect.
-    await set('sub-shadow-color', outlineColor);
-    await set('sub-pos', prefs.subtitlePosition.toString());
-    // media_kit renders text subtitles via a Flutter overlay (not libass), so
-    // the above mpv props are ignored in practice — the real styling is the
-    // Video's SubtitleViewConfiguration. Bump so the player screen rebuilds it.
-    subtitleStyleRev.value++;
+    return {
+      // ASS/SSA carry their own styling: 'no' keeps signs/karaoke faithful when
+      // libass is on; 'force' is the sensible default when it is off.
+      'sub-ass-override': prefs.styledSubtitles ? 'no' : 'force',
+      'sub-scale': prefs.subtitleScale.toString(),
+      if (prefs.subtitleFont.isNotEmpty) 'sub-font': prefs.subtitleFont,
+      'sub-color': color,
+      'sub-back-color': back,
+      'sub-border-color': outlineColor,
+      'sub-border-size': o.border.toStringAsFixed(1),
+      'sub-blur': o.blur.toStringAsFixed(1),
+      'sub-shadow-offset': o.shadow.toStringAsFixed(1),
+      // Shadows follow the outline colour, so a drop shadow reads as the
+      // user's choice rather than a second, always-black effect.
+      'sub-shadow-color': outlineColor,
+      'sub-pos': prefs.subtitlePosition.toString(),
+    };
   }
 
   /// Convert a `#RRGGBBAA` (or `#RRGGBB`) hex string into mpv's alpha-first

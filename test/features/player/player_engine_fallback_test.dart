@@ -86,7 +86,10 @@ void main() {
   test('torrents only move native toward mpv, never the reverse', () {
     const torrent = VideoSource(url: 'magnet:?xt=urn:btih:abc');
     // Native can't open magnets — may yield to mpv once.
-    expect(fail(PlaybackEngine.nativePlayer, source: torrent), PlaybackEngine.mpv);
+    expect(
+      fail(PlaybackEngine.nativePlayer, source: torrent),
+      PlaybackEngine.mpv,
+    );
     // mpv plays torrents itself; bouncing one to native is an instant loop.
     expect(fail(PlaybackEngine.mpv, source: torrent), isNull);
     expect(fallback.blockedUrls('episode-1', 'sub'), isEmpty);
@@ -121,9 +124,22 @@ void main() {
       ),
       PhonePlayerRoute.inApp,
     );
+    // The native screen running mpv streams torrents itself → it stays on that screen.
+    expect(
+      resolvePhonePlayerRoute(
+        isAndroid: true,
+        chosenPlayer: PlaybackPrefs.androidPlayerId,
+        initialSource: torrent,
+        nativeMpv: true,
+      ),
+      PhonePlayerRoute.exo,
+    );
     // Real external package → external; unset choice → in-app; iOS → in-app.
     expect(
-      resolvePhonePlayerRoute(isAndroid: true, chosenPlayer: 'org.videolan.vlc'),
+      resolvePhonePlayerRoute(
+        isAndroid: true,
+        chosenPlayer: 'org.videolan.vlc',
+      ),
       PhonePlayerRoute.external,
     );
     expect(

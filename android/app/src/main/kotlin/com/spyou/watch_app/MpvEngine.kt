@@ -76,8 +76,25 @@ class MpvEngine(
     /** Switch libass drawing on or off while playing. */
     fun setStyled(on: Boolean) {
         styled = on
-        mpv.setProperty("sub-visibility", if (on) "yes" else "no")
+        syncSubVisibility()
         if (on) { cues = emptyList(); listener?.onCues(cues) }
+    }
+
+    // Picture subtitles (PGS, VobSub) have no text for the screen to draw, so mpv must
+    // draw them itself even when the screen draws the text ones.
+    private val bitmapSubCodecs = setOf(
+        "hdmv_pgs_subtitle", "pgssub", "dvd_subtitle", "dvdsub", "dvb_subtitle", "dvbsub", "xsub",
+    )
+    private var subCodecs: Map<String, String> = emptyMap()
+    private var bitmapSubSelected = false
+
+    private fun syncSubVisibility() {
+        mpv.setProperty("sub-visibility", if (styled || bitmapSubSelected) "yes" else "no")
+    }
+
+    private fun noteSelectedSub(id: String?) {
+        val now = id != null && subCodecs["s$id"]?.lowercase() in bitmapSubCodecs
+        if (now != bitmapSubSelected) { bitmapSubSelected = now; syncSubVisibility() }
     }
 
     fun setListener(l: Listener?) { listener = l }
@@ -134,8 +151,12 @@ class MpvEngine(
             val pick = p.overrides.keys.firstOrNull { it.id.startsWith(prefix) && p.overrides[it]!!.type == type }
             when {
                 type in p.disabledTrackTypes -> mpv.setProperty(prop, "no")
-                pick != null -> mpv.setProperty(prop, pick.id.substring(1))
+                pick != null -> {
+                    mpv.setProperty(prop, pick.id.substring(1))
+                    if (prop == "sid") noteSelectedSub(pick.id.substring(1))
+                }
             }
+            if (prop == "sid" && type in p.disabledTrackTypes) noteSelectedSub(null)
         }
     }
 
@@ -193,6 +214,8 @@ class MpvEngine(
 
     private fun parseTracks(json: String) {
         val groups = ArrayList<Tracks.Group>()
+        val codecs = HashMap<String, String>()
+        var selectedSub: String? = null
         val arr = JSONArray(json)
         for (i in 0 until arr.length()) {
             val t = arr.getJSONObject(i)
@@ -204,6 +227,10 @@ class MpvEngine(
                 else -> continue
             }
             val id = prefix + t.optInt("id").toString()
+            if (prefix == 's') {
+                codecs[id] = t.optString("codec")
+                if (t.optBoolean("selected")) selectedSub = t.optInt("id").toString()
+            }
             val format = Format.Builder().setId(id).setSampleMimeType(mime)
                 .setLanguage(t.optString("lang").ifEmpty { null })
                 .setLabel(t.optString("title").ifEmpty { null })
@@ -216,6 +243,8 @@ class MpvEngine(
             )
         }
         currentTracks = Tracks(groups)
+        subCodecs = codecs
+        noteSelectedSub(selectedSub)
         listener?.onTracksChanged(currentTracks)
     }
 
