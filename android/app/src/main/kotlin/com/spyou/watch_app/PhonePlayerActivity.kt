@@ -3266,72 +3266,58 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal fun showSourceMenu() {
         val ch = PhonePlayerBridge.channel ?: return
         handler.removeCallbacks(hideRunnable)
-        // A tap mid-load otherwise showed nothing until the stream itself
-        // started — this request queues behind that same in-flight resolve
-        // on the JS engine's one-at-a-time lane (see sourcesFor on the Dart
-        // side), so a plain spinner-only wait looked like the tap did
-        // nothing. Open feedback immediately instead of waiting on it.
+        // The list can take a while (the request queues behind a stream that is still
+        // resolving), so the sheet opens at once with a loading line and fills in when it arrives.
         val index = currentIndex
         val generation = mediaGeneration
         var canceled = false
-        val waiting = android.app.AlertDialog.Builder(this, R.style.PhonePlayerDialog)
-            .setMessage(R.string.phone_player_watch_loading_mirrors).create()
-        waiting.setOnCancelListener { canceled = true }
-        waiting.show()
-        PhoneWatchMotion.enter(waiting)
+        val sheet = PhonePlayerSheet(this)
+            .setTitle(getString(R.string.phone_player_title_sources))
+            .setLoadingRows()
+            .setOnDismissListener { canceled = true; bumpControls() }
+        val dialog = sheet.showForPlayer()
+        fun fail() {
+            dialog.dismiss()
+            if (uiAlive()) { toast("Couldn't load sources"); bumpControls() }
+        }
         ch.invokeMethod(
             "sourcesFor",
             mapOf("index" to index, "sessionId" to sessionId),
             object : io.flutter.plugin.common.MethodChannel.Result {
                 override fun success(result: Any?) {
-                    waiting.dismiss()
-                    if (canceled || !uiAlive() || currentIndex != index || mediaGeneration != generation) return
+                    if (canceled) return
+                    if (!uiAlive() || currentIndex != index || mediaGeneration != generation) { dialog.dismiss(); return }
                     val choices = mapList(result)
-                    if (choices.isEmpty()) {
-                        toast("Couldn't load sources")
-                        bumpControls()
-                        return
-                    }
-                    val labels = choices.mapIndexed { i, source ->
-                        val label = (source["label"] as? String).orEmpty()
-                            .ifBlank { "Server ${i + 1}" }
-                        val quality = (source["quality"] as? String).orEmpty()
-                        if (quality.isEmpty() || label.contains(quality)) label
-                        else "$label · $quality"
-                    }.toTypedArray()
+                    if (choices.isEmpty()) { fail(); return }
                     val selected = choices.indexOfFirst { it["url"] == currentUrl }
-                    PhonePlayerSheet(this@PhonePlayerActivity)
-                        .setTitle(getString(R.string.phone_player_title_sources))
-                        .setSingleChoiceItems(labels, selected) { dialog, which ->
-                            dialog.dismiss()
-                            if (which != selected && currentIndex == index && mediaGeneration == generation) {
-                                playMirror(choices[which])
+                    sheet.fillRows(choices.mapIndexed { i, source ->
+                        val label = (source["label"] as? String).orEmpty().ifBlank { "Server ${i + 1}" }
+                        val quality = (source["quality"] as? String).orEmpty()
+                        PhonePlayerSheet.SheetRow(
+                            if (quality.isEmpty() || label.contains(quality)) label else "$label · $quality",
+                            selected = i == selected,
+                            onLongClick = {
+                                val url = source["url"] as? String
+                                if (!url.isNullOrEmpty()) {
+                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Video link", url))
+                                    toast("Link copied")
+                                }
+                            },
+                        ) {
+                            if (i != selected && currentIndex == index && mediaGeneration == generation) {
+                                playMirror(choices[i])
                             }
                         }
-                        .setOnDismissListener { bumpControls() }
-                        .showForPlayer().listView.setOnItemLongClickListener { _, _, which, _ ->
-                            val url = choices.getOrNull(which)?.get("url") as? String
-                            if (!url.isNullOrEmpty()) {
-                                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Video link", url))
-                                toast("Link copied")
-                            }
-                            true
-                        }
+                    })
                 }
 
                 override fun error(code: String, msg: String?, details: Any?) {
-                    waiting.dismiss()
-                    if (canceled || !uiAlive() || currentIndex != index || mediaGeneration != generation) return
-                    toast("Couldn't load sources")
-                    bumpControls()
+                    if (!canceled) fail()
                 }
 
                 override fun notImplemented() {
-                    waiting.dismiss()
-                    if (canceled || !uiAlive() || currentIndex != index || mediaGeneration != generation) return
-                    toast("Couldn't load sources")
-                    bumpControls()
+                    if (!canceled) fail()
                 }
             },
         )
@@ -4147,7 +4133,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal fun toggleAmbient() {
         val items = arrayOf("Off", "Portrait", "Landscape", "Portrait and landscape")
         val current = (if (ambientEnabled) 1 else 0) + (if (ambientLandscape) 2 else 0)
-        android.app.AlertDialog.Builder(this, R.style.PhonePlayerDialog)
+        PhonePlayerSheet(this)
             .setTitle("Ambient glow")
             .setSingleChoiceItems(items, current) { d, which ->
                 ambientEnabled = which and 1 != 0
@@ -4288,7 +4274,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         }
 
         if (portrait) {
-            add(R.string.phone_player_watch_fullscreen, R.drawable.phone_player_display) {
+            add(R.string.phone_player_watch_fullscreen, R.drawable.sheet_m_fullscreen) {
                 portraitFullscreen = true
                 watchPage = false
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -4297,20 +4283,20 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 bumpControls()
             }
         }
-        add(R.string.phone_player_title_speed, R.drawable.phone_player_speed, "speed") { showSpeedMenu() }
-        add(R.string.phone_player_title_tracks, R.drawable.phone_player_tracks, "tracks") { showTracksMenu() }
-        add(R.string.phone_player_title_quality, R.drawable.phone_player_quality, "quality") { showQualityMenu() }
-        add(R.string.phone_player_menu_sources, R.drawable.phone_player_sources, "sources") { showSourceMenu() }
+        add(R.string.phone_player_title_speed, R.drawable.sheet_m_speed, "speed") { showSpeedMenu() }
+        add(R.string.phone_player_title_tracks, R.drawable.sheet_m_audio, "tracks") { showTracksMenu() }
+        add(R.string.phone_player_title_quality, R.drawable.sheet_m_quality, "quality") { showQualityMenu() }
+        add(R.string.phone_player_menu_sources, R.drawable.sheet_m_sources, "sources") { showSourceMenu() }
         if (!isMovie) {
-            add(R.string.phone_player_menu_episodes, R.drawable.phone_player_episodes, "episodes") { showEpisodeMenu() }
+            add(R.string.phone_player_menu_episodes, R.drawable.sheet_m_episodes, "episodes") { showEpisodeMenu() }
         }
-        add(R.string.phone_player_menu_display, R.drawable.phone_player_display, "fit") { showDisplayMenu() }
-        add(R.string.phone_player_menu_rotate, R.drawable.phone_player_rotate, "rotate") { toggleRotation() }
+        add(R.string.phone_player_menu_display, R.drawable.sheet_m_display, "fit") { showDisplayMenu() }
+        add(R.string.phone_player_menu_rotate, R.drawable.sheet_m_rotate, "rotate") { toggleRotation() }
         if (castSupported) {
-            add(R.string.phone_player_menu_cast, R.drawable.phone_player_cast, "cast") { pickCast() }
+            add(R.string.phone_player_menu_cast, R.drawable.sheet_m_cast, "cast") { pickCast() }
         }
         if (!portrait) {
-            add(R.string.phone_player_arrange_controls, android.R.drawable.ic_menu_preferences, "settings") {
+            add(R.string.phone_player_arrange_controls, R.drawable.sheet_m_layout, "settings") {
                 showControlArrangement()
             }
         }
@@ -4319,19 +4305,19 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             R.drawable.sheet_ic_sleep,
         ) { showSleepMenu() }
         if (player?.currentMediaItem != null && !switching) {
-            add(R.string.phone_player_menu_decoder, R.drawable.phone_player_display) { showDecoderMenu() }
+            add(R.string.phone_player_menu_decoder, R.drawable.sheet_m_decoder) { showDecoderMenu() }
         }
-        add(switchPlayerLabel, R.drawable.phone_player_sources) { requestManualSwitch() }
+        add(switchPlayerLabel, R.drawable.sheet_m_switch) { requestManualSwitch() }
         val ambientLabel = if (ambientEnabled || ambientLandscape) R.string.phone_player_menu_ambient_on
             else R.string.phone_player_menu_ambient_off
-        add(ambientLabel, R.drawable.phone_player_display) { toggleAmbient() }
+        add(ambientLabel, R.drawable.sheet_m_ambient) { toggleAmbient() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            add(R.string.phone_player_menu_pip, R.drawable.ic_pip_play) { pip.enter(null) }
+            add(R.string.phone_player_menu_pip, R.drawable.sheet_m_pip) { pip.enter(null) }
         }
         if (canMinimize()) {
-            add(R.string.phone_player_menu_minimize, R.drawable.ic_pip_play) { minimizeWithMorph() }
+            add(R.string.phone_player_menu_minimize, R.drawable.sheet_m_minimize) { minimizeWithMorph() }
         }
-        add(R.string.phone_player_menu_info, R.drawable.phone_player_info, "info") { showInfo() }
+        add(R.string.phone_player_menu_info, R.drawable.sheet_m_info, "info") { showInfo() }
         val dialog = PhonePlayerSheet(this)
             .setItemIcons(items.map { it.second })
             .setTitle(getString(R.string.phone_player_title_more))
@@ -5292,7 +5278,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         when (view) {
             is TextureView -> if (reuse != null) view.getBitmap(reuse) else view.getBitmap(w, h)
             is android.view.SurfaceView -> {
-                val bmp = reuse ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                // Always a fresh bitmap: a copy that finishes late must never write into one we reuse.
+                val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
                 val latch = java.util.concurrent.CountDownLatch(1)
                 var ok = false
                 android.view.PixelCopy.request(view, bmp, { result ->
@@ -5300,7 +5287,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     latch.countDown()
                 }, pixelCopyHandler)
                 // Tiny copy; waits at most a moment so the UI thread is never held up.
-                latch.await(120, java.util.concurrent.TimeUnit.MILLISECONDS)
+                latch.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)
                 if (ok) bmp else null
             }
             else -> null

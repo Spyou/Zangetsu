@@ -188,7 +188,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
                 // PlayerView sizes its picture from the player's video size; with no
                 // ExoPlayer attached we tell its content frame the aspect ourselves, so
                 // fit / fill / zoom keep working.
-                playerView.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+                (dockView ?: playerView).findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
                     ?.setAspectRatio(width.toFloat() / height)
                 updateDockPip()
                 pip.setState(player?.isPlaying == true, width, height)
@@ -201,7 +201,8 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             override fun onError(message: String) {
                 playbackError = true
                 setBuffering(false)
-                failover(false)
+                // An expired link comes back as 403: ask for fresh links, like the Exo screen does.
+                failover(message.contains("403"))
             }
         })
         return engine
@@ -229,9 +230,16 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             openTorrent(engine as MpvEngine, url, positionMs, subs)
             return
         }
+        // Moving off a torrent: let Dart stop it instead of leaving it running until close.
+        if (torrentActive) {
+            torrentActive = false
+            PhonePlayerBridge.channel?.invokeMethod("stopTorrent", mapOf("sessionId" to sessionId))
+        }
         (engine as MpvEngine).open(url, headers, positionMs,
             subs = subs.map { Triple(it.uri.toString(), it.label?.toString(), it.language) })
     }
+
+    private var torrentActive = false
 
     override val handlesTorrents: Boolean get() = true
 
@@ -244,6 +252,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
         subs: List<MediaItem.SubtitleConfiguration>,
     ) {
         setLoadingStatus("Finding peers…")
+        torrentActive = true
         val generation = mediaGeneration
         val channel = PhonePlayerBridge.channel ?: return
         channel.invokeMethod("resolveTorrent", mapOf("sessionId" to sessionId, "url" to url),
@@ -297,13 +306,11 @@ class PhoneMpvActivity : PhonePlayerActivity() {
         return true
     }
 
+    // Nothing to rebuild: mpv takes the decoder as a property, and a second engine would
+    // have no picture surface (the black-screen-after-decoder-change bug).
     override fun replaceDecoderPlayer(mode: String): VideoEngine {
-        val previous = checkNotNull(player)
-        val replacement = createPlayer(mode)
-        replacement.playbackParameters = previous.playbackParameters
-        replacement.volume = previous.volume
-        previous.release()
-        player = replacement
-        return replacement
+        val mpv = checkNotNull(player) as MpvEngine
+        mpv.setDecoder(mode)
+        return mpv
     }
 }

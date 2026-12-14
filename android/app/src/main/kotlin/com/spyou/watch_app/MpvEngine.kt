@@ -173,6 +173,16 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
 
     override fun seekTo(positionMs: Long) {
         positionSec = positionMs / 1000.0
+        if (ended) {
+            // mpv unloads the file at the end, so a seek does nothing: load it again from here.
+            val url = currentMediaItem?.localConfiguration?.uri?.toString()
+            if (url != null) {
+                ended = false; loaded = false; paused = false
+                mpv.open(url, if (positionMs > 0) positionSec else null, true)
+                emitState()
+                return
+            }
+        }
         mpv.seek(positionSec)
     }
 
@@ -185,9 +195,8 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
         loaded = false; ended = false; buffering = false; firstFrameSent = false
         positionSec = startMs / 1000.0; durationSec = -1.0
         paused = !play
-        if (headers.isNotEmpty()) {
-            mpv.setOption("http-header-fields", headers.entries.joinToString(",") { "${it.key}: ${it.value}".replace(",", "\\,") })
-        }
+        // Always set, so a source with no headers doesn't inherit the last one's Referer/Cookie.
+        mpv.setOption("http-header-fields", headers.entries.joinToString(",") { "${it.key}: ${it.value}".replace(",", "\\,") })
         mpv.open(url, if (startMs > 0) startMs / 1000.0 else null, play)
         emitState()
     }
@@ -235,7 +244,7 @@ class MpvEngine(context: Context, options: Map<String, String> = emptyMap()) : V
                 emitState()
             }
             "paused-for-cache" -> (value as? Boolean)?.let { buffering = it; emitState() }
-            "eof-reached" -> (value as? Boolean)?.let { if (it) { ended = true; emitState() } }
+            "eof-reached" -> (value as? Boolean)?.let { ended = it; emitState() }
             "track-list" -> (value as? String)?.let { runCatching { parseTracks(it) } }
             "sub-text" -> {
                 val t = (value as? String).orEmpty()

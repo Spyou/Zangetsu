@@ -778,6 +778,8 @@ class _DetailViewState extends State<_DetailView>
       }
       final prefs = sl<PlaybackPrefs>();
       if (prefs.externalPlayerPackage.isNotEmpty) return;
+      // Android phones play on the native mpv screen; only iOS still uses this Flutter core.
+      if (!Platform.isIOS) return;
       _playerWarmupPool = sl<MpvPlayerPool>();
       _playerWarmupPool!.warmUp(libass: prefs.styledSubtitles);
     });

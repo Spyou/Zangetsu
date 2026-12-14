@@ -299,10 +299,8 @@ object PhonePlayerBridge {
         try {
             watchData = ((call.argument<Number>("sessionId") ?: 0).toLong() to
                 call.argument<Map<String, Any?>>("watchData").orEmpty())
-            // Settings → "Use mpv in Android Player" sends engine=mpv; the dev flag still forces it.
-            val mpvScreen = call.argument<String>("engine") == "mpv" ||
-                activity.getSharedPreferences("zangetsu_dev", Context.MODE_PRIVATE)
-                    .getBoolean("phone_mpv", false)
+            // Settings → "Use mpv in Android Player" sends engine=mpv.
+            val mpvScreen = call.argument<String>("engine") == "mpv"
             val i = Intent(activity,
                 if (mpvScreen) PhoneMpvActivity::class.java else PhonePlayerActivity::class.java)
             i.putExtra(PhonePlayerIntent.EXTRA_AUTO_ENGINE_FALLBACK,

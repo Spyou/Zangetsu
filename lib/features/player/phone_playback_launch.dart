@@ -2034,6 +2034,9 @@ class PhoneNativePlayer {
           category: _category,
         );
         return true;
+      case 'stopTorrent':
+        await _stopNativeTorrent();
+        return true;
       case 'resolveTorrent':
         // The native mpv screen can't open a magnet: start the torrent here and hand back
         // the local stream. Progress goes down as short status lines.
