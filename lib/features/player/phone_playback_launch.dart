@@ -1596,6 +1596,16 @@ class PhoneNativePlayer {
           await sl<PlaybackPrefs>().setVideoDecoder(mode);
         }
         return null;
+      case 'setStyledSubtitles':
+        final styledArgs = _callArgs(call);
+        if (_closed?.isCompleted == false &&
+            styledArgs?['sessionId'] == _sessionId &&
+            styledArgs?['value'] is bool) {
+          await sl<PlaybackPrefs>().setStyledSubtitles(
+            styledArgs!['value'] as bool,
+          );
+        }
+        return null;
       case 'rememberSubtitle':
         final args = _callArgs(call);
         if (_closed?.isCompleted != false ||

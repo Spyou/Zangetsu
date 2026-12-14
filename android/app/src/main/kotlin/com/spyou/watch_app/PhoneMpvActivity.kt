@@ -119,7 +119,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             j.keys().asSequence().associateWith { j.getString(it) }
         }.getOrDefault(emptyMap())
         // "styledSubtitles" is ours, not an mpv option.
-        val engine = MpvEngine(this, all - "styledSubtitles", styled = all["styledSubtitles"] == "yes")
+        val engine = MpvEngine(this, all - "styledSubtitles", styledAtStart = all["styledSubtitles"] == "yes")
         engine.setListener(object : MpvEngine.Listener {
             override fun onFirstFrame() {
                 playbackStarted = true
@@ -243,6 +243,14 @@ class PhoneMpvActivity : PhonePlayerActivity() {
     private var torrentActive = false
 
     override val handlesTorrents: Boolean get() = true
+
+    override fun styledSubtitles(): Boolean? = (player as? MpvEngine)?.styled
+
+    override fun setStyledSubtitles(on: Boolean) {
+        (player as? MpvEngine)?.setStyled(on)
+        PhonePlayerBridge.channel?.invokeMethod("setStyledSubtitles", mapOf("sessionId" to sessionId, "value" to on))
+        toast(if (on) "Styled subtitles on" else "Styled subtitles off")
+    }
 
     override fun startTimeoutMs(url: String): Long = if (isTorrent(url)) 240_000L else 30_000L
 

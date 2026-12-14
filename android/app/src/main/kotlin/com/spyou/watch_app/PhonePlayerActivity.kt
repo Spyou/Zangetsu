@@ -3759,7 +3759,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         }
 
         // Always in reach: pinned under the two lists, not buried in them.
-        val footer = listOf(
+        val styled = styledSubtitles()
+        val footer = listOfNotNull(
             PhonePlayerSheet.SheetRow("Search online", icon = R.drawable.sheet_ic_search) {
                 if (subtitleStyleDialog?.isShowing != true) {
                     subtitleStyleDialog = PhonePlayerBridge.openFlutterSheet(this, "openOnlineSubtitles")
@@ -3771,12 +3772,21 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             PhonePlayerSheet.SheetRow(getString(R.string.phone_player_subtitle_style), icon = R.drawable.sheet_ic_captions) {
                 showSubtitleStyle()
             },
+            styled?.let {
+                PhonePlayerSheet.SheetRow(if (it) "Styled: On" else "Styled: Off", icon = R.drawable.sheet_ic_captions) {
+                    setStyledSubtitles(!it)
+                }
+            },
         )
         PhonePlayerSheet(this)
             .setAudioSubtitleSheet(audioRows, subtitleRows, footer)
             .setOnDismissListener { bumpControls() }
             .showForPlayer()
     }
+
+    /** On the mpv screen: whether libass draws the subtitles. Null where it isn't offered. */
+    protected open fun styledSubtitles(): Boolean? = null
+    protected open fun setStyledSubtitles(on: Boolean) {}
 
     /** The saved language pick, from the same Flutter picker the MPV sheet uses. */
     internal fun requestSubtitleLanguage() {

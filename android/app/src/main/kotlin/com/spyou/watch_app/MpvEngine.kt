@@ -31,8 +31,10 @@ import online.zangetsu.spyou_mpv.MpvPlayer
 class MpvEngine(
     private val context: Context,
     options: Map<String, String> = emptyMap(),
-    private val styled: Boolean = false,
+    styledAtStart: Boolean = false,
 ) : VideoEngine {
+    @Volatile var styled: Boolean = styledAtStart
+        private set
     interface Listener {
         fun onFirstFrame() {}
         fun onStateChanged(state: Int) {}
@@ -69,6 +71,13 @@ class MpvEngine(
         mpv.setOption("vd-lavc-threads", "4")
         mpv.setOption("vd-lavc-skiploopfilter", "nonkey")
         mpv.setOption("vd-lavc-fast", "yes")
+    }
+
+    /** Switch libass drawing on or off while playing. */
+    fun setStyled(on: Boolean) {
+        styled = on
+        mpv.setProperty("sub-visibility", if (on) "yes" else "no")
+        if (on) { cues = emptyList(); listener?.onCues(cues) }
     }
 
     fun setListener(l: Listener?) { listener = l }
