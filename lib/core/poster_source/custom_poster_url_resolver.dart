@@ -94,6 +94,22 @@ class CustomPosterUrlResolver {
       // IMDb; custom addon ids stay opaque and simply resolve to nothing.
       final raw = id.substring(id.indexOf(':') + 1);
       if (raw.startsWith('tt')) imdbId = raw;
+    } else if (id.startsWith('tracker:')) {
+      // Tracker services (AniList/MAL/Simkl) store their My List items under
+      // internal ids such as `tracker:anilist:16498`,
+      // `tracker:anilist:manga:123`, `tracker:mal:1535` and
+      // `tracker:simkl:99999`. For AniList/MAL the trailing numeric segment
+      // is the canonical id in that namespace; a Simkl id is not a metadata
+      // id any poster service understands, so it yields nothing here and
+      // the canonical id (if any) comes from the explicit ids below.
+      final parts = id.split(':');
+      if (parts.length >= 3 && RegExp(r'^\d+$').hasMatch(parts.last)) {
+        if (parts[1] == 'anilist') {
+          anilistId = parts.last;
+        } else if (parts[1] == 'mal') {
+          malId = parts.last;
+        }
+      }
     }
 
     if (_notBlank(explicitImdbId)) imdbId = explicitImdbId!.trim();
@@ -104,8 +120,34 @@ class CustomPosterUrlResolver {
     if (_notBlank(explicitMalId)) malId = explicitMalId!.trim();
     if (_notBlank(explicitAnidbId)) anidbId = explicitAnidbId!.trim();
 
+    // A `tracker:` id is internal storage, not a metadata id a poster
+    // service can look up. Replace it with the first canonical id the
+    // title carries so `{id}`/`{id_type}` (derived from `id`) send e.g.
+    // `anilist:16498` instead of `tracker:anilist:16498`. With no
+    // canonical id, `{id}` is empty and a required `{id}` pattern
+    // resolves to null (keep original poster) rather than 404ing.
+    var resolvedId = metaId;
+    if (id.startsWith('tracker:')) {
+      resolvedId = '';
+      if (_notBlank(imdbId)) {
+        resolvedId = imdbId!.trim();
+      } else if (_notBlank(tmdbId)) {
+        resolvedId = 'tmdb:${tmdbId!.trim()}';
+      } else if (_notBlank(tvdbId)) {
+        resolvedId = 'tvdb:${tvdbId!.trim()}';
+      } else if (_notBlank(anilistId)) {
+        resolvedId = 'anilist:${anilistId!.trim()}';
+      } else if (_notBlank(malId)) {
+        resolvedId = 'mal:${malId!.trim()}';
+      } else if (_notBlank(kitsuId)) {
+        resolvedId = 'kitsu:${kitsuId!.trim()}';
+      } else if (_notBlank(anidbId)) {
+        resolvedId = 'anidb:${anidbId!.trim()}';
+      }
+    }
+
     return CustomPosterIds(
-      id: metaId,
+      id: resolvedId,
       imdbId: imdbId,
       tmdbId: tmdbId,
       tvdbId: tvdbId,
