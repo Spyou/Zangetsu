@@ -32,7 +32,7 @@ const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
   SettingsPageId.privacy: [
     ('settingsPerformance', ['performanceMode']),
     ('privacy', ['privacy']),
-    ('settingsNetwork', ['dns', 'chooseLinkFirst']),
+    ('settingsNetwork', ['dns', 'sourceProxy', 'chooseLinkFirst']),
     ('backupAndRestore', ['backup']),
     ('settingsDiagnostics', ['shareLogs', 'storage']),
   ],

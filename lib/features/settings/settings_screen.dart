@@ -36,6 +36,7 @@ import '../../core/playback/external_player.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../home/home_catalogue_prefs.dart';
 import '../../core/privacy/incognito_mode.dart';
+import '../../core/network/source_proxy.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../../core/profiles/viewer_profile_avatar.dart';
 import '../../core/playback/search_prefs.dart';
@@ -118,6 +119,7 @@ part 'settings_playback.dart';
 part 'settings_storage.dart';
 part 'settings_about.dart';
 part 'settings_privacy.dart';
+part 'settings_source_proxy.dart';
 part 'settings_tv_pickers.dart';
 
 /// Top-level Settings screen — a grouped list of cards mirroring the
@@ -1375,6 +1377,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     // Advanced
+    if (!_isTv && sl.isRegistered<SourceProxy>())
+      _SettingsEntry(
+        mobileId: 'sourceProxy',
+        section: SettingsSection.advanced,
+        icon: Icons.alt_route_rounded,
+        title: 'Source proxy',
+        subtitle: sl<SourceProxy>().config?.endpoint ?? l10n.off,
+        keywords: 'network http socks5 proxy',
+        onTap: _editSourceProxy,
+      ),
     if (Platform.isAndroid)
       _SettingsEntry(
         mobileId: 'dns',

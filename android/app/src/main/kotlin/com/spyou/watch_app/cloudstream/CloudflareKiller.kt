@@ -344,6 +344,10 @@ object CfWebViewSolver {
                     false
                 }
                 wv.webViewClient = object : WebViewClient() {
+
+                    override fun onReceivedHttpAuthRequest(view: WebView?, handler: android.webkit.HttpAuthHandler, host: String?, realm: String?) {
+                        if (!com.spyou.watch_app.cloudstream.SourceHttpProxy.answerProxyAuth(handler, host)) super.onReceivedHttpAuthRequest(view, handler, host, realm)
+                    }
                     override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                         captureIfReady()
                     }

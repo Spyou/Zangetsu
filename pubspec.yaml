@@ -58,6 +58,7 @@ dependencies:
 
   # Network
   dio: ^5.8.0+1
+  socks_socket: ^2.1.0
 
   # Local storage
   hive: ^2.2.3
@@ -231,6 +232,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/licenses/adaptive_palette.txt
+    - assets/licenses/socks_socket.txt
     - assets/licenses/discord_social_sdk.txt
     - assets/icons/lucide/
     # Shared with Android's native network security configuration.
