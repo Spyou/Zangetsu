@@ -221,12 +221,13 @@ class PhoneMpvActivity : PhonePlayerActivity() {
     ) {
         // libmpv can't decrypt ClearKey: hand that episode to ExoPlayer.
         if (!drmKid.isNullOrEmpty() || !drmKey.isNullOrEmpty()) {
-            toast("Switching player…")
+            toast(getString(R.string.phone_player_switching_player))
             handler.post { requestManualSwitch() }
             return
         }
         // libmpv can't open a magnet either. Dart starts the torrent and gives back a local
         // stream (it also shows the peers / buffering lines while it waits).
+        torrentMime = mime == "application/x-bittorrent"
         if (isTorrent(url)) {
             openTorrent(engine as MpvEngine, url, positionMs, subs)
             return
@@ -249,7 +250,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
     override fun setStyledSubtitles(on: Boolean) {
         (player as? MpvEngine)?.setStyled(on)
         PhonePlayerBridge.channel?.invokeMethod("setStyledSubtitles", mapOf("sessionId" to sessionId, "value" to on))
-        toast(if (on) "Styled subtitles on" else "Styled subtitles off")
+        toast(getString(if (on) R.string.phone_player_styled_on else R.string.phone_player_styled_off))
     }
 
     override fun startTimeoutMs(url: String): Long = if (isTorrent(url)) 240_000L else 30_000L
@@ -260,7 +261,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
         positionMs: Long,
         subs: List<MediaItem.SubtitleConfiguration>,
     ) {
-        setLoadingStatus("Finding peers…")
+        setLoadingStatus(getString(R.string.phone_player_finding_peers))
         torrentActive = true
         val generation = mediaGeneration
         val channel = PhonePlayerBridge.channel ?: return
@@ -269,14 +270,14 @@ class PhoneMpvActivity : PhonePlayerActivity() {
                 override fun success(result: Any?) {
                     val local = (result as? Map<*, *>)?.get("url") as? String
                     if (!uiAlive() || generation != mediaGeneration || player !== engine) return
-                    if (local.isNullOrEmpty()) { failed("Couldn't stream this torrent"); return }
+                    if (local.isNullOrEmpty()) { failed(getString(R.string.phone_player_torrent_failed)); return }
                     engine.open(local, emptyMap(), positionMs,
                         subs = subs.map { Triple(it.uri.toString(), it.label?.toString(), it.language) })
                 }
                 override fun error(code: String, message: String?, details: Any?) {
-                    if (uiAlive() && generation == mediaGeneration) failed(message ?: "Couldn't stream this torrent")
+                    if (uiAlive() && generation == mediaGeneration) failed(message ?: getString(R.string.phone_player_torrent_failed))
                 }
-                override fun notImplemented() = failed("Couldn't stream this torrent")
+                override fun notImplemented() = failed(getString(R.string.phone_player_torrent_failed))
 
                 private fun failed(message: String) {
                     toast(message)
@@ -287,7 +288,11 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             })
     }
 
+    // Dart tags torrent-container sources whose link is an ordinary web URL.
+    private var torrentMime = false
+
     private fun isTorrent(url: String): Boolean {
+        if (torrentMime) return true
         val u = url.trim().lowercase()
         return u.startsWith("magnet:") || u.endsWith(".torrent")
     }
@@ -301,7 +306,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
     // mpv moves any subtitle track (embedded or external) with sub-delay.
     override fun showSubtitleDelay() {
         PhonePlayerSheet(this)
-            .setTitle("Subtitle delay")
+            .setTitle(getString(R.string.phone_player_subtitle_delay))
             .setDelayControl(delayMs) { total -> delayMs = total; (player as? MpvEngine)?.setSubtitleDelay(total) }
             .setOnDismissListener { bumpControls() }
             .showForPlayer()

@@ -3172,5 +3172,10 @@
 	"playerGlassEpisode": "E{episode}",
 	"downloadLiveUpdates": "Atualizações de download ao vivo",
 	"downloadLiveUpdatesSubtitle": "Mostra o progresso dos downloads ativos nas superfícies do sistema Android compatíveis.",
-	"downloadLiveUpdatesSettings": "Configurações de atualizações ao vivo do sistema"
+	"downloadLiveUpdatesSettings": "Configurações de atualizações ao vivo do sistema",
+	"playerTorrentFindingPeers": "Procurando pares…",
+	"playerTorrentBuffering": "Carregando {percent}%",
+	"playerTorrentStarting": "Iniciando…",
+	"playerTorrentWifiOnly": "Os torrents só funcionam no Wi-Fi. Ative os dados móveis para torrents em Configurações › Torrents.",
+	"playerTorrentFailed": "Não foi possível reproduzir este torrent: sem pares ou tempo esgotado. Tente outra fonte."
 }

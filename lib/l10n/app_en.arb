@@ -3637,5 +3637,17 @@
 	},
 	"downloadLiveUpdates": "Live download updates",
 	"downloadLiveUpdatesSubtitle": "Show active download progress on supported Android system surfaces.",
-	"downloadLiveUpdatesSettings": "System Live Update settings"
+	"downloadLiveUpdatesSettings": "System Live Update settings",
+	"playerTorrentFindingPeers": "Finding peers…",
+	"playerTorrentBuffering": "Buffering {percent}%",
+	"@playerTorrentBuffering": {
+		"placeholders": {
+			"percent": {
+				"type": "String"
+			}
+		}
+	},
+	"playerTorrentStarting": "Starting…",
+	"playerTorrentWifiOnly": "Torrents are set to Wi-Fi only. Turn on mobile data for torrents in Settings › Torrents.",
+	"playerTorrentFailed": "Couldn't stream this torrent — no peers or it timed out. Try another source."
 }

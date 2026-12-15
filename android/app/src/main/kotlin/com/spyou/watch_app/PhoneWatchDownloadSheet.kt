@@ -122,7 +122,7 @@ internal class PhoneWatchDownloadSheet(
             val sources = (data["sources"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
             if (sources.isEmpty()) body.addView(text(context.getString(R.string.phone_player_watch_download_empty), 14f, secondary))
             for ((sourceIndex, source) in sources.withIndex()) {
-                val label = (source["label"] as? String).orEmpty().ifBlank { "Server ${sourceIndex + 1}" }
+                val label = (source["label"] as? String).orEmpty().ifBlank { context.getString(R.string.phone_player_server_n, sourceIndex + 1) }
                 val quality = (source["quality"] as? String).orEmpty()
                 val kind = if (source["mimeType"] == "application/x-mpegURL") "HLS" else "Direct"
                 action(label, listOf(quality, kind).filter { it.isNotBlank() }.joinToString(" · "), true) {

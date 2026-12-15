@@ -116,4 +116,17 @@
     <string name="phone_player_decoder_system">Hardware (faster)</string>
     <string name="phone_player_decoder_software">Prefer software</string>
     <string name="phone_player_decoder_fallback">Decoder failed. Retrying with Software.</string>
+    <string name="phone_player_switching_player">Switching player…</string>
+    <string name="phone_player_styled_on">Styled subtitles on</string>
+    <string name="phone_player_styled_off">Styled subtitles off</string>
+    <string name="phone_player_libass_on">libass: On</string>
+    <string name="phone_player_libass_off">libass: Off</string>
+    <string name="phone_player_finding_peers">Finding peers…</string>
+    <string name="phone_player_torrent_failed">Couldn\'t stream this torrent</string>
+    <string name="phone_player_subtitle_delay">Subtitle delay</string>
+    <string name="phone_player_sources_failed">Couldn\'t load sources</string>
+    <string name="phone_player_link_copied">Link copied</string>
+    <string name="phone_player_loading">Loading…</string>
+    <string name="phone_player_server_n">Server %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv isn\'t available on this device, using Android Player</string>
 </resources>

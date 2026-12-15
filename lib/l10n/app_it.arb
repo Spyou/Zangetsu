@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "E{episode}",
 	"downloadLiveUpdates": "Aggiornamenti dei download in tempo reale",
 	"downloadLiveUpdatesSubtitle": "Mostra l'avanzamento dei download attivi sulle superfici di sistema Android supportate.",
-	"downloadLiveUpdatesSettings": "Impostazioni di sistema degli aggiornamenti in tempo reale"
+	"downloadLiveUpdatesSettings": "Impostazioni di sistema degli aggiornamenti in tempo reale",
+	"playerTorrentFindingPeers": "Ricerca dei peer…",
+	"playerTorrentBuffering": "Buffering {percent}%",
+	"playerTorrentStarting": "Avvio…",
+	"playerTorrentWifiOnly": "I torrent funzionano solo con il Wi-Fi. Attiva i dati mobili per i torrent in Impostazioni › Torrent.",
+	"playerTorrentFailed": "Impossibile riprodurre questo torrent: nessun peer o tempo scaduto. Prova un’altra fonte."
 }

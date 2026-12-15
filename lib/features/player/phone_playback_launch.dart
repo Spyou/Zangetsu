@@ -163,6 +163,11 @@ int? phoneWatchActionIndex(
 /// explicit MIME ExoPlayer builds the wrong MediaSource and never starts.
 String? phoneMimeFor(VideoSource source) {
   final u = source.url.toLowerCase();
+  // Lets the mpv screen know to stream this through the torrent engine even when the
+  // link is a plain web URL.
+  if (source.container == SourceContainer.torrent) {
+    return 'application/x-bittorrent';
+  }
   if (source.container == SourceContainer.hls || u.contains('.m3u8')) {
     return 'application/x-mpegURL';
   }
@@ -703,15 +708,21 @@ class PhoneNativePlayer {
       'sessionId': session,
       'text': text,
     });
-    say('Finding peers…');
+    // Looked up per message, so a language change mid-stream still shows.
+    final l10n = rootNavigatorKey.currentContext?.l10n;
+    say(l10n?.playerTorrentFindingPeers ?? 'Finding peers…');
     final sub = sl<TorrentService>().events().listen((p) {
+      final t = rootNavigatorKey.currentContext?.l10n ?? l10n;
+      if (t == null) return;
       say(switch (p.state) {
-        TorrentState.finding => 'Finding peers…',
+        TorrentState.finding => t.playerTorrentFindingPeers,
         TorrentState.buffering =>
-          'Buffering ${(p.bufferPct * 100).clamp(0, 100).toStringAsFixed(0)}%'
-              '${p.peers > 0 ? ' · ${p.peers} peers' : ''}',
-        TorrentState.ready => 'Starting…',
-        TorrentState.error => 'Finding peers…',
+          t.playerTorrentBuffering(
+                (p.bufferPct * 100).clamp(0, 100).toStringAsFixed(0),
+              ) +
+              (p.peers > 0 ? ' · ${t.peerCount(p.peers)}' : ''),
+        TorrentState.ready => t.playerTorrentStarting,
+        TorrentState.error => t.playerTorrentFindingPeers,
       });
     });
     _nativeTorrentSub = sub;
@@ -722,7 +733,13 @@ class PhoneNativePlayer {
         fileIndex: fileIndex,
       );
       await sub.cancel();
-      if (identical(_nativeTorrentSub, sub)) _nativeTorrentSub = null;
+      // The player was closed (or another torrent took over) while peers were still being
+      // found: stop this one now, or it keeps downloading in the background.
+      if (!identical(_nativeTorrentSub, sub)) {
+        unawaited(sl<TorrentService>().stop(t.id));
+        throw PlatformException(code: 'torrent_cancelled');
+      }
+      _nativeTorrentSub = null;
       _nativeTorrentId = t.id;
       return {'url': t.localUrl};
     } catch (e) {
@@ -731,10 +748,10 @@ class PhoneNativePlayer {
       throw PlatformException(
         code: 'torrent_failed',
         message: (e is PlatformException && e.code == 'wifi_only')
-            ? 'Torrents are set to Wi-Fi only. Turn on mobile data for torrents '
-                  'in Settings › Torrents.'
-            : "Couldn't stream this torrent — no peers or it timed out. "
-                  'Try another source.',
+            ? (rootNavigatorKey.currentContext?.l10n.playerTorrentWifiOnly ??
+                  'Torrents are set to Wi-Fi only.')
+            : (rootNavigatorKey.currentContext?.l10n.playerTorrentFailed ??
+                  "Couldn't stream this torrent."),
       );
     }
   }
@@ -2283,7 +2300,9 @@ class PhoneNativePlayer {
         }
         _pendingEngineFailure = null;
         _engineSources.clear();
-        await _stopNativeTorrent();
+        unawaited(
+          _stopNativeTorrent(),
+        ); // don't hold the close result on a slow stop
         _onEngineFallback = null;
         _engineFallback = null;
         if (_closed?.isCompleted == false) _closed!.complete(args);

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">正在切換播放器…</string>
+    <string name="phone_player_styled_on">樣式字幕已開啟</string>
+    <string name="phone_player_styled_off">樣式字幕已關閉</string>
+    <string name="phone_player_libass_on">libass: 開</string>
+    <string name="phone_player_libass_off">libass: 關</string>
+    <string name="phone_player_finding_peers">正在尋找對等節點…</string>
+    <string name="phone_player_torrent_failed">無法播放此種子</string>
+    <string name="phone_player_subtitle_delay">字幕延遲</string>
+    <string name="phone_player_sources_failed">無法載入來源</string>
+    <string name="phone_player_link_copied">連結已複製</string>
+    <string name="phone_player_loading">載入中…</string>
+    <string name="phone_player_server_n">伺服器 %1$d</string>
+    <string name="phone_player_mpv_unavailable">此裝置不支援 mpv，正在使用 Android 播放器</string>
+</resources>

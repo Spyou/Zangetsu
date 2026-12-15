@@ -3171,5 +3171,10 @@
 	"playerGlassEpisode": "B{episode}",
 	"downloadLiveUpdates": "Canlı indirme güncellemeleri",
 	"downloadLiveUpdatesSubtitle": "Etkin indirmelerin ilerlemesini desteklenen Android sistem alanlarında gösterir.",
-	"downloadLiveUpdatesSettings": "Sistem Canlı Güncelleme ayarları"
+	"downloadLiveUpdatesSettings": "Sistem Canlı Güncelleme ayarları",
+	"playerTorrentFindingPeers": "Eşler aranıyor…",
+	"playerTorrentBuffering": "Arabelleğe alınıyor %{percent}",
+	"playerTorrentStarting": "Başlatılıyor…",
+	"playerTorrentWifiOnly": "Torrent’ler yalnızca Wi-Fi’de çalışır. Ayarlar › Torrent bölümünden torrent için mobil veriyi aç.",
+	"playerTorrentFailed": "Bu torrent oynatılamadı: eş yok veya zaman aşımı. Başka bir kaynak dene."
 }

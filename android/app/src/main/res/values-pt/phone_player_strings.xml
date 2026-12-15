@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Trocando de player…</string>
+    <string name="phone_player_styled_on">Legendas estilizadas ativadas</string>
+    <string name="phone_player_styled_off">Legendas estilizadas desativadas</string>
+    <string name="phone_player_libass_on">libass: Ligado</string>
+    <string name="phone_player_libass_off">libass: Desligado</string>
+    <string name="phone_player_finding_peers">Procurando pares…</string>
+    <string name="phone_player_torrent_failed">Não foi possível reproduzir este torrent</string>
+    <string name="phone_player_subtitle_delay">Atraso das legendas</string>
+    <string name="phone_player_sources_failed">Não foi possível carregar as fontes</string>
+    <string name="phone_player_link_copied">Link copiado</string>
+    <string name="phone_player_loading">Carregando…</string>
+    <string name="phone_player_server_n">Servidor %1$d</string>
+    <string name="phone_player_mpv_unavailable">O mpv não está disponível neste dispositivo; usando o player do Android</string>
+</resources>

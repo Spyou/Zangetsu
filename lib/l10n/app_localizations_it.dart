@@ -6695,4 +6695,23 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get downloadLiveUpdatesSettings =>
       'Impostazioni di sistema degli aggiornamenti in tempo reale';
+
+  @override
+  String get playerTorrentFindingPeers => 'Ricerca dei peer…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Buffering $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Avvio…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'I torrent funzionano solo con il Wi-Fi. Attiva i dati mobili per i torrent in Impostazioni › Torrent.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Impossibile riprodurre questo torrent: nessun peer o tempo scaduto. Prova un’altra fonte.';
 }

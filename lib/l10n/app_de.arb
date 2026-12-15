@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "F{episode}",
 	"downloadLiveUpdates": "Live-Download-Updates",
 	"downloadLiveUpdatesSubtitle": "Zeigt den Fortschritt aktiver Downloads auf unterstützten Android-Systemoberflächen an.",
-	"downloadLiveUpdatesSettings": "Systemeinstellungen für Live-Updates"
+	"downloadLiveUpdatesSettings": "Systemeinstellungen für Live-Updates",
+	"playerTorrentFindingPeers": "Peers werden gesucht…",
+	"playerTorrentBuffering": "Puffern {percent}%",
+	"playerTorrentStarting": "Wird gestartet…",
+	"playerTorrentWifiOnly": "Torrents sind nur im WLAN erlaubt. Aktiviere mobile Daten für Torrents unter Einstellungen › Torrents.",
+	"playerTorrentFailed": "Dieser Torrent konnte nicht gestreamt werden – keine Peers oder Zeitüberschreitung. Versuche eine andere Quelle."
 }

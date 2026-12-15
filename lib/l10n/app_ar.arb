@@ -3172,5 +3172,10 @@
 	"playerGlassEpisode": "الحلقة {episode}",
 	"downloadLiveUpdates": "تحديثات التنزيل المباشرة",
 	"downloadLiveUpdatesSubtitle": "اعرض تقدّم التنزيلات النشطة على واجهات نظام Android المدعومة.",
-	"downloadLiveUpdatesSettings": "إعدادات التحديثات المباشرة للنظام"
+	"downloadLiveUpdatesSettings": "إعدادات التحديثات المباشرة للنظام",
+	"playerTorrentFindingPeers": "جارٍ البحث عن أقران…",
+	"playerTorrentBuffering": "جارٍ التخزين المؤقت {percent}٪",
+	"playerTorrentStarting": "جارٍ البدء…",
+	"playerTorrentWifiOnly": "التورنت يعمل عبر Wi-Fi فقط. فعّل بيانات الجوال للتورنت من الإعدادات › التورنت.",
+	"playerTorrentFailed": "تعذّر تشغيل هذا التورنت: لا يوجد أقران أو انتهت المهلة. جرّب مصدرًا آخر."
 }

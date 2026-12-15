@@ -6681,4 +6681,23 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get downloadLiveUpdatesSettings =>
       'Pengaturan Pembaruan Langsung sistem';
+
+  @override
+  String get playerTorrentFindingPeers => 'Mencari peer…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Buffering $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Memulai…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Torrent hanya berjalan lewat Wi-Fi. Aktifkan data seluler untuk torrent di Pengaturan › Torrent.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Torrent ini tidak dapat diputar: tidak ada peer atau waktu habis. Coba sumber lain.';
 }

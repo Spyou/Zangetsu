@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Oynatıcı değiştiriliyor…</string>
+    <string name="phone_player_styled_on">Biçimli altyazılar açık</string>
+    <string name="phone_player_styled_off">Biçimli altyazılar kapalı</string>
+    <string name="phone_player_libass_on">libass: Açık</string>
+    <string name="phone_player_libass_off">libass: Kapalı</string>
+    <string name="phone_player_finding_peers">Eşler aranıyor…</string>
+    <string name="phone_player_torrent_failed">Bu torrent oynatılamadı</string>
+    <string name="phone_player_subtitle_delay">Altyazı gecikmesi</string>
+    <string name="phone_player_sources_failed">Kaynaklar yüklenemedi</string>
+    <string name="phone_player_link_copied">Bağlantı kopyalandı</string>
+    <string name="phone_player_loading">Yükleniyor…</string>
+    <string name="phone_player_server_n">Sunucu %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv bu cihazda kullanılamıyor, Android oynatıcı kullanılıyor</string>
+</resources>

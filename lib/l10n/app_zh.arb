@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "第{episode}集",
 	"downloadLiveUpdates": "下载实时更新",
 	"downloadLiveUpdatesSubtitle": "在支持的 Android 系统界面上显示进行中的下载进度。",
-	"downloadLiveUpdatesSettings": "系统实时更新设置"
+	"downloadLiveUpdatesSettings": "系统实时更新设置",
+	"playerTorrentFindingPeers": "正在查找对等节点…",
+	"playerTorrentBuffering": "缓冲中 {percent}%",
+	"playerTorrentStarting": "正在启动…",
+	"playerTorrentWifiOnly": "种子仅在 Wi-Fi 下运行。请在 设置 › 种子 中开启移动数据。",
+	"playerTorrentFailed": "无法播放此种子：没有对等节点或已超时。请尝试其他来源。"
 }

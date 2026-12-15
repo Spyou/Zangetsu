@@ -6699,4 +6699,23 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get downloadLiveUpdatesSettings =>
       'Ajustes de actualizaciones en vivo del sistema';
+
+  @override
+  String get playerTorrentFindingPeers => 'Buscando pares…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Almacenando $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Iniciando…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Los torrents solo funcionan con Wi-Fi. Activa los datos móviles para torrents en Ajustes › Torrents.';
+
+  @override
+  String get playerTorrentFailed =>
+      'No se pudo reproducir este torrent: no hay pares o se agotó el tiempo. Prueba otra fuente.';
 }

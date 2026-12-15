@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Mengganti pemutar…</string>
+    <string name="phone_player_styled_on">Subtitel bergaya aktif</string>
+    <string name="phone_player_styled_off">Subtitel bergaya nonaktif</string>
+    <string name="phone_player_libass_on">libass: Aktif</string>
+    <string name="phone_player_libass_off">libass: Nonaktif</string>
+    <string name="phone_player_finding_peers">Mencari peer…</string>
+    <string name="phone_player_torrent_failed">Torrent ini tidak dapat diputar</string>
+    <string name="phone_player_subtitle_delay">Jeda subtitel</string>
+    <string name="phone_player_sources_failed">Sumber tidak dapat dimuat</string>
+    <string name="phone_player_link_copied">Tautan disalin</string>
+    <string name="phone_player_loading">Memuat…</string>
+    <string name="phone_player_server_n">Server %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv tidak tersedia di perangkat ini, memakai pemutar Android</string>
+</resources>

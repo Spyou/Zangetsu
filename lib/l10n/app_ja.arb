@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "第{episode}話",
 	"downloadLiveUpdates": "ダウンロードのライブ更新",
 	"downloadLiveUpdatesSubtitle": "対応する Android のシステム画面に、実行中のダウンロードの進行状況を表示します。",
-	"downloadLiveUpdatesSettings": "システムのライブ更新設定"
+	"downloadLiveUpdatesSettings": "システムのライブ更新設定",
+	"playerTorrentFindingPeers": "ピアを検索中…",
+	"playerTorrentBuffering": "バッファリング中 {percent}%",
+	"playerTorrentStarting": "開始中…",
+	"playerTorrentWifiOnly": "トレントは Wi-Fi のみで動作します。設定 › トレントでモバイルデータを有効にしてください。",
+	"playerTorrentFailed": "このトレントを再生できませんでした。ピアがいないか、タイムアウトしました。別のソースをお試しください。"
 }

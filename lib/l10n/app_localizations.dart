@@ -11631,6 +11631,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System Live Update settings'**
   String get downloadLiveUpdatesSettings;
+
+  /// No description provided for @playerTorrentFindingPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding peers…'**
+  String get playerTorrentFindingPeers;
+
+  /// No description provided for @playerTorrentBuffering.
+  ///
+  /// In en, this message translates to:
+  /// **'Buffering {percent}%'**
+  String playerTorrentBuffering(String percent);
+
+  /// No description provided for @playerTorrentStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get playerTorrentStarting;
+
+  /// No description provided for @playerTorrentWifiOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Torrents are set to Wi-Fi only. Turn on mobile data for torrents in Settings › Torrents.'**
+  String get playerTorrentWifiOnly;
+
+  /// No description provided for @playerTorrentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stream this torrent — no peers or it timed out. Try another source.'**
+  String get playerTorrentFailed;
 }
 
 class _AppLocalizationsDelegate

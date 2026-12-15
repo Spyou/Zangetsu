@@ -830,10 +830,10 @@ Future<String?> showPlayerSubtitleLanguagePicker(
       );
       return _SheetSurface(
         child: _SheetColumn(
-          header: 'Subtitle language',
+          header: sheetContext.l10n.subtitleLanguage,
           children: [
-            row('Auto', ''),
-            row('Off', 'off'),
+            row(sheetContext.l10n.auto, ''),
+            row(sheetContext.l10n.off, 'off'),
             for (final lang in kSubtitleLanguages) row(lang.name, lang.iso1),
           ],
         ),

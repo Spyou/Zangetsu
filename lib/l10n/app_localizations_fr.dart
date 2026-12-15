@@ -6708,4 +6708,23 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get downloadLiveUpdatesSettings =>
       'Paramètres système des mises à jour en direct';
+
+  @override
+  String get playerTorrentFindingPeers => 'Recherche de pairs…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Mise en mémoire $percent %';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Démarrage…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Les torrents ne fonctionnent qu’en Wi-Fi. Active les données mobiles pour les torrents dans Réglages › Torrents.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Impossible de lire ce torrent : aucun pair ou délai dépassé. Essaie une autre source.';
 }

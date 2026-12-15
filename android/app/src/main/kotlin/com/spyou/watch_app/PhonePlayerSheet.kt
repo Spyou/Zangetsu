@@ -234,7 +234,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
             addView(TextView(context).apply {
                 textSize = 16f
                 typeface = medium
-                text = "Loading…"
+                text = context.getString(R.string.phone_player_loading)
                 setTextColor(secondary)
             })
         })

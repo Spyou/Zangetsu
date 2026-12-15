@@ -6740,4 +6740,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get downloadLiveUpdatesSettings => 'إعدادات التحديثات المباشرة للنظام';
+
+  @override
+  String get playerTorrentFindingPeers => 'جارٍ البحث عن أقران…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'جارٍ التخزين المؤقت $percent٪';
+  }
+
+  @override
+  String get playerTorrentStarting => 'جارٍ البدء…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'التورنت يعمل عبر Wi-Fi فقط. فعّل بيانات الجوال للتورنت من الإعدادات › التورنت.';
+
+  @override
+  String get playerTorrentFailed =>
+      'تعذّر تشغيل هذا التورنت: لا يوجد أقران أو انتهت المهلة. جرّب مصدرًا آخر.';
 }

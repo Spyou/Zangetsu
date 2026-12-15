@@ -6509,6 +6509,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadLiveUpdatesSettings => '系统实时更新设置';
+
+  @override
+  String get playerTorrentFindingPeers => '正在查找对等节点…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return '缓冲中 $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => '正在启动…';
+
+  @override
+  String get playerTorrentWifiOnly => '种子仅在 Wi-Fi 下运行。请在 设置 › 种子 中开启移动数据。';
+
+  @override
+  String get playerTorrentFailed => '无法播放此种子：没有对等节点或已超时。请尝试其他来源。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11770,4 +11787,21 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get downloadLiveUpdatesSettings => '系統即時更新設定';
+
+  @override
+  String get playerTorrentFindingPeers => '正在尋找對等節點…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return '緩衝中 $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => '正在啟動…';
+
+  @override
+  String get playerTorrentWifiOnly => '種子僅在 Wi-Fi 下運作。請在 設定 › 種子 中開啟行動數據。';
+
+  @override
+  String get playerTorrentFailed => '無法播放此種子：沒有對等節點或已逾時。請嘗試其他來源。';
 }

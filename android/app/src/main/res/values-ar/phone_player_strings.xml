@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">جارٍ تبديل المشغّل…</string>
+    <string name="phone_player_styled_on">الترجمة المنسّقة قيد التشغيل</string>
+    <string name="phone_player_styled_off">الترجمة المنسّقة متوقفة</string>
+    <string name="phone_player_libass_on">libass: تشغيل</string>
+    <string name="phone_player_libass_off">libass: إيقاف</string>
+    <string name="phone_player_finding_peers">جارٍ البحث عن أقران…</string>
+    <string name="phone_player_torrent_failed">تعذّر تشغيل هذا التورنت</string>
+    <string name="phone_player_subtitle_delay">تأخير الترجمة</string>
+    <string name="phone_player_sources_failed">تعذّر تحميل المصادر</string>
+    <string name="phone_player_link_copied">تم نسخ الرابط</string>
+    <string name="phone_player_loading">جارٍ التحميل…</string>
+    <string name="phone_player_server_n">الخادم %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv غير متاح على هذا الجهاز، يتم استخدام مشغّل Android</string>
+</resources>

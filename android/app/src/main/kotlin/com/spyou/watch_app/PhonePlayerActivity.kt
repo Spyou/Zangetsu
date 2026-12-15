@@ -2992,7 +2992,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 if (canceled || !uiAlive() || generation != mediaGeneration || !isPortraitCard()) return
                 val choices = mapList(result)
                 if (choices.isEmpty()) { toast(getString(R.string.phone_player_error_load)); return }
-                val labels = choices.mapIndexed { i, source -> (source["label"] as? String).orEmpty().ifBlank { "Server ${i + 1}" } }
+                val labels = choices.mapIndexed { i, source -> (source["label"] as? String).orEmpty().ifBlank { getString(R.string.phone_player_server_n, i + 1) } }
                 PhonePlayerSheet(this@PhonePlayerActivity)
                     .setTitle(R.string.phone_player_watch_play_mirror)
                     .setItems(labels.toTypedArray()) { _, which ->
@@ -3278,7 +3278,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         val dialog = sheet.showForPlayer()
         fun fail() {
             dialog.dismiss()
-            if (uiAlive()) { toast("Couldn't load sources"); bumpControls() }
+            if (uiAlive()) { toast(getString(R.string.phone_player_sources_failed)); bumpControls() }
         }
         ch.invokeMethod(
             "sourcesFor",
@@ -3291,7 +3291,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     if (choices.isEmpty()) { fail(); return }
                     val selected = choices.indexOfFirst { it["url"] == currentUrl }
                     sheet.fillRows(choices.mapIndexed { i, source ->
-                        val label = (source["label"] as? String).orEmpty().ifBlank { "Server ${i + 1}" }
+                        val label = (source["label"] as? String).orEmpty().ifBlank { getString(R.string.phone_player_server_n, i + 1) }
                         val quality = (source["quality"] as? String).orEmpty()
                         PhonePlayerSheet.SheetRow(
                             if (quality.isEmpty() || label.contains(quality)) label else "$label · $quality",
@@ -3301,7 +3301,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                                 if (!url.isNullOrEmpty()) {
                                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Video link", url))
-                                    toast("Link copied")
+                                    toast(getString(R.string.phone_player_link_copied))
                                 }
                             },
                         ) {
@@ -3768,12 +3768,12 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             },
             PhonePlayerSheet.SheetRow("Load from file", icon = R.drawable.sheet_ic_file) { pickSubtitleFile() },
             PhonePlayerSheet.SheetRow("Translate", icon = R.drawable.sheet_ic_translate) { translateSubtitle() },
-            PhonePlayerSheet.SheetRow("Subtitle delay", icon = R.drawable.sheet_ic_delay) { showSubtitleDelay() },
+            PhonePlayerSheet.SheetRow(getString(R.string.phone_player_subtitle_delay), icon = R.drawable.sheet_ic_delay) { showSubtitleDelay() },
             PhonePlayerSheet.SheetRow(getString(R.string.phone_player_subtitle_style), icon = R.drawable.sheet_ic_captions) {
                 showSubtitleStyle()
             },
             styled?.let {
-                PhonePlayerSheet.SheetRow(if (it) "libass: On" else "libass: Off", icon = R.drawable.sheet_ic_captions) {
+                PhonePlayerSheet.SheetRow(getString(if (it) R.string.phone_player_libass_on else R.string.phone_player_libass_off), icon = R.drawable.sheet_ic_captions) {
                     setStyledSubtitles(!it)
                 }
             },
@@ -3896,7 +3896,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         }
         delaySource = source
         PhonePlayerSheet(this)
-            .setTitle("Subtitle delay")
+            .setTitle(getString(R.string.phone_player_subtitle_delay))
             .setDelayControl(delayMs) { total -> applySubtitleDelay(total) }
             .setOnDismissListener { bumpControls() }
             .showForPlayer()

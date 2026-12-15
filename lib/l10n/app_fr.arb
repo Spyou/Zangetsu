@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "É{episode}",
 	"downloadLiveUpdates": "Mises à jour en direct des téléchargements",
 	"downloadLiveUpdatesSubtitle": "Affiche la progression des téléchargements actifs sur les surfaces système Android compatibles.",
-	"downloadLiveUpdatesSettings": "Paramètres système des mises à jour en direct"
+	"downloadLiveUpdatesSettings": "Paramètres système des mises à jour en direct",
+	"playerTorrentFindingPeers": "Recherche de pairs…",
+	"playerTorrentBuffering": "Mise en mémoire {percent} %",
+	"playerTorrentStarting": "Démarrage…",
+	"playerTorrentWifiOnly": "Les torrents ne fonctionnent qu’en Wi-Fi. Active les données mobiles pour les torrents dans Réglages › Torrents.",
+	"playerTorrentFailed": "Impossible de lire ce torrent : aucun pair ou délai dépassé. Essaie une autre source."
 }

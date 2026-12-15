@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Changement de lecteur…</string>
+    <string name="phone_player_styled_on">Sous-titres stylisés activés</string>
+    <string name="phone_player_styled_off">Sous-titres stylisés désactivés</string>
+    <string name="phone_player_libass_on">libass: Activé</string>
+    <string name="phone_player_libass_off">libass: Désactivé</string>
+    <string name="phone_player_finding_peers">Recherche de pairs…</string>
+    <string name="phone_player_torrent_failed">Impossible de lire ce torrent</string>
+    <string name="phone_player_subtitle_delay">Décalage des sous-titres</string>
+    <string name="phone_player_sources_failed">Impossible de charger les sources</string>
+    <string name="phone_player_link_copied">Lien copié</string>
+    <string name="phone_player_loading">Chargement…</string>
+    <string name="phone_player_server_n">Serveur %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv n’est pas disponible sur cet appareil, le lecteur Android est utilisé</string>
+</resources>

@@ -6555,4 +6555,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get downloadLiveUpdatesSettings => 'システムのライブ更新設定';
+
+  @override
+  String get playerTorrentFindingPeers => 'ピアを検索中…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'バッファリング中 $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => '開始中…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'トレントは Wi-Fi のみで動作します。設定 › トレントでモバイルデータを有効にしてください。';
+
+  @override
+  String get playerTorrentFailed =>
+      'このトレントを再生できませんでした。ピアがいないか、タイムアウトしました。別のソースをお試しください。';
 }

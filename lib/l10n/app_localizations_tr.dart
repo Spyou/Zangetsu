@@ -6675,4 +6675,23 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get downloadLiveUpdatesSettings => 'Sistem Canlı Güncelleme ayarları';
+
+  @override
+  String get playerTorrentFindingPeers => 'Eşler aranıyor…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Arabelleğe alınıyor %$percent';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Başlatılıyor…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Torrent’ler yalnızca Wi-Fi’de çalışır. Ayarlar › Torrent bölümünden torrent için mobil veriyi aç.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Bu torrent oynatılamadı: eş yok veya zaman aşımı. Başka bir kaynak dene.';
 }

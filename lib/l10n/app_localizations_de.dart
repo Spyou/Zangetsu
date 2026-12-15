@@ -6707,4 +6707,23 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get downloadLiveUpdatesSettings =>
       'Systemeinstellungen für Live-Updates';
+
+  @override
+  String get playerTorrentFindingPeers => 'Peers werden gesucht…';
+
+  @override
+  String playerTorrentBuffering(String percent) {
+    return 'Puffern $percent%';
+  }
+
+  @override
+  String get playerTorrentStarting => 'Wird gestartet…';
+
+  @override
+  String get playerTorrentWifiOnly =>
+      'Torrents sind nur im WLAN erlaubt. Aktiviere mobile Daten für Torrents unter Einstellungen › Torrents.';
+
+  @override
+  String get playerTorrentFailed =>
+      'Dieser Torrent konnte nicht gestreamt werden – keine Peers oder Zeitüberschreitung. Versuche eine andere Quelle.';
 }

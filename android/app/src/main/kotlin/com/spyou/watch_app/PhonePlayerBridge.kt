@@ -313,7 +313,7 @@ object PhonePlayerBridge {
             val mpvScreen = wantMpv && libmpvLoads
             if (wantMpv && !mpvScreen) {
                 android.widget.Toast.makeText(activity,
-                    "mpv isn't available on this device, using Android Player", android.widget.Toast.LENGTH_LONG).show()
+                    activity.getString(R.string.phone_player_mpv_unavailable), android.widget.Toast.LENGTH_LONG).show()
             }
             val i = Intent(activity,
                 if (mpvScreen) PhoneMpvActivity::class.java else PhonePlayerActivity::class.java)

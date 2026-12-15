@@ -118,6 +118,15 @@ void main() {
       expect(phoneMimeFor(_src(url: 'https://a/b.mp4')), 'video/mp4');
     });
 
+    test('a torrent container is tagged even behind a plain web url', () {
+      expect(
+        phoneMimeFor(
+          _src(url: 'https://a/dl?id=1', container: SourceContainer.torrent),
+        ),
+        'application/x-bittorrent',
+      );
+    });
+
     test('an unknown url gets no hint, so ExoPlayer sniffs it', () {
       expect(phoneMimeFor(_src(url: 'https://a/stream')), isNull);
     });

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_player_switching_player">Cambio del player…</string>
+    <string name="phone_player_styled_on">Sottotitoli con stile attivati</string>
+    <string name="phone_player_styled_off">Sottotitoli con stile disattivati</string>
+    <string name="phone_player_libass_on">libass: Sì</string>
+    <string name="phone_player_libass_off">libass: No</string>
+    <string name="phone_player_finding_peers">Ricerca dei peer…</string>
+    <string name="phone_player_torrent_failed">Impossibile riprodurre questo torrent</string>
+    <string name="phone_player_subtitle_delay">Ritardo sottotitoli</string>
+    <string name="phone_player_sources_failed">Impossibile caricare le fonti</string>
+    <string name="phone_player_link_copied">Link copiato</string>
+    <string name="phone_player_loading">Caricamento…</string>
+    <string name="phone_player_server_n">Server %1$d</string>
+    <string name="phone_player_mpv_unavailable">mpv non è disponibile su questo dispositivo, uso il player Android</string>
+</resources>

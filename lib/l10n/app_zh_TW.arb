@@ -3020,5 +3020,10 @@
 	"playerGlassEpisode": "第{episode}集",
 	"downloadLiveUpdates": "下載即時更新",
 	"downloadLiveUpdatesSubtitle": "在支援的 Android 系統介面上顯示進行中的下載進度。",
-	"downloadLiveUpdatesSettings": "系統即時更新設定"
+	"downloadLiveUpdatesSettings": "系統即時更新設定",
+	"playerTorrentFindingPeers": "正在尋找對等節點…",
+	"playerTorrentBuffering": "緩衝中 {percent}%",
+	"playerTorrentStarting": "正在啟動…",
+	"playerTorrentWifiOnly": "種子僅在 Wi-Fi 下運作。請在 設定 › 種子 中開啟行動數據。",
+	"playerTorrentFailed": "無法播放此種子：沒有對等節點或已逾時。請嘗試其他來源。"
 }
