@@ -441,7 +441,7 @@ class _PosterCardState extends State<PosterCard> {
       _artUrl = artUrl;
       _paletteRequest = needsPalette ? Object() : null;
       _extractedColor = needsPalette
-          ? PosterPaletteCache.lookup(artUrl!)
+          ? PosterPaletteCache.lookup(artUrl)
           : null;
       _paletteUrl = _extractedColor == null ? null : artUrl;
     }
