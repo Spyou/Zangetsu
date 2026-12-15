@@ -48,14 +48,14 @@ class PhonePlayerProgressOwnershipTest {
         val activity = controller.get()
         fun field(name: String) = PhonePlayerActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
         fun call(name: String, vararg args: Any?) {
-            PhonePlayerActivity::class.java.declaredMethods.single { it.name == name }.apply { isAccessible = true }
+            PhonePlayerActivity::class.java.declaredMethods.single { (it.name == name || it.name.startsWith("$name\$app")) && !it.name.endsWith("\$default") }.apply { isAccessible = true }
                 .invoke(activity, *args)
         }
         val messenger = Messenger()
         val channelField = PhonePlayerBridge::class.java.getDeclaredField("channel").apply { isAccessible = true }
         val previousChannel = channelField.get(null)
         try {
-            (field("player").get(activity) as ExoPlayer).release()
+            (field("player").get(activity) as ExoEngine).exo.release()
             val fake = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, _ ->
                 when (method.name) {
                     "getCurrentPosition" -> 42_000L
@@ -69,7 +69,7 @@ class PhonePlayerProgressOwnershipTest {
                     }
                 }
             } as ExoPlayer
-            field("player").set(activity, fake)
+            field("player").set(activity, ExoEngine(fake))
             field("everPlayed").setBoolean(activity, true)
             field("playbackStarted").setBoolean(activity, true)
             channelField.set(null, MethodChannel(messenger, "test/phone_player"))

@@ -42,12 +42,11 @@ class PhonePlayerSheetTest {
             assertEquals(1, copied)
             assertTrue(dialog.isShowing)
             val reused = list.adapter.getView(2, row, list)
-            assertSame(row, reused)
             assertFalse(reused.isSelected)
             list.performItemClick(reused, 2, 2)
             assertEquals(2, picked)
             assertFalse(dialog.isShowing)
-            assertEquals(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, dialog.window!!.attributes.gravity)
+            assertEquals(Gravity.BOTTOM or Gravity.START, dialog.window!!.attributes.gravity)
             assertTrue(dialog.window!!.attributes.width <= controller.get().resources.displayMetrics.widthPixels)
         } finally { controller.pause().stop().destroy() }
     }

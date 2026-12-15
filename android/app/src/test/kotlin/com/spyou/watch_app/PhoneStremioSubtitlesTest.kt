@@ -50,7 +50,7 @@ class PhoneStremioSubtitlesTest {
         val messenger = Messenger()
         try {
             channelField.set(null, MethodChannel(messenger, "test/phone_player"))
-            val method = PhonePlayerActivity::class.java.getDeclaredMethod("reportSubtitleChoice", androidx.media3.common.TrackSelectionOverride::class.java).apply { isAccessible = true }
+            val method = PhonePlayerActivity::class.java.declaredMethods.first { it.name == "reportSubtitleChoice" || it.name.startsWith("reportSubtitleChoice$") }.apply { isAccessible = true }
             val group = androidx.media3.common.TrackGroup(androidx.media3.common.Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).build())
             method.invoke(controller.get(), androidx.media3.common.TrackSelectionOverride(group, 0))
             assertEquals(0, messenger.calls)
@@ -80,7 +80,7 @@ class PhoneStremioSubtitlesTest {
         var opened: MediaSource? = null
         var position: Long? = null
         try {
-            (field("player").get(activity) as ExoPlayer).release()
+            (field("player").get(activity) as ExoEngine).exo.release()
             val fake = Proxy.newProxyInstance(ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
                 when (method.name) {
                     "getCurrentMediaItem" -> media
@@ -96,9 +96,9 @@ class PhoneStremioSubtitlesTest {
                     }
                 }
             } as ExoPlayer
-            field("player").set(activity, fake)
+            field("player").set(activity, ExoEngine(fake))
             channelField.set(null, MethodChannel(messenger, "test/phone_player"))
-            PhonePlayerActivity::class.java.getDeclaredMethod("showAddonSubtitles").apply { isAccessible = true }.invoke(activity)
+            PhonePlayerActivity::class.java.declaredMethods.first { it.name == "showAddonSubtitles" || it.name.startsWith("showAddonSubtitles$") }.apply { isAccessible = true }.invoke(activity)
             val loading = ShadowAlertDialog.getLatestAlertDialog()
             if (stale) field("mediaGeneration").setInt(activity, field("mediaGeneration").getInt(activity) + 1)
             messenger.respond()

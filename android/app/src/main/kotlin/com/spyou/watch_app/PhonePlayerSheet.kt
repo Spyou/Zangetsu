@@ -162,6 +162,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         setTextColor(Color.WHITE)
         background = shape(if (selected) 0x24FFFFFF else tint, 22).apply { if (selected) setStroke(dp(2), accent) }
         foreground = ripple(22)
+        isSelected = selected
     }
 
     private fun scroll(content: View) {
@@ -471,8 +472,15 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
             canvas.drawRect(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
         }
 
-        /** Called every frame; repaints only when the menu actually moved. */
-        fun follow() { if (current() != key) invalidateSelf() }
+        /**
+         * Called every frame; repaints only when the menu actually moved. The new position is
+         * stored here, not in draw(): when a frame is skipped, waiting for draw() to store it
+         * made this ask for another repaint on every frame, forever.
+         */
+        fun follow() {
+            val now = current()
+            if (now != key) { key = now; invalidateSelf() }
+        }
 
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
