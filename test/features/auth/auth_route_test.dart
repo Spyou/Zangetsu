@@ -21,6 +21,17 @@ Map<String, dynamic> manifest({
   'anonKey': key ?? anonKey(),
 };
 
+class RejectingPreferences implements SharedPreferences {
+  @override
+  Object? get(String key) => null;
+
+  @override
+  Future<bool> setString(String key, String value) async => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SharedPreferences prefs;
@@ -42,12 +53,26 @@ void main() {
     }),
   );
 
-  test('missing manifest preserves current Cloud configuration', () async {
+  test('missing manifest uses built-in VPS configuration', () async {
     final decision = await resolver(null).resolve();
-    expect(decision.route.url, Environment.supabaseUrl);
-    expect(decision.route.anonKey, Environment.supabaseAnonKey);
+    expect(decision.route.url, Environment.vpsAuthUrl);
+    expect(decision.route.anonKey, Environment.vpsAuthAnonKey);
     expect(decision.changed, isFalse);
   });
+
+  test(
+    'legacy cached Cloud settings fall back to VPS without the manifest',
+    () async {
+      await prefs.setString(
+        AuthRouteResolver.cacheKey,
+        jsonEncode(manifest(generation: 1, authority: 'cloud')),
+      );
+      final decision = await resolver(null).resolve();
+      expect(decision.route.url, Environment.vpsAuthUrl);
+      expect(decision.route.anonKey, Environment.vpsAuthAnonKey);
+      expect(decision.changed, isTrue);
+    },
+  );
 
   test('selects and caches VPS endpoint and public key together', () async {
     final decision = await resolver(manifest()).resolve();
@@ -97,7 +122,7 @@ void main() {
       'invalid',
     ]) {
       final decision = await resolver(manifest(key: key)).resolve();
-      expect(decision.route.authority, 'cloud');
+      expect(decision.route.authority, 'vps');
       expect(prefs.getString(AuthRouteResolver.cacheKey), isNull);
     }
   });
@@ -112,7 +137,7 @@ void main() {
       {...manifest(), 'url': 'https://invalid.example'},
     ]) {
       final decision = await resolver(data).resolve();
-      expect(decision.route.authority, 'cloud');
+      expect(decision.route.authority, 'vps');
     }
   });
 
@@ -123,9 +148,11 @@ void main() {
     expect(decision.route.authority, 'vps');
   });
 
-  test('oversized cached settings fail closed', () async {
+  test('oversized and non-string caches use the built-in VPS route', () async {
     await prefs.setString(AuthRouteResolver.cacheKey, 'x' * 17000);
-    await expectLater(resolver(null).resolve(), throwsFormatException);
+    expect((await resolver(null).resolve()).route, AuthRoute.vps);
+    await prefs.setInt(AuthRouteResolver.cacheKey, 2);
+    expect((await resolver(null).resolve()).route, AuthRoute.vps);
   });
 
   test('network exceptions preserve a migrated device', () async {
@@ -152,17 +179,65 @@ void main() {
     expect((await slow.resolve()).route.authority, 'vps');
   });
 
-  test('corrupted cache fails closed rather than reverting to Cloud', () async {
-    await prefs.setString(AuthRouteResolver.cacheKey, '{broken');
-    await expectLater(resolver(null).resolve(), throwsFormatException);
+  test(
+    'corrupted cache uses the built-in VPS route on outage or Cloud rollback',
+    () async {
+      await prefs.setString(AuthRouteResolver.cacheKey, '{broken');
+      expect((await resolver(null).resolve()).route, AuthRoute.vps);
+      expect(
+        (await resolver(manifest(authority: 'cloud')).resolve()).route,
+        AuthRoute.vps,
+      );
+    },
+  );
+
+  test(
+    'fresh install survives a manifest timeout without touching stored session',
+    () async {
+      const saved = '{"user":{"id":"existing-user"}}';
+      await prefs.setString(Environment.supabaseSessionStorageKey, saved);
+      final slow = AuthRouteResolver(
+        preferences: prefs,
+        client: MockClient(
+          (_) => Future<http.Response>.delayed(
+            const Duration(milliseconds: 60),
+            () => http.Response(jsonEncode(manifest()), 200),
+          ),
+        ),
+        timeout: const Duration(milliseconds: 1),
+      );
+      final result = await slow.resolve();
+      expect(result.route, AuthRoute.vps);
+      expect(prefs.getString(Environment.supabaseSessionStorageKey), saved);
+      expect(prefs.getString(AuthRouteResolver.cacheKey), isNull);
+    },
+  );
+
+  test('failed manifest persistence keeps the built-in VPS route', () async {
+    final decision = await AuthRouteResolver(
+      preferences: RejectingPreferences(),
+      client: MockClient(
+        (_) async => http.Response(jsonEncode(manifest()), 200),
+      ),
+    ).resolve();
+    expect(decision.route, AuthRoute.vps);
+    expect(decision.changed, isFalse);
   });
 
-  test('corrupted cache never accepts a Cloud fallback', () async {
-    await prefs.setString(AuthRouteResolver.cacheKey, '{broken');
-    await expectLater(
-      resolver(manifest(authority: 'cloud')).resolve(),
-      throwsFormatException,
-    );
+  test('a corrupt HTTP 200 body cannot overwrite a known VPS key', () async {
+    await resolver(manifest(generation: 3)).resolve();
+    for (final bytes in [
+      utf8.encode('{"authority":"vps"'),
+      [0xff, 0xfe],
+    ]) {
+      final broken = AuthRouteResolver(
+        preferences: prefs,
+        client: MockClient((_) async => http.Response.bytes(bytes, 200)),
+      );
+      final decision = await broken.resolve();
+      expect(decision.route.generation, 3);
+      expect(decision.route.anonKey, anonKey());
+    }
   });
 
   test('valid network settings repair corrupted cached settings', () async {
@@ -180,7 +255,7 @@ void main() {
         preferences: prefs,
         client: MockClient((_) async => response),
       ).resolve();
-      expect(result.route.authority, 'cloud');
+      expect(result.route.authority, 'vps');
     }
   });
 }

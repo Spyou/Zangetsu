@@ -7,7 +7,7 @@ import '../environment.dart';
 
 class AuthRoute {
   // Selected once during startup and shared by pairing links.
-  static AuthRoute active = cloud;
+  static AuthRoute active = vps;
 
   const AuthRoute({
     required this.authority,
@@ -19,14 +19,19 @@ class AuthRoute {
   final int generation;
   final String anonKey;
 
-  String get url => authority == 'vps'
-      ? 'https://sb.zangetsu.online'
-      : Environment.supabaseUrl;
+  String get url =>
+      authority == 'vps' ? Environment.vpsAuthUrl : Environment.supabaseUrl;
 
   static const cloud = AuthRoute(
     authority: 'cloud',
     generation: 0,
     anonKey: Environment.supabaseAnonKey,
+  );
+
+  static const vps = AuthRoute(
+    authority: 'vps',
+    generation: 0,
+    anonKey: Environment.vpsAuthAnonKey,
   );
 
   Map<String, dynamic> toJson() => {
@@ -105,12 +110,12 @@ class AuthRouteResolver {
 
   Future<AuthRouteDecision> resolve() async {
     AuthRoute? cached;
-    final raw = preferences.getString(cacheKey);
-    if (raw != null) {
+    final raw = preferences.get(cacheKey);
+    if (raw is String) {
       try {
         cached = AuthRoute.parse(raw);
       } on FormatException {
-        /* Recover from the trusted manifest below. */
+        /* Use the trusted manifest or built-in VPS settings. */
       }
     }
     AuthRoute? remote;
@@ -119,25 +124,21 @@ class AuthRouteResolver {
     } catch (_) {
       /* Keep the last validated authority during outages. */
     }
-    if (cached == null && raw != null && remote?.authority != 'vps') {
-      throw const FormatException(
-        'Connection settings unavailable. Connect to the internet and retry.',
-      );
-    }
-    final previous = cached ?? AuthRoute.cloud;
+    final previous = cached?.authority == 'vps' ? cached! : AuthRoute.vps;
     if (remote == null ||
         remote.generation <= previous.generation ||
-        (previous.authority == 'vps' && remote.authority != 'vps')) {
-      return AuthRouteDecision(previous, changed: false);
+        remote.authority != 'vps') {
+      return AuthRouteDecision(previous, changed: cached?.authority == 'cloud');
     }
     // Persist the URL/key pair together before using it, so a restart cannot split them.
-    if (!await preferences.setString(cacheKey, jsonEncode(remote.toJson()))) {
-      throw StateError('Could not save connection settings');
+    try {
+      if (await preferences.setString(cacheKey, jsonEncode(remote.toJson()))) {
+        return AuthRouteDecision(remote, changed: cached?.authority != 'vps');
+      }
+    } catch (_) {
+      /* Keep the working route when storage is unavailable. */
     }
-    return AuthRouteDecision(
-      remote,
-      changed: previous.authority != remote.authority,
-    );
+    return AuthRouteDecision(previous, changed: cached?.authority == 'cloud');
   }
 
   Future<AuthRoute?> _fetch() async {

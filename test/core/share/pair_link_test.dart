@@ -75,8 +75,12 @@ void main() {
       expect(Uri.parse(value).queryParameters['auth'], 'vps');
     }
     expect(
+      Uri.parse(PairLink.qrData(code: code)).queryParameters['auth'],
+      'vps',
+    );
+    expect(
       Uri.parse(
-        PairLink.qrData(code: code),
+        PairLink.qrData(code: code, authority: 'cloud'),
       ).queryParameters.containsKey('auth'),
       isFalse,
     );
@@ -123,7 +127,7 @@ void main() {
         'vps',
       );
     } finally {
-      AuthRoute.active = AuthRoute.cloud;
+      AuthRoute.active = AuthRoute.vps;
     }
   });
 }
