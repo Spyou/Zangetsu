@@ -357,108 +357,64 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
     const labelColor = Color(0xFF6EE7B7);
     final neutral = AppColors.textTertiary;
 
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.only(top: 6),
-        padding: cached
-            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5)
-            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: cached
+            ? emerald.withValues(alpha: 0.14)
+            : Colors.white.withValues(alpha: 0.05),
+        border: Border.all(
           color: cached
-              ? emerald.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.05),
-          border: Border.all(
-            color: cached
-                ? mint.withValues(alpha: 0.35)
-                : Colors.white.withValues(alpha: 0.10),
-          ),
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: cached
-              ? [
-                  BoxShadow(
-                    color: emerald.withValues(alpha: 0.14),
-                    blurRadius: 8,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
+              ? mint.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: 0.10),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (cached)
-              SizedBox.square(
-                dimension: 13,
-                child: Center(
-                  child: identical(choice, _resolving)
-                      ? const SizedBox.square(
-                          dimension: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: mint,
-                          ),
-                        )
-                      : const Icon(Icons.bolt_rounded, size: 13, color: mint),
-                ),
-              )
-            else
-              Icon(
-                state == TorboxAvailability.uncached
-                    ? Icons.cloud_off_rounded
-                    : Icons.help_outline_rounded,
-                size: 12,
-                color: neutral,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (cached)
+            SizedBox.square(
+              dimension: 13,
+              child: Center(
+                child: identical(choice, _resolving)
+                    ? const SizedBox.square(
+                        dimension: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: mint,
+                        ),
+                      )
+                    : const Icon(Icons.bolt_rounded, size: 13, color: mint),
               ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: cached
-                  ? Text.rich(
-                      TextSpan(
-                        text: l10n.torboxInstant,
-                        children: [
-                          TextSpan(
-                            text: ' · ',
-                            style: TextStyle(
-                              color: mint.withValues(alpha: 0.55),
-                            ),
-                          ),
-                          TextSpan(
-                            text: l10n.torboxCached,
-                            style: const TextStyle(
-                              color: mint,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                      style: AppText.caption.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: labelColor,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                    )
-                  : Text(
-                      state == TorboxAvailability.uncached
-                          ? l10n.torboxUncached
-                          : l10n.torboxUnknown,
-                      style: AppText.caption.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: neutral,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                    ),
+            )
+          else
+            Icon(
+              state == TorboxAvailability.uncached
+                  ? Icons.cloud_off_rounded
+                  : Icons.help_outline_rounded,
+              size: 12,
+              color: neutral,
             ),
-          ],
-        ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              cached
+                  ? 'INSTANT'
+                  : state == TorboxAvailability.uncached
+                  ? l10n.torboxUncached
+                  : l10n.torboxUnknown,
+              style: AppText.caption.copyWith(
+                fontSize: 11,
+                fontWeight: cached ? FontWeight.w800 : FontWeight.w600,
+                letterSpacing: cached ? 0.4 : null,
+                color: cached ? labelColor : neutral,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -997,12 +953,20 @@ class _BestCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'BEST MATCH',
-                      style: AppText.caption.copyWith(
-                        color: AppColors.accent,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'BEST MATCH',
+                          style: AppText.caption.copyWith(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (torboxStatus != null) ...[
+                          const SizedBox(width: 8),
+                          Flexible(child: torboxStatus!),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1018,7 +982,6 @@ class _BestCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (torboxStatus != null) torboxStatus!,
                     if (description != null &&
                         description.trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -1243,6 +1206,8 @@ class _LinkCard extends StatelessWidget {
     final headline =
         formatting?.title ?? _addonHeadline(choice, installationName);
     final description = formatting?.description ?? stream.description;
+    final size = stream.videoSize ?? 0;
+    final hasSize = size > 0;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InkWell(
@@ -1268,7 +1233,6 @@ class _LinkCard extends StatelessWidget {
                 headline,
                 style: AppText.body.copyWith(fontWeight: FontWeight.w700),
               ),
-              if (torboxStatus != null) torboxStatus!,
               if (description != null && description.trim().isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -1276,24 +1240,31 @@ class _LinkCard extends StatelessWidget {
                   style: AppText.body.copyWith(color: AppColors.textSecondary),
                 ),
               ],
-              if (stream.videoSize != null && stream.videoSize! > 0) ...[
+              if (hasSize || torboxStatus != null) ...[
                 const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(7),
-                      color: AppColors.surface,
-                    ),
-                    child: Text(
-                      'SIZE ${_formatStreamSize(stream.videoSize!)}',
-                      style: AppText.caption.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                  ),
+                Row(
+                  children: [
+                    if (hasSize)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          color: AppColors.surface,
+                        ),
+                        child: Text(
+                          'SIZE ${_formatStreamSize(size)}',
+                          style: AppText.caption.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    if (hasSize && torboxStatus != null)
+                      const SizedBox(width: 6),
+                    if (torboxStatus != null) Flexible(child: torboxStatus!),
+                  ],
                 ),
               ],
             ],

@@ -5,11 +5,11 @@ import 'package:flutter/services.dart';
 
 import '../../core/debrid/torbox_api_client.dart';
 import '../../core/debrid/torbox_instant_service.dart';
-import '../../core/debrid/torbox_stream_formatter.dart';
 import '../../core/di/injector.dart';
 import '../../core/ui/settings_search_target.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 
 class TorboxSettingsScreen extends StatefulWidget {
@@ -42,12 +42,12 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    if (_busy || !mounted) return;
+  Future<T?> _run<T>(Future<T> Function() action) async {
+    if (_busy || !mounted) return null;
     setState(() => _busy = true);
     final l10n = context.l10n;
     try {
-      await action();
+      return await action();
     } on TorboxFailure catch (failure) {
       _message(
         failure == TorboxFailure.authError
@@ -59,6 +59,7 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return null;
   }
 
   Future<void> _connect(String key) async {
@@ -66,23 +67,28 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
     if (!await _torbox.connect(key)) _message(l10n.torboxInvalidKey);
   }
 
-  Future<void> _signIn() => _run(() async {
-    final auth = await _torbox.api.startDeviceAuth();
-    if (!mounted) return;
-    final key = await showDialog<String>(
-      context: context,
-      builder: (_) => _DeviceAuthDialog(api: _torbox.api, auth: auth),
+  Future<void> _signIn() async {
+    final auth = await _run(_torbox.api.startDeviceAuth);
+    if (auth == null || !mounted) return;
+    final key = await _showSheet<String>(
+      builder: (_) => _DeviceAuthSheet(api: _torbox.api, auth: auth),
     );
-    if (key != null && mounted) await _connect(key);
-  });
+    if (key != null && mounted) await _run(() => _connect(key));
+  }
 
-  Future<void> _enterApiKey() => _run(() async {
-    final key = await showDialog<String>(
-      context: context,
-      builder: (_) => const _ApiKeyDialog(),
-    );
-    if (key != null && mounted) await _connect(key);
-  });
+  Future<void> _enterApiKey() async {
+    final key = await _showSheet<String>(builder: (_) => const _ApiKeySheet());
+    if (key != null && mounted) await _run(() => _connect(key));
+  }
+
+  Future<T?> _showSheet<T>({required WidgetBuilder builder}) =>
+      showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: builder,
+      );
 
   SettingsTile _picker<T extends Object>({
     required IconData icon,
@@ -94,61 +100,42 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
     icon: icon,
     title: title,
     subtitle: options[selected],
-    onTap: _busy
-        ? null
-        : () => _run(() async {
-            final value = await showDialog<T>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: Text(title),
-                children: [
-                  for (final option in options.entries)
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, option.key),
-                      child: Row(
-                        children: [
-                          Icon(
-                            option.key == selected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                          ),
-                          const SizedBox(width: 12),
-                          Flexible(child: Text(option.value)),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            );
-            if (value != null && value != selected) await save(value);
-          }),
+    onTap: () async {
+      final value = await showSettingsOptionSheet<T>(
+        context,
+        title: title,
+        current: selected,
+        options: [
+          for (final option in options.entries)
+            SettingsSheetOption(value: option.key, title: option.value),
+        ],
+      );
+      if (!mounted || value == null || value == selected) return;
+      await save(value);
+      if (mounted) setState(() {});
+    },
   );
 
-  Future<void> _editTemplate({required bool name}) => _run(() async {
+  Future<void> _editTemplate({required bool name}) async {
     final prefs = _torbox.prefs;
     final current = name
         ? prefs.streamNameTemplate
         : prefs.streamDescriptionTemplate;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (_) => _StreamTemplateDialog(initial: current, name: name),
+    final value = await _showSheet<String>(
+      builder: (_) => _StreamTemplateSheet(initial: current, name: name),
     );
-    if (value == null || value == current) return;
+    if (!mounted || value == null || value == current) return;
     if (name) {
       await prefs.setStreamNameTemplate(value);
     } else {
       await prefs.setStreamDescriptionTemplate(value);
     }
-  });
+    if (mounted) setState(() {});
+  }
 
   String _templateSubtitle(String template, String defaultLabel) {
-    if (template.trim().isEmpty) return defaultLabel;
-    return TorboxStreamFormatter.renderTemplate(
-          template,
-          TorboxStreamFormatter.samplePreviewValues,
-          singleLine: true,
-        ) ??
-        defaultLabel;
+    final trimmed = template.trim();
+    return trimmed.isEmpty ? defaultLabel : trimmed;
   }
 
   @override
@@ -177,7 +164,10 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
       body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 4, bottom: 28),
         children: [
-          if (_busy) const LinearProgressIndicator(),
+          SizedBox(
+            height: 2,
+            child: _busy ? const LinearProgressIndicator(minHeight: 2) : null,
+          ),
           SettingsSectionLabel(l10n.torboxAccount, first: true),
           SettingsCard(
             children: [
@@ -229,20 +219,14 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
                 icon: Icons.bolt_rounded,
                 title: l10n.torboxEnable,
                 value: enabled,
-                onChanged: connected && !_busy
-                    ? (value) => _run(() => _torbox.prefs.setEnabled(value))
-                    : null,
+                save: connected && !_busy ? prefs.setEnabled : null,
               ),
               _toggle(
                 icon: Icons.shield_outlined,
                 title: l10n.torboxExcludeP2p,
                 subtitle: l10n.torboxExcludeP2pDescription,
                 value: guard,
-                onChanged: _busy
-                    ? null
-                    : (value) => _run(
-                        () => _torbox.prefs.setExcludeUncachedP2p(value),
-                      ),
+                save: prefs.setExcludeUncachedP2p,
               ),
               _picker(
                 icon: Icons.speed_rounded,
@@ -328,7 +312,7 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
                   prefs.streamNameTemplate,
                   l10n.defaultLabel,
                 ),
-                onTap: _busy ? null : () => _editTemplate(name: true),
+                onTap: () => _editTemplate(name: true),
               ),
               SettingsTile(
                 icon: Icons.notes_rounded,
@@ -337,17 +321,16 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
                   prefs.streamDescriptionTemplate,
                   l10n.defaultLabel,
                 ),
-                onTap: _busy ? null : () => _editTemplate(name: false),
+                onTap: () => _editTemplate(name: false),
               ),
               SettingsTile(
                 icon: Icons.restart_alt_rounded,
                 title: l10n.torboxResetFormatting,
-                onTap: _busy
-                    ? null
-                    : () => _run(() async {
-                        await prefs.resetFormattingTemplates();
-                        _message(l10n.torboxFormattingReset);
-                      }),
+                onTap: () async {
+                  await prefs.resetFormattingTemplates();
+                  if (mounted) setState(() {});
+                  _message(l10n.torboxFormattingReset);
+                },
               ),
             ],
           ),
@@ -361,30 +344,38 @@ class _TorboxSettingsScreenState extends State<TorboxSettingsScreen> {
     required String title,
     String? subtitle,
     required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) => SettingsTile(
-    icon: icon,
-    title: title,
-    subtitle: subtitle,
-    subtitleMaxLines: null,
-    onTap: onChanged == null ? null : () => onChanged(!value),
-    trailing: ExcludeFocus(
-      child: Switch.adaptive(value: value, onChanged: onChanged),
-    ),
-  );
+    required Future<void> Function(bool)? save,
+  }) {
+    final onChanged = save == null
+        ? null
+        : (bool value) async {
+            await save(value);
+            if (mounted) setState(() {});
+          };
+    return SettingsTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      subtitleMaxLines: null,
+      onTap: onChanged == null ? null : () => onChanged(!value),
+      trailing: ExcludeFocus(
+        child: Switch.adaptive(value: value, onChanged: onChanged),
+      ),
+    );
+  }
 }
 
-class _StreamTemplateDialog extends StatefulWidget {
-  const _StreamTemplateDialog({required this.initial, required this.name});
+class _StreamTemplateSheet extends StatefulWidget {
+  const _StreamTemplateSheet({required this.initial, required this.name});
 
   final String initial;
   final bool name;
 
   @override
-  State<_StreamTemplateDialog> createState() => _StreamTemplateDialogState();
+  State<_StreamTemplateSheet> createState() => _StreamTemplateSheetState();
 }
 
-class _StreamTemplateDialogState extends State<_StreamTemplateDialog> {
+class _StreamTemplateSheetState extends State<_StreamTemplateSheet> {
   late final TextEditingController _editor = TextEditingController(
     text: widget.initial,
   );
@@ -428,94 +419,33 @@ class _StreamTemplateDialogState extends State<_StreamTemplateDialog> {
     final title = widget.name
         ? l10n.torboxNameTemplate
         : l10n.torboxDescriptionTemplate;
-    final preset = widget.name
-        ? TorboxStreamFormatter.compactNameTemplate
-        : TorboxStreamFormatter.detailedDescriptionTemplate;
-    final palette = Theme.of(context).colorScheme;
     const mono = TextStyle(fontFamily: 'monospace');
-    return AlertDialog(
-      scrollable: true,
-      title: Text(title),
-      content: SizedBox(
-        width: 520,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+    return _TorboxSheetSurface(
+      title: title,
+      children: [
+        TextField(
+          controller: _editor,
+          style: mono,
+          minLines: widget.name ? 1 : 3,
+          maxLines: widget.name ? 1 : 8,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
           children: [
-            TextField(
-              controller: _editor,
-              style: mono,
-              minLines: widget.name ? 1 : 3,
-              maxLines: widget.name ? 1 : 8,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: title,
-                border: const OutlineInputBorder(),
+            for (final token
+                in widget.name ? _nameVariables : _descriptionVariables)
+              ActionChip(
+                label: Text(token, style: mono.copyWith(fontSize: 11)),
+                onPressed: () => _insert(token),
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                ActionChip(
-                  label: Text(l10n.defaultLabel),
-                  onPressed: _editor.clear,
-                ),
-                ActionChip(
-                  label: Text(
-                    widget.name
-                        ? l10n.torboxCompactPreset
-                        : l10n.torboxDetailedPreset,
-                  ),
-                  onPressed: () => _editor.value = TextEditingValue(
-                    text: preset,
-                    selection: TextSelection.collapsed(offset: preset.length),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l10n.torboxLivePreview,
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: palette.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _editor,
-                builder: (context, value, _) => Text(
-                  TorboxStreamFormatter.renderTemplate(
-                        value.text,
-                        TorboxStreamFormatter.samplePreviewValues,
-                        singleLine: widget.name,
-                      ) ??
-                      l10n.torboxDefaultPreview,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final token
-                    in widget.name ? _nameVariables : _descriptionVariables)
-                  ActionChip(
-                    label: Text(token, style: mono.copyWith(fontSize: 11)),
-                    onPressed: () => _insert(token),
-                  ),
-              ],
-            ),
           ],
         ),
-      ),
+      ],
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -530,14 +460,14 @@ class _StreamTemplateDialogState extends State<_StreamTemplateDialog> {
   }
 }
 
-class _ApiKeyDialog extends StatefulWidget {
-  const _ApiKeyDialog();
+class _ApiKeySheet extends StatefulWidget {
+  const _ApiKeySheet();
 
   @override
-  State<_ApiKeyDialog> createState() => _ApiKeyDialogState();
+  State<_ApiKeySheet> createState() => _ApiKeySheetState();
 }
 
-class _ApiKeyDialogState extends State<_ApiKeyDialog> {
+class _ApiKeySheetState extends State<_ApiKeySheet> {
   final _key = TextEditingController();
 
   @override
@@ -554,17 +484,19 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
       if (value.isNotEmpty) Navigator.pop(context, value);
     }
 
-    return AlertDialog(
-      title: Text(l10n.torboxEnterKey),
-      content: TextField(
-        controller: _key,
-        autofocus: true,
-        obscureText: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        onSubmitted: (_) => submit(),
-      ),
+    return _TorboxSheetSurface(
+      title: l10n.torboxEnterKey,
+      children: [
+        TextField(
+          controller: _key,
+          autofocus: true,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          onSubmitted: (_) => submit(),
+        ),
+      ],
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -576,17 +508,17 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
   }
 }
 
-class _DeviceAuthDialog extends StatefulWidget {
-  const _DeviceAuthDialog({required this.api, required this.auth});
+class _DeviceAuthSheet extends StatefulWidget {
+  const _DeviceAuthSheet({required this.api, required this.auth});
 
   final TorboxApiClient api;
   final TorboxDeviceAuth auth;
 
   @override
-  State<_DeviceAuthDialog> createState() => _DeviceAuthDialogState();
+  State<_DeviceAuthSheet> createState() => _DeviceAuthSheetState();
 }
 
-class _DeviceAuthDialogState extends State<_DeviceAuthDialog> {
+class _DeviceAuthSheetState extends State<_DeviceAuthSheet> {
   Timer? _pollTimer;
   Timer? _expiryTimer;
   bool _expired = false;
@@ -640,50 +572,81 @@ class _DeviceAuthDialogState extends State<_DeviceAuthDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AlertDialog(
-      scrollable: true,
-      title: Text(l10n.torboxSignIn),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(l10n.torboxDeviceInstructions),
-          const SizedBox(height: 12),
-          SelectableText(
-            widget.auth.userCode,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: 8),
-          const SelectableText(TorboxApiClient.deviceUrl),
-          TextButton.icon(
-            autofocus: true,
-            onPressed: () async {
-              await Clipboard.setData(
-                const ClipboardData(text: TorboxApiClient.deviceUrl),
-              );
-              if (mounted) setState(() => _copied = true);
-            },
-            icon: const Icon(Icons.copy_rounded),
-            label: Text(_copied ? l10n.torboxLinkCopied : l10n.torboxCopyLink),
-          ),
-          const SizedBox(height: 8),
-          if (!_expired) const LinearProgressIndicator(),
-          const SizedBox(height: 8),
-          Text(
-            _expired
-                ? l10n.torboxDeviceExpired
-                : _networkError
-                ? l10n.torboxConnectionFailed
-                : l10n.torboxDeviceWaiting,
-          ),
-        ],
-      ),
+    return _TorboxSheetSurface(
+      title: l10n.torboxSignIn,
+      children: [
+        Text(l10n.torboxDeviceInstructions),
+        const SizedBox(height: 12),
+        SelectableText(
+          widget.auth.userCode,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 8),
+        const SelectableText(TorboxApiClient.deviceUrl),
+        TextButton.icon(
+          autofocus: true,
+          onPressed: () async {
+            await Clipboard.setData(
+              const ClipboardData(text: TorboxApiClient.deviceUrl),
+            );
+            if (mounted) setState(() => _copied = true);
+          },
+          icon: const Icon(Icons.copy_rounded),
+          label: Text(_copied ? l10n.torboxLinkCopied : l10n.torboxCopyLink),
+        ),
+        const SizedBox(height: 8),
+        if (!_expired) const LinearProgressIndicator(),
+        const SizedBox(height: 8),
+        Text(
+          _expired
+              ? l10n.torboxDeviceExpired
+              : _networkError
+              ? l10n.torboxConnectionFailed
+              : l10n.torboxDeviceWaiting,
+        ),
+      ],
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(_expired ? l10n.done : l10n.cancel),
         ),
       ],
+    );
+  }
+}
+
+class _TorboxSheetSurface extends StatelessWidget {
+  const _TorboxSheetSurface({
+    required this.title,
+    required this.children,
+    required this.actions,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SettingsSheetSurface(
+        title: title,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...children,
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OverflowBar(spacing: 8, children: actions),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
