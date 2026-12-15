@@ -27,6 +27,10 @@ class AnimationPrefs {
   static const String boxName = 'ui_prefs';
   static const String _key = 'listAnimations';
   static const String _styleKey = 'listAnimStyle';
+  static const String _fadeRemovalsKey = 'fadeListRemovals';
+
+  static bool get fadeListRemovals => _fadeListRemovals;
+  static bool _fadeListRemovals = false;
 
   /// Live value read by every reveal. On by default; off means cards appear
   /// with no animation at all.
@@ -49,6 +53,7 @@ class AnimationPrefs {
     final box = await _open();
     _listAnimations = box.get(_key, defaultValue: true) as bool;
     style = _styleFromName(box.get(_styleKey) as String?);
+    _fadeListRemovals = box.get(_fadeRemovalsKey) == true;
   }
 
   static Future<void> setListAnimations(bool value) async {
@@ -61,6 +66,12 @@ class AnimationPrefs {
     style = value;
     revision.value++;
     await (await _open()).put(_styleKey, value.name);
+  }
+
+  static Future<void> setFadeListRemovals(bool value) async {
+    _fadeListRemovals = value;
+    revision.value++;
+    await (await _open()).put(_fadeRemovalsKey, value);
   }
 
   /// Unknown/absent name falls back to the default rather than throwing — an

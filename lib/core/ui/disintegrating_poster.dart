@@ -24,6 +24,7 @@ class DisintegratingPoster extends StatefulWidget {
     required this.disintegrating,
     required this.onDisintegrated,
     required this.child,
+    this.fade = false,
     this.duration = const Duration(milliseconds: 1500),
     this.borderRadius = 12,
     @visibleForTesting this.debugCapture,
@@ -33,6 +34,7 @@ class DisintegratingPoster extends StatefulWidget {
   final FutureOr<void> Function() onDisintegrated;
   final Widget child;
   final Duration duration;
+  final bool fade;
 
   /// Corner radius of the card being dissolved — the ash must die inside the
   /// same rounded silhouette, otherwise the animation flashes a sharp box
@@ -52,6 +54,7 @@ class _DisintegratingPosterState extends State<DisintegratingPoster>
   final _boundaryKey = GlobalKey();
   late final AnimationController _progress;
   AshField? _field;
+  bool _fading = false;
   bool _fired = false;
   bool _disposed = false;
 
@@ -82,7 +85,9 @@ class _DisintegratingPosterState extends State<DisintegratingPoster>
       // still animates and still commits.
       _fired = false;
     }
-    if (widget.duration != old.duration) _progress.duration = widget.duration;
+    if (!_fading && widget.duration != old.duration) {
+      _progress.duration = widget.duration;
+    }
   }
 
   @override
@@ -100,6 +105,13 @@ class _DisintegratingPosterState extends State<DisintegratingPoster>
 
   Future<void> _begin() async {
     if (!mounted || _fired) return;
+    if (widget.fade) {
+      setState(() => _fading = true);
+      _progress.duration = const Duration(milliseconds: 220);
+      _progress.forward(from: 0);
+      return;
+    }
+    _progress.duration = widget.duration;
     final debugCapture = widget.debugCapture;
     final field = debugCapture != null
         ? await debugCapture()
@@ -168,6 +180,7 @@ class _DisintegratingPosterState extends State<DisintegratingPoster>
     if (!_disposed) {
       setState(() {
         _field = null;
+        _fading = false;
         _progress.reset();
       });
     }
@@ -178,7 +191,17 @@ class _DisintegratingPosterState extends State<DisintegratingPoster>
   Widget build(BuildContext context) {
     final field = _field;
     if (field == null) {
-      return RepaintBoundary(key: _boundaryKey, child: widget.child);
+      return RepaintBoundary(
+        key: _boundaryKey,
+        child: widget.fade || _fading
+            ? FadeTransition(
+                opacity: _fading
+                    ? ReverseAnimation(_progress)
+                    : const AlwaysStoppedAnimation(1.0),
+                child: widget.child,
+              )
+            : widget.child,
+      );
     }
     return RepaintBoundary(
       child: Stack(

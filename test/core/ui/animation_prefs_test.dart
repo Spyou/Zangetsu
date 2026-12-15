@@ -7,6 +7,27 @@ import 'package:watch_app/features/settings/settings_scaffold.dart';
 import 'package:watch_app/core/ui/animation_prefs.dart';
 
 void main() {
+  test(
+    'list removal defaults to disintegrate and saves the selection',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('removal_prefs');
+      Hive.init(directory.path);
+      addTearDown(() async {
+        await Hive.close();
+        await directory.delete(recursive: true);
+      });
+      await AnimationPrefs.init();
+      expect(AnimationPrefs.fadeListRemovals, isFalse);
+
+      for (final fade in [true, false]) {
+        await AnimationPrefs.setFadeListRemovals(fade);
+        await Hive.close();
+        await AnimationPrefs.init();
+        expect(AnimationPrefs.fadeListRemovals, fade);
+      }
+    },
+  );
+
   group('list animation style', () {
     test('defaults to rise', () {
       expect(AnimationPrefs.style, ListAnimStyle.rise);

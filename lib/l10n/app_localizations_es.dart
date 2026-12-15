@@ -1610,6 +1610,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get animationStyle => 'Estilo de animación';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'Desactiva Material You para elegir un color tú';
 

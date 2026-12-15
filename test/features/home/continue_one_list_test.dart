@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/playback/watch_history.dart';
+import 'package:watch_app/core/ui/animation_prefs.dart';
+import 'package:watch_app/core/ui/disintegrating_poster.dart';
 import 'package:watch_app/features/home/continue_section.dart';
 
 HistoryEntry _row(String title, String showUrl) => HistoryEntry(
@@ -23,6 +28,48 @@ void main() {
   // ContinueCard asks AppMode whether it is on TV.
   setUp(() => sl.registerSingleton<AppMode>(const AppMode(isTv: false)));
   tearDown(() => sl.reset());
+
+  testWidgets('Continue Watching uses the selected removal animation', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('continue_removal');
+    Hive.init(directory.path);
+    addTearDown(() async {
+      await AnimationPrefs.setFadeListRemovals(false);
+      await Hive.close();
+      await directory.delete(recursive: true);
+    });
+    await tester.runAsync(() => AnimationPrefs.setFadeListRemovals(true));
+
+    final entry = _row('Bleach', 'zm://anime/mal:41467');
+    final key = watchGhostKey(entry);
+    final removed = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              ContinueWatchingRow(
+                history: [entry],
+                onSeeAll: () {},
+                onResume: (_) {},
+                onLongPress: (_) {},
+                exitingIds: {key},
+                onExited: removed.add,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final removal = tester.widget<DisintegratingPoster>(
+      find.byType(DisintegratingPoster),
+    );
+    expect(removal.fade, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(removed, [key]);
+  });
 
   testWidgets('Continue Watching is one list — anime, film and source rows '
       'all render together', (t) async {

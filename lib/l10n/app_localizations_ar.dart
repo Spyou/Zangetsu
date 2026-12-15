@@ -1613,6 +1613,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get animationStyle => 'نمط الحركة';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'أوقف Material You لتختار اللون بنفسك';
 

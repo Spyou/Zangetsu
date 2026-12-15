@@ -626,6 +626,15 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 ),
                 onTap: _pickAnimStyle,
               ),
+            SettingsTile(
+              icon: Icons.animation_outlined,
+              searchId: 'listRemovalAnimation',
+              title: context.l10n.listRemovalAnimation,
+              subtitle: AnimationPrefs.fadeListRemovals
+                  ? context.l10n.animFade
+                  : context.l10n.animDisintegrate,
+              onTap: _pickListRemovalAnimation,
+            ),
             // Top bars and buttons only; the navbar has its own style setting.
             if (mobile) ...[
               _switchTile(
@@ -890,6 +899,21 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     );
     if (picked == null) return;
     await GlassPrefs.setBarMode(picked);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickListRemovalAnimation() async {
+    final picked = await showSettingsOptionSheet<bool>(
+      context,
+      title: context.l10n.listRemovalAnimation,
+      options: [
+        SettingsSheetOption(value: false, title: context.l10n.animDisintegrate),
+        SettingsSheetOption(value: true, title: context.l10n.animFade),
+      ],
+      current: AnimationPrefs.fadeListRemovals,
+    );
+    if (picked == null) return;
+    await AnimationPrefs.setFadeListRemovals(picked);
     if (mounted) setState(() {});
   }
 

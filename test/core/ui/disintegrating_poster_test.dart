@@ -94,6 +94,36 @@ void main() {
     expect(find.text('removed'), findsOneWidget);
   });
 
+  testWidgets('fade commits once without capturing the poster', (t) async {
+    var commits = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        home: DisintegratingPoster(
+          disintegrating: true,
+          fade: true,
+          onDisintegrated: () => commits++,
+          debugCapture: () async => fail('Fade should skip capture'),
+          child: const Text('poster'),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 110));
+    final fade = t.widget<FadeTransition>(
+      find.descendant(
+        of: find.byType(DisintegratingPoster),
+        matching: find.byType(FadeTransition),
+      ),
+    );
+    expect(fade.opacity.value, closeTo(0.5, 0.01));
+    expect(commits, 0);
+
+    await t.pumpAndSettle();
+    expect(commits, 1);
+    await t.pumpWidget(const SizedBox());
+    expect(commits, 1);
+  });
+
   testWidgets('no-capture fallback still commits the delete', (t) async {
     var fired = false;
     await t.pumpWidget(

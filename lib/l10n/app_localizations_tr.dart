@@ -1613,6 +1613,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get animationStyle => 'Animasyon stili';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       'Kendi rengini seçmek için Material You\'u kapat';
 

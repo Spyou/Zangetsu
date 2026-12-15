@@ -1555,6 +1555,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get animationStyle => '动画风格';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       '关闭 Material You 后可自选颜色';
 

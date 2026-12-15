@@ -3075,6 +3075,18 @@ abstract class AppLocalizations {
   /// **'Animation style'**
   String get animationStyle;
 
+  /// No description provided for @listRemovalAnimation.
+  ///
+  /// In en, this message translates to:
+  /// **'List removal animation'**
+  String get listRemovalAnimation;
+
+  /// No description provided for @animDisintegrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Disintegrate'**
+  String get animDisintegrate;
+
   /// No description provided for @turnOffMaterialYouToPickAColourYourself.
   ///
   /// In en, this message translates to:

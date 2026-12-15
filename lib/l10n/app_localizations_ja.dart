@@ -1565,6 +1565,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get animationStyle => 'アニメーションのスタイル';
 
   @override
+  String get listRemovalAnimation => 'List removal animation';
+
+  @override
+  String get animDisintegrate => 'Disintegrate';
+
+  @override
   String get turnOffMaterialYouToPickAColourYourself =>
       '自分で色を選ぶには Material You をオフ';
 

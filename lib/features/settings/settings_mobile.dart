@@ -45,6 +45,7 @@ String _mobileSectionLabel(AppLocalizations l, String id) => switch (id) {
   'display' => l.display,
   'languages' => l.languages,
   'animationStyle' => l.animationStyle,
+  'listRemovalAnimation' => l.listRemovalAnimation,
   'privacy' => l.privacy,
   'backupAndRestore' => l.backupAndRestore,
   'settingsDiagnostics' => l.settingsDiagnostics,
@@ -854,6 +855,7 @@ extension _MobileSettings on _SettingsScreenState {
           'titleArtwork' => l.settingsTitleArtwork,
           'reverseEpisodes' => l.settingsReverseEpisodes,
           'listAnimations' => l.animateLists,
+          'listRemovalAnimation' => l.listRemovalAnimation,
           'animationStyle' when AnimationPrefs.listAnimations =>
             l.animationStyle,
           _ => entry?.title,

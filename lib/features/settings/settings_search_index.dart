@@ -491,6 +491,12 @@ final settingsLeaves = <SettingsLeaf>[
     keywords: 'transition motion',
   ),
 
+  SettingsLeaf(
+    LeafParent.appearance,
+    (l) => l.listRemovalAnimation,
+    keywords: 'fade delete disintegrate thanos',
+  ),
+
   // Advanced → PrivacySettingsScreen
   SettingsLeaf(
     LeafParent.privacy,
@@ -1055,6 +1061,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('reverseEpisodes', l.settingsReverseEpisodes, ''),
       ('listAnimations', l.animateLists, 'fade scroll animation'),
       ('animationStyle', l.animationStyle, 'transition motion'),
+      (
+        'listRemovalAnimation',
+        l.listRemovalAnimation,
+        'fade delete disintegrate thanos',
+      ),
     ],
     null,
   ),

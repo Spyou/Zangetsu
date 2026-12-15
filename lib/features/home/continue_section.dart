@@ -14,6 +14,7 @@ import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/poster_source/custom_poster_source.dart';
 import '../../core/reading/read_history.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/content_row.dart';
 import '../../core/ui/continue_card.dart';
 import '../../core/ui/disintegrating_poster.dart';
@@ -293,6 +294,7 @@ class ContinueWatchingRow extends StatelessWidget {
               if (exiting) {
                 card = DisintegratingPoster(
                   disintegrating: true,
+                  fade: AnimationPrefs.fadeListRemovals,
                   borderRadius: 14,
                   onDisintegrated: () => onExited!(key),
                   child: card,
@@ -368,6 +370,7 @@ class ContinueReadingRow extends StatelessWidget {
           if (exiting) {
             card = DisintegratingPoster(
               disintegrating: true,
+              fade: AnimationPrefs.fadeListRemovals,
               onDisintegrated: () => onExited!(key),
               child: card,
             );
