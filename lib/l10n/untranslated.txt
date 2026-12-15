@@ -260,7 +260,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "de": [
@@ -638,7 +639,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "es": [
@@ -1016,7 +1018,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "fr": [
@@ -1394,7 +1397,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "id": [
@@ -1658,7 +1662,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "it": [
@@ -2036,7 +2041,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "ja": [
@@ -2414,7 +2420,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "pt": [
@@ -2678,7 +2685,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "tr": [
@@ -2942,7 +2950,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "zh": [
@@ -3320,7 +3329,8 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ],
 
   "zh_TW": [
@@ -3698,6 +3708,7 @@
     "performanceModeSubtitle",
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
-    "performanceModeTurnOn"
+    "performanceModeTurnOn",
+    "torboxInstantBadge"
   ]
 }

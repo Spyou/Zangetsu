@@ -11740,6 +11740,12 @@ abstract class AppLocalizations {
   /// **'TorBox Instant'**
   String get torboxInstant;
 
+  /// No description provided for @torboxInstantBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'INSTANT'**
+  String get torboxInstantBadge;
+
   /// No description provided for @torboxConnectedInstant.
   ///
   /// In en, this message translates to:

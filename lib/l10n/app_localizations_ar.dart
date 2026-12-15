@@ -6406,7 +6406,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'كلاسيكي';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'مثل متابعة المشاهدة: تلوين مناطق الشارات والشارات بألوان كل ملصق';
+  String get settingsPosterBadgeTintedDescription =>
+      'مثل متابعة المشاهدة: تلوين مناطق الشارات والشارات بألوان كل ملصق';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'شارات داكنة محايدة';
@@ -6799,6 +6800,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'متصل · فوري';

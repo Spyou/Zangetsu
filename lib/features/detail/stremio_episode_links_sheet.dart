@@ -400,7 +400,7 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
           Flexible(
             child: Text(
               cached
-                  ? 'INSTANT'
+                  ? l10n.torboxInstantBadge
                   : state == TorboxAvailability.uncached
                   ? l10n.torboxUncached
                   : l10n.torboxUnknown,

@@ -6359,7 +6359,8 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Classico';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Come in «Continua a guardare»: colora le etichette e il loro sfondo con i colori di ogni locandina';
+  String get settingsPosterBadgeTintedDescription =>
+      'Come in «Continua a guardare»: colora le etichette e il loro sfondo con i colori di ogni locandina';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'Etichette scure neutre';
@@ -6754,6 +6755,9 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Connesso · Istantaneo';

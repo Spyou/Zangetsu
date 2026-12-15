@@ -6362,10 +6362,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Clásico';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Como en «Seguir viendo»: colorea las etiquetas y su fondo con tonos de cada póster';
+  String get settingsPosterBadgeTintedDescription =>
+      'Como en «Seguir viendo»: colorea las etiquetas y su fondo con tonos de cada póster';
 
   @override
-  String get settingsPosterBadgeClassicDescription => 'Etiquetas oscuras neutras';
+  String get settingsPosterBadgeClassicDescription =>
+      'Etiquetas oscuras neutras';
 
   @override
   String get settingsPosterAudioLabel => 'Etiqueta de subtítulos y doblaje';
@@ -6758,6 +6760,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Conectado · Instantáneo';
