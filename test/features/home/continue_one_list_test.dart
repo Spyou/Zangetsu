@@ -105,6 +105,10 @@ void main() {
     // fails the test on a pending timer after the tree is disposed.
     await t.pump(const Duration(seconds: 2));
 
+    final heading = t.widget<Text>(find.text('Continue Watching'));
+    expect(heading.style?.fontSize, 20);
+    expect(heading.style?.fontWeight, FontWeight.w700);
+
     for (final title in const [
       'Bleach',
       'The Odyssey',
