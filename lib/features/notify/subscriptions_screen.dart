@@ -179,22 +179,24 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.notifications,
-      glassActions: [
-        if (announcements.isNotEmpty)
-          FloatingGlassClusterAction(
-            icon: Icons.delete_sweep_rounded,
-            iconSize: 20,
-            tooltip: context.l10n.clearAll,
-            onPressed: _clearAnnouncements,
-          ),
-        if (subs.isNotEmpty)
-          FloatingGlassClusterAction(
-            icon: Icons.refresh_rounded,
-            iconSize: 20,
-            tooltip: context.l10n.checkNow,
-            onPressed: _checkNow,
-          ),
-      ],
+      floatingActions: FloatingGlassActionGroup(
+        children: [
+          if (announcements.isNotEmpty)
+            FloatingGlassClusterAction(
+              icon: Icons.delete_sweep_rounded,
+              iconSize: 20,
+              tooltip: context.l10n.clearAll,
+              onPressed: _clearAnnouncements,
+            ),
+          if (subs.isNotEmpty)
+            FloatingGlassClusterAction(
+              icon: Icons.refresh_rounded,
+              iconSize: 20,
+              tooltip: context.l10n.checkNow,
+              onPressed: _checkNow,
+            ),
+        ],
+      ),
       body: empty
           ? EmptyState(
               icon: Icons.notifications_none_rounded,

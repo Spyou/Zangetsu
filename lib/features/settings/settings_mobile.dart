@@ -106,18 +106,36 @@ extension _MobileSettings on _SettingsScreenState {
                           ? _mobileSearchFocus.unfocus
                           : _clearMobileSearch)
                     : null,
-                glassActions: searchActive
+                floatingActions: searchActive
                     ? null
-                    : [
-                        FloatingGlassClusterAction(
-                          buttonKey: const ValueKey('settings-search-button'),
-                          icon: Icons.search_rounded,
-                          iconSize: 21,
-                          tooltip: l.settingsSearchHint,
-                          iconColor: accent,
-                          onPressed: _openMobileSearch,
-                        ),
-                      ],
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ValueListenableBuilder<bool>(
+                            valueListenable: IncognitoMode.notifier,
+                            builder: (_, enabled, _) => FloatingGlassCircleButton(
+                              key: const ValueKey('settings-incognito-button'),
+                              tooltip:
+                                  '${l.incognitoMode} · ${enabled ? l.on : l.off}',
+                              onPressed: () =>
+                                  IncognitoMode.set(!IncognitoMode.on),
+                              icon: enabled
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_off_outlined,
+                              iconColor: enabled ? accent : null,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FloatingGlassCircleButton(
+                            key: const ValueKey('settings-search-button'),
+                            icon: Icons.search_rounded,
+                            iconSize: 21,
+                            tooltip: l.settingsSearchHint,
+                            iconColor: accent,
+                            onPressed: _openMobileSearch,
+                          ),
+                        ],
+                      ),
                 topOverlay: searchActive || _searchExiting
                     ? _buildMobileSearchTopBar(
                         context,

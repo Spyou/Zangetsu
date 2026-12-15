@@ -106,7 +106,7 @@ void main() {
     await t.pump(const Duration(seconds: 2));
 
     final heading = t.widget<Text>(find.text('Continue Watching'));
-    expect(heading.style?.fontSize, 20);
+    expect(heading.style?.fontSize, 18);
     expect(heading.style?.fontWeight, FontWeight.w700);
 
     for (final title in const [

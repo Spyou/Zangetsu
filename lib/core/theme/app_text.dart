@@ -63,7 +63,7 @@ abstract class AppText {
   );
 
   static TextStyle get homeShelfTitle => headline.copyWith(
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
     height: 1.15,
