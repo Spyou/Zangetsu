@@ -2069,8 +2069,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "9a71f6062313586f92173020f270ca04893aff67"
-      resolved-ref: "9a71f6062313586f92173020f270ca04893aff67"
+      ref: "dbfb861dec95fd73fd649bf84b9f2e004eb7e02f"
+      resolved-ref: "dbfb861dec95fd73fd649bf84b9f2e004eb7e02f"
       url: "https://github.com/Spyou/Spyou-MPV.git"
     source: git
     version: "0.0.1"
