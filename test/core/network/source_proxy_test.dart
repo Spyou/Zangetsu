@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:watch_app/core/network/source_proxy.dart';
 
 void main() {
@@ -142,5 +143,43 @@ void main() {
       'proxy',
     );
     expect(await seenHost.future, 'source.invalid');
+  });
+
+  test('package:http client (Stremio addons) follows the proxy live', () async {
+    final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    origin.listen((r) {
+      r.response.write('direct');
+      unawaited(r.response.close());
+    });
+    addTearDown(() => origin.close(force: true));
+    final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    proxy.listen((r) {
+      r.response.write('proxied');
+      unawaited(r.response.close());
+    });
+    addTearDown(() => proxy.close(force: true));
+
+    final settings = SourceProxy();
+    final client = settings.createHttpClient();
+    addTearDown(client.close);
+    final url = Uri.parse('http://127.0.0.1:${origin.port}/x');
+    expect(
+      (await http.Response.fromStream(
+        await client.send(http.Request('GET', url)),
+      )).body,
+      'direct',
+    );
+
+    await settings.save(
+      SourceProxyConfig(
+        protocol: SourceProxyProtocol.http,
+        host: '127.0.0.1',
+        port: proxy.port,
+      ),
+    );
+    expect((await client.get(url)).body, 'proxied');
+
+    await settings.save(null);
+    expect((await client.get(url)).body, 'direct');
   });
 }

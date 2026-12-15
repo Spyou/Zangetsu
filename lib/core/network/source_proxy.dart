@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:socks_socket/socks_connection.dart';
 
@@ -49,47 +51,48 @@ class SourceProxyConfig {
 
   String get endpoint => host.contains(':') ? '[$host]:$port' : '$host:$port';
 
-  IOHttpClientAdapter createAdapter() => IOHttpClientAdapter(
-    createHttpClient: () {
-      final client = HttpClient()..idleTimeout = const Duration(seconds: 3);
-      if (protocol == SourceProxyProtocol.http) {
-        client.findProxy = (_) => 'PROXY $endpoint';
-        if (username.isNotEmpty) {
-          client.authenticateProxy = (host, port, scheme, realm) async {
-            if (scheme.toLowerCase() != 'basic' || realm == null) return false;
-            client.addProxyCredentials(
-              host,
-              port,
-              realm,
-              HttpClientBasicCredentials(username, password),
-            );
-            return true;
-          };
-        }
-      } else {
-        final credentials = username.isEmpty
-            ? null
-            : SocksCredentials(username, password);
-        client.findProxy = (_) => 'DIRECT';
-        client.connectionFactory = (uri, _, _) async {
-          const timeout = Duration(seconds: 8);
-          final address =
-              InternetAddress.tryParse(host) ??
-              (await InternetAddress.lookup(host).timeout(timeout)).first;
-          return SocksConnection.start(
-            proxyHost: address,
-            proxyPort: port,
-            targetHost: uri.host,
-            targetPort: uri.port,
-            tlsHost: uri.scheme == 'https' ? uri.host : null,
-            credentials: credentials,
-            timeout: timeout,
+  IOHttpClientAdapter createAdapter() =>
+      IOHttpClientAdapter(createHttpClient: newHttpClient);
+
+  HttpClient newHttpClient() {
+    final client = HttpClient()..idleTimeout = const Duration(seconds: 3);
+    if (protocol == SourceProxyProtocol.http) {
+      client.findProxy = (_) => 'PROXY $endpoint';
+      if (username.isNotEmpty) {
+        client.authenticateProxy = (host, port, scheme, realm) async {
+          if (scheme.toLowerCase() != 'basic' || realm == null) return false;
+          client.addProxyCredentials(
+            host,
+            port,
+            realm,
+            HttpClientBasicCredentials(username, password),
           );
+          return true;
         };
       }
-      return client;
-    },
-  );
+    } else {
+      final credentials = username.isEmpty
+          ? null
+          : SocksCredentials(username, password);
+      client.findProxy = (_) => 'DIRECT';
+      client.connectionFactory = (uri, _, _) async {
+        const timeout = Duration(seconds: 8);
+        final address =
+            InternetAddress.tryParse(host) ??
+            (await InternetAddress.lookup(host).timeout(timeout)).first;
+        return SocksConnection.start(
+          proxyHost: address,
+          proxyPort: port,
+          targetHost: uri.host,
+          targetPort: uri.port,
+          tlsHost: uri.scheme == 'https' ? uri.host : null,
+          credentials: credentials,
+          timeout: timeout,
+        );
+      };
+    }
+    return client;
+  }
 
   Map<String, Object> _toJson() => {
     'protocol': protocol.name,
@@ -169,6 +172,9 @@ class SourceProxy {
 
   HttpClientAdapter createAdapter() => _SourceProxyAdapter(this);
 
+  /// Same proxy for code that speaks package:http (Stremio addons).
+  http.Client createHttpClient() => _SourceProxyHttpClient(this);
+
   Future<Duration> test(SourceProxyConfig config) async {
     const timeout = Duration(seconds: 8);
     final dio = Dio(
@@ -211,5 +217,33 @@ class _SourceProxyAdapter implements HttpClientAdapter {
   void close({bool force = false}) {
     _closed = true;
     _adapter.close(force: force);
+  }
+}
+
+class _SourceProxyHttpClient extends http.BaseClient {
+  _SourceProxyHttpClient(this.settings);
+
+  final SourceProxy settings;
+  SourceProxyConfig? _activeConfig;
+  http.Client _inner = http.Client();
+  bool _closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    final config = settings.config;
+    if (!_closed && !identical(config, _activeConfig)) {
+      _inner.close();
+      _inner = config == null
+          ? http.Client()
+          : IOClient(config.newHttpClient());
+      _activeConfig = config;
+    }
+    return _inner.send(request);
+  }
+
+  @override
+  void close() {
+    _closed = true;
+    _inner.close();
   }
 }
