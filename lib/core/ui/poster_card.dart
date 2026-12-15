@@ -265,11 +265,22 @@ bool posterTitleInside(
   PosterCardScope.watch(context);
   return switch (_posterPrefs?.posterTitlePlacement ??
       PosterTitlePlacement.adaptive) {
-    PosterTitlePlacement.adaptive => item?.sourceId == 'stremio' ? false : wide,
+    PosterTitlePlacement.adaptive =>
+      item?.sourceId == 'stremio'
+          ? _stremioUsesLandscapeBanner(
+              item!,
+              landscape: posterLayout(context) == PosterCardLayout.wide,
+            )
+          : wide,
     PosterTitlePlacement.inside => true,
     PosterTitlePlacement.below => false,
   };
 }
+
+bool _stremioUsesLandscapeBanner(MediaItem item, {required bool landscape}) =>
+    landscape &&
+    item.banner?.trim().isNotEmpty == true &&
+    item.landscapePoster?.trim().isNotEmpty != true;
 
 class _PosterCardState extends State<PosterCard> {
   bool _pressed = false;
@@ -376,17 +387,16 @@ class _PosterCardState extends State<PosterCard> {
     // every overlay label for this card so nothing is drawn on top of it.
     final hideLabels = usingCustomArt && CustomPosterPrefs.hideLabelsOnCustom;
     final artUrl = customArtUrl ?? originalArtUrl;
-    final overlayTitle =
-        !hideLabels &&
-        (titleInside ||
-            (stremio &&
-                landscapeMode &&
-                (_posterPrefs?.posterTitlePlacement ??
-                        PosterTitlePlacement.adaptive) ==
-                    PosterTitlePlacement.adaptive &&
-                widget.logoItem!.landscapePoster?.trim().isNotEmpty != true &&
-                widget.logoItem!.banner?.trim().isNotEmpty == true &&
-                artUrl == widget.logoItem!.banner));
+    final addonOverlay =
+        stremio &&
+        (_posterPrefs?.posterTitlePlacement ?? PosterTitlePlacement.adaptive) ==
+            PosterTitlePlacement.adaptive &&
+        _stremioUsesLandscapeBanner(
+          widget.logoItem!,
+          landscape: landscapeMode,
+        ) &&
+        artUrl == widget.logoItem!.banner;
+    final overlayTitle = !hideLabels && (titleInside || addonOverlay);
     final artFit = BoxFit.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final memW = (widget.cellWidth * dpr).round();
@@ -440,9 +450,7 @@ class _PosterCardState extends State<PosterCard> {
     if (_artUrl != artUrl || needsPalette != (_paletteRequest != null)) {
       _artUrl = artUrl;
       _paletteRequest = needsPalette ? Object() : null;
-      _extractedColor = needsPalette
-          ? PosterPaletteCache.lookup(artUrl)
-          : null;
+      _extractedColor = needsPalette ? PosterPaletteCache.lookup(artUrl) : null;
       _paletteUrl = _extractedColor == null ? null : artUrl;
     }
     final paletteRequest = _paletteRequest;
@@ -463,38 +471,38 @@ class _PosterCardState extends State<PosterCard> {
     );
     Widget networkArtwork(String url, [Set<String> failedUrls = const {}]) {
       // A custom URL gets exactly one silent retry with the real poster. The
-      // retry runs inside the same CachedNetworkImage error callback, so the
-      // layout never changes and a 404/timeout is invisible to the user.
+      // retry runs inside the image error builder so the layout stays stable.
       final fallbackUrl =
           originalArtUrl != null &&
               originalArtUrl != url &&
               !failedUrls.contains(originalArtUrl)
           ? originalArtUrl
           : null;
-      return CachedNetworkImage(
-        imageUrl: url,
-        cacheManager: AppImageCache.manager,
-        httpHeaders: url == widget.imageUrl ? widget.headers : null,
-        memCacheWidth: memW,
+      final headers = url == widget.imageUrl ? widget.headers : null;
+      final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+      return Image(
+        image: ResizeImage.resizeIfNeeded(
+          memW,
+          null,
+          CachedNetworkImageProvider(
+            url,
+            cacheManager: AppImageCache.manager,
+            headers: headers,
+          ),
+        ),
         fit: artFit,
-        fadeInDuration: sl.isRegistered<AppMode>() && sl<AppMode>().isTv
-            ? Duration.zero
-            // Match [imageFadeIn]'s 250ms so cached-network and native-image
-            // cards settle at the same speed while scrolling a row.
-            : const Duration(milliseconds: 250),
-        fadeInCurve: Curves.easeOut,
-        imageBuilder: paletteRequest == null
-            ? null
-            : (_, provider) {
-                _schedulePalette(
-                  url,
-                  paletteRequest,
-                  url == widget.imageUrl ? widget.headers : null,
-                );
-                return Image(image: provider, fit: artFit);
-              },
-        placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
-        errorWidget: (_, _, _) {
+        gaplessPlayback: true,
+        frameBuilder: (context, child, frame, sync) {
+          if (frame != null) {
+            _schedulePalette(url, paletteRequest, headers);
+          }
+          if (sync || (isTv && frame != null)) return child;
+          return ColoredBox(
+            color: AppColors.surface2,
+            child: isTv ? null : imageFadeIn(context, child, frame, sync),
+          );
+        },
+        errorBuilder: (_, _, _) {
           final failed = {...failedUrls, url};
           if (fallbackUrl != null) {
             // Show the original art in this frame, then rebuild so its labels
@@ -548,8 +556,7 @@ class _PosterCardState extends State<PosterCard> {
                         // going through CachedNetworkImage which can't pass CF.
                         Image(
                           // Resize to the cell's pixel width so a big cover
-                          // doesn't sit full-res in the image cache (matches the
-                          // memCacheWidth the non-native path already uses).
+                          // doesn't sit full-res in the image cache.
                           image: ResizeImage(
                             aniSrcId != null
                                 ? AniyomiImage(aniSrcId, artUrl)
@@ -671,8 +678,7 @@ class _PosterCardState extends State<PosterCard> {
                                             logoItem: widget.logoItem,
                                             width: widget.cellWidth - 12,
                                             maxHeight: wide ? 34 : 54,
-                                            addonOverlay:
-                                                stremio && !titleInside,
+                                            addonOverlay: addonOverlay,
                                           ),
                                         ),
                                     ],

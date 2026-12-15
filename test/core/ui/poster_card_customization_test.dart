@@ -1,19 +1,31 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/models/home_section.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
-import 'package:watch_app/core/ui/poster_card.dart';
 import 'package:watch_app/core/tv/tv_poster_tile.dart';
+import 'package:watch_app/core/ui/continue_card.dart';
+import 'package:watch_app/core/ui/poster_card.dart';
+import 'package:watch_app/core/ui/poster_palette.dart';
 import 'package:watch_app/core/ui/settings_widgets.dart';
 import 'package:watch_app/features/home/home_screen_tv.dart';
 import 'package:watch_app/features/settings/poster_card_settings_screen.dart';
+
+Finder get _artImage => find.descendant(
+  of: find.byType(ClipRSuperellipse),
+  matching: find.byType(Image),
+);
+
+CachedNetworkImageProvider _networkProvider(Image image) =>
+    (image.image as ResizeImage).imageProvider as CachedNetworkImageProvider;
 
 void main() {
   late Directory temp;
@@ -31,7 +43,92 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  testWidgets('Stremio landscape posters keep the default title below', (
+  testWidgets('poster artwork stays resized through palette and tap rebuilds', (
+    tester,
+  ) async {
+    const url = 'https://img.example/cache-regression';
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const provider = CachedNetworkImageProvider(url);
+    final resized = ResizeImage(provider, width: 368);
+    final key = await resized.obtainKey(ImageConfiguration.empty);
+    final originalKey = await provider.obtainKey(ImageConfiguration.empty);
+    final cache = PaintingBinding.instance.imageCache;
+    addTearDown(() => cache.evict(key));
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(const Color(0xff3868bc), BlendMode.src);
+    final picture = recorder.endRecording();
+    final pixels = picture.toImageSync(2, 2);
+    picture.dispose();
+    cache.putIfAbsent(
+      key,
+      () => OneFrameImageStreamCompleter(
+        SynchronousFuture(ImageInfo(image: pixels)),
+      ),
+    );
+    // Warm only the extraction result. The card must still schedule it on
+    // frame zero and rebuild with the resulting badge palette.
+    final color = await tester.runAsync(
+      () => extractDominantColorFrom(resized, cacheKey: url, adaptive: true),
+    );
+    expect(color, isNotNull);
+    expect(PosterPaletteCache.lookup(url), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 184,
+            height: 216,
+            child: PosterCard(
+              title: 'Cached poster',
+              imageUrl: url,
+              cellWidth: 184,
+              qualityBadge: 'HD',
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final renderedImage = find.descendant(
+      of: _artImage,
+      matching: find.byType(RawImage),
+    );
+
+    void expectCachedArtwork() {
+      expect(find.byType(CachedNetworkImage), findsNothing);
+      final image = tester.widget<Image>(_artImage);
+      expect(image.gaplessPlayback, isTrue);
+      expect((image.image as ResizeImage).width, 368);
+      expect(_networkProvider(image).url, url);
+      expect(tester.widget<RawImage>(renderedImage).image, isNotNull);
+      expect(
+        find.descendant(of: _artImage, matching: find.byType(AnimatedOpacity)),
+        findsNothing,
+      );
+      expect(cache.statusForKey(originalKey).tracked, isFalse);
+    }
+
+    expectCachedArtwork();
+    await tester.pump();
+    expect(PosterPaletteCache.lookup(url), color);
+    expectCachedArtwork();
+
+    final gesture = await tester.startGesture(tester.getCenter(_artImage));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(
+      tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
+      0.97,
+    );
+    expectCachedArtwork();
+    await gesture.up();
+    await tester.pump();
+    expectCachedArtwork();
+  });
+
+  testWidgets('Stremio title placement agrees with shelf height', (
     tester,
   ) async {
     const item = MediaItem(
@@ -40,75 +137,102 @@ void main() {
       url: '',
       sourceId: 'stremio',
       type: ProviderType.movie,
-      landscapePoster: 'https://img.example/landscape',
+      banner: 'https://img.example/backdrop',
+      titleLogo: 'https://img.example/logo',
     );
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 184,
-            height: 160,
-            child: PosterCard(
-              title: 'Addon title',
-              logoItem: item,
-              wideOverride: true,
-            ),
-          ),
-        ),
-      ),
-    );
-    final title = find.text('Addon title');
-    expect(title, findsOneWidget);
-    expect(
-      tester.getTopLeft(title).dy,
-      greaterThanOrEqualTo(
-        tester.getBottomLeft(find.byType(ClipRSuperellipse)).dy,
-      ),
-    );
-  });
 
-  testWidgets(
-    'Stremio backdrop adds addon logo while keeping the title below',
-    (tester) async {
-      await tester.runAsync(
-        () => PlaybackPrefs().setPosterCardLayout(PosterCardLayout.wide),
-      );
-      const item = MediaItem(
-        id: 's',
-        title: 'Addon title',
-        url: '',
-        sourceId: 'stremio',
-        type: ProviderType.movie,
-        banner: 'https://img.example/backdrop',
-        titleLogo: 'https://img.example/logo',
-      );
+    Future<void> showCard(
+      MediaItem media, {
+      required bool wide,
+      required PosterTitlePlacement placement,
+      required bool inside,
+    }) async {
+      await tester.runAsync(() async {
+        await PlaybackPrefs().setPosterCardLayout(
+          wide ? PosterCardLayout.wide : PosterCardLayout.portrait,
+        );
+        await PlaybackPrefs().setPosterTitlePlacement(placement);
+      });
+      final aspect = wide ? 16 / 9 : 2 / 3;
+      final width = wide ? 184.0 : 116.0;
+      final artworkHeight = width / aspect;
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Center(
-            child: SizedBox(
-              width: 184,
-              height: 160,
-              child: PosterCard(
-                title: 'Addon title',
-                logoItem: item,
-                wideOverride: true,
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Center(
+              child: SizedBox(
+                width: width,
+                height: posterCellHeight(
+                  width,
+                  artAspectRatio: aspect,
+                  titleInside: posterTitleInside(
+                    context,
+                    wide: wide,
+                    item: media,
+                  ),
+                ),
+                child: PosterCard(
+                  title: media.title,
+                  logoItem: media,
+                  cellWidth: width,
+                  wideOverride: wide,
+                ),
               ),
             ),
           ),
         ),
       );
+
+      final title = tester.widget<PosterCardTitle>(
+        find.byType(PosterCardTitle),
+      );
+      expect(title.inside, inside);
+      expect(title.addonOverlay, inside);
+      // The cell height is rounded up to a whole pixel when the title sits
+      // below, so the art can end up up to a pixel taller than width / aspect.
       expect(
-        find.byWidgetPredicate((w) => w is PosterCardTitle && !w.inside),
-        findsOneWidget,
+        tester.getSize(find.byType(ClipRSuperellipse)).height,
+        closeTo(artworkHeight, 1),
       );
       expect(
-        tester
-            .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
-            .map((image) => image.imageUrl),
-        contains('https://img.example/logo'),
+        tester.getSize(find.byType(PosterCard)).height - artworkHeight,
+        closeTo(inside ? 0 : 42, 1),
       );
-    },
-  );
+      if (inside) {
+        expect(
+          tester
+              .widget<CachedNetworkImage>(find.byType(CachedNetworkImage))
+              .imageUrl,
+          media.titleLogo,
+        );
+      }
+    }
+
+    await showCard(
+      item,
+      wide: true,
+      placement: PosterTitlePlacement.adaptive,
+      inside: true,
+    );
+    await showCard(
+      item.copyWith(landscapePoster: 'https://img.example/landscape'),
+      wide: true,
+      placement: PosterTitlePlacement.adaptive,
+      inside: false,
+    );
+    await showCard(
+      item,
+      wide: false,
+      placement: PosterTitlePlacement.adaptive,
+      inside: false,
+    );
+    await showCard(
+      item,
+      wide: true,
+      placement: PosterTitlePlacement.below,
+      inside: false,
+    );
+  });
 
   testWidgets('Stremio keeps explicit inside and below title choices', (
     tester,
@@ -245,30 +369,28 @@ void main() {
         ),
       ),
     );
-    var image = tester.widget<CachedNetworkImage>(
-      find.byType(CachedNetworkImage),
-    );
-    expect(image.imageUrl, item.landscapePoster);
-    var fallback = image.errorWidget!(
-      tester.element(find.byType(CachedNetworkImage)),
-      image.imageUrl,
+    var image = tester.widget<Image>(_artImage);
+    expect(_networkProvider(image).url, item.landscapePoster);
+    var fallback = image.errorBuilder!(
+      tester.element(_artImage),
       Exception('404'),
+      null,
     );
     await tester.pumpWidget(MaterialApp(home: fallback));
-    image = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
-    expect(image.imageUrl, item.banner);
-    fallback = image.errorWidget!(
-      tester.element(find.byType(CachedNetworkImage)),
-      image.imageUrl,
+    image = tester.widget<Image>(find.byType(Image));
+    expect(_networkProvider(image).url, item.banner);
+    fallback = image.errorBuilder!(
+      tester.element(find.byType(Image)),
       Exception('404'),
+      null,
     );
     await tester.pumpWidget(MaterialApp(home: fallback));
-    image = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
-    expect(image.imageUrl, item.cover);
-    fallback = image.errorWidget!(
-      tester.element(find.byType(CachedNetworkImage)),
-      image.imageUrl,
+    image = tester.widget<Image>(find.byType(Image));
+    expect(_networkProvider(image).url, item.cover);
+    fallback = image.errorBuilder!(
+      tester.element(find.byType(Image)),
       Exception('404'),
+      null,
     );
     expect(fallback, isA<ColoredBox>());
   });
@@ -680,10 +802,8 @@ void main() {
         ),
       ),
     );
-    var image = tester.widget<CachedNetworkImage>(
-      find.byType(CachedNetworkImage),
-    );
-    expect(image.imageUrl, 'https://example.com/backdrop.jpg');
+    var image = tester.widget<Image>(_artImage);
+    expect(_networkProvider(image).url, 'https://example.com/backdrop.jpg');
     expect(image.fit, BoxFit.cover);
 
     await tester.pumpWidget(
@@ -702,8 +822,8 @@ void main() {
         ),
       ),
     );
-    image = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
-    expect(image.imageUrl, 'https://example.com/poster.jpg');
+    image = tester.widget<Image>(_artImage);
+    expect(_networkProvider(image).url, 'https://example.com/poster.jpg');
     expect(image.fit, BoxFit.cover);
   });
 
@@ -1005,9 +1125,8 @@ void main() {
                   // keeps measuring the phone grid (a 1080p surface now counts
                   // as a wide screen).
                   MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(size: const Size(1920, 400)),
+                    data: MediaQuery.of(context)
+                        .copyWith(size: const Size(1920, 400)),
                     child: Builder(
                       builder: (context) =>
                           Text('grid:${posterGridColumns(context)}'),
