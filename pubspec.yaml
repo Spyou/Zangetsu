@@ -98,7 +98,7 @@ dependencies:
   spyou_mpv:
     git:
       url: https://github.com/Spyou/Spyou-MPV.git
-      ref: dddafde89d60108eddcf8962bffa2be57c96a10a
+      ref: 9a71f6062313586f92173020f270ca04893aff67
 
   file_picker: ^12.1.2
 

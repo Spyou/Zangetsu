@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:spyou_mpv/spyou_mpv.dart' as spyou;
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/playback/mpv_renderer.dart';
 import 'z_player.dart';
 
@@ -116,11 +117,18 @@ class SpyouZPlayer implements ZPlayer {
       }
       return;
     }
+    if (e.event == 'lifecycle') {
+      // iOS: the app went inactive / background / active. Logged because a stuck button or a
+      // frozen picture after an app switch can't be told apart in a log without it.
+      AppLogger.instance.log('[mpv] app ${e.name} · ${e.value}');
+      return;
+    }
     if (e.event != 'property') return;
     switch (e.name) {
       case 'pause':
         final playing = !p.paused;
         if (playing != _state.playing) {
+          AppLogger.instance.log('[mpv] ${playing ? 'playing' : 'paused'}');
           _set(_state.copyWith(playing: playing));
           _playing.add(playing);
         }
@@ -236,7 +244,16 @@ class SpyouZPlayer implements ZPlayer {
   @override
   Future<void> pause() => _do((p) => p.pause());
   @override
-  Future<void> playOrPause() => _do((p) => p.paused ? p.play() : p.pause());
+  Future<void> playOrPause() => _do((p) async {
+    var paused = p.paused;
+    if (Platform.isIOS) {
+      // The button can get out of step with mpv after an app switch; trust mpv, so a tap
+      // always does the opposite of what is really happening.
+      final real = await p.getProperty('pause');
+      if (real != null) paused = real == 'yes';
+    }
+    await (paused ? p.play() : p.pause());
+  });
   @override
   Future<void> stop() => _do((p) => p.command(['stop']));
   @override
