@@ -63,6 +63,117 @@ void main() {
       });
     });
 
+    group('tracker ids', () {
+      test('AniList My List item resolves to anilist id', () {
+        final ids = CustomPosterUrlResolver.extractIds(
+          'tracker:anilist:16498',
+          explicitAnilistId: '16498',
+          explicitMalId: '16498',
+        );
+        expect(ids.id, 'anilist:16498');
+        expect(ids.anilistId, '16498');
+        expect(ids.malId, '16498');
+        final url = CustomPosterUrlResolver.resolve(
+          'https://example.com/poster?tmdb_id={tmdb_id?}&imdb_id={imdb_id?}&stremio_id={id}&type={type}&shape={shape}',
+          ids,
+          'series',
+        );
+        expect(
+          url,
+          'https://example.com/poster?tmdb_id=&imdb_id=&stremio_id=anilist:16498&type=series&shape=poster',
+        );
+        final typeUrl = CustomPosterUrlResolver.resolve(
+          'https://example.com/poster?id={id}&id_type={id_type}',
+          ids,
+          'series',
+        );
+        expect(
+          typeUrl,
+          'https://example.com/poster?id=anilist:16498&id_type=anilist',
+        );
+      });
+
+      test('AniList tracker id is parsed without explicit ids', () {
+        final ids = CustomPosterUrlResolver.extractIds('tracker:anilist:16498');
+        expect(ids.id, 'anilist:16498');
+        expect(ids.anilistId, '16498');
+      });
+
+      test('MAL tracker id is parsed without explicit ids', () {
+        final ids = CustomPosterUrlResolver.extractIds('tracker:mal:1535');
+        expect(ids.id, 'mal:1535');
+        expect(ids.malId, '1535');
+      });
+
+      test('Simkl My List anime item resolves via MAL id', () {
+        final ids = CustomPosterUrlResolver.extractIds(
+          'tracker:simkl:99999',
+          explicitMalId: '1535',
+        );
+        expect(ids.id, 'mal:1535');
+        expect(ids.malId, '1535');
+        final url = CustomPosterUrlResolver.resolve(
+          'https://example.com/poster?id={id}&id_type={id_type}',
+          ids,
+          'series',
+        );
+        expect(url, 'https://example.com/poster?id=mal:1535&id_type=mal');
+      });
+
+      test('Simkl My List movie item resolves via TMDB id', () {
+        final ids = CustomPosterUrlResolver.extractIds(
+          'tracker:simkl:88888',
+          explicitTmdbId: '1396',
+        );
+        expect(ids.id, 'tmdb:1396');
+        expect(ids.tmdbId, '1396');
+        final url = CustomPosterUrlResolver.resolve(
+          'https://example.com/poster?tmdb_id={tmdb_id}&id={id}&id_type={id_type}',
+          ids,
+          'movie',
+        );
+        expect(
+          url,
+          'https://example.com/poster?tmdb_id=1396&id=tmdb:1396&id_type=tmdb',
+        );
+      });
+
+      test('tracker item with no canonical ids has no id', () {
+        final ids = CustomPosterUrlResolver.extractIds('tracker:simkl:12345');
+        expect(ids.id, '');
+        final url = CustomPosterUrlResolver.resolve(
+          'https://example.com/poster?stremio_id={id}&type={type}',
+          ids,
+          'series',
+        );
+        expect(url, isNull);
+      });
+
+      test('manga tracker ids are not read as anime ids', () {
+        for (final raw in [
+          'tracker:anilist:manga:123',
+          'tracker:mal:manga:456',
+        ]) {
+          final ids = CustomPosterUrlResolver.extractIds(raw);
+          expect(ids.id, '');
+          expect(ids.anilistId, isNull);
+          expect(ids.malId, isNull);
+        }
+      });
+
+      test('non-tracker ids remain unchanged', () {
+        for (final raw in [
+          'tt0137523',
+          'tmdb:1396',
+          'anilist:16498',
+          'mal:1535',
+          'movie:tt0137523',
+        ]) {
+          expect(CustomPosterUrlResolver.extractIds(raw).id, raw);
+        }
+      });
+    });
+
     group('native placeholders', () {
       test('resolve nuvio native pattern with IMDb id', () {
         final ids = CustomPosterUrlResolver.extractIds('tt0137523');
