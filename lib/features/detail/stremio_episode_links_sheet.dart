@@ -268,11 +268,12 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
         _resolutionError = null;
       });
       final result = await torbox.resolveStream(stream);
-      if (!mounted ||
-          _dismissed ||
-          !identical(session, _session) ||
-          ModalRoute.of(context)?.isCurrent != true)
+      if (!mounted || _dismissed || !identical(session, _session)) return;
+      if (ModalRoute.of(context)?.isCurrent != true) {
+        // Another route is on top; clear the spinner so taps work again.
+        setState(() => _resolving = null);
         return;
+      }
       setState(() {
         _resolving = null;
         _resolutionError = result.url == null ? result.state : null;

@@ -473,6 +473,16 @@ class StremioProvider implements BaseProvider {
         ...playable.where((entry) => cached(entry.$2)),
         ...playable.where((entry) => !cached(entry.$2)),
       ];
+      // Every cached link creates a torrent in the user's TorBox account, so
+      // only resolve as many as the prepare-links setting allows (at least 1,
+      // autoplay needs one). The rest are resolved when the user taps them.
+      final configured = torbox?.prefs.prepareLinksLimit ?? 1;
+      final resolveLimit = configured < 1 ? 1 : configured;
+      var cachedKept = 0;
+      final limited = [
+        for (final entry in choices)
+          if (!cached(entry.$2) || cachedKept++ < resolveLimit) entry,
+      ];
       Future<VideoSource?> resolve(
         StremioLinkGroup group,
         StremioLinkChoice choice,
@@ -494,8 +504,8 @@ class StremioProvider implements BaseProvider {
       }
 
       const concurrency = 4;
-      for (var offset = 0; offset < choices.length; offset += concurrency) {
-        final batch = choices.skip(offset).take(concurrency).toList();
+      for (var offset = 0; offset < limited.length; offset += concurrency) {
+        final batch = limited.skip(offset).take(concurrency).toList();
         final resolved = await Future.wait([
           for (final (group, choice) in batch) resolve(group, choice),
         ]);
