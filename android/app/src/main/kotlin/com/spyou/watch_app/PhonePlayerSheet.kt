@@ -39,7 +39,19 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     private var icons: List<Int> = emptyList()
     private val secondary = 0xB8FFFFFF.toInt()   // detail text: white at 72%
     private val tint = 0x17FFFFFF                  // pills and icon tiles
-    private val picked = 0x1CFFFFFF                // the chosen row
+    // Material 3 tonal colours, derived from the app's accent (which follows Material You):
+    // same hue, different tone, like a real M3 scheme.
+    private fun tone(lightness: Float, saturation: Float? = null): Int {
+        val hsl = FloatArray(3)
+        androidx.core.graphics.ColorUtils.colorToHSL(accent, hsl)
+        hsl[1] = saturation ?: hsl[1].coerceAtMost(0.7f)
+        hsl[2] = lightness
+        return androidx.core.graphics.ColorUtils.HSLToColor(hsl)
+    }
+    private val picked = tone(0.22f)                 // chosen row (primary container)
+    private val onPicked = tone(0.92f, 0.9f)         // text on it
+    private val ringColor = tone(0.80f)              // the ring
+    private val surface = tone(0.115f, 0.12f)        // the sheet (surface container)
 
     /** The tallest a sheet may be: [share] of what the bars leave on screen. */
     private fun capPx(share: Float = 0.6f): Int {
@@ -100,9 +112,9 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val outer = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
-            setStroke(dp(2), accent)
+            setStroke(dp(2), ringColor)
         }
-        val dot = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
+        val dot = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ringColor) }
         return LayerDrawable(arrayOf(outer, dot)).apply { setLayerInset(1, dp(5), dp(5), dp(5), dp(5)) }
     }
 
@@ -112,11 +124,13 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     private fun buildRow(label: CharSequence, detail: CharSequence?, selected: Boolean, icon: Int?): LinearLayout {
         val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = if (selected) shape(picked, 12).apply { setStroke(dp(1), 0x1AFFFFFF) }
-            else shape(Color.TRANSPARENT, 12)
-            foreground = ripple(12)
+            minimumHeight = dp(48)
+            // The card has no side padding of its own (a padded card clipped the list's right edge),
+            // so each row insets its own fill instead.
+            background = InsetDrawable(shape(if (selected) picked else Color.TRANSPARENT, 16), dp(12), 0, dp(12), 0)
+            foreground = InsetDrawable(ripple(16), dp(12), 0, dp(12), 0)
+            // After the background: an inset drawable carries its own padding, which would win.
+            setPadding(dp(24), dp(6), dp(24), dp(6))
             isSelected = selected
         }
         icon?.let {
@@ -133,7 +147,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
             textSize = 16f
             typeface = medium
             this.text = label
-            setTextColor(Color.WHITE)
+            setTextColor(if (selected) onPicked else Color.WHITE)
         })
         detail?.let {
             text.addView(TextView(context).apply {
@@ -160,7 +174,8 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         setPadding(dp(10), dp(8), dp(10), dp(8))
         this.text = text
         setTextColor(Color.WHITE)
-        background = shape(if (selected) 0x24FFFFFF else tint, 22).apply { if (selected) setStroke(dp(2), accent) }
+        background = shape(if (selected) picked else tint, 22)
+        if (selected) setTextColor(onPicked)
         foreground = ripple(22)
         isSelected = selected
     }
@@ -176,7 +191,10 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     fun setChips(labels: Array<String>, selected: Int,
                  listener: DialogInterface.OnClickListener): PhonePlayerSheet = apply {
         val widthDp = context.resources.displayMetrics.run { widthPixels / density }.coerceAtMost(560f)
-        val grid = GridLayout(context).apply { columnCount = if (widthDp >= 480) 5 else 3 }
+        val grid = GridLayout(context).apply {
+            columnCount = if (widthDp >= 480) 5 else 3
+            setPadding(dp(8), 0, dp(8), 0)
+        }
         for ((index, text) in labels.withIndex()) {
             val chip = pill(text, index == selected).apply {
                 setOnClickListener { dialog?.let { listener.onClick(it, index) } }
@@ -227,7 +245,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val host = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         host.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setPadding(dp(24), dp(12), dp(24), dp(12))
             addView(android.widget.ProgressBar(context).apply {
                 isIndeterminate = true
                 indeterminateTintList = ColorStateList.valueOf(accent)
@@ -268,7 +286,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
             context.getText(R.string.phone_player_watch_audio) to audio,
             context.getText(R.string.phone_player_title_subtitles) to subtitles,
         )
-        val tabs = LinearLayout(context).apply { setPadding(dp(4), 0, dp(4), dp(8)) }
+        val tabs = LinearLayout(context).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         val pages = FrameLayout(context)
         val titles = ArrayList<TextView>()
         val scrolls = ArrayList<CappedScroll>()
@@ -326,7 +344,10 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         content.addView(pages)
         open(if (subtitles.isNotEmpty()) 1 else 0, animate = false)
         if (footer.isNotEmpty()) {
-            val actions = GridLayout(context).apply { columnCount = footerColumns }
+            val actions = GridLayout(context).apply {
+                columnCount = footerColumns
+                setPadding(dp(8), 0, dp(8), 0)
+            }
             for (row in footer) {
                 actions.addView(pill(row.label).apply { setOnClickListener { close(); row.onClick() } },
                     GridLayout.LayoutParams().apply {
@@ -352,7 +373,10 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var pending = false
         val send = Runnable { pending = false; onChange(total) }
-        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+        }
         val value = TextView(context).apply {
             textSize = 15f
             gravity = Gravity.CENTER
@@ -414,14 +438,12 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     override fun create(): AlertDialog {
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), 0, dp(4), dp(10))
+            setPadding(dp(24), 0, dp(24), dp(10))
             heading?.let { title ->
                 addView(TextView(context).apply {
                     text = title
-                    textSize = 28f
+                    textSize = 24f
                     setTextColor(Color.WHITE)
-                    setTypeface(typeface, Typeface.BOLD)
-                    letterSpacing = -0.01f
                 })
             }
         }
@@ -436,57 +458,6 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
 
     /** The whole screen dims a little, so the video stays visible behind the menu. */
     private fun scrim(): Drawable = ColorDrawable(0x73000000)
-
-    /**
-     * The screen behind the menu, drawn from where the menu is *right now*, so it can't go
-     * stale when the menu grows (a list that fills in) or moves. Portrait: lightly dimmed above
-     * the menu, almost solid from its top edge down. Landscape: an almost solid band behind it
-     * that fades out on both sides, so the picture stays visible around it.
-     */
-    private inner class MenuScrim(private val panel: View, private val landscape: Boolean) : Drawable() {
-        private val paint = android.graphics.Paint()
-        private var key = 0L
-
-        private fun current() = panel.top.toLong() * 31 + panel.left * 17L + panel.right + bounds.width()
-
-        override fun draw(canvas: android.graphics.Canvas) {
-            val w = bounds.width().toFloat().coerceAtLeast(1f)
-            paint.shader = if (landscape) {
-                val fade = dp(72).toFloat()
-                fun at(x: Float) = (x / w).coerceIn(0f, 1f)
-                android.graphics.LinearGradient(
-                    0f, 0f, w, 0f,
-                    intArrayOf(0x40000000, 0x40000000, 0xFC000000.toInt(), 0xFC000000.toInt(), 0x40000000, 0x40000000),
-                    floatArrayOf(0f, at(panel.left - fade), at(panel.left.toFloat()), at(panel.right.toFloat()),
-                        at(panel.right + fade), 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-            } else {
-                android.graphics.LinearGradient(
-                    0f, (panel.top - dp(40)).toFloat(), 0f, panel.top.toFloat(),
-                    intArrayOf(0x73000000, 0xFC000000.toInt()), null,
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-            }
-            key = current()
-            canvas.drawRect(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
-        }
-
-        /**
-         * Called every frame; repaints only when the menu actually moved. The new position is
-         * stored here, not in draw(): when a frame is skipped, waiting for draw() to store it
-         * made this ask for another repaint on every frame, forever.
-         */
-        fun follow() {
-            val now = current()
-            if (now != key) { key = now; invalidateSelf() }
-        }
-
-        override fun setAlpha(alpha: Int) {}
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-    }
 
     private fun style(shown: AlertDialog) {
         val window = shown.window ?: return
@@ -506,13 +477,19 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val frame = window.findViewById<ViewGroup>(android.R.id.content)
         val panel = frame.getChildAt(0)
         val landscape = metrics.widthPixels > metrics.heightPixels
-        val start = maxOf(dp(16), (metrics.widthPixels - width) / 2)
-        panel.layoutParams = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.START).apply { marginStart = start }
-        panel.setPadding(0, dp(12), 0, bottom)
-        val scrim = MenuScrim(panel, landscape)
-        window.setBackgroundDrawable(scrim)
-        panel.viewTreeObserver.addOnPreDrawListener { scrim.follow(); true }
+        val side = if (landscape) maxOf(dp(16), (metrics.widthPixels - width) / 2) else 0
+        val panelWidth = if (landscape) width else ViewGroup.LayoutParams.MATCH_PARENT
+        val gap = if (landscape) dp(16) else 0
+        panel.layoutParams = FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START).apply { marginStart = side; bottomMargin = gap }
+        // Material 3 sheet: a card in landscape, a bottom sheet in portrait.
+        val r = dp(28).toFloat()
+        panel.background = GradientDrawable().apply {
+            setColor(surface)
+            cornerRadii = if (landscape) FloatArray(8) { r } else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        panel.setPadding(0, dp(16), 0, if (landscape) dp(12) else bottom)
+        window.setBackgroundDrawable(scrim())
         panel.isClickable = true
         frame.setOnClickListener { shown.cancel() }
         for (button in listOf(DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL)) {

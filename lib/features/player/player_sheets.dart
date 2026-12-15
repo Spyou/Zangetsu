@@ -1451,43 +1451,34 @@ class _SheetSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // No card: the menu sits straight on a near-solid dark backdrop that fades in at the top.
+    // Material 3 sheet: a tonal card with rounded corners (a floating card in landscape).
+    final media = MediaQuery.of(context);
+    final landscape = media.size.width > media.size.height;
+    const radius = Radius.circular(28);
     return Align(
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              height: 40,
-              width: double.infinity,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xFC000000)],
-                  ),
-                ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: landscape ? 16 : 0),
+          child: Material(
+            color: _m3Surface,
+            elevation: 6,
+            shadowColor: Colors.black,
+            borderRadius: landscape
+                ? const BorderRadius.all(radius)
+                : const BorderRadius.vertical(top: radius),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                16,
+                12,
+                landscape ? 12 : media.padding.bottom + 20,
               ),
+              child: child,
             ),
-            // Flexible: the content gets the room that is left, so its lists can scroll.
-            Flexible(
-              child: ColoredBox(
-                color: const Color(0xFC000000),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    0,
-                    16,
-                    MediaQuery.of(context).padding.bottom + 20,
-                  ),
-                  child: child,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1769,10 +1760,24 @@ class _SheetChips extends StatelessWidget {
 /// The big, bold heading of a sheet.
 TextStyle get _sheetHeading => const TextStyle(
   color: Colors.white,
-  fontSize: 28,
-  fontWeight: FontWeight.w700,
-  letterSpacing: -0.28,
+  fontSize: 24,
+  fontWeight: FontWeight.w400,
 );
+
+/// Material 3 tonal colours for the player sheets: the app accent (which follows Material You)
+/// at different tones. The native Android sheets derive theirs the same way.
+Color _m3Tone(double lightness, [double? saturation]) {
+  final hsl = HSLColor.fromColor(AppColors.accent);
+  return hsl
+      .withSaturation(saturation ?? hsl.saturation.clamp(0.0, 0.7))
+      .withLightness(lightness)
+      .toColor();
+}
+
+Color get _m3Surface => _m3Tone(0.115, 0.12);
+Color get _m3Container => _m3Tone(0.22);
+Color get _m3OnContainer => _m3Tone(0.92, 0.9);
+Color get _m3Ring => _m3Tone(0.80);
 
 /// The picked-row mark: a ring with a dot inside, in the accent colour.
 class _PickedRing extends StatelessWidget {
@@ -1785,16 +1790,13 @@ class _PickedRing extends StatelessWidget {
       height: 20,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.accent, width: 2),
+        border: Border.all(color: _m3Ring, width: 2),
       ),
       child: Center(
         child: Container(
           width: 10,
           height: 10,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.accent,
-          ),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: _m3Ring),
         ),
       ),
     );
@@ -1813,7 +1815,7 @@ class _SheetColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: Text(header, style: _sheetHeading),
         ),
         // Cap the list height so a long sheet (e.g. the ~25-language translate
@@ -1888,20 +1890,15 @@ class _SheetRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
         color: toggleValue == null && active
-            ? Colors.white.withValues(alpha: 0.11)
+            ? _m3Container
             : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: toggleValue == null && active
-              ? BorderSide(color: Colors.white.withValues(alpha: 0.10))
-              : BorderSide.none,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: Row(
               children: [
                 Expanded(
@@ -1912,9 +1909,11 @@ class _SheetRow extends StatelessWidget {
                       Text(
                         label,
                         style: AppText.body.copyWith(
-                          color: Colors.white,
+                          color: toggleValue == null && active
+                              ? _m3OnContainer
+                              : Colors.white,
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -2258,7 +2257,7 @@ class _SheetSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
       child: Text(
         label.toUpperCase(),
         style: AppText.caption.copyWith(
