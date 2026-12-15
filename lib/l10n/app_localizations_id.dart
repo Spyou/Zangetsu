@@ -6346,7 +6346,8 @@ class AppLocalizationsId extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Klasik';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Seperti Lanjutkan Menonton: gunakan warna setiap poster untuk lencana dan area di belakangnya';
+  String get settingsPosterBadgeTintedDescription =>
+      'Seperti Lanjutkan Menonton: gunakan warna setiap poster untuk lencana dan area di belakangnya';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'Lencana gelap netral';
@@ -6740,6 +6741,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Terhubung · Instan';

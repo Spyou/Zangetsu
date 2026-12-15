@@ -6341,7 +6341,8 @@ class AppLocalizationsTr extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Klasik';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'İzlemeye Devam Et bölümündeki gibi rozetleri ve arka planlarını her posterin renkleriyle renklendirir';
+  String get settingsPosterBadgeTintedDescription =>
+      'İzlemeye Devam Et bölümündeki gibi rozetleri ve arka planlarını her posterin renkleriyle renklendirir';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'Nötr koyu rozetler';
@@ -6734,6 +6735,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Bağlı · Anında';

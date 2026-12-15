@@ -6184,7 +6184,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPosterBadgeClassic => '经典';
 
   @override
-  String get settingsPosterBadgeTintedDescription => '与「继续观看」一致：用每张海报的颜色为徽标及其背景着色';
+  String get settingsPosterBadgeTintedDescription =>
+      '与「继续观看」一致：用每张海报的颜色为徽标及其背景着色';
 
   @override
   String get settingsPosterBadgeClassicDescription => '中性深色徽标';
@@ -6565,6 +6566,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => '已连接 · 即时播放';
@@ -11621,7 +11625,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPosterBadgeClassic => '經典';
 
   @override
-  String get settingsPosterBadgeTintedDescription => '與「繼續觀看」一致：以每張海報的色彩為徽章和背景上色';
+  String get settingsPosterBadgeTintedDescription =>
+      '與「繼續觀看」一致：以每張海報的色彩為徽章和背景上色';
 
   @override
   String get settingsPosterBadgeClassicDescription => '中性深色徽章';

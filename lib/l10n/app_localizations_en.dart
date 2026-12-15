@@ -6320,7 +6320,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Classic';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Match Continue Watching: tint badge areas and pills from each poster';
+  String get settingsPosterBadgeTintedDescription =>
+      'Match Continue Watching: tint badge areas and pills from each poster';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'Neutral dark pills';
@@ -6713,6 +6714,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Connected · Instant';

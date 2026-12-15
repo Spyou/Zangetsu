@@ -6370,7 +6370,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Klassisch';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Wie bei „Weiterschauen“: Badge-Flächen und Badges aus den Farben des jeweiligen Posters ableiten';
+  String get settingsPosterBadgeTintedDescription =>
+      'Wie bei „Weiterschauen“: Badge-Flächen und Badges aus den Farben des jeweiligen Posters ableiten';
 
   @override
   String get settingsPosterBadgeClassicDescription => 'Neutrale dunkle Badges';
@@ -6766,6 +6767,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Verbunden · Sofort';

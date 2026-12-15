@@ -194,6 +194,7 @@ void main() {
       tester,
     ) async {
       server.torrent = true;
+      server.videoSize = 1024 * 1024 * 1024;
       final prefs = await tester.runAsync(() async {
         final box = await Hive.openBox<dynamic>(TorboxPrefs.boxName);
         final prefs = TorboxPrefs(box);
@@ -212,7 +213,26 @@ void main() {
       await openSheet(tester, () => picked, (value) => picked = value);
       await tester.pumpAndSettle();
 
-      expect(find.text('BEST MATCH'), findsOneWidget);
+      final bestMatch = find.text('BEST MATCH');
+      final instant = find.text('INSTANT');
+      expect(bestMatch, findsOneWidget);
+      expect(instant, findsNWidgets(2));
+      final bestEyebrow = tester.getCenter(bestMatch);
+      expect(
+        tester.elementList(instant).map((element) {
+          final label = element.widget as Text;
+          expect(label.style?.fontWeight, FontWeight.w800);
+          final chip = element.findAncestorWidgetOfExactType<Container>()!;
+          final decoration = chip.decoration! as BoxDecoration;
+          expect(decoration.borderRadius, BorderRadius.circular(6));
+          expect(decoration.boxShadow, isNull);
+          return chip.padding;
+        }),
+        everyElement(const EdgeInsets.symmetric(horizontal: 7, vertical: 3)),
+      );
+      final bestBadge = tester.getCenter(instant.first);
+      expect(bestBadge.dy, closeTo(bestEyebrow.dy, 0.1));
+      expect(bestBadge.dx, greaterThan(bestEyebrow.dx));
       if (custom) {
         expect(find.text('2160p TB'), findsNWidgets(2));
         expect(find.text('Via Test Addon'), findsNWidgets(2));
@@ -226,7 +246,26 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('filter-chip:Test Addon')));
       await tester.pumpAndSettle();
       expect(find.text(custom ? '2160p TB' : '4K'), findsOneWidget);
-      expect(find.text(custom ? 'Via Test Addon' : 'WEB-DL'), findsOneWidget);
+      final description = find.text(custom ? 'Via Test Addon' : 'WEB-DL');
+      expect(description, findsOneWidget);
+      expect(instant, findsOneWidget);
+      final size = find.text('SIZE 1.0 GB');
+      final sizeChip = tester
+          .element(size)
+          .findAncestorWidgetOfExactType<Container>()!;
+      expect(
+        (sizeChip.decoration! as BoxDecoration).borderRadius,
+        BorderRadius.circular(6),
+      );
+      expect(
+        sizeChip.padding,
+        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      );
+      final sizeCenter = tester.getCenter(size);
+      final badgeCenter = tester.getCenter(instant);
+      expect(badgeCenter.dy, closeTo(sizeCenter.dy, 0.1));
+      expect(badgeCenter.dx, greaterThan(sizeCenter.dx));
+      expect(badgeCenter.dy, greaterThan(tester.getCenter(description).dy));
     });
   }
 

@@ -3660,6 +3660,7 @@
 	"playerTorrentWifiOnly": "Torrents are set to Wi-Fi only. Turn on mobile data for torrents in Settings › Torrents.",
 	"playerTorrentFailed": "Couldn't stream this torrent — no peers or it timed out. Try another source.",
 	"torboxInstant": "TorBox Instant",
+	"torboxInstantBadge": "INSTANT",
 	"torboxConnectedInstant": "Connected · Instant",
 	"torboxAccount": "Account",
 	"torboxSignIn": "Sign in with TorBox",

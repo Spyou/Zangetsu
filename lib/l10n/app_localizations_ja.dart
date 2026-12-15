@@ -6226,7 +6226,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'クラシック';
 
   @override
-  String get settingsPosterBadgeTintedDescription => '「続きから見る」と同様に、各ポスターの色でバッジとその背景を彩ります';
+  String get settingsPosterBadgeTintedDescription =>
+      '「続きから見る」と同様に、各ポスターの色でバッジとその背景を彩ります';
 
   @override
   String get settingsPosterBadgeClassicDescription => '落ち着いた暗色のバッジ';
@@ -6613,6 +6614,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => '接続済み · 即時再生';

@@ -6371,10 +6371,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsPosterBadgeClassic => 'Classique';
 
   @override
-  String get settingsPosterBadgeTintedDescription => 'Comme dans « Reprendre » : teinte les badges et leur fond aux couleurs de chaque affiche';
+  String get settingsPosterBadgeTintedDescription =>
+      'Comme dans « Reprendre » : teinte les badges et leur fond aux couleurs de chaque affiche';
 
   @override
-  String get settingsPosterBadgeClassicDescription => 'Badges sombres et neutres';
+  String get settingsPosterBadgeClassicDescription =>
+      'Badges sombres et neutres';
 
   @override
   String get settingsPosterAudioLabel => 'Libellé sous-titres et doublage';
@@ -6767,6 +6769,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxInstantBadge => 'INSTANT';
 
   @override
   String get torboxConnectedInstant => 'Connecté · Instantané';
