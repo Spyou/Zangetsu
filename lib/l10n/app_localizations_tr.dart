@@ -6657,6 +6657,22 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yatay modda oynatıcı kontrollerini kamera çentiğinden uzak tut';
 
   @override
+  String get playerSheetSide => 'Menü konumu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Yatay modda oynatıcı menülerinin açıldığı yer. Dikeyde her zaman alttadır.';
+
+  @override
+  String get sheetSideBottom => 'Alt';
+
+  @override
+  String get sheetSideLeft => 'Sol';
+
+  @override
+  String get sheetSideRight => 'Sağ';
+
+  @override
   String get playerGlassBlurHelp => 'Nuvio Larp için geçerlidir.';
 
   @override

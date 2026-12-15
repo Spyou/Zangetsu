@@ -34,6 +34,8 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     private val accent = activity.intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT,
         context.getColor(R.color.phone_player_accent))
     private var heading: CharSequence? = null
+    // Landscape only: the menu docks to this edge as a tall card. Portrait stays at the bottom.
+    private val sheetSide = activity.intent.getStringExtra(PhonePlayerIntent.EXTRA_PLAYER_SHEET_SIDE) ?: "bottom"
     private var dialog: AlertDialog? = null
     private var body: ScrollView? = null
     private var icons: List<Int> = emptyList()
@@ -465,8 +467,9 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
             ?.getInsets(WindowInsetsCompat.Type.systemBars())
         val bottom = (insets?.bottom ?: 0) + dp(20)
-        val width = minOf(metrics.widthPixels - dp(48), dp(480))
-        val cap = capPx()
+        val sideDock = metrics.widthPixels > metrics.heightPixels && sheetSide != "bottom"
+        val width = if (sideDock) minOf(dp(360), metrics.widthPixels / 2) else minOf(metrics.widthPixels - dp(48), dp(480))
+        val cap = capPx(if (sideDock) 0.85f else 0.6f)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
         window.setGravity(Gravity.BOTTOM or Gravity.START)
@@ -480,8 +483,14 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         val side = if (landscape) maxOf(dp(16), (metrics.widthPixels - width) / 2) else 0
         val panelWidth = if (landscape) width else ViewGroup.LayoutParams.MATCH_PARENT
         val gap = if (landscape) dp(16) else 0
-        panel.layoutParams = FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.START).apply { marginStart = side; bottomMargin = gap }
+        panel.layoutParams = if (sideDock) {
+            val edge = if (sheetSide == "left") Gravity.START else Gravity.END
+            FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, edge or Gravity.CENTER_VERTICAL)
+                .apply { marginStart = dp(16); marginEnd = dp(16) }
+        } else {
+            FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.START).apply { marginStart = side; bottomMargin = gap }
+        }
         // Material 3 sheet: a card in landscape, a bottom sheet in portrait.
         val r = dp(28).toFloat()
         panel.background = GradientDrawable().apply {

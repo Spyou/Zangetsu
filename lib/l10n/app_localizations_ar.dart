@@ -6722,6 +6722,22 @@ class AppLocalizationsAr extends AppLocalizations {
       'إبعاد عناصر التحكم في المشغّل عن فتحة الكاميرا في الوضع الأفقي';
 
   @override
+  String get playerSheetSide => 'موضع القائمة';
+
+  @override
+  String get playerSheetSideHelp =>
+      'المكان الذي تُفتح فيه قوائم المشغّل في الوضع الأفقي. في الوضع العمودي تكون دائمًا في الأسفل.';
+
+  @override
+  String get sheetSideBottom => 'الأسفل';
+
+  @override
+  String get sheetSideLeft => 'اليسار';
+
+  @override
+  String get sheetSideRight => 'اليمين';
+
+  @override
   String get playerGlassBlurHelp => 'ينطبق على Nuvio Larp.';
 
   @override

@@ -6537,6 +6537,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playerRespectNotchHelp => '横向き表示でプレーヤーの操作ボタンがカメラの切り欠きに重ならないようにします';
 
   @override
+  String get playerSheetSide => 'メニューの位置';
+
+  @override
+  String get playerSheetSideHelp => '横向き表示でプレーヤーのメニューが開く位置。縦向きでは常に下に表示されます。';
+
+  @override
+  String get sheetSideBottom => '下';
+
+  @override
+  String get sheetSideLeft => '左';
+
+  @override
+  String get sheetSideRight => '右';
+
+  @override
   String get playerGlassBlurHelp => 'Nuvio Larp に適用されます。';
 
   @override

@@ -6662,6 +6662,22 @@ class AppLocalizationsId extends AppLocalizations {
       'Jauhkan kontrol pemutar dari takik kamera dalam orientasi lanskap';
 
   @override
+  String get playerSheetSide => 'Posisi menu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Tempat menu pemutar terbuka dalam lanskap. Potret selalu di bawah.';
+
+  @override
+  String get sheetSideBottom => 'Bawah';
+
+  @override
+  String get sheetSideLeft => 'Kiri';
+
+  @override
+  String get sheetSideRight => 'Kanan';
+
+  @override
   String get playerGlassBlurHelp => 'Berlaku untuk Nuvio Larp.';
 
   @override

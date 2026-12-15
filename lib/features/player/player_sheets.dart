@@ -714,6 +714,7 @@ Future<String?> showTranslateLanguageSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
@@ -754,6 +755,7 @@ Future<void> showOnlineSubtitleSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
@@ -791,6 +793,7 @@ Future<void> openSubtitleStyleSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
@@ -821,6 +824,7 @@ Future<String?> showPlayerSubtitleLanguagePicker(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       _SheetRow row(String label, String value) => _SheetRow(
@@ -1455,12 +1459,26 @@ class _SheetSurface extends StatelessWidget {
     final media = MediaQuery.of(context);
     final landscape = media.size.width > media.size.height;
     const radius = Radius.circular(28);
+    // Landscape only: the menu can dock to the left or right edge as a tall card.
+    final dock = landscape
+        ? sl<PlaybackPrefs>().playerSheetSide
+        : PlaybackPrefs.playerSheetBottom;
+    final side = dock != PlaybackPrefs.playerSheetBottom;
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: !side
+          ? Alignment.bottomCenter
+          : dock == PlaybackPrefs.playerSheetLeft
+          ? Alignment.centerLeft
+          : Alignment.centerRight,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: BoxConstraints(
+          maxWidth: side ? 360 : 560,
+          maxHeight: side ? media.size.height * 0.92 : double.infinity,
+        ),
         child: Padding(
-          padding: EdgeInsets.only(bottom: landscape ? 16 : 0),
+          padding: side
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              : EdgeInsets.only(bottom: landscape ? 16 : 0),
           child: Material(
             color: _m3Surface,
             elevation: 6,

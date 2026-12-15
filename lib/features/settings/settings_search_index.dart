@@ -261,6 +261,11 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.playerSheetSide,
+    keywords: 'menu sheet left right bottom position side player',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.playerUiStyle,
     keywords: 'classic nuvio larp glass dock player UI',
   ),
@@ -833,9 +838,18 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         l.playerRespectNotch,
         'notch cutout camera safe area margins landscape',
       ),
+      (
+        'playerSheetSide',
+        l.playerSheetSide,
+        'menu sheet left right bottom position side',
+      ),
       ('ambientPlayer', l.ambientPlayer, 'glow portrait'),
       ('ambientLandscape', 'Ambient in landscape', 'glow fullscreen'),
-      ('defaultAspect', 'Default aspect ratio', 'fit zoom stretch fill video size'),
+      (
+        'defaultAspect',
+        'Default aspect ratio',
+        'fit zoom stretch fill video size',
+      ),
       ('orientationLock', l.orientationLock, 'rotate portrait landscape'),
     ],
     'display',

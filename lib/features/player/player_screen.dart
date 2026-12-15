@@ -4238,6 +4238,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Lifts the route's 640 limit so a side-docked menu can reach the screen edge.
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       sheetAnimationStyle:
           portraitMotion && MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation
@@ -4325,6 +4327,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Lifts the route's 640 limit so a side-docked menu can reach the screen edge.
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       sheetAnimationStyle:
           portraitMotion && MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation

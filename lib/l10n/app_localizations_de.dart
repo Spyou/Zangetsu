@@ -6688,6 +6688,22 @@ class AppLocalizationsDe extends AppLocalizations {
       'Bedienelemente im Querformat von der Kameraaussparung fernhalten';
 
   @override
+  String get playerSheetSide => 'Menüposition';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Wo sich Player-Menüs im Querformat öffnen. Im Hochformat immer unten.';
+
+  @override
+  String get sheetSideBottom => 'Unten';
+
+  @override
+  String get sheetSideLeft => 'Links';
+
+  @override
+  String get sheetSideRight => 'Rechts';
+
+  @override
   String get playerGlassBlurHelp => 'Gilt für Nuvio Larp.';
 
   @override

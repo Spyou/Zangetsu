@@ -6492,6 +6492,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerRespectNotchHelp => '横屏时让播放器控件避开摄像头开孔';
 
   @override
+  String get playerSheetSide => '菜单位置';
+
+  @override
+  String get playerSheetSideHelp => '横屏时播放器菜单的弹出位置。竖屏始终在底部。';
+
+  @override
+  String get sheetSideBottom => '底部';
+
+  @override
+  String get sheetSideLeft => '左侧';
+
+  @override
+  String get sheetSideRight => '右侧';
+
+  @override
   String get playerGlassBlurHelp => '适用于 Nuvio Larp。';
 
   @override
@@ -11897,6 +11912,21 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get playerRespectNotchHelp => '橫向顯示時讓播放器控制項避開相機開孔';
+
+  @override
+  String get playerSheetSide => '選單位置';
+
+  @override
+  String get playerSheetSideHelp => '橫向顯示時播放器選單的開啟位置。直向一律在底部。';
+
+  @override
+  String get sheetSideBottom => '底部';
+
+  @override
+  String get sheetSideLeft => '左側';
+
+  @override
+  String get sheetSideRight => '右側';
 
   @override
   String get playerGlassBlurHelp => '適用於 Nuvio Larp。';

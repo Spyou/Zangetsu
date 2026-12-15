@@ -6680,6 +6680,22 @@ class AppLocalizationsEs extends AppLocalizations {
       'Mantén los controles del reproductor alejados de la muesca de la cámara en horizontal';
 
   @override
+  String get playerSheetSide => 'Posición del menú';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Dónde se abren los menús del reproductor en horizontal. En vertical siempre abajo.';
+
+  @override
+  String get sheetSideBottom => 'Abajo';
+
+  @override
+  String get sheetSideLeft => 'Izquierda';
+
+  @override
+  String get sheetSideRight => 'Derecha';
+
+  @override
   String get playerGlassBlurHelp => 'Se aplica a Nuvio Larp.';
 
   @override

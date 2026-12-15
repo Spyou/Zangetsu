@@ -897,6 +897,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             'playerControls',
             'portraitVideoEdgeToEdge',
             'playerRespectNotch',
+            'playerSheetSide',
             'ambientPlayer',
             'ambientLandscape',
             'defaultAspect',
@@ -1510,16 +1511,16 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             SettingsAnchoredRow(
               id: 'ambientPlayer',
               child: _lockedByPerformance(
-_toggleRow(
-                icon: Icons.gradient_outlined,
-                title: context.l10n.ambientPlayer,
-                subtitle: context.l10n.ambientPlayerDescription,
-                value: _prefs.ambientPlayer,
-                onChanged: (v) async {
-                  await _prefs.setAmbientPlayer(v);
-                  if (mounted) setState(() {});
-                },
-              ),
+                _toggleRow(
+                  icon: Icons.gradient_outlined,
+                  title: context.l10n.ambientPlayer,
+                  subtitle: context.l10n.ambientPlayerDescription,
+                  value: _prefs.ambientPlayer,
+                  onChanged: (v) async {
+                    await _prefs.setAmbientPlayer(v);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (!sl<AppMode>().isTv)
@@ -1542,49 +1543,64 @@ _toggleRow(
             SettingsAnchoredRow(
               id: 'playerUiStyle',
               child: _lockedByPerformance(
-PlayerUiStylePicker(
-                title: context.l10n.playerUiStyle,
-                currentStyle: _prefs.playerUiStyle,
-                classicLabel: context.l10n.playerUiClassic,
-                glassLabel: context.l10n.playerUiGlassDock,
-                onChanged: (value) async {
-                  await _prefs.setPlayerUiStyle(value);
-                  if (mounted) setState(() {});
-                },
-              ),
+                PlayerUiStylePicker(
+                  title: context.l10n.playerUiStyle,
+                  currentStyle: _prefs.playerUiStyle,
+                  classicLabel: context.l10n.playerUiClassic,
+                  glassLabel: context.l10n.playerUiGlassDock,
+                  onChanged: (value) async {
+                    await _prefs.setPlayerUiStyle(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'playerGlassBlur',
               child: _lockedByPerformance(
-_playerAppearancePicker(
-                title: context.l10n.playerGlassBlur,
-                help: context.l10n.playerGlassBlurHelp,
-                value: _prefs.playerGlassBlur,
-                options: {
-                  PlaybackPrefs.playerGlassOff: context.l10n.off,
-                  PlaybackPrefs.playerGlassAuto: context.l10n.auto,
-                  PlaybackPrefs.playerGlassLive: context.l10n.playerGlassLive,
-                },
-                save: _prefs.setPlayerGlassBlur,
+                _playerAppearancePicker(
+                  title: context.l10n.playerGlassBlur,
+                  help: context.l10n.playerGlassBlurHelp,
+                  value: _prefs.playerGlassBlur,
+                  options: {
+                    PlaybackPrefs.playerGlassOff: context.l10n.off,
+                    PlaybackPrefs.playerGlassAuto: context.l10n.auto,
+                    PlaybackPrefs.playerGlassLive: context.l10n.playerGlassLive,
+                  },
+                  save: _prefs.setPlayerGlassBlur,
+                ),
               ),
+            ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'playerSheetSide',
+              child: _playerAppearancePicker(
+                title: context.l10n.playerSheetSide,
+                help: context.l10n.playerSheetSideHelp,
+                value: _prefs.playerSheetSide,
+                options: {
+                  PlaybackPrefs.playerSheetBottom: context.l10n.sheetSideBottom,
+                  PlaybackPrefs.playerSheetLeft: context.l10n.sheetSideLeft,
+                  PlaybackPrefs.playerSheetRight: context.l10n.sheetSideRight,
+                },
+                save: _prefs.setPlayerSheetSide,
               ),
             ),
           if (!sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'seekbarStyle',
               child: _lockedByPerformance(
-SeekbarStylePicker(
-                title: context.l10n.seekbarStyle,
-                currentStyle: _prefs.seekbarStyle,
-                wavyLabel: context.l10n.seekbarStyleWavy,
-                normalLabel: context.l10n.seekbarStyleNormal,
-                onChanged: (value) async {
-                  await _prefs.setSeekbarStyle(value);
-                  if (mounted) setState(() {});
-                },
-              ),
+                SeekbarStylePicker(
+                  title: context.l10n.seekbarStyle,
+                  currentStyle: _prefs.seekbarStyle,
+                  wavyLabel: context.l10n.seekbarStyleWavy,
+                  normalLabel: context.l10n.seekbarStyleNormal,
+                  onChanged: (value) async {
+                    await _prefs.setSeekbarStyle(value);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ),
             ),
           if (sl<AppMode>().isTv && !isAppleTv)

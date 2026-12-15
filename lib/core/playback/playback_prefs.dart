@@ -1378,6 +1378,24 @@ class PlaybackPrefs {
   Future<void> setPlayerRespectNotch(bool value) =>
       _box.put('playerRespectNotch', value);
 
+  // Where the player menus open in landscape. Portrait always uses the bottom.
+  static const playerSheetBottom = 'bottom';
+  static const playerSheetLeft = 'left';
+  static const playerSheetRight = 'right';
+
+  static String normalizePlayerSheetSide(Object? value) => switch (value) {
+    playerSheetLeft => playerSheetLeft,
+    playerSheetRight => playerSheetRight,
+    _ => playerSheetBottom,
+  };
+
+  String get playerSheetSide => Hive.isBoxOpen(boxName)
+      ? normalizePlayerSheetSide(_box.get('playerSheetSide'))
+      : playerSheetBottom;
+
+  Future<void> setPlayerSheetSide(String value) =>
+      _box.put('playerSheetSide', normalizePlayerSheetSide(value));
+
   String get playerGlassBlur => PerformancePrefs.enabled
       ? playerGlassOff
       : Hive.isBoxOpen(boxName)

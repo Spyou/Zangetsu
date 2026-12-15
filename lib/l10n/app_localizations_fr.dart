@@ -6688,6 +6688,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Éloigner les commandes du lecteur de l’encoche de la caméra en mode paysage';
 
   @override
+  String get playerSheetSide => 'Position du menu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Où s’ouvrent les menus du lecteur en mode paysage. En portrait, toujours en bas.';
+
+  @override
+  String get sheetSideBottom => 'Bas';
+
+  @override
+  String get sheetSideLeft => 'Gauche';
+
+  @override
+  String get sheetSideRight => 'Droite';
+
+  @override
   String get playerGlassBlurHelp => 'S’applique à Nuvio Larp.';
 
   @override

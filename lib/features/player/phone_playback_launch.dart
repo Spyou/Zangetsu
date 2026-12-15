@@ -329,6 +329,7 @@ Map<String, dynamic> phonePlayerArgs({
   String seekbarStyle = PlaybackPrefs.seekbarStyleNormal,
   String playerUiStyle = PlaybackPrefs.playerUiClassic,
   String playerGlassBlur = PlaybackPrefs.playerGlassAuto,
+  String playerSheetSide = PlaybackPrefs.playerSheetBottom,
   bool glassTitleLogo = false,
   List<String>? glassEpisodeLabels,
   Map<String, String>? glassStrings,
@@ -359,6 +360,7 @@ Map<String, dynamic> phonePlayerArgs({
   return <String, dynamic>{
     'playerUiStyle': uiStyle,
     'playerGlassBlur': PlaybackPrefs.normalizePlayerGlassBlur(playerGlassBlur),
+    'playerSheetSide': PlaybackPrefs.normalizePlayerSheetSide(playerSheetSide),
     if (uiStyle == PlaybackPrefs.playerUiGlassDock) ...{
       'glassTitleLogo': glassTitleLogo,
       'glassLogoHeaders': ?(glassTitleLogo
@@ -1014,6 +1016,7 @@ class PhoneNativePlayer {
       seekbarStyle: prefs.seekbarStyle,
       playerUiStyle: prefs.playerUiStyle,
       playerGlassBlur: prefs.playerGlassBlur,
+      playerSheetSide: prefs.playerSheetSide,
       glassTitleLogo:
           prefs.playerUiStyle == PlaybackPrefs.playerUiGlassDock &&
           ThemeController.titleLogo,

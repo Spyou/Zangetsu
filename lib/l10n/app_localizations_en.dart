@@ -6636,6 +6636,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Keep player controls clear of the camera notch in landscape';
 
   @override
+  String get playerSheetSide => 'Menu position';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Where player menus open in landscape. Portrait always uses the bottom.';
+
+  @override
+  String get sheetSideBottom => 'Bottom';
+
+  @override
+  String get sheetSideLeft => 'Left';
+
+  @override
+  String get sheetSideRight => 'Right';
+
+  @override
   String get playerGlassBlurHelp => 'Applies to Nuvio Larp.';
 
   @override

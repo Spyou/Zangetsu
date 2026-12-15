@@ -6676,6 +6676,22 @@ class AppLocalizationsIt extends AppLocalizations {
       'Tieni i comandi del lettore lontani dalla tacca della fotocamera in orizzontale';
 
   @override
+  String get playerSheetSide => 'Posizione del menu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Dove si aprono i menu del lettore in orizzontale. In verticale sempre in basso.';
+
+  @override
+  String get sheetSideBottom => 'In basso';
+
+  @override
+  String get sheetSideLeft => 'Sinistra';
+
+  @override
+  String get sheetSideRight => 'Destra';
+
+  @override
   String get playerGlassBlurHelp => 'Si applica a Nuvio Larp.';
 
   @override

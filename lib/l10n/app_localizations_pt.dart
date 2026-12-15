@@ -6691,6 +6691,22 @@ class AppLocalizationsPt extends AppLocalizations {
       'Mantenha os controles do player longe do entalhe da câmera no modo paisagem';
 
   @override
+  String get playerSheetSide => 'Posição do menu';
+
+  @override
+  String get playerSheetSideHelp =>
+      'Onde os menus do player abrem na horizontal. Na vertical, sempre embaixo.';
+
+  @override
+  String get sheetSideBottom => 'Inferior';
+
+  @override
+  String get sheetSideLeft => 'Esquerda';
+
+  @override
+  String get sheetSideRight => 'Direita';
+
+  @override
   String get playerGlassBlurHelp => 'Aplica-se a Nuvio Larp.';
 
   @override

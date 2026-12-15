@@ -11602,6 +11602,36 @@ abstract class AppLocalizations {
   /// **'Keep player controls clear of the camera notch in landscape'**
   String get playerRespectNotchHelp;
 
+  /// No description provided for @playerSheetSide.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu position'**
+  String get playerSheetSide;
+
+  /// No description provided for @playerSheetSideHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Where player menus open in landscape. Portrait always uses the bottom.'**
+  String get playerSheetSideHelp;
+
+  /// No description provided for @sheetSideBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom'**
+  String get sheetSideBottom;
+
+  /// No description provided for @sheetSideLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get sheetSideLeft;
+
+  /// No description provided for @sheetSideRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get sheetSideRight;
+
   /// No description provided for @playerGlassBlurHelp.
   ///
   /// In en, this message translates to:

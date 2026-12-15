@@ -527,6 +527,11 @@ object PhonePlayerBridge {
                 ),
             )
             i.putExtra(
+                PhonePlayerIntent.EXTRA_PLAYER_SHEET_SIDE,
+                call.argument<String>(PhonePlayerIntent.EXTRA_PLAYER_SHEET_SIDE)
+                    ?.takeIf { it == "left" || it == "right" } ?: "bottom",
+            )
+            i.putExtra(
                 PhonePlayerIntent.EXTRA_PLAYER_RESPECT_NOTCH,
                 call.argument<Boolean>(PhonePlayerIntent.EXTRA_PLAYER_RESPECT_NOTCH) ?: false,
             )
