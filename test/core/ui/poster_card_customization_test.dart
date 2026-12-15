@@ -188,13 +188,15 @@ void main() {
       );
       expect(title.inside, inside);
       expect(title.addonOverlay, inside);
+      // The cell height is rounded up to a whole pixel when the title sits
+      // below, so the art can end up up to a pixel taller than width / aspect.
       expect(
         tester.getSize(find.byType(ClipRSuperellipse)).height,
-        artworkHeight,
+        closeTo(artworkHeight, 1),
       );
       expect(
         tester.getSize(find.byType(PosterCard)).height - artworkHeight,
-        inside ? 0 : 42,
+        closeTo(inside ? 0 : 42, 1),
       );
       if (inside) {
         expect(
