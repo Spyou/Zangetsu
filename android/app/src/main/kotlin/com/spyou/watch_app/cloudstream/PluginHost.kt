@@ -43,6 +43,10 @@ import okhttp3.Interceptor
  */
 class PluginHost(private val context: Context) {
 
+    // Background workers build a PluginHost without the app UI; they must still
+    // honour the user's source proxy.
+    init { SourceHttpProxy.load(context) }
+
     // Absolute paths already loaded. Thread-safe: installs run on csExecutor
     // while read ops run on csReadPool, so both may touch this concurrently.
     private val loaded = Collections.synchronizedSet(HashSet<String>())
@@ -173,7 +177,7 @@ class PluginHost(private val context: Context) {
                 // Flags a challenge so the UI can offer a solve — see above.
                 .addNetworkInterceptor(cfChallengeInterceptor)
                 .addInterceptor(CloudStreamHlsFilter.responseCacheInterceptor)
-            app.baseClient = Doh.apply(b, dnsChoice()).build()
+            app.baseClient = SourceHttpProxy.apply(Doh.apply(b, dnsChoice())).build()
             android.util.Log.i("PluginHost", "cs client ready, dns=${dnsChoice()}")
         }.onFailure {
             // Never silently: when this throws, the client keeps NONE of the

@@ -1,3 +1,4 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="companion_pairing.xml"/>
+    <exclude domain="sharedpref" path="zangetsu_source_proxy.xml"/>
 </full-backup-content>

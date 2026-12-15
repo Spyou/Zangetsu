@@ -190,6 +190,11 @@ Lucide dock icons
   Licenses: ISC (Lucide) and MIT (Feather-derived icons).
   Full notices: assets/icons/lucide/LICENSE
 
+socks_socket
+  https://pub.dev/packages/socks_socket
+  MIT license. Used for optional SOCKS5 connections for Dart source requests.
+  Full license: assets/licenses/socks_socket.txt
+
 Local Authentication (Flutter)
   https://pub.dev/packages/local_auth
   License: BSD-3-Clause

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -14,6 +15,7 @@ import 'package:watch_app/core/discord/discord_rpc.dart';
 import 'package:watch_app/core/download/download_prefs.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/search_prefs.dart';
+import 'package:watch_app/core/network/source_proxy.dart';
 import 'package:watch_app/core/privacy/incognito_mode.dart';
 import 'package:watch_app/core/profiles/viewer_profile.dart';
 import 'package:watch_app/core/reading/manga_translation/manga_page_translation_models.dart';
@@ -255,6 +257,42 @@ void main() {
     expect(find.text('Providers'), findsNothing);
     expect(find.text('Storage'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
+  });
+
+  testWidgets('Source proxy can be saved and cleared from Network settings', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final proxy = SourceProxy();
+    GetIt.instance.registerSingleton<SourceProxy>(proxy);
+    await _pumpSettings(tester);
+
+    final privacy = find.text('Privacy & advanced');
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    await tester.pumpAndSettle();
+    final entry = find.text('Source proxy');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SOCKS5'));
+    await tester.enterText(find.byType(TextField).first, 'localhost');
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(proxy.config?.protocol, SourceProxyProtocol.socks5);
+    expect(proxy.config?.endpoint, 'localhost:1080');
+    expect(find.text('localhost:1080'), findsOneWidget);
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    final clear = find.widgetWithText(TextButton, 'Clear');
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(proxy.config, isNull);
   });
 
   testWidgets('Player appearance summary follows the Player UI style', (

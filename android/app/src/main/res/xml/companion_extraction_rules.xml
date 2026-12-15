@@ -1,4 +1,4 @@
 <data-extraction-rules>
-    <cloud-backup><exclude domain="sharedpref" path="companion_pairing.xml"/></cloud-backup>
-    <device-transfer><exclude domain="sharedpref" path="companion_pairing.xml"/></device-transfer>
+    <cloud-backup><exclude domain="sharedpref" path="companion_pairing.xml"/><exclude domain="sharedpref" path="zangetsu_source_proxy.xml"/></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="companion_pairing.xml"/><exclude domain="sharedpref" path="zangetsu_source_proxy.xml"/></device-transfer>
 </data-extraction-rules>

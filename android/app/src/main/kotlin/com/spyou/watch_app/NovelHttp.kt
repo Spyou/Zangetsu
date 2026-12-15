@@ -163,7 +163,7 @@ object NovelHttp {
     // Built on first use, not at app boot — stays dormant unless a novel
     // source actually needs it.
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.spyou.watch_app.cloudstream.SourceHttpProxy.apply(OkHttpClient.Builder())
             .followRedirects(true)
             .followSslRedirects(true)
             .cookieJar(InMemoryCookieJar())
