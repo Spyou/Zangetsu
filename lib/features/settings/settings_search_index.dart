@@ -1345,6 +1345,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('settingsLandscapeSize', l.settingsLandscapeSize, ''),
       ('settingsTitlePlacement', l.settingsTitlePlacement, 'overlay title'),
       ('settingsTitleArtwork', l.settingsTitleArtwork, 'poster logo'),
+      (
+        'settingsPosterBadgeStyle',
+        l.settingsPosterBadgeStyle,
+        '${l.settingsPosterBadgeTinted} ${l.settingsPosterBadgeClassic}',
+      ),
       ('quality', l.quality, 'badge'),
       ('settingsPosterAudioLabel', l.settingsPosterAudioLabel, 'badge sub dub'),
       ('score', l.score, 'rating'),

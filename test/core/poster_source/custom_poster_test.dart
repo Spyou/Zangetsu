@@ -494,24 +494,30 @@ void main() {
 
     test('defaults', () {
       expect(CustomPosterPrefs.pattern, '');
-      expect(CustomPosterPrefs.enabled, isTrue);
+      expect(CustomPosterPrefs.enabled, isFalse);
       expect(
         CustomPosterPrefs.enabledSurfaces,
         CustomPosterSurface.values.toSet(),
       );
     });
 
-    test('patternForSurface returns empty when disabled', () {
-      CustomPosterPrefs.setEnabled(false);
+    test('a saved pattern stays inactive until enabled', () async {
+      await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}');
       expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), '');
     });
 
-    test('patternForSurface returns empty when surface disabled', () {
-      CustomPosterPrefs.setSurfaceEnabled(CustomPosterSurface.home, false);
+    test('patternForSurface returns empty when surface disabled', () async {
+      await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}');
+      await CustomPosterPrefs.setEnabled(true);
+      await CustomPosterPrefs.setSurfaceEnabled(
+        CustomPosterSurface.home,
+        false,
+      );
       expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), '');
     });
 
     test('patternForSurface returns pattern when enabled', () async {
+      await CustomPosterPrefs.setEnabled(true);
       await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}');
       expect(
         CustomPosterPrefs.patternForSurface(CustomPosterSurface.home),
@@ -519,8 +525,8 @@ void main() {
       );
     });
 
-    test('hideLabelsOnCustomPosters defaults to true', () {
-      expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
+    test('hideLabelsOnCustomPosters defaults to false', () {
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isFalse);
     });
 
     test('hideLabelsOnCustomPosters round-trips', () async {
@@ -530,16 +536,19 @@ void main() {
       expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
     });
 
-    test('reset restores hideLabelsOnCustomPosters', () async {
-      await CustomPosterPrefs.setHideLabelsOnCustom(false);
+    test('reset restores the opt-in defaults', () async {
+      await CustomPosterPrefs.setEnabled(true);
+      await CustomPosterPrefs.setHideLabelsOnCustom(true);
       await CustomPosterPrefs.reset();
-      expect(CustomPosterPrefs.hideLabelsOnCustom, isTrue);
+      expect(CustomPosterPrefs.enabled, isFalse);
+      expect(CustomPosterPrefs.hideLabelsOnCustom, isFalse);
     });
   });
 
   group('CustomPosterSource', () {
-    setUp(() {
+    setUp(() async {
       CustomPosterPrefs.resetMemoryForTest();
+      await CustomPosterPrefs.setEnabled(true);
     });
 
     test('returns null for manga items', () {
@@ -742,6 +751,7 @@ void main() {
     test('a change shows up on the next read, without a restart', () async {
       CustomPosterPrefs.resetMemoryForTest();
       expect(CustomPosterPrefs.patternForSurface(CustomPosterSurface.home), '');
+      await CustomPosterPrefs.setEnabled(true);
       await CustomPosterPrefs.setPattern('https://x.test/{imdb_id}');
       expect(
         CustomPosterPrefs.patternForSurface(CustomPosterSurface.home),

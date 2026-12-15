@@ -6397,6 +6397,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsPosterLabels => 'تسميات الملصق';
 
   @override
+  String get settingsPosterBadgeStyle => 'نمط الشارات';
+
+  @override
+  String get settingsPosterBadgeTinted => 'بألوان الملصق';
+
+  @override
+  String get settingsPosterBadgeClassic => 'كلاسيكي';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'مثل متابعة المشاهدة: تلوين مناطق الشارات والشارات بألوان كل ملصق';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'شارات داكنة محايدة';
+
+  @override
   String get settingsPosterAudioLabel => 'تسمية الترجمة والدبلجة';
 
   @override

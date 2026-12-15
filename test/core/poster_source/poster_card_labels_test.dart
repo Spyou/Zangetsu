@@ -39,8 +39,12 @@ void main() {
     CustomPosterPrefs.resetMemoryForTest();
   });
 
-  testWidgets('custom poster hides overlay labels by default', (tester) async {
-    CustomPosterPrefs.setPattern('https://example.com/{imdb_id}.jpg');
+  testWidgets('custom poster hides overlay labels when enabled', (
+    tester,
+  ) async {
+    await CustomPosterPrefs.setEnabled(true);
+    await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}.jpg');
+    await CustomPosterPrefs.setHideLabelsOnCustom(true);
     await tester.pumpWidget(_card(showQuality: true));
     await tester.pump();
 
@@ -48,9 +52,9 @@ void main() {
     expect(find.text('SUB'), findsNothing);
   });
 
-  testWidgets('labels return when the option is turned off', (tester) async {
-    CustomPosterPrefs.setPattern('https://example.com/{imdb_id}.jpg');
-    CustomPosterPrefs.setHideLabelsOnCustom(false);
+  testWidgets('custom poster keeps overlay labels by default', (tester) async {
+    await CustomPosterPrefs.setEnabled(true);
+    await CustomPosterPrefs.setPattern('https://example.com/{imdb_id}.jpg');
     await tester.pumpWidget(_card(showQuality: true));
     await tester.pump();
 

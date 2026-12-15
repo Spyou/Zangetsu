@@ -6353,6 +6353,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsPosterLabels => 'Etiquetas del póster';
 
   @override
+  String get settingsPosterBadgeStyle => 'Estilo de etiquetas';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Colores del póster';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Clásico';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Como en «Seguir viendo»: colorea las etiquetas y su fondo con tonos de cada póster';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Etiquetas oscuras neutras';
+
+  @override
   String get settingsPosterAudioLabel => 'Etiqueta de subtítulos y doblaje';
 
   @override

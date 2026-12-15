@@ -49,9 +49,9 @@ class CustomPosterPrefs {
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
   static String? _memoryPattern;
-  static bool _memoryEnabled = true;
+  static bool _memoryEnabled = false;
   static Set<CustomPosterSurface>? _memorySurfaces;
-  static bool? _memoryHideLabels;
+  static bool _memoryHideLabels = false;
 
   static Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
 
@@ -60,8 +60,8 @@ class CustomPosterPrefs {
   // instead of re-reading Hive and rebuilding the surface set every time.
   static int _cacheRevision = -1;
   static String _cachedPattern = '';
-  static bool _cachedEnabled = true;
-  static bool _cachedHideLabels = true;
+  static bool _cachedEnabled = false;
+  static bool _cachedHideLabels = false;
   static Set<CustomPosterSurface> _cachedSurfaces = const {};
 
   static void _refreshCache() {
@@ -91,7 +91,7 @@ class CustomPosterPrefs {
     return (value ?? '').trim();
   }
 
-  /// Master switch. Defaults to on (a saved pattern is active).
+  /// Master switch. Defaults to off.
   static bool get enabled {
     _refreshCache();
     return _cachedEnabled;
@@ -125,8 +125,8 @@ class CustomPosterPrefs {
   /// Hide Zangetsu's own badges/inside-title when a custom poster is shown.
   ///
   /// Services such as RPDB bake ratings and logos into their artwork, so the
-  /// usual quality / score / sub-dub / progress tags would overlap it. On by
-  /// default; turn it off in Settings to keep the labels over custom art.
+  /// usual quality / score / sub-dub / progress tags would overlap it. Enable
+  /// this option in Settings to hide the labels over custom art.
   static bool get hideLabelsOnCustom {
     _refreshCache();
     return _cachedHideLabels;
@@ -134,7 +134,7 @@ class CustomPosterPrefs {
 
   static bool _readHideLabels() {
     final stored = _box?.get(_hideLabelsKey);
-    return stored is bool ? stored : (_memoryHideLabels ?? true);
+    return stored is bool ? stored : _memoryHideLabels;
   }
 
   static Future<void> setHideLabelsOnCustom(bool value) async {
@@ -224,9 +224,9 @@ class CustomPosterPrefs {
       ]);
     }
     _memoryPattern = null;
-    _memoryEnabled = true;
+    _memoryEnabled = false;
     _memorySurfaces = null;
-    _memoryHideLabels = null;
+    _memoryHideLabels = false;
     revision.value++;
   }
 
@@ -234,9 +234,9 @@ class CustomPosterPrefs {
   @visibleForTesting
   static void resetMemoryForTest() {
     _memoryPattern = null;
-    _memoryEnabled = true;
+    _memoryEnabled = false;
     _memorySurfaces = null;
-    _memoryHideLabels = null;
+    _memoryHideLabels = false;
     revision.value++;
   }
 }
