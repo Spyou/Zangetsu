@@ -7,6 +7,7 @@ import 'package:watch_app/core/notify/episode_alert_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:watch_app/core/profiles/profile_sources.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:watch_app/core/hive/source_icon_store.dart';
@@ -20,6 +21,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
 
+import '../debrid/torbox_instant_service.dart';
+import '../debrid/torbox_prefs.dart';
 import '../announce/announcement.dart';
 import '../backup/backup_cloud.dart';
 import '../logging/log_report_service.dart';
@@ -1129,6 +1132,14 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     await ContentModeCubit.create(sl<ActiveSourceCubit>()),
   );
 
+  final torboxPrefs = TorboxPrefs(
+    await openBoxSafely<dynamic>(TorboxPrefs.boxName),
+  );
+  await torboxPrefs.load();
+  sl.registerLazySingleton<TorboxInstantService>(
+    () => TorboxInstantService(torboxPrefs),
+  );
+
   // Configured addon URLs stay in secure storage on this device.
   // Plain-http addons (home server, LAN) are allowed, same as http streams.
   final stremioManager = StremioManager(
@@ -1169,7 +1180,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         .map((state) => state.isLoggedIn ? state.user?.id : null),
   );
   sl.registerSingleton<StremioHomeCache>(StremioHomeCache());
-  sl.registerSingleton<StremioProvider>(StremioProvider(stremioManager));
+  sl.registerSingleton<StremioProvider>(
+    StremioProvider(stremioManager, torbox: () => sl<TorboxInstantService>()),
+  );
 
   sl.registerSingleton<SourceRepository>(
     SourceRepository(

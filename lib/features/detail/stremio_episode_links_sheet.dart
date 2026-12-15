@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 import '../../core/app_mode.dart';
+import '../../core/debrid/torbox_api_client.dart';
+import '../../core/debrid/torbox_instant_service.dart';
+import '../../core/debrid/torbox_stream_formatter.dart';
 import '../../core/ui/copy_playback_link.dart';
 import '../../core/di/injector.dart';
 import '../../core/models/video_source.dart';
@@ -16,8 +19,11 @@ import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_addon_icon.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_stream_mapping.dart';
+import '../../core/stremio/stremio_torbox.dart';
+import '../../l10n/l10n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+
 import 'package:watch_app/core/ui/sized_cached_image.dart';
 import 'package:watch_app/core/cache/app_image_cache.dart';
 
@@ -92,6 +98,17 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   var _done = false;
   var _picked = false;
   var _dismissed = false;
+  TorboxInstantService? get _torbox => sl.isRegistered<TorboxInstantService>()
+      ? sl<TorboxInstantService>()
+      : null;
+  final _checkedHashes = <String>{};
+  final _sheetAvailability = <String, TorboxAvailability>{};
+  final _prepared = <TorboxStream>{};
+  TorboxPreparation _preparation = TorboxPreparation();
+  Timer? _checkTimer;
+  bool _checking = false;
+  StremioLinkChoice? _resolving;
+  TorboxResolutionState? _resolutionError;
 
   @override
   void initState() {
@@ -102,6 +119,14 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   void _start() {
     _subscription?.cancel();
     _session?.dispose();
+    _stopPreparation();
+    _preparation = TorboxPreparation();
+    _checkedHashes.clear();
+    _sheetAvailability.clear();
+    _prepared.clear();
+    _checking = false;
+    _resolving = null;
+    _resolutionError = null;
     final session = widget.manager.openLinks(
       widget.ref,
       inlineStreams: widget.inlineStreams,
@@ -124,7 +149,9 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                     current,
               ];
       });
+      _queueCacheCheck();
     });
+    _queueCacheCheck();
     session.done.then((_) {
       if (mounted && identical(_session, session)) setState(() => _done = true);
     });
@@ -133,6 +160,7 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   @override
   void dispose() {
     _dismissed = true;
+    _stopPreparation();
     _subscription?.cancel();
     _session?.dispose();
     super.dispose();
@@ -141,19 +169,129 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
   bool get _allowTorrent =>
       Platform.isAndroid && !(sl.isRegistered<AppMode>() && sl<AppMode>().isTv);
 
-  void _choose(StremioLinkChoice choice) {
-    if (_picked || _dismissed) return;
+  void _stopPreparation() {
+    _checkTimer?.cancel();
+    _checkTimer = null;
+    _preparation.cancel();
+  }
+
+  TorboxAvailability? _cacheState(StremioLinkChoice choice) =>
+      _torbox?.isReady == true &&
+          choice.stream.kind == StremioStreamKind.torrent
+      ? _sheetAvailability[normalizeTorboxHash(choice.stream.infoHash)] ??
+            _torbox!.availabilityFor(choice.stream.infoHash)
+      : null;
+
+  Iterable<String> _torrentHashes(StremioLinkGroup group) sync* {
+    for (final choice in group.choices) {
+      if (choice.stream.kind != StremioStreamKind.torrent) continue;
+      final hash = normalizeTorboxHash(choice.stream.infoHash);
+      if (hash != null) yield hash;
+    }
+  }
+
+  bool _hasPendingTorboxCheck(StremioLinkGroup group) {
+    final torbox = _torbox;
+    if (torbox == null || !torbox.isReady) return false;
+    return _torrentHashes(group).any(
+      (hash) =>
+          !_sheetAvailability.containsKey(hash) &&
+          (torbox.availabilityFor(hash) == TorboxAvailability.unknown ||
+              ((_checking || _checkTimer != null) &&
+                  !_checkedHashes.contains(hash))),
+    );
+  }
+
+  void _queueCacheCheck() {
+    final torbox = _torbox;
+    final session = _session;
+    if (torbox == null ||
+        !torbox.isReady ||
+        _dismissed ||
+        _checking ||
+        _checkTimer != null) {
+      return;
+    }
+    Iterable<String> uncheckedHashes() => _groups
+        .expand(_torrentHashes)
+        .where((hash) => !_checkedHashes.contains(hash));
+    // A timer represents real work so the footer can stop loading as soon as
+    // the final batch completes.
+    if (uncheckedHashes().isEmpty) return;
+    _checkTimer = Timer(const Duration(milliseconds: 75), () async {
+      _checkTimer = null;
+      if (!mounted || _dismissed || !identical(session, _session)) return;
+      final pending = uncheckedHashes().toSet();
+      if (pending.isEmpty) {
+        setState(() {});
+        return;
+      }
+      _checkedHashes.addAll(pending);
+      setState(() => _checking = true);
+      final checked = await torbox.checkAvailability(pending);
+      if (!mounted || _dismissed || !identical(session, _session)) return;
+      setState(() {
+        _sheetAvailability.addAll(checked);
+        _checking = false;
+      });
+      final remaining = torbox.prefs.prepareLinksLimit - _prepared.length;
+      if (remaining > 0) {
+        final streams = {
+          for (final group in _groups)
+            for (final choice in _playable(group))
+              if (_cacheState(choice) == TorboxAvailability.cached)
+                if (stremioTorboxStream(choice) case final TorboxStream stream)
+                  if (!_prepared.contains(stream)) stream,
+        }.take(remaining).toList();
+        _prepared.addAll(streams);
+        unawaited(torbox.prepareTopCached(streams, _preparation));
+      }
+      _queueCacheCheck();
+    });
+  }
+
+  Future<void> _choose(StremioLinkChoice choice) async {
+    if (_picked || _dismissed || _resolving != null) return;
     if (_session?.isCurrent(choice) != true) {
       setState(_start);
       return;
     }
-    if (stremioVideoSource(choice, allowTorrent: _allowTorrent) == null) {
+    final torbox = _torbox;
+    final torrent = choice.stream.kind == StremioStreamKind.torrent;
+    String? torboxUrl;
+    if (torbox != null && _cacheState(choice) == TorboxAvailability.cached) {
+      final stream = stremioTorboxStream(choice);
+      if (stream == null) return;
+      final session = _session;
+      setState(() {
+        _resolving = choice;
+        _resolutionError = null;
+      });
+      final result = await torbox.resolveStream(stream);
+      if (!mounted ||
+          _dismissed ||
+          !identical(session, _session) ||
+          ModalRoute.of(context)?.isCurrent != true)
+        return;
+      setState(() {
+        _resolving = null;
+        _resolutionError = result.url == null ? result.state : null;
+        if (result.state == TorboxResolutionState.notCached) {
+          final hash = normalizeTorboxHash(stream.hash);
+          if (hash != null)
+            _sheetAvailability[hash] = TorboxAvailability.uncached;
+        }
+      });
+      torboxUrl = result.url;
+      if (torboxUrl == null || session?.isCurrent(choice) != true) return;
+    } else if (torrent && (!_allowTorrent || torbox?.blocksP2p == true)) {
       return;
     }
     final source = stremioVideoSource(
       choice,
       streamAddonName: widget.manager.byId(choice.installationId)?.name,
-      allowTorrent: _allowTorrent,
+      allowTorrent: _allowTorrent && torbox?.blocksP2p != true,
+      torboxUrl: torboxUrl,
     );
     if (source == null) {
       return;
@@ -166,35 +304,192 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
       );
     }
     _picked = true;
+    _stopPreparation();
     Navigator.of(context).pop(source);
   }
 
   int _tab = 0;
 
-  /// Playable choices of one group, in session order (TV hides torrents).
-  List<StremioLinkChoice> _playable(StremioLinkGroup group) => [
-    for (final choice in group.choices)
-      if (choice.stream.kind == StremioStreamKind.direct ||
-          (_allowTorrent && choice.stream.kind == StremioStreamKind.torrent))
-        choice,
-  ];
+  List<StremioLinkChoice> _playable(StremioLinkGroup group) {
+    final torbox = _torbox;
+    final choices = group.choices.where((choice) {
+      if (choice.stream.kind == StremioStreamKind.direct) return true;
+      if (choice.stream.kind != StremioStreamKind.torrent) return false;
+      return torbox?.allowsTorrent(
+            allowP2p: _allowTorrent,
+            availability: _cacheState(choice) ?? TorboxAvailability.unknown,
+          ) ??
+          _allowTorrent;
+    });
+    if (torbox == null || !torbox.isReady) return choices.toList();
+    return rankTorboxStreams(
+      choices,
+      torbox.prefs.streamFilters,
+      isCached: (choice) => _cacheState(choice) == TorboxAvailability.cached,
+    );
+  }
+
+  TorboxFormattedStream? _formattedChoice(
+    StremioLinkChoice choice,
+    String addonName,
+  ) {
+    final torbox = _torbox;
+    if (torbox == null || _cacheState(choice) != TorboxAvailability.cached) {
+      return null;
+    }
+    return const TorboxStreamFormatter().formatChoice(
+      choice,
+      addonName: addonName,
+      cached: true,
+      nameTemplate: torbox.prefs.streamNameTemplate,
+      descriptionTemplate: torbox.prefs.streamDescriptionTemplate,
+    );
+  }
+
+  Widget? _torboxStatus(StremioLinkChoice choice) {
+    final state = _cacheState(choice);
+    if (state == null) return null;
+    final l10n = context.l10n;
+    final cached = state == TorboxAvailability.cached;
+    const mint = Color(0xFF34D399);
+    const emerald = Color(0xFF10B981);
+    const labelColor = Color(0xFF6EE7B7);
+    final neutral = AppColors.textTertiary;
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        margin: const EdgeInsets.only(top: 6),
+        padding: cached
+            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: cached
+              ? emerald.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.05),
+          border: Border.all(
+            color: cached
+                ? mint.withValues(alpha: 0.35)
+                : Colors.white.withValues(alpha: 0.10),
+          ),
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: cached
+              ? [
+                  BoxShadow(
+                    color: emerald.withValues(alpha: 0.14),
+                    blurRadius: 8,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (cached)
+              SizedBox.square(
+                dimension: 13,
+                child: Center(
+                  child: identical(choice, _resolving)
+                      ? const SizedBox.square(
+                          dimension: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: mint,
+                          ),
+                        )
+                      : const Icon(Icons.bolt_rounded, size: 13, color: mint),
+                ),
+              )
+            else
+              Icon(
+                state == TorboxAvailability.uncached
+                    ? Icons.cloud_off_rounded
+                    : Icons.help_outline_rounded,
+                size: 12,
+                color: neutral,
+              ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: cached
+                  ? Text.rich(
+                      TextSpan(
+                        text: l10n.torboxInstant,
+                        children: [
+                          TextSpan(
+                            text: ' · ',
+                            style: TextStyle(
+                              color: mint.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          TextSpan(
+                            text: l10n.torboxCached,
+                            style: const TextStyle(
+                              color: mint,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                      style: AppText.caption.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: labelColor,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                    )
+                  : Text(
+                      state == TorboxAvailability.uncached
+                          ? l10n.torboxUncached
+                          : l10n.torboxUnknown,
+                      style: AppText.caption.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: neutral,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final error = switch (_resolutionError) {
+      TorboxResolutionState.notCached => l10n.torboxLinkNotCached,
+      TorboxResolutionState.authError => l10n.torboxInvalidKey,
+      TorboxResolutionState.networkError => l10n.torboxConnectionFailed,
+      _ => null,
+    };
     // Groups only ever resolve in place, so the tab index can't dangle —
     // clamp anyway so a removed addon can't point past the end.
     final tab = _tab.clamp(0, _groups.length);
-    final visible = tab == 0
-        ? _groups
-        : [_groups[tab - 1]];
+    final visible = tab == 0 ? _groups : [_groups[tab - 1]];
+    final visibleHasPending = visible.any(_hasPendingTorboxCheck);
+    final torboxCheckingVisible =
+        _checking || _checkTimer != null || visibleHasPending;
+    final showTorboxChecking =
+        _checking || (_checkTimer != null && visibleHasPending);
     // One flat row list for a single virtualized ListView: headers, cards,
     // placeholders and footers are all items, so a 300-link addon still only
     // builds what's on screen.
     final rows = <_SheetRow>[];
-    final playable = [
-      for (final group in visible)
-        for (final choice in _playable(group)) choice,
-    ];
+    final playableByGroup = {
+      for (final group in visible) group: _playable(group),
+    };
+    final playable = playableByGroup.values
+        .expand((choices) => choices)
+        .toList();
     // Best match first.
     if (playable.isNotEmpty && tab == 0) {
       final first = playable.first;
@@ -209,15 +504,18 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
       );
     }
     for (final group in visible) {
-      rows.add(_HeaderRow(group: group, count: _playable(group).length));
-      final choices = _playable(group);
-      if (group.state == StremioLinkGroupState.pending && choices.isEmpty) {
-        rows.add(const _PendingRow());
-      }
-      if ((group.state == StremioLinkGroupState.error ||
-              group.state == StremioLinkGroupState.stale) &&
-          choices.isEmpty) {
-        rows.add(_ErrorRow(group: group));
+      final choices = playableByGroup[group]!;
+      rows.add(_HeaderRow(group: group, count: choices.length));
+      if (choices.isEmpty) {
+        if (group.state == StremioLinkGroupState.pending ||
+            _hasPendingTorboxCheck(group)) {
+          rows.add(const _PendingRow());
+        } else if (group.state == StremioLinkGroupState.error ||
+            group.state == StremioLinkGroupState.stale) {
+          rows.add(_ErrorRow(group: group));
+        } else {
+          rows.add(const _EmptyRow());
+        }
       }
       for (final choice in choices) {
         rows.add(
@@ -228,24 +526,45 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
           ),
         );
       }
-      if (choices.isEmpty &&
-          group.state != StremioLinkGroupState.pending &&
-          group.state != StremioLinkGroupState.error &&
-          group.state != StremioLinkGroupState.stale) {
-        rows.add(const _EmptyRow());
-      }
     }
-    if (_done && playable.isEmpty) {
+    if (_done && !torboxCheckingVisible && playable.isEmpty) {
       // An error row already carries its own retry; the footer button is
       // only for the silent-empty case.
       final hasErrorRow = visible.any(
         (group) =>
             (group.state == StremioLinkGroupState.error ||
                 group.state == StremioLinkGroupState.stale) &&
-            _playable(group).isEmpty,
+            playableByGroup[group]!.isEmpty,
       );
       rows.add(_DoneEmptyRow(showRetry: !hasErrorRow));
     }
+    return PopScope<VideoSource>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          _dismissed = true;
+          _stopPreparation();
+        }
+      },
+      child: _buildContent(
+        context,
+        error,
+        tab,
+        playable,
+        rows,
+        showTorboxChecking: showTorboxChecking,
+      ),
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    String? error,
+    int tab,
+    List<StremioLinkChoice> playable,
+    List<_SheetRow> rows, {
+    required bool showTorboxChecking,
+  }) {
+    final l10n = context.l10n;
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.8,
@@ -264,8 +583,7 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                 ),
               ),
             ],
-            if (widget.bannerUrl != null &&
-                widget.bannerUrl!.isNotEmpty)
+            if (widget.bannerUrl != null && widget.bannerUrl!.isNotEmpty)
               _BannerHeader(
                 bannerUrl: widget.bannerUrl!,
                 bannerHeaders: widget.bannerHeaders,
@@ -273,6 +591,7 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                 subtitle: _countsLine(playable.length, _groups.length),
                 onClose: () {
                   _dismissed = true;
+                  _stopPreparation();
                   Navigator.of(context).pop();
                 },
               )
@@ -307,6 +626,7 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {
                         _dismissed = true;
+                        _stopPreparation();
                         Navigator.of(context).pop();
                       },
                     ),
@@ -337,6 +657,33 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                 ],
               ),
             ),
+            if (showTorboxChecking)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox.square(
+                      dimension: 12,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(l10n.torboxChecking, style: AppText.caption),
+                    ),
+                  ],
+                ),
+              ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(error, style: AppText.caption),
+              ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -350,7 +697,18 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                         child: _BestCard(
                           choice: choice,
                           installationName: installationName,
+                          formatting: _formattedChoice(
+                            choice,
+                            installationName,
+                          ),
                           onTap: () => _choose(choice),
+                          torboxStatus: _torboxStatus(choice),
+                          canCopy:
+                              choice.stream.kind == StremioStreamKind.direct ||
+                              (_allowTorrent &&
+                                  _torbox?.blocksP2p != true &&
+                                  _cacheState(choice) !=
+                                      TorboxAvailability.cached),
                         ),
                       );
                     case _HeaderRow(:final group, :final count):
@@ -402,7 +760,18 @@ class _StremioLinksSheetState extends State<_StremioLinksSheet> {
                         child: _LinkCard(
                           choice: choice,
                           installationName: group.installation.name,
+                          formatting: _formattedChoice(
+                            choice,
+                            group.installation.name,
+                          ),
                           onTap: () => _choose(choice),
+                          torboxStatus: _torboxStatus(choice),
+                          canCopy:
+                              choice.stream.kind == StremioStreamKind.direct ||
+                              (_allowTorrent &&
+                                  _torbox?.blocksP2p != true &&
+                                  _cacheState(choice) !=
+                                      TorboxAvailability.cached),
                         ),
                       );
                     case _EmptyRow():
@@ -579,24 +948,40 @@ class _BestCard extends StatelessWidget {
   const _BestCard({
     required this.choice,
     required this.installationName,
+    required this.formatting,
     required this.onTap,
+    required this.torboxStatus,
+    required this.canCopy,
   });
 
   final StremioLinkChoice choice;
   final String installationName;
+  final TorboxFormattedStream? formatting;
   final VoidCallback onTap;
+  final Widget? torboxStatus;
+  final bool canCopy;
 
   @override
   Widget build(BuildContext context) {
+    final customized =
+        formatting?.title != null || formatting?.description != null;
+    final headline =
+        formatting?.title ??
+        (customized ? _addonHeadline(choice, installationName) : choice.label);
+    final description = customized
+        ? formatting?.description ?? choice.stream.description
+        : null;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        onLongPress: () {
-          final source = stremioVideoSource(choice);
-          if (source != null) copyPlaybackLink(context, source.url);
-        },
+        onLongPress: canCopy
+            ? () {
+                final source = stremioVideoSource(choice);
+                if (source != null) copyPlaybackLink(context, source.url);
+              }
+            : null,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -620,7 +1005,7 @@ class _BestCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      choice.label,
+                      headline,
                       style: AppText.body.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
@@ -632,6 +1017,17 @@ class _BestCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (torboxStatus != null) torboxStatus!,
+                    if (description != null &&
+                        description.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        description,
+                        style: AppText.body.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -827,29 +1223,36 @@ class _LinkCard extends StatelessWidget {
   const _LinkCard({
     required this.choice,
     required this.installationName,
+    required this.formatting,
     required this.onTap,
+    required this.torboxStatus,
+    required this.canCopy,
   });
 
   final StremioLinkChoice choice;
   final String installationName;
+  final TorboxFormattedStream? formatting;
   final VoidCallback onTap;
+  final Widget? torboxStatus;
+  final bool canCopy;
 
   @override
   Widget build(BuildContext context) {
     final stream = choice.stream;
-    final headline = stream.name?.trim().isNotEmpty == true
-        ? stream.name!
-        : installationName;
-    final description = stream.description;
+    final headline =
+        formatting?.title ?? _addonHeadline(choice, installationName);
+    final description = formatting?.description ?? stream.description;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        onLongPress: () {
-          final source = stremioVideoSource(choice);
-          if (source != null) copyPlaybackLink(context, source.url);
-        },
+        onLongPress: canCopy
+            ? () {
+                final source = stremioVideoSource(choice);
+                if (source != null) copyPlaybackLink(context, source.url);
+              }
+            : null,
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -864,6 +1267,7 @@ class _LinkCard extends StatelessWidget {
                 headline,
                 style: AppText.body.copyWith(fontWeight: FontWeight.w700),
               ),
+              if (torboxStatus != null) torboxStatus!,
               if (description != null && description.trim().isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -876,7 +1280,10 @@ class _LinkCard extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(7),
                       color: AppColors.surface,
@@ -894,6 +1301,11 @@ class _LinkCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _addonHeadline(StremioLinkChoice choice, String installationName) {
+  final name = choice.stream.name;
+  return name == null || name.trim().isEmpty ? installationName : name;
 }
 
 String _countsLine(int links, int addons) =>

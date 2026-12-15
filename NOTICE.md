@@ -201,3 +201,9 @@ Connected services logos
   MangaBaka site icon: https://mangabaka.org/images/maomao/96x96.png
   Discord symbol: https://discord.com/branding
   The marks belong to their respective owners and identify integrations.
+
+TorBox Instant architecture reference
+------------------------------------
+The separation of availability checks, file selection, link preparation, and
+playback resolution was modeled on NuvioMobile's debrid feature
+(https://github.com/NuvioMedia/NuvioMobile). The Dart implementation is original.

@@ -3024,9 +3024,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Ouvrir dans le navigateur';
-
-  @override
   String get markAsRead => 'Mark as read';
 
   @override
@@ -3318,6 +3315,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return 'Marked $count episodes as watched';
   }
+
+  @override
+  String get openInBrowser => 'Ouvrir dans le navigateur';
 
   @override
   String get openInBrowserSubtitle =>
@@ -6733,4 +6733,138 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get playerTorrentFailed =>
       'Impossible de lire ce torrent : aucun pair ou délai dépassé. Essaie une autre source.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => 'Connecté · Instantané';
+
+  @override
+  String get torboxAccount => 'Compte';
+
+  @override
+  String get torboxSignIn => 'Se connecter avec TorBox';
+
+  @override
+  String get torboxEnterKey => 'Saisir une clé API';
+
+  @override
+  String get torboxTestConnection => 'Tester la connexion';
+
+  @override
+  String get torboxInstantPlayback => 'Lecture instantanée';
+
+  @override
+  String get torboxEnable => 'Activer TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p => 'Exclure les flux P2P hors cache';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'Masque les torrents sauf si TorBox confirme leur présence dans le cache. Les liens directs restent disponibles.';
+
+  @override
+  String get torboxPrepareLinks => 'Préparer les meilleurs liens';
+
+  @override
+  String get torboxPlanFree => 'Gratuit';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox a refusé la clé API. Vérifiez-la ou reconnectez-vous.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'Impossible de joindre TorBox. Réessayez.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Ouvrez ce lien sur cet appareil ou un autre et saisissez le code ci-dessous.';
+
+  @override
+  String get torboxCopyLink => 'Copier le lien';
+
+  @override
+  String get torboxLinkCopied => 'Lien copié';
+
+  @override
+  String get torboxDeviceWaiting => 'En attente de l’autorisation de TorBox…';
+
+  @override
+  String get torboxDeviceExpired => 'Le code a expiré. Relancez la connexion.';
+
+  @override
+  String get torboxChecking => 'Vérification du cache TorBox…';
+
+  @override
+  String get torboxCached => 'EN CACHE';
+
+  @override
+  String get torboxUncached => 'HORS CACHE';
+
+  @override
+  String get torboxUnknown => 'INCONNU';
+
+  @override
+  String get torboxLinkNotCached =>
+      'Ce flux n’est plus dans le cache de TorBox.';
+
+  @override
+  String get torboxStreamFilters => 'Filtres de flux';
+
+  @override
+  String get torboxMinQuality => 'Qualité minimale';
+
+  @override
+  String get torboxMaxResults => 'Nombre maximal de résultats par extension';
+
+  @override
+  String get torboxUnlimited => 'Illimité';
+
+  @override
+  String get torboxLargestFirst => 'Les plus volumineux d’abord';
+
+  @override
+  String get torboxSmallestFirst => 'Les moins volumineux d’abord';
+
+  @override
+  String get torboxCodec => 'Codec vidéo';
+
+  @override
+  String get torboxFilterExclude => 'Exclure';
+
+  @override
+  String get torboxFilterPrefer => 'Privilégier';
+
+  @override
+  String get torboxFilterOnly => 'Uniquement';
+
+  @override
+  String get torboxFormatting => 'Mise en forme';
+
+  @override
+  String get torboxNameTemplate => 'Modèle de nom';
+
+  @override
+  String get torboxDescriptionTemplate => 'Modèle de description';
+
+  @override
+  String get torboxResetFormatting => 'Réinitialiser la mise en forme';
+
+  @override
+  String get torboxFormattingReset => 'Mise en forme réinitialisée';
+
+  @override
+  String get torboxLivePreview => 'Aperçu en direct';
+
+  @override
+  String get torboxCompactPreset => 'Compact';
+
+  @override
+  String get torboxDetailedPreset => 'Détaillé';
+
+  @override
+  String get torboxDefaultPreview => 'Utilise le texte original de l’extension';
 }

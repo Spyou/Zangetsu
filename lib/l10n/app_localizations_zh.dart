@@ -2911,9 +2911,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => '在浏览器中打开';
-
-  @override
   String get markAsRead => 'Mark as read';
 
   @override
@@ -3202,6 +3199,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return '已观看 $count 集';
   }
+
+  @override
+  String get openInBrowser => '在浏览器中打开';
 
   @override
   String get openInBrowserSubtitle =>
@@ -6532,6 +6532,135 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerTorrentFailed => '无法播放此种子：没有对等节点或已超时。请尝试其他来源。';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => '已连接 · 即时播放';
+
+  @override
+  String get torboxAccount => '账户';
+
+  @override
+  String get torboxSignIn => '使用 TorBox 登录';
+
+  @override
+  String get torboxEnterKey => '输入 API 密钥';
+
+  @override
+  String get torboxTestConnection => '测试连接';
+
+  @override
+  String get torboxInstantPlayback => '即时播放';
+
+  @override
+  String get torboxEnable => '启用 TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p => '排除未缓存的 P2P 流';
+
+  @override
+  String get torboxExcludeP2pDescription => '只有 TorBox 确认已缓存的种子才会显示。直连链接仍可使用。';
+
+  @override
+  String get torboxPrepareLinks => '预先准备靠前的链接';
+
+  @override
+  String get torboxPlanFree => '免费';
+
+  @override
+  String get torboxInvalidKey => 'TorBox 拒绝了 API 密钥。请检查密钥或重新连接。';
+
+  @override
+  String get torboxConnectionFailed => '无法连接到 TorBox。请重试。';
+
+  @override
+  String get torboxDeviceInstructions => '在此设备或另一台设备上打开链接，并输入下方代码。';
+
+  @override
+  String get torboxCopyLink => '复制链接';
+
+  @override
+  String get torboxLinkCopied => '链接已复制';
+
+  @override
+  String get torboxDeviceWaiting => '正在等待 TorBox 授权…';
+
+  @override
+  String get torboxDeviceExpired => '代码已过期。请重新登录。';
+
+  @override
+  String get torboxChecking => '正在检查 TorBox 缓存…';
+
+  @override
+  String get torboxCached => '已缓存';
+
+  @override
+  String get torboxUncached => '未缓存';
+
+  @override
+  String get torboxUnknown => '未知';
+
+  @override
+  String get torboxLinkNotCached => '此视频流已不在 TorBox 缓存中。';
+
+  @override
+  String get torboxStreamFilters => '流筛选';
+
+  @override
+  String get torboxMinQuality => '最低画质';
+
+  @override
+  String get torboxMaxResults => '每个插件的结果上限';
+
+  @override
+  String get torboxUnlimited => '不限';
+
+  @override
+  String get torboxLargestFirst => '大小从大到小';
+
+  @override
+  String get torboxSmallestFirst => '大小从小到大';
+
+  @override
+  String get torboxCodec => '视频编码';
+
+  @override
+  String get torboxFilterExclude => '排除';
+
+  @override
+  String get torboxFilterPrefer => '优先';
+
+  @override
+  String get torboxFilterOnly => '仅限';
+
+  @override
+  String get torboxFormatting => '格式设置';
+
+  @override
+  String get torboxNameTemplate => '名称模板';
+
+  @override
+  String get torboxDescriptionTemplate => '描述模板';
+
+  @override
+  String get torboxResetFormatting => '重置格式';
+
+  @override
+  String get torboxFormattingReset => '格式已重置';
+
+  @override
+  String get torboxLivePreview => '实时预览';
+
+  @override
+  String get torboxCompactPreset => '精简';
+
+  @override
+  String get torboxDetailedPreset => '详细';
+
+  @override
+  String get torboxDefaultPreview => '使用插件的原始文本';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -9074,9 +9203,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => '在瀏覽器開啟';
-
-  @override
   String get copyLink => '複製連結';
 
   @override
@@ -9268,6 +9394,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String markedEpisodesAsWatched(int count) {
     return '已觀看 $count 集';
   }
+
+  @override
+  String get openInBrowser => '在瀏覽器開啟';
 
   @override
   String downloadChaptersQuestion(int count) {
@@ -11810,4 +11939,133 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get playerTorrentFailed => '無法播放此種子：沒有對等節點或已逾時。請嘗試其他來源。';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => '已連線 · 即時播放';
+
+  @override
+  String get torboxAccount => '帳戶';
+
+  @override
+  String get torboxSignIn => '使用 TorBox 登入';
+
+  @override
+  String get torboxEnterKey => '輸入 API 金鑰';
+
+  @override
+  String get torboxTestConnection => '測試連線';
+
+  @override
+  String get torboxInstantPlayback => '即時播放';
+
+  @override
+  String get torboxEnable => '啟用 TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p => '排除未快取的 P2P 串流';
+
+  @override
+  String get torboxExcludeP2pDescription => '只顯示經 TorBox 確認已快取的種子。直接連結仍可使用。';
+
+  @override
+  String get torboxPrepareLinks => '預先準備前幾個連結';
+
+  @override
+  String get torboxPlanFree => '免費';
+
+  @override
+  String get torboxInvalidKey => 'TorBox 拒絕了 API 金鑰。請檢查金鑰或重新連線。';
+
+  @override
+  String get torboxConnectionFailed => '無法連線至 TorBox。請再試一次。';
+
+  @override
+  String get torboxDeviceInstructions => '在此裝置或其他裝置開啟連結，再輸入下方代碼。';
+
+  @override
+  String get torboxCopyLink => '複製連結';
+
+  @override
+  String get torboxLinkCopied => '已複製連結';
+
+  @override
+  String get torboxDeviceWaiting => '正在等待 TorBox 授權…';
+
+  @override
+  String get torboxDeviceExpired => '代碼已過期。請重新登入。';
+
+  @override
+  String get torboxChecking => '正在檢查 TorBox 快取…';
+
+  @override
+  String get torboxCached => '已快取';
+
+  @override
+  String get torboxUncached => '未快取';
+
+  @override
+  String get torboxUnknown => '未知';
+
+  @override
+  String get torboxLinkNotCached => '此串流已不在 TorBox 快取中。';
+
+  @override
+  String get torboxStreamFilters => '串流篩選';
+
+  @override
+  String get torboxMinQuality => '最低畫質';
+
+  @override
+  String get torboxMaxResults => '每個附加元件的結果上限';
+
+  @override
+  String get torboxUnlimited => '不限';
+
+  @override
+  String get torboxLargestFirst => '大小由大至小';
+
+  @override
+  String get torboxSmallestFirst => '大小由小至大';
+
+  @override
+  String get torboxCodec => '視訊編碼';
+
+  @override
+  String get torboxFilterExclude => '排除';
+
+  @override
+  String get torboxFilterPrefer => '優先';
+
+  @override
+  String get torboxFilterOnly => '僅限';
+
+  @override
+  String get torboxFormatting => '格式設定';
+
+  @override
+  String get torboxNameTemplate => '名稱範本';
+
+  @override
+  String get torboxDescriptionTemplate => '描述範本';
+
+  @override
+  String get torboxResetFormatting => '重設格式';
+
+  @override
+  String get torboxFormattingReset => '格式已重設';
+
+  @override
+  String get torboxLivePreview => '即時預覽';
+
+  @override
+  String get torboxCompactPreset => '精簡';
+
+  @override
+  String get torboxDetailedPreset => '詳細';
+
+  @override
+  String get torboxDefaultPreview => '使用附加元件的原始文字';
 }

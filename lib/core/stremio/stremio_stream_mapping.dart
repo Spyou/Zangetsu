@@ -12,6 +12,7 @@ VideoSource? stremioVideoSource(
   List<Subtitle> extraSubtitles = const [],
   String? streamAddonName,
   bool allowTorrent = true,
+  String? torboxUrl,
 }) {
   final stream = choice.stream;
   final seen = <String>{};
@@ -34,15 +35,18 @@ VideoSource? stremioVideoSource(
     '${stream.name ?? ''} ${stream.description ?? ''}',
   );
 
-  if (stream.kind == StremioStreamKind.direct) {
-    final url = stream.url;
+  if (stream.kind == StremioStreamKind.direct ||
+      (stream.kind == StremioStreamKind.torrent && torboxUrl != null)) {
+    final url = torboxUrl ?? stream.url;
     if (url == null) return null;
     return VideoSource(
       url: url,
       quality: quality,
       label: choice.label,
       container: stremioStreamContainer(url),
-      headers: stream.headers.isEmpty ? null : stream.headers,
+      headers: torboxUrl != null || stream.headers.isEmpty
+          ? null
+          : stream.headers,
       bingeGroup: stream.bingeGroup,
       subtitles: subtitles,
     );
