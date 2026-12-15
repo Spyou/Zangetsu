@@ -3009,6 +3009,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (forceInitialResume && initialResume > Duration.zero) {
       resumeAt = initialResume;
     }
+    final initialBefore = initialResume;
     forceInitialResume = false;
     initialResume = Duration.zero;
     // A fresh resume-open (no explicit seekTo) arms the pending-resume target so
@@ -3023,6 +3024,15 @@ class PlayerCubit extends Cubit<PlayerState> {
     // resume until we've actually reached it; otherwise honor seekTo / the mark.
     final base = (seekTo != null && seekTo > Duration.zero) ? seekTo : resumeAt;
     final start = _pendingResume > base ? _pendingResume : base;
+    // Where a video starts has been reported wrong more than once; this is the one line that
+    // says why (mark = what was saved for this episode, card = the Continue Watching fallback).
+    AppLogger.instance.log(
+      '[resume] open ep=${currentEpisode.id} auto=$autoResume '
+      'mark=${mark == null ? 'none' : '${mark.position.inSeconds}s/${mark.duration.inSeconds}s'
+                '${mark.finished ? ' finished' : ''}'} '
+      'card=${initialBefore.inSeconds}s seekTo=${seekTo?.inSeconds} '
+      'pending=${_pendingResume.inSeconds}s -> start=${start.inSeconds}s',
+    );
     // Ensure mpv tuning (incl. the HLS fake-extension relaxation) is applied
     // before opening — otherwise the first file opens without it (black screen
     // on AnimeSalt/AnimixStream-style streams).
