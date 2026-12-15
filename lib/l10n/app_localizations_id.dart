@@ -6337,6 +6337,21 @@ class AppLocalizationsId extends AppLocalizations {
   String get settingsPosterLabels => 'Label poster';
 
   @override
+  String get settingsPosterBadgeStyle => 'Gaya lencana';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Warna poster';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Klasik';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Seperti Lanjutkan Menonton: gunakan warna setiap poster untuk lencana dan area di belakangnya';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Lencana gelap netral';
+
+  @override
   String get settingsPosterAudioLabel => 'Label subtitel dan sulih suara';
 
   @override

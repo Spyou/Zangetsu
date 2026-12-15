@@ -209,13 +209,40 @@ class ContinueCard extends StatefulWidget {
 
   /// Clears the synchronous poster-colour cache; exposed for widget tests.
   @visibleForTesting
-  static void clearPaletteCache() => _ContinueCardState._paletteCache.clear();
+  static void clearPaletteCache() => PosterPaletteCache._colors.clear();
+}
+
+/// Shared by poster cards and Continue Watching, including in-flight work.
+abstract final class PosterPaletteCache {
+  static const int _maxEntries = 200;
+  static final _colors = <String, Color>{};
+  static final _pending = <String, Future<Color?>>{};
+
+  static Color? lookup(String url) {
+    final color = _colors.remove(url);
+    if (color != null) _colors[url] = color;
+    return color;
+  }
+
+  static Future<Color?> load(String url, Map<String, String>? headers) {
+    final cached = lookup(url);
+    if (cached != null) return Future.value(cached);
+    return _pending.putIfAbsent(url, () async {
+      try {
+        final color = await extractAdaptiveColor(url, headers);
+        if (color != null) {
+          if (_colors.length >= _maxEntries) _colors.remove(_colors.keys.first);
+          _colors[url] = color;
+        }
+        return color;
+      } finally {
+        _pending.remove(url);
+      }
+    });
+  }
 }
 
 class _ContinueCardState extends State<ContinueCard> {
-  static const int _maxPaletteCacheEntries = 200;
-  static final Map<String, Color> _paletteCache = <String, Color>{};
-
   bool _pressed = false;
   bool _customArtFailed = false;
   String? _paletteUrl;
@@ -273,7 +300,7 @@ class _ContinueCardState extends State<ContinueCard> {
     final url = _resolvedArtUrl;
     if (url == null || url.isEmpty) return;
     if (widget.paletteLoader == null) {
-      final cached = _paletteCache[url];
+      final cached = PosterPaletteCache.lookup(url);
       if (cached != null) {
         _paletteUrl = url;
         _extractedColor = cached;
@@ -287,7 +314,7 @@ class _ContinueCardState extends State<ContinueCard> {
   void _schedulePaletteExtraction(String url, {required bool usingCustom}) {
     if (widget.paletteLoader != null || _paletteUrl == url) return;
     _paletteUrl = url;
-    final cached = _paletteCache[url];
+    final cached = PosterPaletteCache.lookup(url);
     if (cached != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _resolvedArtUrl != url) return;
@@ -305,19 +332,10 @@ class _ContinueCardState extends State<ContinueCard> {
     });
   }
 
-  Future<void> _loadPalette(
-    String url, {
-    Map<String, String>? headers,
-  }) async {
-    final loader = widget.paletteLoader ?? extractAdaptiveColor;
+  Future<void> _loadPalette(String url, {Map<String, String>? headers}) async {
+    final loader = widget.paletteLoader ?? PosterPaletteCache.load;
     final color = await loader(url, headers);
     if (!mounted || _resolvedArtUrl != url) return;
-    if (widget.paletteLoader == null && color != null) {
-      if (_paletteCache.length >= _maxPaletteCacheEntries) {
-        _paletteCache.remove(_paletteCache.keys.first);
-      }
-      _paletteCache[url] = color;
-    }
     if (color != _extractedColor) {
       setState(() => _extractedColor = color);
     }

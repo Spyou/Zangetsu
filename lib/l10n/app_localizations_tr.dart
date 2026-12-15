@@ -6332,6 +6332,21 @@ class AppLocalizationsTr extends AppLocalizations {
   String get settingsPosterLabels => 'Poster etiketleri';
 
   @override
+  String get settingsPosterBadgeStyle => 'Rozet stili';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Poster renkleri';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Klasik';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'İzlemeye Devam Et bölümündeki gibi rozetleri ve arka planlarını her posterin renkleriyle renklendirir';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Nötr koyu rozetler';
+
+  @override
   String get settingsPosterAudioLabel => 'Altyazı ve dublaj etiketi';
 
   @override

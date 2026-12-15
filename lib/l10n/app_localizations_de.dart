@@ -6361,6 +6361,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsPosterLabels => 'Posterbeschriftungen';
 
   @override
+  String get settingsPosterBadgeStyle => 'Badge-Stil';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Posterfarben';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Klassisch';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Wie bei „Weiterschauen“: Badge-Flächen und Badges aus den Farben des jeweiligen Posters ableiten';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Neutrale dunkle Badges';
+
+  @override
   String get settingsPosterAudioLabel => 'Untertitel- und Synchro-Label';
 
   @override

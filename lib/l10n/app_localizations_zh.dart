@@ -6175,6 +6175,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPosterLabels => '海报标签';
 
   @override
+  String get settingsPosterBadgeStyle => '徽标样式';
+
+  @override
+  String get settingsPosterBadgeTinted => '海报配色';
+
+  @override
+  String get settingsPosterBadgeClassic => '经典';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => '与「继续观看」一致：用每张海报的颜色为徽标及其背景着色';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => '中性深色徽标';
+
+  @override
   String get settingsPosterAudioLabel => '字幕与配音标签';
 
   @override
@@ -11595,6 +11610,21 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsPosterLabels => '海報標籤';
+
+  @override
+  String get settingsPosterBadgeStyle => '徽章樣式';
+
+  @override
+  String get settingsPosterBadgeTinted => '海報配色';
+
+  @override
+  String get settingsPosterBadgeClassic => '經典';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => '與「繼續觀看」一致：以每張海報的色彩為徽章和背景上色';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => '中性深色徽章';
 
   @override
   String get settingsPosterAudioLabel => '字幕與配音標籤';

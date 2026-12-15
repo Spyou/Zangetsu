@@ -6362,6 +6362,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsPosterLabels => 'Libellés des affiches';
 
   @override
+  String get settingsPosterBadgeStyle => 'Style des badges';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Couleurs de l’affiche';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Classique';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Comme dans « Reprendre » : teinte les badges et leur fond aux couleurs de chaque affiche';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Badges sombres et neutres';
+
+  @override
   String get settingsPosterAudioLabel => 'Libellé sous-titres et doublage';
 
   @override

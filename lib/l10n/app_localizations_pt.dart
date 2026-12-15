@@ -6364,6 +6364,21 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsPosterLabels => 'Rótulos do pôster';
 
   @override
+  String get settingsPosterBadgeStyle => 'Estilo dos selos';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Cores do pôster';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Clássico';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Como em “Continuar assistindo”: colore os selos e seu fundo com os tons de cada pôster';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Selos escuros neutros';
+
+  @override
   String get settingsPosterAudioLabel => 'Rótulo de legendas e dublagem';
 
   @override

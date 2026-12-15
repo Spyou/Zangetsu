@@ -6350,6 +6350,21 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsPosterLabels => 'Etichette delle locandine';
 
   @override
+  String get settingsPosterBadgeStyle => 'Stile delle etichette';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Colori della locandina';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Classico';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Come in «Continua a guardare»: colora le etichette e il loro sfondo con i colori di ogni locandina';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Etichette scure neutre';
+
+  @override
   String get settingsPosterAudioLabel => 'Etichetta sottotitoli e doppiaggio';
 
   @override

@@ -11020,6 +11020,36 @@ abstract class AppLocalizations {
   /// **'Poster labels'**
   String get settingsPosterLabels;
 
+  /// No description provided for @settingsPosterBadgeStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge style'**
+  String get settingsPosterBadgeStyle;
+
+  /// No description provided for @settingsPosterBadgeTinted.
+  ///
+  /// In en, this message translates to:
+  /// **'Poster-tinted'**
+  String get settingsPosterBadgeTinted;
+
+  /// No description provided for @settingsPosterBadgeClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get settingsPosterBadgeClassic;
+
+  /// No description provided for @settingsPosterBadgeTintedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Match Continue Watching: tint badge areas and pills from each poster'**
+  String get settingsPosterBadgeTintedDescription;
+
+  /// No description provided for @settingsPosterBadgeClassicDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Neutral dark pills'**
+  String get settingsPosterBadgeClassicDescription;
+
   /// No description provided for @settingsPosterAudioLabel.
   ///
   /// In en, this message translates to:

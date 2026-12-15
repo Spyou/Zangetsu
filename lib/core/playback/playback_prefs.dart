@@ -217,6 +217,8 @@ enum PosterTitlePlacement { adaptive, inside, below }
 
 enum PosterTitleStyle { text, artwork }
 
+enum PosterBadgeStyle { tinted, classic }
+
 /// How the built-in mobile player opens an episode:
 /// [PlayerPresentation.watchPage] is the portrait page (video on top, episode
 /// info below); [PlayerPresentation.fullscreen] is the fullscreen player, in
@@ -929,6 +931,16 @@ class PlaybackPrefs {
   };
 
   static final ValueNotifier<int> posterRevision = ValueNotifier<int>(0);
+
+  PosterBadgeStyle get posterBadgeStyle =>
+      _box.get('posterBadgeStyle') == PosterBadgeStyle.classic.name
+      ? PosterBadgeStyle.classic
+      : PosterBadgeStyle.tinted;
+
+  Future<void> setPosterBadgeStyle(PosterBadgeStyle value) async {
+    await _box.put('posterBadgeStyle', value.name);
+    posterRevision.value++;
+  }
 
   Future<void> setPosterCardLayout(PosterCardLayout value) async {
     await _box.put('posterCardLayout', value.name);

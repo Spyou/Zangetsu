@@ -1,6 +1,7 @@
 import 'settings_page_sections.dart';
 import '../../core/ui/settings_search_target.dart';
 import 'settings_scaffold.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
@@ -307,6 +308,48 @@ class _PosterCardSettingsScreenState extends State<PosterCardSettingsScreen> {
                 searchId: 'settingsTitleArtwork',
               ),
             ],
+          ),
+          SettingsSectionLabel(
+            l.settingsPosterBadgeStyle,
+            searchId: 'settingsPosterBadgeStyle',
+          ),
+          SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<PosterBadgeStyle>(
+                    segments: [
+                      ButtonSegment(
+                        value: PosterBadgeStyle.tinted,
+                        label: Text(l.settingsPosterBadgeTinted),
+                      ),
+                      ButtonSegment(
+                        value: PosterBadgeStyle.classic,
+                        label: Text(l.settingsPosterBadgeClassic),
+                      ),
+                    ],
+                    selected: {prefs.posterBadgeStyle},
+                    onSelectionChanged: (value) =>
+                        _change(prefs.setPosterBadgeStyle(value.first)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Text(
+              prefs.posterBadgeStyle == PosterBadgeStyle.tinted
+                  ? l.settingsPosterBadgeTintedDescription
+                  : l.settingsPosterBadgeClassicDescription,
+              style: AppText.caption.copyWith(
+                color: mobile
+                    ? SettingsPresentation.subtitleColor(context)
+                    : AppColors.textTertiary,
+              ),
+            ),
           ),
           SettingsSectionLabel(mobile ? l.settingsPosterLabels : 'Labels'),
           SettingsCard(

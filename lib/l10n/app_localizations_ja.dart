@@ -6217,6 +6217,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsPosterLabels => 'ポスターのラベル';
 
   @override
+  String get settingsPosterBadgeStyle => 'バッジのスタイル';
+
+  @override
+  String get settingsPosterBadgeTinted => 'ポスターの色調';
+
+  @override
+  String get settingsPosterBadgeClassic => 'クラシック';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => '「続きから見る」と同様に、各ポスターの色でバッジとその背景を彩ります';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => '落ち着いた暗色のバッジ';
+
+  @override
   String get settingsPosterAudioLabel => '字幕・吹替ラベル';
 
   @override

@@ -6311,6 +6311,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPosterLabels => 'Poster labels';
 
   @override
+  String get settingsPosterBadgeStyle => 'Badge style';
+
+  @override
+  String get settingsPosterBadgeTinted => 'Poster-tinted';
+
+  @override
+  String get settingsPosterBadgeClassic => 'Classic';
+
+  @override
+  String get settingsPosterBadgeTintedDescription => 'Match Continue Watching: tint badge areas and pills from each poster';
+
+  @override
+  String get settingsPosterBadgeClassicDescription => 'Neutral dark pills';
+
+  @override
   String get settingsPosterAudioLabel => 'Sub / dub label';
 
   @override
