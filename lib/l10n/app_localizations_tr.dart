@@ -3008,9 +3008,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Tarayıcıda aç';
-
-  @override
   String get markAsRead => 'Okundu işaretle';
 
   @override
@@ -3301,6 +3298,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return '$count bölüm izlendi olarak işaretlendi';
   }
+
+  @override
+  String get openInBrowser => 'Tarayıcıda aç';
 
   @override
   String get openInBrowserSubtitle => 'Bu bölümü kaynağın kendi sitesinde oku';
@@ -6700,4 +6700,138 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get playerTorrentFailed =>
       'Bu torrent oynatılamadı: eş yok veya zaman aşımı. Başka bir kaynak dene.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => 'Bağlı · Anında';
+
+  @override
+  String get torboxAccount => 'Hesap';
+
+  @override
+  String get torboxSignIn => 'TorBox ile oturum aç';
+
+  @override
+  String get torboxEnterKey => 'API anahtarını gir';
+
+  @override
+  String get torboxTestConnection => 'Bağlantıyı test et';
+
+  @override
+  String get torboxInstantPlayback => 'Anında oynatma';
+
+  @override
+  String get torboxEnable => 'TorBox Instant özelliğini etkinleştir';
+
+  @override
+  String get torboxExcludeP2p =>
+      'Önbelleğe alınmamış P2P yayınlarını hariç tut';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'TorBox önbelleğe alındığını doğrulamadıkça torrentleri gizle. Doğrudan bağlantılar kullanılabilir.';
+
+  @override
+  String get torboxPrepareLinks => 'İlk bağlantıları önceden hazırla';
+
+  @override
+  String get torboxPlanFree => 'Ücretsiz';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox API anahtarını reddetti. Anahtarı kontrol edin veya yeniden bağlanın.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'TorBox hizmetine ulaşılamadı. Tekrar deneyin.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Bu bağlantıyı bu cihazda veya başka bir cihazda açıp aşağıdaki kodu girin.';
+
+  @override
+  String get torboxCopyLink => 'Bağlantıyı kopyala';
+
+  @override
+  String get torboxLinkCopied => 'Bağlantı kopyalandı';
+
+  @override
+  String get torboxDeviceWaiting => 'TorBox onayı bekleniyor…';
+
+  @override
+  String get torboxDeviceExpired => 'Kodun süresi doldu. Yeniden oturum açın.';
+
+  @override
+  String get torboxChecking => 'TorBox önbelleği kontrol ediliyor…';
+
+  @override
+  String get torboxCached => 'ÖNBELLEKTE';
+
+  @override
+  String get torboxUncached => 'ÖNBELLEKTE DEĞİL';
+
+  @override
+  String get torboxUnknown => 'BİLİNMİYOR';
+
+  @override
+  String get torboxLinkNotCached => 'Bu yayın artık TorBox önbelleğinde değil.';
+
+  @override
+  String get torboxStreamFilters => 'Yayın filtreleri';
+
+  @override
+  String get torboxMinQuality => 'En düşük kalite';
+
+  @override
+  String get torboxMaxResults => 'Eklenti başına en fazla sonuç';
+
+  @override
+  String get torboxUnlimited => 'Sınırsız';
+
+  @override
+  String get torboxLargestFirst => 'Önce en büyük';
+
+  @override
+  String get torboxSmallestFirst => 'Önce en küçük';
+
+  @override
+  String get torboxCodec => 'Video kodeği';
+
+  @override
+  String get torboxFilterExclude => 'Hariç tut';
+
+  @override
+  String get torboxFilterPrefer => 'Tercih et';
+
+  @override
+  String get torboxFilterOnly => 'Yalnızca';
+
+  @override
+  String get torboxFormatting => 'Biçimlendirme';
+
+  @override
+  String get torboxNameTemplate => 'Ad şablonu';
+
+  @override
+  String get torboxDescriptionTemplate => 'Açıklama şablonu';
+
+  @override
+  String get torboxResetFormatting => 'Biçimlendirmeyi sıfırla';
+
+  @override
+  String get torboxFormattingReset => 'Biçimlendirme sıfırlandı';
+
+  @override
+  String get torboxLivePreview => 'Canlı önizleme';
+
+  @override
+  String get torboxCompactPreset => 'Kısa';
+
+  @override
+  String get torboxDetailedPreset => 'Ayrıntılı';
+
+  @override
+  String get torboxDefaultPreview => 'Eklentinin özgün metnini kullanır';
 }

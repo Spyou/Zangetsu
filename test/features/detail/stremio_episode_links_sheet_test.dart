@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:watch_app/core/debrid/torbox_instant_service.dart';
+import 'package:watch_app/core/debrid/torbox_prefs.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/video_source.dart';
 import 'package:watch_app/core/stremio/stremio_manager.dart';
@@ -37,12 +39,31 @@ class _FakeSecrets implements StremioSecretStore {
   Future<void> write(String key, String value) async => values[key] = value;
 }
 
+class _CachedTorbox extends TorboxInstantService {
+  _CachedTorbox(super.prefs);
+
+  @override
+  bool get isReady => true;
+
+  @override
+  TorboxAvailability availabilityFor(String? hash) => TorboxAvailability.cached;
+
+  @override
+  Future<Map<String, TorboxAvailability>> checkAvailability(
+    Iterable<String?> hashes,
+  ) async => {
+    for (final hash in hashes.whereType<String>())
+      hash: TorboxAvailability.cached,
+  };
+}
+
 class _Server {
   int streamCalls = 0;
   bool failFirst = false;
   int extraLinks = 0;
   int? videoSize;
   String description = 'WEB-DL';
+  bool torrent = false;
   Completer<void>? subtitleGate;
 
   Future<http.Response> handle(http.Request request) async {
@@ -69,7 +90,10 @@ class _Server {
           'name': '4K',
           'description': description,
           'title': 'Legacy fallback',
-          'url': 'https://cdn.example/video.m3u8',
+          if (torrent)
+            'infoHash': '0123456789abcdef0123456789abcdef01234567'
+          else
+            'url': 'https://cdn.example/video.m3u8',
           'behaviorHints': {
             if (videoSize != null) 'videoSize': videoSize,
             'proxyHeaders': {
@@ -163,6 +187,47 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  for (final custom in [true, false]) {
+    testWidgets('cached TorBox rows with custom templates = $custom', (
+      tester,
+    ) async {
+      server.torrent = true;
+      final prefs = await tester.runAsync(() async {
+        final box = await Hive.openBox<dynamic>(TorboxPrefs.boxName);
+        final prefs = TorboxPrefs(box);
+        await prefs.resetFormattingTemplates();
+        await prefs.setPrepareLinksLimit(0);
+        if (custom) {
+          await prefs.setStreamNameTemplate(
+            '{stream.resolution} {service.shortName}',
+          );
+          await prefs.setStreamDescriptionTemplate('Via {addon.name}');
+        }
+        return prefs;
+      });
+      sl.registerSingleton<TorboxInstantService>(_CachedTorbox(prefs!));
+      VideoSource? picked;
+      await openSheet(tester, () => picked, (value) => picked = value);
+      await tester.pumpAndSettle();
+
+      expect(find.text('BEST MATCH'), findsOneWidget);
+      if (custom) {
+        expect(find.text('2160p TB'), findsNWidgets(2));
+        expect(find.text('Via Test Addon'), findsNWidgets(2));
+        expect(find.text('WEB-DL'), findsNothing);
+      } else {
+        expect(find.text('4K'), findsOneWidget);
+        expect(find.text('WEB-DL'), findsOneWidget);
+        expect(find.text('2160p TB'), findsNothing);
+      }
+
+      await tester.tap(find.byKey(const ValueKey('filter-chip:Test Addon')));
+      await tester.pumpAndSettle();
+      expect(find.text(custom ? '2160p TB' : '4K'), findsOneWidget);
+      expect(find.text(custom ? 'Via Test Addon' : 'WEB-DL'), findsOneWidget);
+    });
   }
 
   testWidgets('long press copies a stream without selecting or closing it', (

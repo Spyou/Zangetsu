@@ -5716,12 +5716,6 @@ abstract class AppLocalizations {
   /// **'WebView'**
   String get webView;
 
-  /// No description provided for @openInBrowser.
-  ///
-  /// In en, this message translates to:
-  /// **'Open in browser'**
-  String get openInBrowser;
-
   /// No description provided for @markAsRead.
   ///
   /// In en, this message translates to:
@@ -6201,6 +6195,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Marked {count} episodes as watched'**
   String markedEpisodesAsWatched(int count);
+
+  /// No description provided for @openInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get openInBrowser;
 
   /// No description provided for @openInBrowserSubtitle.
   ///
@@ -11673,6 +11673,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t stream this torrent — no peers or it timed out. Try another source.'**
   String get playerTorrentFailed;
+
+  /// No description provided for @torboxInstant.
+  ///
+  /// In en, this message translates to:
+  /// **'TorBox Instant'**
+  String get torboxInstant;
+
+  /// No description provided for @torboxConnectedInstant.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · Instant'**
+  String get torboxConnectedInstant;
+
+  /// No description provided for @torboxAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get torboxAccount;
+
+  /// No description provided for @torboxSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with TorBox'**
+  String get torboxSignIn;
+
+  /// No description provided for @torboxEnterKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter API key'**
+  String get torboxEnterKey;
+
+  /// No description provided for @torboxTestConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get torboxTestConnection;
+
+  /// No description provided for @torboxInstantPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant playback'**
+  String get torboxInstantPlayback;
+
+  /// No description provided for @torboxEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable TorBox Instant'**
+  String get torboxEnable;
+
+  /// No description provided for @torboxExcludeP2p.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude uncached P2P streams'**
+  String get torboxExcludeP2p;
+
+  /// No description provided for @torboxExcludeP2pDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide torrents unless TorBox confirms they are cached. Direct links remain available.'**
+  String get torboxExcludeP2pDescription;
+
+  /// No description provided for @torboxPrepareLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-prepare top links'**
+  String get torboxPrepareLinks;
+
+  /// No description provided for @torboxPlanFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get torboxPlanFree;
+
+  /// No description provided for @torboxInvalidKey.
+  ///
+  /// In en, this message translates to:
+  /// **'TorBox rejected the API key. Check it or reconnect.'**
+  String get torboxInvalidKey;
+
+  /// No description provided for @torboxConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach TorBox. Try again.'**
+  String get torboxConnectionFailed;
+
+  /// No description provided for @torboxDeviceInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link on this or another device and enter the code shown below.'**
+  String get torboxDeviceInstructions;
+
+  /// No description provided for @torboxCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get torboxCopyLink;
+
+  /// No description provided for @torboxLinkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get torboxLinkCopied;
+
+  /// No description provided for @torboxDeviceWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for TorBox approval…'**
+  String get torboxDeviceWaiting;
+
+  /// No description provided for @torboxDeviceExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The code expired. Start sign-in again.'**
+  String get torboxDeviceExpired;
+
+  /// No description provided for @torboxChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking TorBox cache…'**
+  String get torboxChecking;
+
+  /// No description provided for @torboxCached.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHED'**
+  String get torboxCached;
+
+  /// No description provided for @torboxUncached.
+  ///
+  /// In en, this message translates to:
+  /// **'UNCACHED'**
+  String get torboxUncached;
+
+  /// No description provided for @torboxUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'UNKNOWN'**
+  String get torboxUnknown;
+
+  /// No description provided for @torboxLinkNotCached.
+  ///
+  /// In en, this message translates to:
+  /// **'This stream is no longer cached on TorBox.'**
+  String get torboxLinkNotCached;
+
+  /// No description provided for @torboxStreamFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream filters'**
+  String get torboxStreamFilters;
+
+  /// No description provided for @torboxMinQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum quality'**
+  String get torboxMinQuality;
+
+  /// No description provided for @torboxMaxResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum results per addon'**
+  String get torboxMaxResults;
+
+  /// No description provided for @torboxUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get torboxUnlimited;
+
+  /// No description provided for @torboxLargestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest first'**
+  String get torboxLargestFirst;
+
+  /// No description provided for @torboxSmallestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Smallest first'**
+  String get torboxSmallestFirst;
+
+  /// No description provided for @torboxCodec.
+  ///
+  /// In en, this message translates to:
+  /// **'Video codec'**
+  String get torboxCodec;
+
+  /// No description provided for @torboxFilterExclude.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude'**
+  String get torboxFilterExclude;
+
+  /// No description provided for @torboxFilterPrefer.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer'**
+  String get torboxFilterPrefer;
+
+  /// No description provided for @torboxFilterOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only'**
+  String get torboxFilterOnly;
+
+  /// No description provided for @torboxFormatting.
+  ///
+  /// In en, this message translates to:
+  /// **'Formatting'**
+  String get torboxFormatting;
+
+  /// No description provided for @torboxNameTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Name template'**
+  String get torboxNameTemplate;
+
+  /// No description provided for @torboxDescriptionTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Description template'**
+  String get torboxDescriptionTemplate;
+
+  /// No description provided for @torboxResetFormatting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset formatting'**
+  String get torboxResetFormatting;
+
+  /// No description provided for @torboxFormattingReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Formatting reset'**
+  String get torboxFormattingReset;
+
+  /// No description provided for @torboxLivePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Live preview'**
+  String get torboxLivePreview;
+
+  /// No description provided for @torboxCompactPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get torboxCompactPreset;
+
+  /// No description provided for @torboxDetailedPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get torboxDetailedPreset;
+
+  /// No description provided for @torboxDefaultPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the original addon text'**
+  String get torboxDefaultPreview;
 }
 
 class _AppLocalizationsDelegate

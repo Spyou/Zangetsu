@@ -2,10 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:watch_app/core/debrid/torbox_api_client.dart';
+import 'package:watch_app/core/debrid/torbox_instant_service.dart';
+import 'package:watch_app/core/debrid/torbox_prefs.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/models/home_section.dart';
 import 'package:watch_app/core/models/media_item.dart';
@@ -278,6 +283,7 @@ class _BrokenMetadataManager extends StremioManager {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tempDir;
   late _FakeSecrets secrets;
 
@@ -518,6 +524,84 @@ void main() {
       expect(manager.enabled, isNotEmpty);
     },
   );
+
+  test('TorBox resolves cached Stremio torrents to HTTPS and guards unknown results', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final prefs = TorboxPrefs(await Hive.openBox<dynamic>(TorboxPrefs.boxName));
+    final dio = Dio();
+    const hash = '0123456789abcdef0123456789abcdef01234567';
+    var cacheAvailable = true;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          final operation = options.uri.pathSegments.last;
+          final failed = operation == 'checkcached' && !cacheAvailable;
+          final data = switch (operation) {
+            'me' => {'plan': 1},
+            'checkcached' => {
+              hash: {'name': 'Episode'},
+            },
+            'createtorrent' => {'torrent_id': 7},
+            'mylist' => {
+              'files': [
+                {'id': 9, 'name': 'Show.S01E02.mkv', 'size': 100},
+              ],
+            },
+            'requestdl' => 'https://torbox.example/episode.mkv',
+            _ => throw StateError('Unexpected operation: $operation'),
+          };
+          handler.resolve(
+            Response<dynamic>(
+              requestOptions: options,
+              statusCode: failed ? 503 : 200,
+              data: {'success': !failed, 'data': data},
+            ),
+          );
+        },
+      ),
+    );
+    addTearDown(dio.close);
+    var now = DateTime(2026);
+    final torbox = TorboxInstantService(
+      prefs,
+      api: TorboxApiClient(dio: dio),
+      now: () => now,
+    );
+    final (manager, _, installed) = await setup();
+    final provider = StremioProvider(manager, torbox: () => torbox);
+    final episode = StremioRef(
+      installationId: installed.id,
+      type: 'series',
+      itemId: 'tt0944947',
+      videoId: 'tt0944947:1:2',
+    ).encode();
+
+    expect(await torbox.connect('testing-key'), isTrue);
+    // TV and ExoPlayer can use the resolved source even with P2P disabled.
+    final cached = await provider.getVideoSources(episode);
+    expect(cached.map((source) => source.url), [
+      'https://torbox.example/episode.mkv',
+      'https://cdn.example/v.m3u8',
+    ]);
+    expect(cached.first.torrentFileIndex, isNull);
+
+    await provider.prefetchVideoSources(episode);
+    await prefs.setMinQuality('2160p');
+    final filtered = await provider.getVideoSources(episode, fast: true);
+    expect(filtered.map((source) => source.url), ['https://cdn.example/v.m3u8']);
+    await prefs.setMinQuality('any');
+
+    cacheAvailable = false;
+    now = now.add(TorboxInstantService.availabilityTtl);
+    await provider.prefetchVideoSources(episode, allowTorrent: true);
+    await prefs.setExcludeUncachedP2p(true);
+    final guarded = await provider.getVideoSources(
+      episode,
+      fast: true,
+      allowTorrent: true,
+    );
+    expect(guarded.map((source) => source.url), ['https://cdn.example/v.m3u8']);
+  });
 
   test(
     'Home skips disabled addons and addons whose Home rows are all hidden',

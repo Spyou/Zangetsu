@@ -2,7 +2,10 @@ part of 'settings_screen.dart';
 
 const _mobileSections = <SettingsPageId, List<(String, List<String>)>>{
   SettingsPageId.sources: [
-    ('sources', ['providers', 'sourcePriority', 'sourceHealth']),
+    (
+      'sources',
+      ['providers', 'torboxInstant', 'sourcePriority', 'sourceHealth'],
+    ),
     ('settingsNetwork', ['streamingRegion']),
     ('sourceUpdates', ['sourceUpdates', 'autoUpdateExtensions']),
   ],

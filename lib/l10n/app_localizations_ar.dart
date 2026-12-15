@@ -3006,9 +3006,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'فتح في المتصفّح';
-
-  @override
   String get markAsRead => 'وضع علامة مقروء';
 
   @override
@@ -3309,6 +3306,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return 'وُضعت علامة «تمت المشاهدة» على $count حلقة';
   }
+
+  @override
+  String get openInBrowser => 'فتح في المتصفّح';
 
   @override
   String get openInBrowserSubtitle => 'اقرأ هذا الفصل على موقع المصدر نفسه';
@@ -6765,4 +6765,138 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get playerTorrentFailed =>
       'تعذّر تشغيل هذا التورنت: لا يوجد أقران أو انتهت المهلة. جرّب مصدرًا آخر.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => 'متصل · فوري';
+
+  @override
+  String get torboxAccount => 'الحساب';
+
+  @override
+  String get torboxSignIn => 'تسجيل الدخول باستخدام TorBox';
+
+  @override
+  String get torboxEnterKey => 'إدخال مفتاح API';
+
+  @override
+  String get torboxTestConnection => 'اختبار الاتصال';
+
+  @override
+  String get torboxInstantPlayback => 'التشغيل الفوري';
+
+  @override
+  String get torboxEnable => 'تفعيل TorBox Instant';
+
+  @override
+  String get torboxExcludeP2p => 'استبعاد تدفقات P2P غير المخزّنة مؤقتًا';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'إخفاء ملفات التورنت ما لم يؤكد TorBox أنها مخزّنة مؤقتًا. تظل الروابط المباشرة متاحة.';
+
+  @override
+  String get torboxPrepareLinks => 'تجهيز أفضل الروابط مسبقًا';
+
+  @override
+  String get torboxPlanFree => 'مجاني';
+
+  @override
+  String get torboxInvalidKey =>
+      'رفض TorBox مفتاح API. تحقّق منه أو أعد الاتصال.';
+
+  @override
+  String get torboxConnectionFailed => 'تعذّر الاتصال بـ TorBox. حاول مجددًا.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'افتح هذا الرابط على هذا الجهاز أو جهاز آخر وأدخل الرمز أدناه.';
+
+  @override
+  String get torboxCopyLink => 'نسخ الرابط';
+
+  @override
+  String get torboxLinkCopied => 'تم نسخ الرابط';
+
+  @override
+  String get torboxDeviceWaiting => 'في انتظار موافقة TorBox…';
+
+  @override
+  String get torboxDeviceExpired =>
+      'انتهت صلاحية الرمز. ابدأ تسجيل الدخول مجددًا.';
+
+  @override
+  String get torboxChecking => 'جارٍ التحقق من ذاكرة TorBox المؤقتة…';
+
+  @override
+  String get torboxCached => 'مخزّن مؤقتًا';
+
+  @override
+  String get torboxUncached => 'غير مخزّن مؤقتًا';
+
+  @override
+  String get torboxUnknown => 'غير معروف';
+
+  @override
+  String get torboxLinkNotCached =>
+      'لم يعد هذا التدفق مخزّنًا مؤقتًا في TorBox.';
+
+  @override
+  String get torboxStreamFilters => 'تصفية التدفقات';
+
+  @override
+  String get torboxMinQuality => 'الحد الأدنى للجودة';
+
+  @override
+  String get torboxMaxResults => 'أقصى عدد للنتائج لكل إضافة';
+
+  @override
+  String get torboxUnlimited => 'بلا حد';
+
+  @override
+  String get torboxLargestFirst => 'الأكبر أولًا';
+
+  @override
+  String get torboxSmallestFirst => 'الأصغر أولًا';
+
+  @override
+  String get torboxCodec => 'ترميز الفيديو';
+
+  @override
+  String get torboxFilterExclude => 'استبعاد';
+
+  @override
+  String get torboxFilterPrefer => 'تفضيل';
+
+  @override
+  String get torboxFilterOnly => 'فقط';
+
+  @override
+  String get torboxFormatting => 'التنسيق';
+
+  @override
+  String get torboxNameTemplate => 'قالب الاسم';
+
+  @override
+  String get torboxDescriptionTemplate => 'قالب الوصف';
+
+  @override
+  String get torboxResetFormatting => 'إعادة ضبط التنسيق';
+
+  @override
+  String get torboxFormattingReset => 'أُعيد ضبط التنسيق';
+
+  @override
+  String get torboxLivePreview => 'معاينة مباشرة';
+
+  @override
+  String get torboxCompactPreset => 'مختصر';
+
+  @override
+  String get torboxDetailedPreset => 'مفصّل';
+
+  @override
+  String get torboxDefaultPreview => 'يُستخدم نص الإضافة الأصلي';
 }

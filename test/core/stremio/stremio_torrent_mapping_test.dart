@@ -55,6 +55,37 @@ void main() {
     expect(stremioVideoSource(choice)!.torrentFileIndex, 3);
   });
 
+  test('TorBox HTTPS source preserves metadata with P2P unavailable', () {
+    final source = stremioVideoSource(
+      _choice(
+        const StremioStream(
+          kind: StremioStreamKind.torrent,
+          infoHash: _hash,
+          fileIndex: 3,
+          name: '1080p',
+          bingeGroup: 'release',
+          subtitles: [
+            StremioSubtitle(
+              id: 'en',
+              url: 'https://cdn.example/en.vtt',
+              lang: 'eng',
+            ),
+          ],
+        ),
+      ),
+      torboxUrl: 'https://cdn.example/video.mkv',
+      allowTorrent: false,
+      streamAddonName: 'Test Addon',
+    )!;
+    expect(source.url, 'https://cdn.example/video.mkv');
+    expect(source.container, SourceContainer.mp4);
+    expect(source.torrentFileIndex, isNull);
+    expect(source.quality, '1080p');
+    expect(source.label, 'Torrent');
+    expect(source.bingeGroup, 'release');
+    expect(source.subtitles.single.providerName, 'Test Addon');
+  });
+
   test('invalid hashes never become playable sources', () {
     expect(
       stremioVideoSource(

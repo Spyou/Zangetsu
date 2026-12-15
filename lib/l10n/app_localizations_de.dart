@@ -3013,9 +3013,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get webView => 'WebView';
 
   @override
-  String get openInBrowser => 'Im Browser öffnen';
-
-  @override
   String get markAsRead => 'Mark as read';
 
   @override
@@ -3310,6 +3307,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String markedEpisodesAsWatched(int count) {
     return ' $count Folgen als gesehen markiert';
   }
+
+  @override
+  String get openInBrowser => 'Im Browser öffnen';
 
   @override
   String get openInBrowserSubtitle =>
@@ -6732,4 +6732,140 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get playerTorrentFailed =>
       'Dieser Torrent konnte nicht gestreamt werden – keine Peers oder Zeitüberschreitung. Versuche eine andere Quelle.';
+
+  @override
+  String get torboxInstant => 'TorBox Instant';
+
+  @override
+  String get torboxConnectedInstant => 'Verbunden · Sofort';
+
+  @override
+  String get torboxAccount => 'Konto';
+
+  @override
+  String get torboxSignIn => 'Mit TorBox anmelden';
+
+  @override
+  String get torboxEnterKey => 'API-Schlüssel eingeben';
+
+  @override
+  String get torboxTestConnection => 'Verbindung testen';
+
+  @override
+  String get torboxInstantPlayback => 'Sofortwiedergabe';
+
+  @override
+  String get torboxEnable => 'TorBox Instant aktivieren';
+
+  @override
+  String get torboxExcludeP2p =>
+      'Nicht zwischengespeicherte P2P-Streams ausschließen';
+
+  @override
+  String get torboxExcludeP2pDescription =>
+      'Torrents nur anzeigen, wenn TorBox sie als zwischengespeichert bestätigt. Direktlinks bleiben verfügbar.';
+
+  @override
+  String get torboxPrepareLinks => 'Beste Links vorbereiten';
+
+  @override
+  String get torboxPlanFree => 'Kostenlos';
+
+  @override
+  String get torboxInvalidKey =>
+      'TorBox hat den API-Schlüssel abgelehnt. Prüfe ihn oder stelle die Verbindung erneut her.';
+
+  @override
+  String get torboxConnectionFailed =>
+      'TorBox ist nicht erreichbar. Versuche es erneut.';
+
+  @override
+  String get torboxDeviceInstructions =>
+      'Öffne den Link auf diesem oder einem anderen Gerät und gib den unten angezeigten Code ein.';
+
+  @override
+  String get torboxCopyLink => 'Link kopieren';
+
+  @override
+  String get torboxLinkCopied => 'Link kopiert';
+
+  @override
+  String get torboxDeviceWaiting => 'Warte auf Freigabe durch TorBox…';
+
+  @override
+  String get torboxDeviceExpired =>
+      'Der Code ist abgelaufen. Starte die Anmeldung erneut.';
+
+  @override
+  String get torboxChecking => 'Prüfe TorBox-Cache…';
+
+  @override
+  String get torboxCached => 'IM CACHE';
+
+  @override
+  String get torboxUncached => 'NICHT IM CACHE';
+
+  @override
+  String get torboxUnknown => 'UNBEKANNT';
+
+  @override
+  String get torboxLinkNotCached =>
+      'Dieser Stream ist nicht mehr im TorBox-Cache.';
+
+  @override
+  String get torboxStreamFilters => 'Streamfilter';
+
+  @override
+  String get torboxMinQuality => 'Mindestqualität';
+
+  @override
+  String get torboxMaxResults => 'Maximale Ergebnisse pro Add-on';
+
+  @override
+  String get torboxUnlimited => 'Unbegrenzt';
+
+  @override
+  String get torboxLargestFirst => 'Größte zuerst';
+
+  @override
+  String get torboxSmallestFirst => 'Kleinste zuerst';
+
+  @override
+  String get torboxCodec => 'Videocodec';
+
+  @override
+  String get torboxFilterExclude => 'Ausschließen';
+
+  @override
+  String get torboxFilterPrefer => 'Bevorzugen';
+
+  @override
+  String get torboxFilterOnly => 'Nur';
+
+  @override
+  String get torboxFormatting => 'Formatierung';
+
+  @override
+  String get torboxNameTemplate => 'Namensvorlage';
+
+  @override
+  String get torboxDescriptionTemplate => 'Beschreibungsvorlage';
+
+  @override
+  String get torboxResetFormatting => 'Formatierung zurücksetzen';
+
+  @override
+  String get torboxFormattingReset => 'Formatierung zurückgesetzt';
+
+  @override
+  String get torboxLivePreview => 'Live-Vorschau';
+
+  @override
+  String get torboxCompactPreset => 'Kompakt';
+
+  @override
+  String get torboxDetailedPreset => 'Detailliert';
+
+  @override
+  String get torboxDefaultPreview => 'Verwendet den Originaltext des Add-ons';
 }

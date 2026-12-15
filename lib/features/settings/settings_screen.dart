@@ -1,3 +1,4 @@
+import '../../core/debrid/torbox_instant_service.dart';
 import '../../core/ui/performance_prefs.dart';
 import 'buffer_cache_screen.dart';
 import 'dart:async';
@@ -109,6 +110,8 @@ import 'settings_route.dart';
 import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';
 import '../../core/tv/tv_focusable.dart';
+
+import 'torbox_settings_screen.dart';
 
 part 'settings_mobile.dart';
 part 'settings_playback.dart';
@@ -949,6 +952,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTapContext: (rowContext) async {
         await _push(
           const SourcesScreen(),
+          originRect: _originFor(rowContext),
+          sourceContext: rowContext,
+        );
+        _refreshSettings();
+      },
+    ),
+    _SettingsEntry(
+      id: LeafParent.torboxInstant,
+      mobileId: 'torboxInstant',
+      section: SettingsSection.sources,
+      icon: Icons.bolt_rounded,
+      title: l10n.torboxInstant,
+      subtitle: switch (sl.isRegistered<TorboxInstantService>()
+          ? sl<TorboxInstantService>()
+          : null) {
+        TorboxInstantService(isReady: true) => l10n.torboxConnectedInstant,
+        TorboxInstantService(isConnected: true) => l10n.connected,
+        _ => l10n.notConnected,
+      },
+      keywords: 'torbox debrid instant cached p2p api key',
+      onTapContext: (rowContext) async {
+        await _push(
+          const TorboxSettingsScreen(),
           originRect: _originFor(rowContext),
           sourceContext: rowContext,
         );
