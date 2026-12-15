@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hive/hive.dart';
 import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/features/settings/seekbar_style_picker.dart';
@@ -176,6 +179,18 @@ class _FakePlaybackPrefs extends PlaybackPrefs {
 void main() {
   late _FakePlaybackPrefs prefs;
 
+  // The settings screen reads many prefs the fake does not override, so give
+  // them an empty real box (reads are sync, no disk I/O inside FakeAsync).
+  setUpAll(() async {
+    final dir = Directory.systemTemp.createTempSync('seekbar_style_test');
+    Hive.init(dir.path);
+    await Hive.openBox(PlaybackPrefs.boxName);
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
+  });
+
   setUp(() async {
     prefs = _FakePlaybackPrefs();
     GetIt.instance
@@ -187,58 +202,59 @@ void main() {
     await GetIt.instance.reset();
   });
 
-  testWidgets('SeekbarStylePicker displays Wavy and Normal cards and switches', (
-    tester,
-  ) async {
-    var current = PlaybackPrefs.seekbarStyleWavy;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) => SeekbarStylePicker(
-              title: 'Seekbar style',
-              currentStyle: current,
-              wavyLabel: 'Wavy',
-              normalLabel: 'Normal',
-              onChanged: (next) => setState(() => current = next),
+  testWidgets(
+    'SeekbarStylePicker displays Wavy and Normal cards and switches',
+    (tester) async {
+      var current = PlaybackPrefs.seekbarStyleWavy;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => SeekbarStylePicker(
+                title: 'Seekbar style',
+                currentStyle: current,
+                wavyLabel: 'Wavy',
+                normalLabel: 'Normal',
+                onChanged: (next) => setState(() => current = next),
+              ),
             ),
           ),
         ),
-      ),
-    );
-
-    final handle = tester.ensureSemantics();
-
-    expect(find.text('Seekbar style'), findsOneWidget);
-    expect(find.text('Wavy'), findsOneWidget);
-    expect(find.text('Normal'), findsOneWidget);
-    expect(find.bySemanticsLabel('Wavy'), findsOneWidget);
-    expect(find.bySemanticsLabel('Normal'), findsOneWidget);
-    expect(find.byType(CustomPaint), findsAtLeastNWidgets(2));
-
-    bool isCardSelected(String keyValue) {
-      final semantics = tester.widget<Semantics>(
-        find
-            .ancestor(
-              of: find.byKey(ValueKey(keyValue)),
-              matching: find.byType(Semantics),
-            )
-            .first,
       );
-      return semantics.properties.selected == true;
-    }
 
-    expect(isCardSelected('seekbar-style-wavy'), isTrue);
-    expect(isCardSelected('seekbar-style-normal'), isFalse);
+      final handle = tester.ensureSemantics();
 
-    await tester.tap(find.byKey(const ValueKey('seekbar-style-normal')));
-    await tester.pumpAndSettle();
-    expect(current, PlaybackPrefs.seekbarStyleNormal);
+      expect(find.text('Seekbar style'), findsOneWidget);
+      expect(find.text('Wavy'), findsOneWidget);
+      expect(find.text('Normal'), findsOneWidget);
+      expect(find.bySemanticsLabel('Wavy'), findsOneWidget);
+      expect(find.bySemanticsLabel('Normal'), findsOneWidget);
+      expect(find.byType(CustomPaint), findsAtLeastNWidgets(2));
 
-    expect(isCardSelected('seekbar-style-wavy'), isFalse);
-    expect(isCardSelected('seekbar-style-normal'), isTrue);
-    handle.dispose();
-  });
+      bool isCardSelected(String keyValue) {
+        final semantics = tester.widget<Semantics>(
+          find
+              .ancestor(
+                of: find.byKey(ValueKey(keyValue)),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        );
+        return semantics.properties.selected == true;
+      }
+
+      expect(isCardSelected('seekbar-style-wavy'), isTrue);
+      expect(isCardSelected('seekbar-style-normal'), isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('seekbar-style-normal')));
+      await tester.pumpAndSettle();
+      expect(current, PlaybackPrefs.seekbarStyleNormal);
+
+      expect(isCardSelected('seekbar-style-wavy'), isFalse);
+      expect(isCardSelected('seekbar-style-normal'), isTrue);
+      handle.dispose();
+    },
+  );
 
   testWidgets('PlaybackSettingsScreen persists seekbar style selection', (
     tester,

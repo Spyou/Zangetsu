@@ -248,7 +248,12 @@ class FloatingGlassCircleButton extends StatelessWidget {
         if (tooltip != null && tooltip!.isNotEmpty) {
           flat = Tooltip(message: tooltip!, child: flat);
         }
-        return Semantics(button: true, label: tooltip, child: flat);
+        return Semantics(
+          key: buttonKey,
+          button: true,
+          label: tooltip,
+          child: flat,
+        );
       }
       // GlassButton gives the dock's jelly press + drag stretch.
       Widget button = GlassButton.custom(

@@ -77,6 +77,7 @@ void main() {
         LeafParent.privacy,
         LeafParent.storage,
         LeafParent.downloads,
+        LeafParent.torboxInstant,
       };
       for (final l in settingsLeaves) {
         expect(known, contains(l.parentId));
@@ -97,8 +98,9 @@ void main() {
     });
 
     test('finds Player Appearance and its controls under Playback', () {
-      final playbackLeaves = settingsLeaves
-          .where((leaf) => leaf.parentId == LeafParent.playback);
+      final playbackLeaves = settingsLeaves.where(
+        (leaf) => leaf.parentId == LeafParent.playback,
+      );
       for (final title in [
         en.sectionPlayerAppearance,
         en.playerUiStyle,
