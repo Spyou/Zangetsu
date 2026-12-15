@@ -149,6 +149,18 @@ void main() {
         expect(url, isNull);
       });
 
+      test('manga tracker ids are not read as anime ids', () {
+        for (final raw in [
+          'tracker:anilist:manga:123',
+          'tracker:mal:manga:456',
+        ]) {
+          final ids = CustomPosterUrlResolver.extractIds(raw);
+          expect(ids.id, '');
+          expect(ids.anilistId, isNull);
+          expect(ids.malId, isNull);
+        }
+      });
+
       test('non-tracker ids remain unchanged', () {
         for (final raw in [
           'tt0137523',

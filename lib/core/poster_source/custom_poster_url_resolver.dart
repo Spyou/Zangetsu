@@ -103,7 +103,9 @@ class CustomPosterUrlResolver {
       // id any poster service understands, so it yields nothing here and
       // the canonical id (if any) comes from the explicit ids below.
       final parts = id.split(':');
-      if (parts.length >= 3 && RegExp(r'^\d+$').hasMatch(parts.last)) {
+      // Exactly three parts: manga ids (`tracker:anilist:manga:123`) number
+      // separately from anime, so they must not be read as anime ids.
+      if (parts.length == 3 && RegExp(r'^\d+$').hasMatch(parts.last)) {
         if (parts[1] == 'anilist') {
           anilistId = parts.last;
         } else if (parts[1] == 'mal') {
