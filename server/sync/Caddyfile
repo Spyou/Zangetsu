@@ -20,6 +20,14 @@ sync.zangetsu.online {
 	handle @syncRoutes {
 		reverse_proxy 127.0.0.1:3000
 	}
+	@commentsRpc path /rpc/comments_*
+	handle @commentsRpc {
+		reverse_proxy 127.0.0.1:3000
+	}
+	@commentsVerify path /comments-verify/*
+	handle @commentsVerify {
+		reverse_proxy 127.0.0.1:3112
+	}
 	handle {
 		respond "Not found" 404
 	}

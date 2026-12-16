@@ -15,7 +15,8 @@ def q(text):
 
 
 class Base(unittest.TestCase):
-    """Helpers shared with test_comments_moderation_sql.py."""
+    """Helpers shared with the other comments test files."""
+    names = {}
     def psql(self, sql, prefix=''):
         return subprocess.run(['psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', DB, '-c', prefix + sql],
                               capture_output=True, text=True)
@@ -36,20 +37,29 @@ class Base(unittest.TestCase):
         # only the error line (+ detail): the CONTEXT lines quote the failing statement
         return r.stderr.split('CONTEXT:')[0]
 
-    def user(self, name='Ren', old=True, verified=True, rules=True, kids=False, role='user', email=None):
+    def user(self, name='ren', old=True, verified=True, rules=True, kids=False, role='user', username=True, identity=None):
+        """A signed-in test account, set up in one database call. Returns its user key; its username is in self.names[key].
+        (The real start_link / set_username paths are tested in test_comments_identity_sql.py.)"""
         key = 'u-' + uuid.uuid4().hex[:10]
-        age = "now() - interval '30 days'" if old else 'now()'
-        self.admin("insert into sync_api.viewer_profiles (user_key, profile_id, name, is_kids, created_at) values (%s, 'default', %s, %s, %s)"
-                   % (q(key), q(name), 'true' if kids else 'false', age))
-        self.admin("select comments_private.touch_account(%s)" % q(key))
+        k = q(key)
+        provider, pid = identity or ('telegram', 'tg' + uuid.uuid4().hex[:12])
+        code = uuid.uuid4().hex
+        sql = ["insert into sync_api.viewer_profiles (user_key, profile_id, name, is_kids, created_at) values (%s, 'default', 'Profile', %s, %s)"
+               % (k, 'true' if kids else 'false', "now() - interval '30 days'" if old else 'now()'),
+               "select comments_private.touch_account(%s)" % k]
         if old:
-            self.admin("update comments_private.account_roles set created_at = now() - interval '30 days' where user_key = %s" % q(key))
+            sql.append("update comments_private.account_roles set created_at = now() - interval '30 days' where user_key = %s" % k)
         if verified:
-            self.admin("select comments_private.mark_email_verified(%s, %s)" % (q(key), q(email or key + '@test.dev')))
+            sql.append("insert into comments_private.link_codes (code_hash, user_key, provider) values (encode(sha256(convert_to(%s, 'UTF8')), 'hex'), %s, %s)" % (q(code), k, q(provider)))
+            sql.append("select comments_private.link_identity(%s, %s, %s)" % (q(code), q(provider), q(pid)))
+            if username:
+                self.names[key] = (name + '_' + uuid.uuid4().hex[:8])[:20]
+                sql.append("insert into comments_private.usernames (user_key, username) values (%s, %s)" % (k, q(self.names[key])))
         if rules:
-            self.call(key, 'select sync_api.comments_accept_rules()')
+            sql.append("update comments_private.account_roles set rules_accepted_at = now() where user_key = %s" % k)
         if role != 'user':
-            self.admin("update comments_private.account_roles set role = %s where user_key = %s" % (q(role), q(key)))
+            sql.append("update comments_private.account_roles set role = %s where user_key = %s" % (q(role), k))
+        self.admin('; '.join(sql))
         return key
 
     def subject(self):
@@ -76,19 +86,17 @@ class CommentsSqlTest(Base):
         self.assertIn('NOT_SIGNED_IN', self.call('', "select sync_api.comments_me()", ok=False))
 
     # ---- who may write ----
-    def test_unverified_email_cannot_post(self):
+    def test_unverified_account_cannot_post(self):
         u = self.user(verified=False)
-        self.assertIn('EMAIL_NOT_VERIFIED', self.post(u, self.subject(), ok=False))
+        self.assertIn('NOT_VERIFIED', self.post(u, self.subject(), ok=False))
 
     def test_rules_must_be_accepted_first(self):
         u = self.user(rules=False)
         self.assertIn('RULES_NOT_ACCEPTED', self.post(u, self.subject(), ok=False))
 
-    def test_kids_profile_and_official_names_are_refused(self):
+    def test_kids_profile_and_missing_username_are_refused(self):
         self.assertIn('KIDS_PROFILE', self.post(self.user(kids=True), self.subject(), ok=False))
-        self.assertIn('NAME_NOT_ALLOWED', self.post(self.user(name='Admin Sama'), self.subject(), ok=False))
-        self.assertIn('NAME_NOT_ALLOWED', self.post(self.user(name='Home'), self.subject(), ok=False))
-        self.post(self.user(name='Modest'), self.subject())          # 'mod' is exact-only, so this is fine
+        self.assertIn('USERNAME_REQUIRED', self.post(self.user(username=False), self.subject(), ok=False))
 
     def test_banned_account_cannot_post_but_can_still_vote(self):
         author = self.user()
@@ -167,7 +175,7 @@ class CommentsSqlTest(Base):
 
     # ---- threads ----
     def test_list_shows_author_and_replies_stay_one_level(self):
-        a, b = self.user(name='Ana'), self.user(name='Bo')
+        a, b = self.user(name='ana'), self.user(name='bo')
         s = self.subject()
         root = self.post(a, s, body='root')
         r1 = self.post(b, s, body='reply', parent=root['id'])
@@ -176,7 +184,7 @@ class CommentsSqlTest(Base):
         items = self.listing(b, s)['items']
         self.assertEqual([i['body'] for i in items], ['root'])
         self.assertEqual(items[0]['reply_count'], 2)
-        self.assertEqual(items[0]['author']['name'], 'Ana')
+        self.assertEqual(items[0]['author']['name'], self.names[a])
         self.assertFalse(items[0]['mine'])
         replies = self.listing(b, s, parent=root['id'])['items']
         self.assertEqual([i['body'] for i in replies], ['reply', 'reply to reply'])
@@ -227,7 +235,7 @@ class CommentsSqlTest(Base):
         self.assertEqual(vote(-1), -1)
         self.assertEqual(vote(0), 0)
         self.assertIn('OWN_COMMENT', self.call(a, 'select sync_api.comments_vote(%d, 1)' % c['id'], ok=False))
-        self.assertIn('EMAIL_NOT_VERIFIED', self.call(self.user(verified=False), 'select sync_api.comments_vote(%d, 1)' % c['id'], ok=False))
+        self.assertIn('NOT_VERIFIED', self.call(self.user(verified=False), 'select sync_api.comments_vote(%d, 1)' % c['id'], ok=False))
 
     # ---- reports ----
     def test_three_reporters_hide_a_comment_and_a_restore_resets_the_count(self):
@@ -309,7 +317,9 @@ class CommentsSqlTest(Base):
     # ---- adversarial ----
     def test_app_cannot_reach_helpers_or_promote_itself(self):
         u = self.user()
-        for stmt in ("select comments_private.mark_email_verified('%s', 'a@b.cd')" % u,
+        for stmt in ("select comments_private.link_identity('x', 'discord', '1')",
+                     "select comments_private.set_ban('%s', 'infinity')" % u,
+                     "select * from comments_private.verified_identities",
                      "update comments_private.account_roles set role = 'admin' where user_key = '%s'" % u,
                      "insert into comments_private.account_roles (user_key, role) values ('x', 'admin')",
                      "update comments_private.comments set status = 'visible'",
@@ -331,12 +341,12 @@ class CommentsSqlTest(Base):
         self.assertIn('ACCOUNT_TOO_NEW', self.call(u, "select sync_api.comments_report(%d, 'spam')"
                       % self.post(self.user(), self.subject(), body='target')['id'], ok=False))
 
-    def test_renaming_to_an_official_name_after_commenting_hides_the_name(self):
-        a, b = self.user(name='Ana'), self.user()
+    def test_profile_names_never_show_on_comments(self):
+        a, b = self.user(name='ana'), self.user()
         s = self.subject()
         self.post(a, s)
         self.call(a, "update sync_api.viewer_profiles set name = 'Zangetsu Team' where user_key = '%s'" % a)
-        self.assertEqual(self.listing(b, s)['items'][0]['author']['name'], 'Renamed user')
+        self.assertEqual(self.listing(b, s)['items'][0]['author']['name'], self.names[a])
 
     def test_hidden_characters_and_newline_walls_are_cleaned(self):
         u = self.user()

@@ -153,23 +153,23 @@ create or replace function comments_private.require_can_write(p_uid text, p_prof
 returns void language plpgsql set search_path = '' as $$
 declare
   v_acct comments_private.account_roles;
-  v_prof record;
+  v_kids boolean;
 begin
   select * into v_acct from comments_private.account_roles where user_key = p_uid;
-  if v_acct.email_verified_at is null then
-    perform comments_private.fail('PT403', 'EMAIL_NOT_VERIFIED');
+  if v_acct.verified_at is null then
+    perform comments_private.fail('PT403', 'NOT_VERIFIED');
   end if;
   if v_acct.comment_banned_until is not null and v_acct.comment_banned_until > now() then
     perform comments_private.fail('PT403', 'BANNED',
       case when v_acct.comment_banned_until = 'infinity' then 'permanent'
            else v_acct.comment_banned_until::text end);
   end if;
-  select name, is_kids into v_prof from sync_api.viewer_profiles
+  select is_kids into v_kids from sync_api.viewer_profiles
     where user_key = p_uid and profile_id = p_profile;
   if not found then perform comments_private.fail('PT422', 'NO_PROFILE'); end if;
-  if v_prof.is_kids then perform comments_private.fail('PT403', 'KIDS_PROFILE'); end if;
-  if not comments_private.name_allowed(v_prof.name, p_uid) then
-    perform comments_private.fail('PT403', 'NAME_NOT_ALLOWED');
+  if v_kids then perform comments_private.fail('PT403', 'KIDS_PROFILE'); end if;
+  if not exists (select 1 from comments_private.usernames where user_key = p_uid) then
+    perform comments_private.fail('PT403', 'USERNAME_REQUIRED');
   end if;
   if v_acct.rules_accepted_at is null then
     perform comments_private.fail('PT403', 'RULES_NOT_ACCEPTED');
@@ -185,8 +185,8 @@ create or replace function comments_private.require_verified(p_uid text)
 returns void language plpgsql set search_path = '' as $$
 begin
   if not exists (select 1 from comments_private.account_roles
-                 where user_key = p_uid and email_verified_at is not null) then
-    perform comments_private.fail('PT403', 'EMAIL_NOT_VERIFIED');
+                 where user_key = p_uid and verified_at is not null) then
+    perform comments_private.fail('PT403', 'NOT_VERIFIED');
   end if;
 end;
 $$;
@@ -209,9 +209,9 @@ returns jsonb language sql stable set search_path = '' as $$
       'mine', c.user_key = p_uid,
       'my_vote', coalesce(v.value, 0),
       'author', jsonb_build_object(
-        'name', case when vp.name is null then '[deleted user]'
-                     when comments_private.name_allowed(vp.name, c.user_key) then vp.name
-                     else 'Renamed user' end,
+        'name', case when un.username is not null
+                          and exists (select 1 from sync_api.viewer_profiles x where x.user_key = c.user_key)
+                     then un.username else '[deleted user]' end,
         'avatar', vp.avatar,
         'photo_url', vp.photo_url),
       'badge', case when c.profile_id = 'default' and ar.role in ('mod', 'admin') then ar.role end
@@ -220,6 +220,7 @@ returns jsonb language sql stable set search_path = '' as $$
     join comments_private.comments c on c.id = t.id
     left join sync_api.viewer_profiles vp on vp.user_key = c.user_key and vp.profile_id = c.profile_id
     left join comments_private.account_roles ar on ar.user_key = c.user_key
+    left join comments_private.usernames un on un.user_key = c.user_key
     left join comments_private.votes v on v.comment_id = c.id and v.user_key = p_uid
   ) x;
 $$;
@@ -237,7 +238,8 @@ begin
   select * into a from comments_private.account_roles where user_key = v_uid;
   return jsonb_build_object(
     'role', a.role,
-    'email_verified', a.email_verified_at is not null,
+    'verified', a.verified_at is not null,
+    'username', (select username from comments_private.usernames where user_key = v_uid),
     'rules_accepted', a.rules_accepted_at is not null,
     'banned', a.comment_banned_until is not null and a.comment_banned_until > now(),
     'banned_until', case when a.comment_banned_until = 'infinity' then null else a.comment_banned_until end,
@@ -526,13 +528,6 @@ begin
   if v_author is null or v_author = v_uid then perform comments_private.fail('PT403', 'NOT_ALLOWED'); end if;
   insert into comments_private.blocks values (v_uid, v_author) on conflict do nothing;
 end;
-$$;
-
--- Not callable by the app: our own verification step (email code or link) calls this.
-create or replace function comments_private.mark_email_verified(p_uid text)
-returns void language sql set search_path = '' as $$
-  insert into comments_private.account_roles (user_key, email_verified_at) values (p_uid, now())
-  on conflict (user_key) do update set email_verified_at = coalesce(comments_private.account_roles.email_verified_at, now());
 $$;
 
 -- ---------- permissions ----------

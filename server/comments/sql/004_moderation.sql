@@ -152,10 +152,8 @@ begin
   if v_target_role = 'admin' or (v_target_role = 'mod' and v_caller_role <> 'admin') then
     perform comments_private.fail('PT403', 'NOT_ALLOWED');
   end if;
-  update comments_private.account_roles
-    set comment_banned_until = case when p_days is null then 'infinity'::timestamptz
-                                    else now() + make_interval(days => p_days) end
-    where user_key = v_target;
+  perform comments_private.set_ban(v_target, case when p_days is null then 'infinity'::timestamptz
+                                                  else now() + make_interval(days => p_days) end);
   perform comments_private.log_action(v_uid, 'ban', v_target, coalesce(p_days::text || ' days', 'permanent') || coalesce(': ' || p_note, ''));
 end;
 $$;
@@ -165,7 +163,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare v_uid text := comments_private.uid();
 begin
   perform comments_private.require_mod(v_uid);
-  update comments_private.account_roles set comment_banned_until = null where user_key = p_account_ref;
+  perform comments_private.set_ban(p_account_ref, null);
   perform comments_private.log_action(v_uid, 'unban', p_account_ref);
 end;
 $$;
@@ -179,7 +177,7 @@ begin
       'account_ref', a.user_key,
       'until', case when a.comment_banned_until = 'infinity' then null else a.comment_banned_until end,
       'permanent', a.comment_banned_until = 'infinity',
-      'names', (select coalesce(jsonb_agg(vp.name), '[]'::jsonb) from sync_api.viewer_profiles vp where vp.user_key = a.user_key))
+      'username', (select username from comments_private.usernames un where un.user_key = a.user_key))
       order by a.comment_banned_until)
     from (select * from comments_private.account_roles where comment_banned_until > now() limit 200) a), '[]'::jsonb);
 end;
@@ -200,8 +198,10 @@ begin
     'banned_until', (select case when comment_banned_until > now() and comment_banned_until <> 'infinity' then comment_banned_until end
                      from comments_private.account_roles where user_key = v_target),
     'banned', coalesce((select comment_banned_until > now() from comments_private.account_roles where user_key = v_target), false),
+    'username', (select username from comments_private.usernames where user_key = v_target),
     'profiles', (select coalesce(jsonb_agg(jsonb_build_object('id', profile_id, 'name', name)), '[]'::jsonb)
                  from sync_api.viewer_profiles where user_key = v_target),
+    'identities', (select coalesce(jsonb_agg(provider), '[]'::jsonb) from comments_private.verified_identities where user_key = v_target),
     'comments', (select count(*) from comments_private.comments where user_key = v_target),
     'reports_against', (select coalesce(sum(report_count), 0) from comments_private.comments where user_key = v_target));
 end;
@@ -226,12 +226,12 @@ begin
   perform comments_private.require_admin(comments_private.uid());
   if char_length(btrim(coalesce(p_name, ''))) < 2 then perform comments_private.fail('PT422', 'BAD_VALUE'); end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('account_ref', x.user_key, 'names', x.names, 'role', x.role))
-    from (select vp.user_key, jsonb_agg(vp.name) as names, coalesce(max(ar.role), 'user') as role
-          from sync_api.viewer_profiles vp
-          left join comments_private.account_roles ar on ar.user_key = vp.user_key
-          where vp.name ilike '%' || replace(replace(btrim(p_name), '%', ''), '_', '') || '%'
-          group by vp.user_key limit 20) x), '[]'::jsonb);
+    select jsonb_agg(jsonb_build_object('account_ref', x.user_key, 'username', x.username, 'role', x.role))
+    from (select un.user_key, un.username, coalesce(ar.role, 'user') as role
+          from comments_private.usernames un
+          left join comments_private.account_roles ar on ar.user_key = un.user_key
+          where un.username ilike '%' || regexp_replace(btrim(p_name), '([\\%_])', '\\\1', 'g') || '%'
+          order by un.username limit 20) x), '[]'::jsonb);
 end;
 $$;
 

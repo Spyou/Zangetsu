@@ -12,7 +12,7 @@ create table if not exists comments_private.account_roles (
   role text not null default 'user' check (role in ('user', 'mod', 'admin')),
   comment_banned_until timestamptz,          -- 'infinity' = permanent
   rules_accepted_at timestamptz,
-  email_verified_at timestamptz,             -- set by our own verify step, never copied from the login token
+  verified_at timestamptz,                   -- set when a Discord or Telegram identity is linked (link_identity in 005)
   created_at timestamptz not null default now()
 );
 
@@ -81,9 +81,37 @@ create table if not exists comments_private.blocks (
   primary key (blocker_key, blocked_key)
 );
 
+-- A ban remembered by identity (a hash of provider + id), so it survives the account being deleted.
 create table if not exists comments_private.ban_records (
-  email_hash text primary key,
+  identity_hash text primary key,
   comment_banned_until timestamptz not null
+);
+
+-- One Discord or Telegram identity can verify one account only.
+create table if not exists comments_private.verified_identities (
+  provider text not null check (provider in ('discord', 'telegram')),
+  provider_id text not null,
+  user_key text not null,
+  created_at timestamptz not null default now(),
+  primary key (provider, provider_id)
+);
+create index if not exists verified_identities_by_user on comments_private.verified_identities (user_key);
+
+-- One-time codes that tie a Discord/Telegram login back to the app account that asked for it.
+create table if not exists comments_private.link_codes (
+  code_hash text primary key,
+  user_key text not null,
+  provider text not null check (provider in ('discord', 'telegram')),
+  created_at timestamptz not null default now(),
+  used_at timestamptz
+);
+create index if not exists link_codes_by_user on comments_private.link_codes (user_key, created_at desc);
+
+-- The public name on comments: one per account. Uniqueness (ignoring case and look-alikes) is added in 006.
+create table if not exists comments_private.usernames (
+  user_key text primary key,
+  username text not null,
+  changed_at timestamptz not null default now()
 );
 
 create table if not exists comments_private.mod_log (
