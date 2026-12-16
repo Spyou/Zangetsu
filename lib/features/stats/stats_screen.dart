@@ -436,7 +436,9 @@ class _Hero extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '12 weeks ago',
+                    maxWeek == 1 && stats.weeks.every((w) => w == 0)
+                        ? 'Nothing in the last 12 weeks'
+                        : '12 weeks ago',
                     style: AppText.caption.copyWith(
                       color: AppColors.textTertiary,
                     ),
