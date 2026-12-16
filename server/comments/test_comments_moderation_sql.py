@@ -1,7 +1,8 @@
 """Moderation, roles and the kill switch. Same setup as test_comments_sql.py, plus sql/004_moderation.sql."""
 import unittest
+import uuid
 
-from test_comments_sql import Base, DB
+from test_comments_sql import Base, DB, q
 
 
 @unittest.skipUnless(DB.startswith('comments_test_'), 'isolated PostgreSQL database not configured')
@@ -148,8 +149,9 @@ class ModerationSqlTest(Base):
 
     # ---- admin ----
     def test_admin_makes_and_removes_mods_but_never_admins(self):
-        u = self.user(name='Zorro Test')
-        found = self.call(self.admin_user, "select sync_api.comments_admin_find('zorro test')")
+        name = 'Zq' + uuid.uuid4().hex[:10]
+        u = self.user(name=name)
+        found = self.call(self.admin_user, "select sync_api.comments_admin_find('%s')" % name.lower())
         self.assertEqual(found[0]['role'], 'user')
         ref = found[0]['account_ref']
         self.call(self.admin_user, "select sync_api.comments_admin_set_role('%s', 'mod')" % ref)
@@ -186,6 +188,38 @@ class ModerationSqlTest(Base):
         self.call(self.mod, "select sync_api.comments_mod_restore(%d)" % c['id'])
         rows = self.admin("select string_agg(action, ',' order by id) from comments_private.mod_log where target = '%d'" % c['id'])
         self.assertEqual(rows, 'hide,restore')
+
+
+    # ---- ban memory by email ----
+    def test_ban_comes_back_when_the_same_email_signs_up_again(self):
+        old = self.user(email='Some.One+tag@gmail.com')
+        c = self.post(old, self.subject(), body='trouble')
+        self.call(self.mod, "select sync_api.comments_mod_ban(%d, 30)" % c['id'])
+        # the person deletes their account: profiles and our row go away
+        self.admin("delete from sync_api.viewer_profiles where user_key = %s" % q(old))
+        self.admin("delete from comments_private.account_roles where user_key = %s" % q(old))
+        again = self.user(email='someone@gmail.com')            # same email once normalised
+        self.assertTrue(self.call(again, 'select sync_api.comments_me()')['banned'])
+        self.assertIn('BANNED', self.post(again, self.subject(), body='back', ok=False))
+        other = self.user(email='different@gmail.com')
+        self.post(other, self.subject(), body='fine')
+
+    def test_unban_clears_the_memory_and_a_permanent_ban_stays_permanent(self):
+        a = self.user(email='unban.me@corp.test')
+        c = self.post(a, self.subject(), body='x')
+        self.call(self.mod, "select sync_api.comments_mod_ban(%d)" % c['id'])
+        ref = self.call(self.mod, "select sync_api.comments_mod_account(%d)" % c['id'])['account_ref']
+        self.assertEqual(self.admin("select count(*) from comments_private.ban_records where comment_banned_until = 'infinity' and email_hash = comments_private.email_hash('unban.me@corp.test')"), '1')
+        self.call(self.mod, "select sync_api.comments_mod_unban('%s')" % ref)
+        self.assertEqual(self.admin("select count(*) from comments_private.ban_records where email_hash = comments_private.email_hash('unban.me@corp.test')"), '0')
+        self.admin("delete from comments_private.account_roles where user_key = %s" % q(a))
+        self.admin("delete from sync_api.viewer_profiles where user_key = %s" % q(a))
+        back = self.user(email='unban.me@corp.test')
+        self.assertFalse(self.call(back, 'select sync_api.comments_me()')['banned'])
+
+    def test_app_cannot_mark_itself_verified(self):
+        u = self.user(verified=False)
+        self.assertIn('permission denied', self.call(u, "select comments_private.mark_email_verified('%s', 'x@y.zz')" % u, ok=False))
 
 
 if __name__ == '__main__':

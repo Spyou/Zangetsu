@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         # only the error line (+ detail): the CONTEXT lines quote the failing statement
         return r.stderr.split('CONTEXT:')[0]
 
-    def user(self, name='Ren', old=True, verified=True, rules=True, kids=False, role='user'):
+    def user(self, name='Ren', old=True, verified=True, rules=True, kids=False, role='user', email=None):
         key = 'u-' + uuid.uuid4().hex[:10]
         age = "now() - interval '30 days'" if old else 'now()'
         self.admin("insert into sync_api.viewer_profiles (user_key, profile_id, name, is_kids, created_at) values (%s, 'default', %s, %s, %s)"
@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
         if old:
             self.admin("update comments_private.account_roles set created_at = now() - interval '30 days' where user_key = %s" % q(key))
         if verified:
-            self.admin("select comments_private.mark_email_verified(%s)" % q(key))
+            self.admin("select comments_private.mark_email_verified(%s, %s)" % (q(key), q(email or key + '@test.dev')))
         if rules:
             self.call(key, 'select sync_api.comments_accept_rules()')
         if role != 'user':
@@ -309,7 +309,7 @@ class CommentsSqlTest(Base):
     # ---- adversarial ----
     def test_app_cannot_reach_helpers_or_promote_itself(self):
         u = self.user()
-        for stmt in ("select comments_private.mark_email_verified('%s')" % u,
+        for stmt in ("select comments_private.mark_email_verified('%s', 'a@b.cd')" % u,
                      "update comments_private.account_roles set role = 'admin' where user_key = '%s'" % u,
                      "insert into comments_private.account_roles (user_key, role) values ('x', 'admin')",
                      "update comments_private.comments set status = 'visible'",

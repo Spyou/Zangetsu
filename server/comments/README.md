@@ -4,7 +4,7 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001_tables.sql`, `sql/002_functions.sql`, `sql/004_moderation.sql`, then `sql/003_backfill_accounts.sql` once when going live
+Apply in order: `sql/001_tables.sql`, `sql/002_functions.sql`, `sql/004_moderation.sql`, `sql/005_email_ban_memory.sql`, then `sql/003_backfill_accounts.sql` once when going live
 (gives existing accounts their real age and fills the per-thread counts).
 Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql` (an isolated DB with the sync migrations applied).
 
@@ -39,10 +39,15 @@ Thread keys: `mal:<id>:ep:<n>`, `mal:<id>:ch:<n>`, `tmdb:tv:<id>:s<S>e<E>`, `tmd
 Errors: HTTP 401/403/422/429, with a short code as the message (`EMAIL_NOT_VERIFIED`, `BANNED` (detail = end date or `permanent`),
 `KIDS_PROFILE`, `NAME_NOT_ALLOWED`, `RULES_NOT_ACCEPTED`, `COMMENTS_PAUSED`, `RATE_LIMIT`, `DUPLICATE`, `TOO_MANY_LINKS`, `WORD_BLOCKED`, `BODY_LENGTH`, `BAD_SUBJECT`, `BAD_PARENT`, `NOT_ALLOWED`, `OWN_COMMENT`, `ACCOUNT_TOO_NEW`, `EDIT_WINDOW_CLOSED`, `EDIT_LIMIT`).
 
+## Email verification and ban memory
+`comments_private.mark_email_verified(user_key, email)` records that the account proved it owns the email and stores a hash of it
+(lowercase, no `+tag`, no dots for gmail). A ban of a verified account is remembered against that hash, so deleting the account and
+signing up again with the same email brings the ban back; an unban clears it. The app can never call it.
+Still open: the step that proves email ownership (sends the code and calls this function).
+The login token's method claim can't be used for that, because TV pairing sessions are also magic-link sessions.
+
 ## Not built yet
-The email verification step that calls `comments_private.mark_email_verified`, remembering a ban against the
-hashed email (this database has no emails: it needs the auth service, so it is open), the default-profile delete guard,
-the rename limit, and the admin push.
+The email-proof step above, the default-profile delete guard, the rename limit, and the admin push.
 Top sort is plain votes for now (time decay later).
 
 ## Security notes
