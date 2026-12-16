@@ -253,6 +253,8 @@ flutter:
     - assets/js/nuvio_cryptojs.js
     # Brand wordmark extracted from the logo (exact lettering) for header/splash.
     - assets/icon/wordmark.png
+    # Logo + wordmark on dark, for the Stats share picture.
+    - assets/brand/zangetsu-logo-for-dark.png
     # Square app icon — shown on the About screen.
     - assets/icon/app_icon.png
     # Launcher-icon previews for the Appearance picker (mipmaps are not

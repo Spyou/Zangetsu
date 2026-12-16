@@ -14,8 +14,12 @@ import '../profiles/profile_scope.dart';
 ///  - manga: pos = page index, total = page count.
 ///  - novel: pos = scroll permille (0–1000), total = 1000.
 class ReadStore {
-  ReadStore({String? Function()? currentProfileId})
+  ReadStore({String? Function()? currentProfileId, this.onChapterFinished})
     : _currentProfileId = currentProfileId;
+
+  /// Called once, the moment a chapter is first read to the end (never for
+  /// hand-marked ones). Feeds the Stats activity log.
+  final void Function()? onChapterFinished;
 
   final String? Function()? _currentProfileId;
   String get _profileId => _currentProfileId?.call() ?? kDefaultProfileId;
@@ -74,6 +78,10 @@ class ReadStore {
     // flag on the next autosave and the chapter quietly un-marked itself.
     final prev = _box.get(key);
     final wasMarkedRead = prev?['read'] == true;
+    final wasFinished = _countsAsRead(
+      (prev?['pos'] as num?)?.toInt() ?? 0,
+      (prev?['total'] as num?)?.toInt() ?? 0,
+    );
     final sentence = sentenceIndex ?? prev?['sentenceIndex'];
     await _box.put(key, {
       'pos': pos,
@@ -81,6 +89,9 @@ class ReadStore {
       if (wasMarkedRead) 'read': true,
       'sentenceIndex': ?sentence,
     });
+    if (!wasMarkedRead && !wasFinished && _countsAsRead(pos, total)) {
+      onChapterFinished?.call();
+    }
   }
 
   ({int pos, int total})? get(
@@ -141,8 +152,61 @@ class ReadStore {
     final raw = _box.get(_key(sourceId, showId, chapterId));
     if (raw is Map && raw['read'] == true) return true;
     final mark = get(sourceId, showId, chapterId);
-    if (mark == null || mark.total <= 0) return false;
-    if (mark.total == 1000) return mark.pos >= 950; // novel: 95% of permille
+    if (mark == null) return false;
+    return _readByPosition(mark.pos, mark.total);
+  }
+
+  /// Chapters this profile actually read to the end. Hand-marked ones don't
+  /// count, so the stats can't be pumped by long-pressing a whole list.
+  int readCount() {
+    if (!Hive.isBoxOpen(boxName)) return 0;
+    var n = 0;
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null || m['read'] == true) continue;
+      if (_countsAsRead(
+        (m['pos'] as num?)?.toInt() ?? 0,
+        (m['total'] as num?)?.toInt() ?? 0,
+      )) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /// `sourceId::showId` of every title with at least one finished chapter.
+  /// Keys too long to read back (hashed) are skipped.
+  Set<String> finishedShowKeys() {
+    if (!Hive.isBoxOpen(boxName)) return {};
+    final prefix = _profileId == kDefaultProfileId
+        ? ''
+        : profileScopePrefix(_profileId);
+    final out = <String>{};
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null ||
+          m['read'] == true ||
+          !_countsAsRead(
+            (m['pos'] as num?)?.toInt() ?? 0,
+            (m['total'] as num?)?.toInt() ?? 0,
+          )) {
+        continue;
+      }
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.length >= 3) out.add('${parts[0]}::${parts[1]}');
+    }
+    return out;
+  }
+
+  /// A 1-page "chapter" is finished the moment it opens; don't count it.
+  static bool _countsAsRead(int pos, int total) =>
+      total >= 2 && _readByPosition(pos, total);
+
+  static bool _readByPosition(int pos, int total) {
+    if (total <= 0) return false;
+    if (total == 1000) return pos >= 950; // novel: 95% of permille
     // Manga: 95% of the way through, not the literal last page. Vertical
     // (webtoon) position is estimated proportionally from scroll pixels, which
     // assumes uniform page heights — manhwa pages vary wildly and the reader
@@ -152,7 +216,7 @@ class ReadStore {
     // unreachable and the chapter could never be marked read — which also
     // meant it never scrobbled. 95% matches the novel rule above and the
     // player's 92%.
-    final last = mark.total - 1;
-    return mark.pos >= last || mark.pos >= last * 0.95;
+    final last = total - 1;
+    return pos >= last || pos >= last * 0.95;
   }
 }

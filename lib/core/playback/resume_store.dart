@@ -31,8 +31,12 @@ class ResumeMark {
 
 /// Hive-backed per-(sourceId, episodeId) resume positions.
 class ResumeStore {
-  ResumeStore({String? Function()? currentProfileId})
+  ResumeStore({String? Function()? currentProfileId, this.onEpisodeFinished})
     : _currentProfileId = currentProfileId;
+
+  /// Called once, the moment an episode first plays through to the end (never
+  /// for hand-marked ones). Feeds the Stats activity log.
+  final void Function(Duration duration)? onEpisodeFinished;
 
   final String? Function()? _currentProfileId;
   String get _profileId => _currentProfileId?.call() ?? kDefaultProfileId;
@@ -62,12 +66,22 @@ class ResumeStore {
   ) async {
     if (IncognitoMode.on) return; // incognito: don't remember playback position
     final key = _key(sourceId, showId, episodeId);
-    final manuallyWatched = _box.get(key)?['markedWatched'] == true;
+    final prev = _box.get(key);
+    final manuallyWatched = prev?['markedWatched'] == true;
+    final wasFinished = _playedThrough(
+      (prev?['positionMs'] as num?)?.toInt() ?? 0,
+      (prev?['durationMs'] as num?)?.toInt() ?? 0,
+    );
     await _box.put(key, {
       'positionMs': position.inMilliseconds,
       'durationMs': duration.inMilliseconds,
       if (manuallyWatched) 'markedWatched': true,
     });
+    if (!manuallyWatched &&
+        !wasFinished &&
+        _playedThrough(position.inMilliseconds, duration.inMilliseconds)) {
+      onEpisodeFinished?.call(duration);
+    }
     // Logged because its ABSENCE is the interesting case. The flush runs from
     // the player's dispose(), so when Android kills the app straight out of
     // picture-in-picture it never happens and the position is silently lost —
@@ -78,6 +92,66 @@ class ResumeStore {
       '· $sourceId $episodeId',
     );
   }
+
+  /// Episodes this profile played to the end. Hand-marked ones don't count,
+  /// so the stats can't be pumped by marking a whole season watched.
+  int finishedCount() {
+    if (!Hive.isBoxOpen(boxName)) return 0;
+    var n = 0;
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null || m['markedWatched'] == true) continue;
+      final dur = (m['durationMs'] as num?)?.toInt() ?? 0;
+      final pos = (m['positionMs'] as num?)?.toInt() ?? 0;
+      if (_playedThrough(pos, dur)) n++;
+    }
+    return n;
+  }
+
+  /// `sourceId::showId` of every title with at least one finished episode.
+  /// Keys too long to read back (hashed) are skipped.
+  Set<String> finishedShowKeys() {
+    if (!Hive.isBoxOpen(boxName)) return {};
+    final prefix = _profileId == kDefaultProfileId
+        ? ''
+        : profileScopePrefix(_profileId);
+    final out = <String>{};
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null ||
+          m['markedWatched'] == true ||
+          !_playedThrough(
+            (m['positionMs'] as num?)?.toInt() ?? 0,
+            (m['durationMs'] as num?)?.toInt() ?? 0,
+          )) {
+        continue;
+      }
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.length >= 3) out.add('${parts[0]}::${parts[1]}');
+    }
+    return out;
+  }
+
+  /// Total runtime of those same episodes, in milliseconds.
+  int finishedWatchedMs() {
+    if (!Hive.isBoxOpen(boxName)) return 0;
+    var total = 0;
+    for (final key in _box.keys) {
+      if (!profileOwnsKey(key, _profileId)) continue;
+      final m = _box.get(key);
+      if (m == null || m['markedWatched'] == true) continue;
+      final dur = (m['durationMs'] as num?)?.toInt() ?? 0;
+      final pos = (m['positionMs'] as num?)?.toInt() ?? 0;
+      if (_playedThrough(pos, dur)) total += dur;
+    }
+    return total;
+  }
+
+  /// A 1 minute floor: a bogus 1 ms "duration" can't count as an episode.
+  static bool _playedThrough(int posMs, int durMs) =>
+      durMs >= 60000 && posMs >= durMs * 0.92;
 
   ResumeMark? get(String sourceId, String showId, String episodeId) {
     final raw = _box.get(_key(sourceId, showId, episodeId));

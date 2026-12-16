@@ -228,6 +228,31 @@ class AniListApi {
     );
   }
 
+  /// Genres for up to 50 MAL ids in one request: `{malId: [genres]}`.
+  Future<Map<int, List<String>>> genresByMalIds(
+    List<int> ids, {
+    MediaKind kind = MediaKind.anime,
+  }) async {
+    if (ids.isEmpty) return {};
+    final type = kind == MediaKind.manga ? 'MANGA' : 'ANIME';
+    final d = await _gql(
+      'query(\$ids:[Int]){Page(perPage:50){media(idMal_in:\$ids,type:$type){idMal genres}}}',
+      {'ids': ids},
+    );
+    final list = (d?['Page'] as Map?)?['media'];
+    final out = <int, List<String>>{};
+    if (list is List) {
+      for (final m in list) {
+        if (m is Map && m['idMal'] is num) {
+          out[(m['idMal'] as num).toInt()] = [
+            for (final g in (m['genres'] as List? ?? const [])) '$g',
+          ];
+        }
+      }
+    }
+    return out;
+  }
+
   /// Resolve an AniList media id (+ total episodes, or chapters for
   /// [MediaKind.manga]) from a MAL id. Returns `(id, episodes)` or null when
   /// unmatched.

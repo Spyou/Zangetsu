@@ -67,6 +67,9 @@ import '../ui/detail_prefs.dart';
 import '../playback/parental_guide_service.dart';
 import '../playback/skip_service.dart';
 import '../playback/resume_store.dart';
+import '../anilist/anilist_api.dart';
+import '../stats/activity_log.dart';
+import '../stats/genre_cache.dart';
 import '../reading/read_history.dart';
 import '../reading/read_store.dart';
 import '../reading/reader_overrides.dart';
@@ -362,13 +365,25 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     profileSources.profileChanged,
   );
 
+  await StatsActivityLog.init();
+  await StatsGenreCache.init();
+  sl.registerSingleton<StatsActivityLog>(
+    StatsActivityLog(currentProfileId: currentProfileId),
+  );
   await ResumeStore.init();
   sl.registerSingleton<ResumeStore>(
-    ResumeStore(currentProfileId: currentProfileId),
+    ResumeStore(
+      currentProfileId: currentProfileId,
+      onEpisodeFinished: (d) =>
+          sl<StatsActivityLog>().record(episode: true, ms: d.inMilliseconds),
+    ),
   );
   await ReadStore.init();
   sl.registerSingleton<ReadStore>(
-    ReadStore(currentProfileId: currentProfileId),
+    ReadStore(
+      currentProfileId: currentProfileId,
+      onChapterFinished: () => sl<StatsActivityLog>().record(episode: false),
+    ),
   );
   await WatchHistory.init();
   sl.registerSingleton<WatchHistory>(
@@ -620,6 +635,12 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // movie/TV). Keys off the malId/tmdbId the providers already expose.
   // Pass the AniList token (lazily — AniListService is registered below) so the
   // enrichment's searches authenticate; AniList now 403s anonymous API calls.
+  sl.registerSingleton<StatsGenreCache>(
+    StatsGenreCache(
+      AniListApi(dio, () => sl<AniListService>().store.token),
+      dio,
+    ),
+  );
   sl.registerSingleton<MetadataEnrichment>(
     MetadataEnrichment(dio, () => sl<AniListService>().store.token),
   );
