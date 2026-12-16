@@ -4,9 +4,9 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001_tables.sql`, `sql/002_functions.sql`, then `sql/003_backfill_accounts.sql` once when going live
+Apply in order: `sql/001_tables.sql`, `sql/002_functions.sql`, `sql/004_moderation.sql`, then `sql/003_backfill_accounts.sql` once when going live
 (gives existing accounts their real age and fills the per-thread counts).
-Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql` (an isolated DB with the sync migrations applied).
+Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql` (an isolated DB with the sync migrations applied).
 
 ## Calls
 | Function | Who | What |
@@ -21,14 +21,28 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql` (
 | `comments_report(id, reason)` | verified, account over 24h | spam / spoiler / abuse / other; 3 reporters auto-hide |
 | `comments_block(id)` | signed in | hides that comment's account for you |
 
+### Moderation (mods and admins only, checked on the server)
+| Function | Who | What |
+|---|---|---|
+| `comments_mod_queue(kind 'reports'/'review'/'hidden', limit, after)` | mod | the queue, with report reasons and the account ref |
+| `comments_mod_hide(id)` / `_restore(id)` / `_dismiss(id)` / `_delete(id)` | mod | restore and dismiss wipe earlier reports, so the same reporters can't re-hide it |
+| `comments_mod_pin(id, on)` | mod | one pinned root comment per thread |
+| `comments_mod_ban(id, days)` / `_unban(ref)` / `_banned()` | mod | ban the account behind a comment (days null = permanent); mods can't ban staff, nobody bans an admin |
+| `comments_mod_account(id)` / `_edits(id)` | mod | profiles behind a comment; earlier versions of an edited comment |
+| `comments_admin_find(name)` / `_set_role(ref, 'user'/'mod')` | admin | pick mods; a new admin is a manual database change |
+| `comments_admin_pause(subject, on)` / `_paused()` | admin | kill switch for a thread, a show (`mal:1`, `tmdb:tv:5`) or `*` |
+
+Every staff action is written to `mod_log`.
+
 Thread keys: `mal:<id>:ep:<n>`, `mal:<id>:ch:<n>`, `tmdb:tv:<id>:s<S>e<E>`, `tmdb:movie:<id>`.
 
 Errors: HTTP 401/403/422/429, with a short code as the message (`EMAIL_NOT_VERIFIED`, `BANNED` (detail = end date or `permanent`),
 `KIDS_PROFILE`, `NAME_NOT_ALLOWED`, `RULES_NOT_ACCEPTED`, `COMMENTS_PAUSED`, `RATE_LIMIT`, `DUPLICATE`, `TOO_MANY_LINKS`, `WORD_BLOCKED`, `BODY_LENGTH`, `BAD_SUBJECT`, `BAD_PARENT`, `NOT_ALLOWED`, `OWN_COMMENT`, `ACCOUNT_TOO_NEW`, `EDIT_WINDOW_CLOSED`, `EDIT_LIMIT`).
 
 ## Not built yet
-Moderation functions (hide, restore, pin, ban, roles, kill switch), the email verification step that calls
-`comments_private.mark_email_verified`, the default-profile delete guard, the rename limit, and the admin push.
+The email verification step that calls `comments_private.mark_email_verified`, remembering a ban against the
+hashed email (this database has no emails: it needs the auth service, so it is open), the default-profile delete guard,
+the rename limit, and the admin push.
 Top sort is plain votes for now (time decay later).
 
 ## Security notes

@@ -14,8 +14,8 @@ def q(text):
     return "'" + text.replace("'", "''") + "'"
 
 
-@unittest.skipUnless(DB.startswith('comments_test_'), 'isolated PostgreSQL database not configured')
-class CommentsSqlTest(unittest.TestCase):
+class Base(unittest.TestCase):
+    """Helpers shared with test_comments_moderation_sql.py."""
     def psql(self, sql, prefix=''):
         return subprocess.run(['psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', DB, '-c', prefix + sql],
                               capture_output=True, text=True)
@@ -63,6 +63,10 @@ class CommentsSqlTest(unittest.TestCase):
         extra = ''.join(', p_%s => %s' % (k, q(v) if isinstance(v, str) else q(json.dumps(v)) + '::jsonb' if isinstance(v, dict) else v) for k, v in kw.items())
         return self.call(user, 'select sync_api.comments_list(%s%s)' % (q(subject), extra))
 
+
+
+@unittest.skipUnless(DB.startswith('comments_test_'), 'isolated PostgreSQL database not configured')
+class CommentsSqlTest(Base):
     # ---- access ----
     def test_tables_cannot_be_read_directly(self):
         u = self.user()
