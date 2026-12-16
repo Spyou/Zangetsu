@@ -156,48 +156,32 @@ class ReadStore {
     return _readByPosition(mark.pos, mark.total);
   }
 
-  /// Chapters this profile actually read to the end. Hand-marked ones don't
-  /// count, so the stats can't be pumped by long-pressing a whole list.
-  int readCount() {
-    if (!Hive.isBoxOpen(boxName)) return 0;
-    var n = 0;
+  /// One pass over this profile's positions: how many chapters were read to
+  /// the end and the `sourceId::showId` of every title with at least one.
+  /// Hand-marked ones don't count, so the stats can't be pumped by
+  /// long-pressing a whole list.
+  ({int count, Set<String> shows}) finishedSummary() {
+    if (!Hive.isBoxOpen(boxName)) return (count: 0, shows: <String>{});
+    final prefix = _profileId == kDefaultProfileId
+        ? ''
+        : profileScopePrefix(_profileId);
+    var count = 0;
+    final shows = <String>{};
     for (final key in _box.keys) {
       if (!profileOwnsKey(key, _profileId)) continue;
       final m = _box.get(key);
       if (m == null || m['read'] == true) continue;
-      if (_countsAsRead(
+      if (!_countsAsRead(
         (m['pos'] as num?)?.toInt() ?? 0,
         (m['total'] as num?)?.toInt() ?? 0,
       )) {
-        n++;
-      }
-    }
-    return n;
-  }
-
-  /// `sourceId::showId` of every title with at least one finished chapter.
-  /// Keys too long to read back (hashed) are skipped.
-  Set<String> finishedShowKeys() {
-    if (!Hive.isBoxOpen(boxName)) return {};
-    final prefix = _profileId == kDefaultProfileId
-        ? ''
-        : profileScopePrefix(_profileId);
-    final out = <String>{};
-    for (final key in _box.keys) {
-      if (!profileOwnsKey(key, _profileId)) continue;
-      final m = _box.get(key);
-      if (m == null ||
-          m['read'] == true ||
-          !_countsAsRead(
-            (m['pos'] as num?)?.toInt() ?? 0,
-            (m['total'] as num?)?.toInt() ?? 0,
-          )) {
         continue;
       }
+      count++;
       final parts = (key as String).substring(prefix.length).split('::');
-      if (parts.length >= 3) out.add('${parts[0]}::${parts[1]}');
+      if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
     }
-    return out;
+    return (count: count, shows: shows);
   }
 
   /// A 1-page "chapter" is finished the moment it opens; don't count it.

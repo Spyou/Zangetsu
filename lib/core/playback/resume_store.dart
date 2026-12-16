@@ -93,60 +93,33 @@ class ResumeStore {
     );
   }
 
-  /// Episodes this profile played to the end. Hand-marked ones don't count,
-  /// so the stats can't be pumped by marking a whole season watched.
-  int finishedCount() {
-    if (!Hive.isBoxOpen(boxName)) return 0;
-    var n = 0;
-    for (final key in _box.keys) {
-      if (!profileOwnsKey(key, _profileId)) continue;
-      final m = _box.get(key);
-      if (m == null || m['markedWatched'] == true) continue;
-      final dur = (m['durationMs'] as num?)?.toInt() ?? 0;
-      final pos = (m['positionMs'] as num?)?.toInt() ?? 0;
-      if (_playedThrough(pos, dur)) n++;
-    }
-    return n;
-  }
-
-  /// `sourceId::showId` of every title with at least one finished episode.
-  /// Keys too long to read back (hashed) are skipped.
-  Set<String> finishedShowKeys() {
-    if (!Hive.isBoxOpen(boxName)) return {};
+  /// One pass over this profile's marks: how many episodes were played to
+  /// the end, their total runtime in ms, and the `sourceId::showId` of every
+  /// title with at least one. Hand-marked episodes don't count, so the stats
+  /// can't be pumped by marking a whole season watched. Keys too long to read
+  /// back (hashed) still count, but can't name their title.
+  ({int count, int ms, Set<String> shows}) finishedSummary() {
+    if (!Hive.isBoxOpen(boxName)) return (count: 0, ms: 0, shows: <String>{});
     final prefix = _profileId == kDefaultProfileId
         ? ''
         : profileScopePrefix(_profileId);
-    final out = <String>{};
-    for (final key in _box.keys) {
-      if (!profileOwnsKey(key, _profileId)) continue;
-      final m = _box.get(key);
-      if (m == null ||
-          m['markedWatched'] == true ||
-          !_playedThrough(
-            (m['positionMs'] as num?)?.toInt() ?? 0,
-            (m['durationMs'] as num?)?.toInt() ?? 0,
-          )) {
-        continue;
-      }
-      final parts = (key as String).substring(prefix.length).split('::');
-      if (parts.length >= 3) out.add('${parts[0]}::${parts[1]}');
-    }
-    return out;
-  }
-
-  /// Total runtime of those same episodes, in milliseconds.
-  int finishedWatchedMs() {
-    if (!Hive.isBoxOpen(boxName)) return 0;
-    var total = 0;
+    var count = 0;
+    var ms = 0;
+    final shows = <String>{};
     for (final key in _box.keys) {
       if (!profileOwnsKey(key, _profileId)) continue;
       final m = _box.get(key);
       if (m == null || m['markedWatched'] == true) continue;
       final dur = (m['durationMs'] as num?)?.toInt() ?? 0;
-      final pos = (m['positionMs'] as num?)?.toInt() ?? 0;
-      if (_playedThrough(pos, dur)) total += dur;
+      if (!_playedThrough((m['positionMs'] as num?)?.toInt() ?? 0, dur)) {
+        continue;
+      }
+      count++;
+      ms += dur;
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
     }
-    return total;
+    return (count: count, ms: ms, shows: shows);
   }
 
   /// A 1 minute floor: a bogus 1 ms "duration" can't count as an episode.

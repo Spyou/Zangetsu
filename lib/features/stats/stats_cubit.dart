@@ -12,8 +12,8 @@ import '../../core/reading/read_history.dart';
 import '../../core/reading/read_store.dart';
 import '../../core/stats/activity_log.dart';
 import '../../core/stats/genre_cache.dart';
-import '../../core/tracker/tracker.dart' show MediaKind;
 import '../../core/stats/stats_model.dart';
+import '../../core/tracker/tracker.dart' show MediaKind;
 
 class StatsState {
   const StatsState({required this.watching, required this.reading});
@@ -21,86 +21,91 @@ class StatsState {
   final TrackStats reading;
 }
 
-/// Works out the active profile's stats once when the page opens. Everything
-/// is read from data already on the phone; nothing here touches the network.
-class StatsCubit extends Cubit<StatsState> {
-  StatsCubit() : super(_compute()) {
-    _backfill();
-    _fillGenres();
-  }
+/// Everything the page reads, taken ONCE per refresh. The stores are scanned
+/// a single time each, however many numbers are worked out from them.
+class _Snap {
+  _Snap._(
+    this.myList,
+    this.history,
+    this.reads,
+    this.eps,
+    this.chs,
+    this.days,
+    this.statuses,
+  );
 
-  /// Looks up genres for finished titles AniList hasn't been asked about yet,
-  /// then redraws. Quietly does nothing when offline.
-  Future<void> _fillGenres() async {
-    if (!sl.isRegistered<StatsGenreCache>()) return;
-    final cache = sl<StatsGenreCache>();
-    final a = await cache.fill(MediaKind.anime, _malIds(false));
-    final m = await cache.fill(MediaKind.manga, _malIds(true));
-    final t = await cache.fillTmdb(_tmdbIds());
-    if ((a || m || t) && !isClosed) emit(_compute());
-  }
+  factory _Snap.take() => _Snap._(
+    sl.isRegistered<MyListStore>() ? sl<MyListStore>().all() : <MediaItem>[],
+    sl.isRegistered<WatchHistory>()
+        ? sl<WatchHistory>().all()
+        : <HistoryEntry>[],
+    sl.isRegistered<ReadHistory>() ? sl<ReadHistory>().all() : <ReadEntry>[],
+    sl.isRegistered<ResumeStore>()
+        ? sl<ResumeStore>().finishedSummary()
+        : (count: 0, ms: 0, shows: <String>{}),
+    sl.isRegistered<ReadStore>()
+        ? sl<ReadStore>().finishedSummary()
+        : (count: 0, shows: <String>{}),
+    sl.isRegistered<StatsActivityLog>()
+        ? sl<StatsActivityLog>().all()
+        : <DayActivity>[],
+    sl.isRegistered<ListStatusStore>() ? sl<ListStatusStore>() : null,
+  );
+
+  final List<MediaItem> myList;
+  final List<HistoryEntry> history;
+  final List<ReadEntry> reads;
+  final ({int count, int ms, Set<String> shows}) eps;
+  final ({int count, Set<String> shows}) chs;
+  final List<DayActivity> days;
+  final ListStatusStore? statuses;
+
+  static bool isReading(MediaItem m) =>
+      m.type == ProviderType.manga || m.type == ProviderType.novel;
+
+  static String keyOf(MediaItem m) => '${m.sourceId}::${m.id}';
 
   /// Genres the library already holds for finished titles: no lookup needed.
-  static Map<String, List<String>> _libraryGenres(bool reading) {
-    if (!sl.isRegistered<MyListStore>()) return {};
-    final done = reading
-        ? (sl.isRegistered<ReadStore>()
-              ? sl<ReadStore>().finishedShowKeys()
-              : <String>{})
-        : (sl.isRegistered<ResumeStore>()
-              ? sl<ResumeStore>().finishedShowKeys()
-              : <String>{});
+  Map<String, List<String>> libraryGenres({required bool reading}) {
+    final done = reading ? chs.shows : eps.shows;
     return {
-      for (final m in sl<MyListStore>().all())
-        if (m.genres.isNotEmpty && done.contains('${m.sourceId}::${m.id}'))
-          '${m.sourceId}::${m.id}': m.genres,
+      for (final m in myList)
+        if (isReading(m) == reading &&
+            m.genres.isNotEmpty &&
+            done.contains(keyOf(m)))
+          keyOf(m): m.genres,
     };
   }
 
-  static List<int> _malIds(bool reading) {
-    final have = _libraryGenres(reading).keys.toSet();
+  /// MAL ids of finished titles that still need a genre lookup.
+  List<int> malIds({required bool reading}) {
+    final have = libraryGenres(reading: reading).keys.toSet();
     if (reading) {
-      final done = sl.isRegistered<ReadStore>()
-          ? sl<ReadStore>().finishedShowKeys()
-          : <String>{};
-      final entries = sl.isRegistered<ReadHistory>()
-          ? sl<ReadHistory>().all()
-          : <ReadEntry>[];
       return [
-        for (final r in entries)
-          if (done.contains('${r.sourceId}::${r.showId}')) ?_malOf(r.showId),
+        for (final r in reads)
+          if (chs.shows.contains('${r.sourceId}::${r.showId}') &&
+              !have.contains('${r.sourceId}::${r.showId}'))
+            ?_malOf(r.showId),
       ];
     }
-    final done = sl.isRegistered<ResumeStore>()
-        ? sl<ResumeStore>().finishedShowKeys()
-        : <String>{};
-    final entries = sl.isRegistered<WatchHistory>()
-        ? sl<WatchHistory>().all()
-        : <HistoryEntry>[];
     return [
-      for (final h in entries)
+      for (final h in history)
         if (h.malId != null &&
-            done.contains('${h.sourceId}::${h.showId}') &&
+            eps.shows.contains('${h.sourceId}::${h.showId}') &&
             !have.contains('${h.sourceId}::${h.showId}'))
           h.malId!,
     ];
   }
 
-  /// TMDB ids of watched movies / shows (from My List, which carries them).
-  static List<int> _tmdbIds() {
-    final have = _libraryGenres(false).keys.toSet();
-    if (!sl.isRegistered<MyListStore>() || !sl.isRegistered<WatchHistory>()) {
-      return [];
-    }
-    final done = sl.isRegistered<ResumeStore>()
-        ? sl<ResumeStore>().finishedShowKeys()
-        : <String>{};
+  /// TMDB ids of finished movies / shows (My List carries them).
+  List<int> tmdbIds() {
+    final have = libraryGenres(reading: false).keys.toSet();
     return [
-      for (final m in sl<MyListStore>().all())
+      for (final m in myList)
         if (m.tmdbId != null &&
             m.type == ProviderType.movie &&
-            !have.contains('${m.sourceId}::${m.id}') &&
-            done.contains('${m.sourceId}::${m.id}'))
+            !have.contains(keyOf(m)) &&
+            eps.shows.contains(keyOf(m)))
           m.tmdbId!,
     ];
   }
@@ -108,6 +113,51 @@ class StatsCubit extends Cubit<StatsState> {
   static int? _malOf(String showId) {
     final m = RegExp(r'^mal:(\d+)$').firstMatch(showId);
     return m == null ? null : int.parse(m.group(1)!);
+  }
+}
+
+/// Works out the active profile's stats when the page opens. Everything comes
+/// from data already on the phone; only the genre lookups may use the network,
+/// once per title, and are cached.
+class StatsCubit extends Cubit<StatsState> {
+  StatsCubit() : super(_compute(_Snap.take())) {
+    _refresh();
+  }
+
+  /// Seeds the log once and fills in missing genres, then redraws once if
+  /// either changed anything.
+  Future<void> _refresh() async {
+    final snap = _Snap.take();
+    var changed = await _backfill(snap);
+    changed |= await _fillGenres(snap);
+    if (changed && !isClosed) emit(_compute(_Snap.take()));
+  }
+
+  Future<bool> _backfill(_Snap s) async {
+    if (!sl.isRegistered<StatsActivityLog>()) return false;
+    return sl<StatsActivityLog>().backfillOnce(
+      episodes: [
+        for (final h in s.history)
+          if (h.finished)
+            (
+              at: DateTime.fromMillisecondsSinceEpoch(h.updatedAt),
+              ms: h.duration.inMilliseconds,
+            ),
+      ],
+      chapters: [
+        for (final r in s.reads)
+          if (r.finished) DateTime.fromMillisecondsSinceEpoch(r.updatedMs),
+      ],
+    );
+  }
+
+  Future<bool> _fillGenres(_Snap s) async {
+    if (!sl.isRegistered<StatsGenreCache>()) return false;
+    final cache = sl<StatsGenreCache>();
+    final a = await cache.fill(MediaKind.anime, s.malIds(reading: false));
+    final m = await cache.fill(MediaKind.manga, s.malIds(reading: true));
+    final t = await cache.fillTmdb(s.tmdbIds());
+    return a || m || t;
   }
 
   /// Genre -> how many finished titles carry it, plus how many titles had any.
@@ -119,107 +169,63 @@ class StatsCubit extends Cubit<StatsState> {
   }) {
     final counts = <String, int>{};
     var titles = 0;
-    for (final g in library.values) {
+    void add(List<String>? g) {
+      if (g == null || g.isEmpty) return;
       titles++;
       for (final name in g) {
         counts[name] = (counts[name] ?? 0) + 1;
       }
     }
+
+    library.values.forEach(add);
     for (final id in malIds.toSet()) {
-      final g = StatsGenreCache.cached(kind, id);
-      if (g == null || g.isEmpty) continue;
-      titles++;
-      for (final name in g) {
-        counts[name] = (counts[name] ?? 0) + 1;
-      }
+      add(StatsGenreCache.cached(kind, id));
     }
     for (final id in tmdb.toSet()) {
-      final g = StatsTmdbGenres.cachedTmdb(id);
-      if (g == null || g.isEmpty) continue;
-      titles++;
-      for (final name in g) {
-        counts[name] = (counts[name] ?? 0) + 1;
-      }
+      add(StatsTmdbGenres.cachedTmdb(id));
     }
     return (counts: counts, titles: titles);
   }
 
-  Future<void> _backfill() async {
-    if (!sl.isRegistered<StatsActivityLog>()) return;
-    final history = sl.isRegistered<WatchHistory>()
-        ? sl<WatchHistory>().all().where((h) => h.finished)
-        : <HistoryEntry>[];
-    final reads = sl.isRegistered<ReadHistory>()
-        ? sl<ReadHistory>().all().where((r) => r.finished)
-        : <ReadEntry>[];
-    await sl<StatsActivityLog>().backfillOnce(
-      episodes: [
-        for (final h in history)
-          (
-            at: DateTime.fromMillisecondsSinceEpoch(h.updatedAt),
-            ms: h.duration.inMilliseconds,
-          ),
-      ],
-      chapters: [
-        for (final r in reads) DateTime.fromMillisecondsSinceEpoch(r.updatedMs),
-      ],
-    );
-    if (!isClosed) emit(_compute());
-  }
-
-  static StatsState _compute() {
+  static StatsState _compute(_Snap s) {
     final today = DateTime.now();
     final wTally = _genreTally(
-      _malIds(false),
+      s.malIds(reading: false),
       MediaKind.anime,
-      tmdb: _tmdbIds(),
-      library: _libraryGenres(false),
+      tmdb: s.tmdbIds(),
+      library: s.libraryGenres(reading: false),
     );
     final rTally = _genreTally(
-      _malIds(true),
+      s.malIds(reading: true),
       MediaKind.manga,
-      library: _libraryGenres(true),
+      library: s.libraryGenres(reading: true),
     );
-    final days = sl.isRegistered<StatsActivityLog>()
-        ? sl<StatsActivityLog>().all()
-        : <DayActivity>[];
-    final myList = sl.isRegistered<MyListStore>()
-        ? sl<MyListStore>().all()
-        : <MediaItem>[];
-    final statuses = sl.isRegistered<ListStatusStore>()
-        ? sl<ListStatusStore>()
-        : null;
 
-    bool done(MediaItem m) => statuses?.statusOf(m) == WatchStatus.completed;
-    bool isReading(MediaItem m) =>
-        m.type == ProviderType.manga || m.type == ProviderType.novel;
+    bool done(MediaItem m) => s.statuses?.statusOf(m) == WatchStatus.completed;
 
     // ---- watching
-    final history = sl.isRegistered<WatchHistory>()
-        ? sl<WatchHistory>().all()
-        : <HistoryEntry>[];
-    final finishedEps = sl.isRegistered<ResumeStore>()
-        ? sl<ResumeStore>().finishedShowKeys()
-        : <String>{};
+    final watchedKeys = {
+      for (final h in s.history) '${h.sourceId}::${h.showId}',
+    };
+    final watchedItems = [
+      for (final m in s.myList)
+        if (!_Snap.isReading(m) && watchedKeys.contains(_Snap.keyOf(m))) m,
+    ];
     final startedWatching = {
-      for (final h in history)
-        if (finishedEps.contains('${h.sourceId}::${h.showId}'))
+      for (final h in s.history)
+        if (s.eps.shows.contains('${h.sourceId}::${h.showId}'))
           '${h.sourceId}::${h.showId}',
     };
-    final watched = {for (final h in history) '${h.sourceId}::${h.showId}'};
-    final watchedItems = [
-      for (final m in myList)
-        if (!isReading(m) && watched.contains('${m.sourceId}::${m.id}')) m,
-    ];
-    final resume = sl.isRegistered<ResumeStore>() ? sl<ResumeStore>() : null;
     final watching = computeTrackStats(
       StatsInputs(
         reading: false,
-        total: resume?.finishedCount() ?? 0,
-        watchedMs: resume?.finishedWatchedMs() ?? 0,
+        total: s.eps.count,
+        watchedMs: s.eps.ms,
         titlesStarted: startedWatching.length,
-        titlesFinished: myList.where((m) => !isReading(m) && done(m)).length,
-        days: days,
+        titlesFinished: s.myList
+            .where((m) => !_Snap.isReading(m) && done(m))
+            .length,
+        days: s.days,
         today: today,
         genreCounts: wTally.counts,
         genreTitles: wTally.titles,
@@ -233,31 +239,26 @@ class StatsCubit extends Cubit<StatsState> {
     );
 
     // ---- reading
-    final readEntries = sl.isRegistered<ReadHistory>()
-        ? sl<ReadHistory>().all()
-        : <ReadEntry>[];
-    final finishedChs = sl.isRegistered<ReadStore>()
-        ? sl<ReadStore>().finishedShowKeys()
-        : <String>{};
     final startedReading = {
-      for (final r in readEntries)
-        if (finishedChs.contains('${r.sourceId}::${r.showId}'))
+      for (final r in s.reads)
+        if (s.chs.shows.contains('${r.sourceId}::${r.showId}'))
           '${r.sourceId}::${r.showId}',
     };
-    final readStore = sl.isRegistered<ReadStore>() ? sl<ReadStore>() : null;
     final reading = computeTrackStats(
       StatsInputs(
         reading: true,
-        total: readStore?.readCount() ?? 0,
+        total: s.chs.count,
         watchedMs: 0,
         titlesStarted: startedReading.length,
-        titlesFinished: myList.where((m) => isReading(m) && done(m)).length,
-        days: days,
+        titlesFinished: s.myList
+            .where((m) => _Snap.isReading(m) && done(m))
+            .length,
+        days: s.days,
         today: today,
         genreCounts: rTally.counts,
         genreTitles: rTally.titles,
-        balanceA: readEntries.where((r) => r.type == ProviderType.manga).length,
-        balanceB: readEntries.where((r) => r.type == ProviderType.novel).length,
+        balanceA: s.reads.where((r) => r.type == ProviderType.manga).length,
+        balanceB: s.reads.where((r) => r.type == ProviderType.novel).length,
       ),
     );
     return StatsState(watching: watching, reading: reading);

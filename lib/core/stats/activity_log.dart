@@ -90,18 +90,18 @@ class StatsActivityLog {
     });
   }
 
-  /// One time per profile: seeds the log from what the app already knows (the
+  /// One time per profile (true when it ran): seeds the log from what the app already knows (the
   /// last finished episode / chapter of each title and when it happened), so
   /// the page isn't empty on day one. Older finishes of the same title can't
   /// be recovered, so this is a floor, not the full history.
-  Future<void> backfillOnce({
+  Future<bool> backfillOnce({
     required Iterable<({DateTime at, int ms})> episodes,
     required Iterable<DateTime> chapters,
   }) async {
-    if (!Hive.isBoxOpen(boxName)) return;
+    if (!Hive.isBoxOpen(boxName)) return false;
     final flag = profileScopedKey(_profileId, 'backfilled');
     final box = Hive.box(boxName);
-    if (box.get(flag) == true) return;
+    if (box.get(flag) == true) return false;
     await box.put(flag, true);
     for (final e in episodes) {
       await record(episode: true, ms: e.ms, at: e.at);
@@ -109,6 +109,7 @@ class StatsActivityLog {
     for (final c in chapters) {
       await record(episode: false, at: c);
     }
+    return true;
   }
 
   /// Every recorded day for the active profile, oldest first.
