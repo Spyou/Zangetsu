@@ -61,6 +61,9 @@ String _n(num v) => v.round().toString().replaceAllMapped(
   (_) => ',',
 );
 
+/// 5.8 stays 5.8; a whole number loses the ".0".
+String _dec(double v) => v == v.roundToDouble() ? _n(v) : v.toStringAsFixed(1);
+
 /// Bar height: nothing is a faint thin line, anything else is at least a
 /// visible stub so a quiet week doesn't look like a busy one.
 double _barH(int v, int max, double full) =>
@@ -462,15 +465,7 @@ class _Tiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final first = reading
-        ? (
-            _n(
-              stats.perActiveDay.round() == stats.perActiveDay
-                  ? stats.perActiveDay
-                  : double.parse(stats.perActiveDay.toStringAsFixed(1)),
-            ),
-            'Per day',
-            Icons.menu_book_rounded,
-          )
+        ? (_dec(stats.perActiveDay), 'Per day', Icons.menu_book_rounded)
         : (
             '${(stats.avgEpisodeMs / 60000).round()}m',
             'Avg episode',
@@ -485,7 +480,7 @@ class _Tiles extends StatelessWidget {
         AppColors.settingsCard,
       ),
       (
-        _n(reading ? stats.perTitle : stats.titlesStarted),
+        reading ? _dec(stats.perTitle) : _n(stats.titlesStarted),
         reading ? 'Per title' : 'Started',
         Icons.layers_outlined,
         Color.alphaBlend(_sage.withValues(alpha: 0.14), AppColors.settingsCard),
@@ -1120,13 +1115,11 @@ class _ShareCard extends StatelessWidget {
     final lead = reading
         ? 'Across ${_n(stats.titlesStarted)} series'
         : '${watchTimeText(stats.watchedMs)} of watching';
-    String one(double v) =>
-        v == v.roundToDouble() ? _n(v) : v.toStringAsFixed(1);
     final facts = reading
         ? [
-            (one(stats.perActiveDay), 'chapters a day'),
+            (_dec(stats.perActiveDay), 'chapters a day'),
             (_n(stats.titlesFinished), 'finished'),
-            (one(stats.perTitle), 'per title'),
+            (_dec(stats.perTitle), 'per title'),
           ]
         : [
             (_n(stats.titlesStarted), 'titles started'),
