@@ -35,6 +35,9 @@ class CommentTile extends StatefulWidget {
     required this.onVote,
     required this.onMenu,
     this.onReply,
+    this.onToggleReplies,
+    this.repliesOpen = false,
+    this.loadingReplies = false,
     this.showTag = false,
     this.indent = false,
   });
@@ -43,6 +46,11 @@ class CommentTile extends StatefulWidget {
   final void Function(int value) onVote;
   final VoidCallback onMenu;
   final VoidCallback? onReply;
+
+  /// Shows or hides the replies under this comment (the "3 replies" link).
+  final VoidCallback? onToggleReplies;
+  final bool repliesOpen;
+  final bool loadingReplies;
 
   /// Show the EP / CH tag (when the list mixes episodes).
   final bool showTag;
@@ -60,12 +68,14 @@ class _CommentTileState extends State<CommentTile> {
   Widget build(BuildContext context) {
     final c = widget.comment;
     final tag = widget.showTag ? CommentTarget.tag(c.subjectKey) : null;
+    final small = widget.indent;
+    final replies = c.replyCount;
     return Padding(
-      padding: EdgeInsets.fromLTRB(widget.indent ? 52 : 16, 10, 8, 10),
+      padding: EdgeInsets.fromLTRB(small ? 58 : 16, 12, 12, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Avatar(author: c.author),
+          CommentAvatar(author: c.author, size: small ? 26 : 34),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -78,8 +88,9 @@ class _CommentTileState extends State<CommentTile> {
                         c.author.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.caption.copyWith(
+                        style: AppText.body.copyWith(
                           color: AppColors.textPrimary,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -87,73 +98,87 @@ class _CommentTileState extends State<CommentTile> {
                     if (c.badge != null) ...[
                       const SizedBox(width: 6),
                       _Chip(
-                        c.badge == CommentBadge.admin ? 'Admin' : 'Mod',
+                        c.badge == CommentBadge.admin ? 'ADMIN' : 'MOD',
                         filled: true,
                       ),
                     ],
                     if (tag != null) ...[const SizedBox(width: 6), _Chip(tag)],
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Text(
-                      '${timeAgo(c.createdAt)}${c.editedAt != null ? ' · edited' : ''}',
+                      '· ${timeAgo(c.createdAt)}${c.editedAt != null ? ' · edited' : ''}',
                       style: AppText.caption.copyWith(
-                        color: AppColors.textTertiary,
+                        color: AppColors.textSecondary,
                         fontSize: 12,
                       ),
                     ),
-                    const Spacer(),
-                    if (c.pinned)
+                    if (c.pinned) ...[
+                      const SizedBox(width: 6),
                       Icon(
                         Icons.push_pin_rounded,
-                        size: 14,
+                        size: 13,
                         color: AppColors.accent,
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 _body(c),
-                const SizedBox(height: 2),
+                const SizedBox(height: 6),
                 Row(
                   children: [
-                    _VoteButton(
-                      icon: Icons.arrow_upward_rounded,
-                      on: c.myVote == 1,
-                      label: 'Upvote',
-                      onTap: () => widget.onVote(1),
-                    ),
-                    Text(
-                      '${c.score}',
-                      style: AppText.caption.copyWith(
-                        color: AppColors.textSecondary,
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surface2,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _VoteButton(
+                            icon: Icons.arrow_upward_rounded,
+                            on: c.myVote == 1,
+                            label: 'Upvote',
+                            onTap: () => widget.onVote(1),
+                          ),
+                          Text(
+                            '${c.score}',
+                            style: AppText.caption.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          _VoteButton(
+                            icon: Icons.arrow_downward_rounded,
+                            on: c.myVote == -1,
+                            label: 'Downvote',
+                            onTap: () => widget.onVote(-1),
+                          ),
+                        ],
                       ),
                     ),
-                    _VoteButton(
-                      icon: Icons.arrow_downward_rounded,
-                      on: c.myVote == -1,
-                      label: 'Downvote',
-                      onTap: () => widget.onVote(-1),
-                    ),
                     if (widget.onReply != null)
-                      TextButton(
-                        onPressed: widget.onReply,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 40),
-                          foregroundColor: AppColors.textSecondary,
-                        ),
-                        child: Text(
-                          c.replyCount > 0
-                              ? '${c.replyCount} replies'
-                              : 'Reply',
-                          style: AppText.caption,
-                        ),
+                      _TextAction('Reply', widget.onReply!),
+                    if (!small && replies > 0 && widget.onToggleReplies != null)
+                      _TextAction(
+                        widget.loadingReplies
+                            ? 'Loading…'
+                            : widget.repliesOpen
+                            ? 'Hide replies'
+                            : replies == 1
+                            ? '1 reply'
+                            : '$replies replies',
+                        widget.onToggleReplies!,
+                        accent: true,
                       ),
                     const Spacer(),
                     IconButton(
                       tooltip: 'More',
                       onPressed: widget.onMenu,
+                      visualDensity: VisualDensity.compact,
                       icon: Icon(
                         Icons.more_horiz_rounded,
                         size: 20,
-                        color: AppColors.textTertiary,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -176,28 +201,31 @@ class _CommentTileState extends State<CommentTile> {
       return GestureDetector(
         onTap: () => setState(() => _revealed = true),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          margin: const EdgeInsets.only(top: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
             color: AppColors.surface2,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
             'Spoiler · tap to show',
-            style: AppText.caption.copyWith(color: AppColors.textSecondary),
+            style: AppText.caption.copyWith(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+            ),
           ),
         ),
       );
     }
-    final runs = spoilerRuns(c.body);
     final gif = c.gifUrl;
-    final text = c.body.isEmpty ? null : _richBody(runs, style);
+    final text = c.body.isEmpty ? null : _richBody(c.body, style);
     if (gif == null) return text ?? const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ?text,
         Padding(
-          padding: EdgeInsets.only(top: text == null ? 0 : 6),
+          padding: EdgeInsets.only(top: text == null ? 2 : 6),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Image.network(
@@ -205,6 +233,13 @@ class _CommentTileState extends State<CommentTile> {
               width: 220,
               height: 150,
               fit: BoxFit.cover,
+              loadingBuilder: (_, child, progress) => progress == null
+                  ? child
+                  : Container(
+                      width: 220,
+                      height: 150,
+                      color: AppColors.surface2,
+                    ),
               errorBuilder: (_, _, _) => Container(
                 width: 220,
                 height: 150,
@@ -224,52 +259,106 @@ class _CommentTileState extends State<CommentTile> {
     );
   }
 
-  Widget _richBody(List<(String, bool)> runs, TextStyle style) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (var i = 0; i < runs.length; i++)
-            if (runs[i].$2 && !_runsRevealed.contains(i))
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: GestureDetector(
-                  onTap: () => setState(() => _runsRevealed.add(i)),
-                  child: Container(
-                    color: AppColors.textTertiary,
-                    child: Text(
-                      runs[i].$1,
-                      style: style.copyWith(color: Colors.transparent),
+  /// `||spoiler||`, `**bold**` and `*italic*` parts of a comment.
+  Widget _richBody(String body, TextStyle style) {
+    final spans = <InlineSpan>[];
+    var i = 0;
+    for (final m in _marked.allMatches(body)) {
+      if (m.start > i) spans.add(TextSpan(text: body.substring(i, m.start)));
+      if (m.group(1) != null) {
+        final key = m.start;
+        spans.add(
+          _runsRevealed.contains(key)
+              ? TextSpan(text: m.group(1))
+              : WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _runsRevealed.add(key)),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.textTertiary,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        m.group(1)!,
+                        style: style.copyWith(color: Colors.transparent),
+                      ),
                     ),
                   ),
                 ),
-              )
-            else
-              TextSpan(text: runs[i].$1),
-        ],
-        style: style,
-      ),
-    );
+        );
+      } else if (m.group(2) != null) {
+        spans.add(
+          TextSpan(
+            text: m.group(2),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        );
+      } else {
+        spans.add(
+          TextSpan(
+            text: m.group(3),
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
+      }
+      i = m.end;
+    }
+    if (i < body.length) spans.add(TextSpan(text: body.substring(i)));
+    return Text.rich(TextSpan(children: spans, style: style));
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.author});
-  final CommentAuthor author;
+final _marked = RegExp(r'\|\|(.+?)\|\||\*\*(.+?)\*\*|\*(.+?)\*', dotAll: true);
+
+/// A commenter's photo, or their first letter on the accent colour.
+class CommentAvatar extends StatelessWidget {
+  const CommentAvatar({
+    super.key,
+    required this.size,
+    this.author,
+    this.name,
+    this.photoUrl,
+  });
+  final double size;
+  final CommentAuthor? author;
+  final String? name;
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
-    final url = author.photoUrl;
-    return CircleAvatar(
-      radius: 16,
-      backgroundColor: AppColors.surface2,
-      foregroundImage: url == null || url.isEmpty ? null : NetworkImage(url),
-      child: Text(
-        author.name.isEmpty ? '?' : author.name[0].toUpperCase(),
-        style: AppText.caption.copyWith(color: AppColors.textSecondary),
+    final who = author?.name ?? name ?? '';
+    final url = author?.photoUrl ?? photoUrl;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: AppColors.accent,
+        shape: BoxShape.circle,
       ),
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      child: url == null || url.isEmpty
+          ? _letter(who)
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _letter(who),
+            ),
     );
   }
+
+  Widget _letter(String who) => Text(
+    who.isEmpty ? '?' : who[0].toUpperCase(),
+    style: TextStyle(
+      color: const Color(0xFF14120B),
+      fontSize: size * 0.42,
+      fontWeight: FontWeight.w800,
+    ),
+  );
 }
 
 class _Chip extends StatelessWidget {
@@ -287,9 +376,34 @@ class _Chip extends StatelessWidget {
     child: Text(
       text,
       style: AppText.caption.copyWith(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
+        fontSize: 10,
+        fontWeight: FontWeight.w800,
         color: filled ? AppColors.accent : AppColors.textSecondary,
+      ),
+    ),
+  );
+}
+
+class _TextAction extends StatelessWidget {
+  const _TextAction(this.label, this.onTap, {this.accent = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onTap,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(48, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      foregroundColor: accent ? AppColors.accent : AppColors.textSecondary,
+    ),
+    child: Text(
+      label,
+      style: AppText.caption.copyWith(
+        fontWeight: FontWeight.w700,
+        fontSize: 12.5,
+        color: accent ? AppColors.accent : AppColors.textSecondary,
       ),
     ),
   );
@@ -311,12 +425,15 @@ class _VoteButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: label,
     onPressed: onTap,
-    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-    padding: EdgeInsets.zero,
+    style: IconButton.styleFrom(
+      minimumSize: const Size(40, 32),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
     icon: Icon(
       icon,
       size: 18,
-      color: on ? AppColors.accent : AppColors.textTertiary,
+      color: on ? AppColors.accent : AppColors.textSecondary,
     ),
   );
 }

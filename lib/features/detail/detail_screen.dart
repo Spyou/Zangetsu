@@ -3090,6 +3090,12 @@ class _DetailViewState extends State<_DetailView>
           key: ValueKey('comments-${commentTarget.showKey}'),
           target: commentTarget,
           episodes: [for (final e in eps) (number: e.number, season: e.season)],
+          // open on the episode they're up to, not always the first
+          initialNumber: eps.isEmpty
+              ? null
+              : eps[(isReading ? (readResume?.index ?? 0) : _resumeIndex(eps))
+                        .clamp(0, eps.length - 1)]
+                    .number,
           profileId: sl<ViewerProfileStore>().activeProfile.id,
           isKids: sl<ViewerProfileStore>().activeProfile.isKids,
           signedIn: sl<AuthCubit>().state.isLoggedIn,

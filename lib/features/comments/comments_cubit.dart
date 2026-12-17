@@ -177,6 +177,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     required String profileId,
     bool spoiler = false,
     int? parent,
+    String? gifUrl,
   }) async {
     final made = await _api.post(
       subject,
@@ -184,6 +185,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
       profileId: profileId,
       spoiler: spoiler,
       parent: parent,
+      gifUrl: gifUrl,
     );
     if (parent == null) {
       emit(state.copyWith(items: [made, ...state.items], clearError: true));

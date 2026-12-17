@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/profiles/klipy_gif_service.dart';
+import '../../core/profiles/viewer_profile.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import 'comment_tile.dart';
@@ -49,6 +53,9 @@ class _CommentsTabState extends State<CommentsTab> {
   CommentsThreadCubit? _thread;
   int _index = 0;
 
+  /// The comment the box is replying to, if any.
+  final _replyTo = ValueNotifier<Comment?>(null);
+
   bool get _single =>
       widget.target.isFilm || widget.episodes.isEmpty || !widget.showChips;
 
@@ -84,6 +91,7 @@ class _CommentsTabState extends State<CommentsTab> {
   @override
   void dispose() {
     _thread?.close();
+    _replyTo.dispose();
     super.dispose();
   }
 
@@ -95,42 +103,51 @@ class _CommentsTabState extends State<CommentsTab> {
     if (widget.target.showKey == null) {
       return _note('Comments are not available for this title yet.');
     }
+    final thread = _thread;
     return Column(
       children: [
-        if (!_single)
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              itemCount: widget.episodes.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final n = widget.episodes[i].number;
-                final on = i == _index;
-                return ChoiceChip(
-                  label: Text(
-                    '${reading ? 'CH' : 'EP'} ${n == null ? i + 1 : (n == n.roundToDouble() ? n.round() : n)}',
-                  ),
-                  selected: on,
-                  onSelected: (_) => setState(() {
-                    _index = i;
-                    _open();
-                  }),
-                );
-              },
-            ),
-          ),
         Expanded(
-          child: _thread == null
+          child: thread == null
               ? _note('No comments for this one.')
               : BlocProvider.value(
-                  value: _thread!,
-                  child: _Thread(
-                    account: _account,
-                    profileId: widget.profileId,
-                    isKids: widget.isKids,
-                    signedIn: widget.signedIn,
+                  key: ValueKey(thread),
+                  value: thread,
+                  child: Column(
+                    children: [
+                      _Header(
+                        episodes: _single
+                            ? null
+                            : [
+                                for (var i = 0; i < widget.episodes.length; i++)
+                                  _epLabel(
+                                    reading,
+                                    widget.episodes[i].number,
+                                    i,
+                                  ),
+                              ],
+                        index: _index,
+                        onPick: (i) => setState(() {
+                          _index = i;
+                          _replyTo.value = null;
+                          _open();
+                        }),
+                      ),
+                      Expanded(
+                        child: _Thread(
+                          account: _account,
+                          profileId: widget.profileId,
+                          signedIn: widget.signedIn,
+                          replyTo: _replyTo,
+                        ),
+                      ),
+                      _Composer(
+                        account: _account,
+                        profileId: widget.profileId,
+                        isKids: widget.isKids,
+                        signedIn: widget.signedIn,
+                        replyTo: _replyTo,
+                      ),
+                    ],
                   ),
                 ),
         ),
@@ -150,13 +167,13 @@ class _Thread extends StatelessWidget {
   const _Thread({
     required this.account,
     required this.profileId,
-    required this.isKids,
     required this.signedIn,
+    required this.replyTo,
   });
   final CommentsAccountCubit account;
   final String profileId;
-  final bool isKids;
   final bool signedIn;
+  final ValueNotifier<Comment?> replyTo;
 
   void _toast(BuildContext c, String m) =>
       ScaffoldMessenger.maybeOf(c)?.showSnackBar(SnackBar(content: Text(m)));
@@ -171,102 +188,277 @@ class _Thread extends StatelessWidget {
         cubit.clearError();
       },
       builder: (context, s) {
+        final Widget child;
         if (s.status == CommentsStatus.loading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (s.status == CommentsStatus.failed) {
-          return Center(
+          child = const _Skeleton(key: ValueKey('skeleton'));
+        } else if (s.status == CommentsStatus.failed) {
+          child = Center(
+            key: const ValueKey('failed'),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(s.error?.message ?? 'Could not load comments.'),
+                Text(
+                  s.error?.message ?? 'Could not load comments.',
+                  style: AppText.body.copyWith(color: AppColors.textSecondary),
+                ),
                 TextButton(onPressed: cubit.load, child: const Text('Retry')),
               ],
             ),
           );
+        } else {
+          final all = [...s.pinned, ...s.items];
+          child = ListView.builder(
+            key: ValueKey('list-${s.sort}'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 16),
+            itemCount: all.isEmpty ? 1 : all.length + 1,
+            itemBuilder: (context, i) {
+              if (all.isEmpty) return const _Empty();
+              if (i == all.length) {
+                if (s.next == null) return const SizedBox.shrink();
+                return TextButton(
+                  onPressed: s.loadingMore ? null : cubit.loadMore,
+                  child: Text(s.loadingMore ? 'Loading…' : 'Load more'),
+                );
+              }
+              return _Item(
+                comment: all[i],
+                state: s,
+                signedIn: signedIn,
+                replyTo: replyTo,
+              );
+            },
+          );
         }
-        final all = [...s.pinned, ...s.items];
-        return ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 40),
-          itemCount: all.length + 2,
-          itemBuilder: (context, i) {
-            if (i == 0) {
-              return Column(
-                children: [
-                  _Composer(
-                    account: account,
-                    profileId: profileId,
-                    isKids: isKids,
-                    signedIn: signedIn,
-                    paused: s.paused,
-                  ),
-                  _SortRow(sort: s.sort, onSort: cubit.setSort),
-                  if (all.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        'No comments yet. Be the first.',
-                        style: AppText.body.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            }
-            if (i == all.length + 1) {
-              if (s.next == null) return const SizedBox.shrink();
-              return TextButton(
-                onPressed: s.loadingMore ? null : cubit.loadMore,
-                child: Text(s.loadingMore ? 'Loading…' : 'Load more'),
-              );
-            }
-            final c = all[i - 1];
-            return _Item(
-              comment: c,
-              state: s,
-              account: account,
-              profileId: profileId,
-              signedIn: signedIn,
-            );
-          },
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: child,
         );
       },
     );
   }
 }
 
-class _SortRow extends StatelessWidget {
-  const _SortRow({required this.sort, required this.onSort});
-  final String sort;
-  final void Function(String) onSort;
+class _Empty extends StatelessWidget {
+  const _Empty();
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Row(
+    padding: const EdgeInsets.fromLTRB(32, 72, 32, 32),
+    child: Column(
       children: [
-        for (final (id, label) in const [('top', 'Top'), ('new', 'Newest')])
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: GestureDetector(
-              onTap: () => onSort(id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
+        Text(
+          'No comments yet',
+          style: AppText.body.copyWith(
+            color: AppColors.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Be the first to say something about this one.',
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: AppColors.textSecondary),
+        ),
+      ],
+    ),
+  );
+}
+
+String _epLabel(bool reading, double? n, int i) =>
+    '${reading ? 'CH' : 'EP'} ${n == null ? i + 1 : (n == n.roundToDouble() ? n.round() : n)}';
+
+/// Small Top / Newest chips on the left, the episode dropdown on the right.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.episodes,
+    required this.index,
+    required this.onPick,
+  });
+  final List<String>? episodes;
+  final int index;
+  final void Function(int) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<CommentsThreadCubit>();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      child: BlocSelector<CommentsThreadCubit, CommentsThreadState, String>(
+        selector: (s) => s.sort,
+        builder: (context, sort) => Row(
+          children: [
+            for (final (id, label) in const [('top', 'Top'), ('new', 'Newest')])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: _Pill(
                   label,
-                  style: AppText.caption.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: sort == id
-                        ? AppColors.accent
-                        : AppColors.textSecondary,
-                  ),
+                  selected: sort == id,
+                  onTap: () => cubit.setSort(id),
                 ),
               ),
+            const Spacer(),
+            if (episodes != null && episodes!.isNotEmpty)
+              PopupMenuButton<int>(
+                initialValue: index,
+                onSelected: onPick,
+                color: AppColors.surface2,
+                constraints: const BoxConstraints(
+                  minWidth: 120,
+                  maxHeight: 380,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                position: PopupMenuPosition.under,
+                itemBuilder: (_) => [
+                  for (var i = 0; i < episodes!.length; i++)
+                    PopupMenuItem<int>(
+                      value: i,
+                      height: 44,
+                      child: Text(
+                        episodes![i],
+                        style: AppText.body.copyWith(
+                          fontWeight: i == index
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                          color: i == index
+                              ? AppColors.accent
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                ],
+                child: _Pill(
+                  episodes![index.clamp(0, episodes!.length - 1)],
+                  selected: true,
+                  trailing: Icons.arrow_drop_down_rounded,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, {required this.selected, this.onTap, this.trailing});
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final IconData? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? AppColors.accent : AppColors.textSecondary;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        height: 32,
+        padding: EdgeInsets.only(left: 14, right: trailing == null ? 14 : 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentSoft : AppColors.surface2,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: AppText.caption.copyWith(
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
             ),
-          ),
-      ],
+            if (trailing != null) Icon(trailing, size: 22, color: fg),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grey shining placeholder rows while comments load.
+class _Skeleton extends StatefulWidget {
+  const _Skeleton({super.key});
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _ctl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(double w, double h) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(h / 2),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: _ctl,
+      builder: (context, child) => ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => LinearGradient(
+          begin: Alignment(-1.6 + 3.2 * _ctl.value, 0),
+          end: Alignment(-0.6 + 3.2 * _ctl.value, 0),
+          colors: [
+            AppColors.surface2,
+            AppColors.surface2.withValues(alpha: 0.45),
+            AppColors.surface2,
+          ],
+        ).createShader(r),
+        child: child,
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < 4; i++)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(110, 11),
+                      const SizedBox(height: 9),
+                      _bar(230 - i * 18.0, 11),
+                      const SizedBox(height: 7),
+                      _bar(150 + i * 12.0, 11),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     ),
   );
 }
@@ -275,22 +467,19 @@ class _Item extends StatefulWidget {
   const _Item({
     required this.comment,
     required this.state,
-    required this.account,
-    required this.profileId,
     required this.signedIn,
+    required this.replyTo,
   });
   final Comment comment;
   final CommentsThreadState state;
-  final CommentsAccountCubit account;
-  final String profileId;
   final bool signedIn;
+  final ValueNotifier<Comment?> replyTo;
   @override
   State<_Item> createState() => _ItemState();
 }
 
 class _ItemState extends State<_Item> {
   bool _open = false;
-  bool _replying = false;
 
   @override
   Widget build(BuildContext context) {
@@ -305,10 +494,14 @@ class _ItemState extends State<_Item> {
           onMenu: () => _menu(context, cubit, c),
           onReply: () {
             if (!_open && c.replyCount > 0) cubit.loadReplies(c.id);
-            setState(() {
-              _open = !_open;
-              _replying = _open;
-            });
+            setState(() => _open = true);
+            widget.replyTo.value = c;
+          },
+          repliesOpen: _open,
+          loadingReplies: _open && c.replyCount > 0 && replies.isEmpty,
+          onToggleReplies: () {
+            if (!_open) cubit.loadReplies(c.id);
+            setState(() => _open = !_open);
           },
         ),
         if (_open)
@@ -319,19 +512,6 @@ class _ItemState extends State<_Item> {
               onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
               onMenu: () => _menu(context, cubit, r),
             ),
-        if (_open && _replying)
-          Padding(
-            padding: const EdgeInsets.only(left: 52),
-            child: _Composer(
-              account: widget.account,
-              profileId: widget.profileId,
-              isKids: false,
-              signedIn: widget.signedIn,
-              paused: false,
-              parent: c.id,
-              hint: 'Reply…',
-            ),
-          ),
       ],
     );
   }
@@ -410,52 +590,127 @@ class _ItemState extends State<_Item> {
   }
 }
 
-/// The box at the top. Shows whatever the person still has to do first.
+/// What was picked in the GIF search.
+typedef _GifPick = ({String slug, String url, String thumb, String query});
+
+/// The pinned box at the bottom: your photo, the field, ☰ for formatting and
+/// GIFs, and a send button. Shows whatever the person still has to do first.
 class _Composer extends StatefulWidget {
   const _Composer({
     required this.account,
     required this.profileId,
     required this.isKids,
     required this.signedIn,
-    required this.paused,
-    this.parent,
-    this.hint = 'Add a comment…',
+    required this.replyTo,
   });
   final CommentsAccountCubit account;
   final String profileId;
   final bool isKids;
   final bool signedIn;
-  final bool paused;
-  final int? parent;
-  final String hint;
+  final ValueNotifier<Comment?> replyTo;
+
   @override
   State<_Composer> createState() => _ComposerState();
 }
 
 class _ComposerState extends State<_Composer> {
   final _c = TextEditingController();
-  bool _spoiler = false;
+  final _focus = FocusNode();
   bool _busy = false;
+  bool _tools = false;
+  _GifPick? _gif;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() => setState(() {}));
+    widget.replyTo.addListener(_replyChanged);
+  }
+
+  void _replyChanged() {
+    if (widget.replyTo.value != null) _focus.requestFocus();
+    setState(() {});
+  }
 
   @override
   void dispose() {
+    widget.replyTo.removeListener(_replyChanged);
     _c.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
+  bool get _canSend => !_busy && (_c.text.trim().isNotEmpty || _gif != null);
+
+  /// Wraps the selection in a marker, or drops a pair with the cursor between.
+  void _mark(String m) {
+    final t = _c.text;
+    final sel = _c.selection;
+    final a = sel.isValid ? sel.start : t.length;
+    final b = sel.isValid ? sel.end : t.length;
+    if (b > a) {
+      _c.value = TextEditingValue(
+        text: '${t.substring(0, a)}$m${t.substring(a, b)}$m${t.substring(b)}',
+        selection: TextSelection(
+          baseOffset: a + m.length,
+          extentOffset: b + m.length,
+        ),
+      );
+    } else {
+      _c.value = TextEditingValue(
+        text: '${t.substring(0, a)}$m$m${t.substring(a)}',
+        selection: TextSelection.collapsed(offset: a + m.length),
+      );
+    }
+    _focus.requestFocus();
+  }
+
+  Future<void> _pickGif() async {
+    FocusScope.of(context).unfocus();
+    final pick = await showModalBottomSheet<_GifPick>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const _GifPicker(),
+    );
+    if (pick != null && mounted) setState(() => _gif = pick);
+  }
+
   Future<void> _send() async {
+    if (!_canSend) return;
     final text = _c.text.trim();
-    if (text.isEmpty || _busy) return;
+    final gif = _gif;
+    final parent = widget.replyTo.value;
     setState(() => _busy = true);
     try {
       await context.read<CommentsThreadCubit>().post(
         text,
         profileId: widget.profileId,
-        spoiler: _spoiler,
-        parent: widget.parent,
+        parent: parent?.id,
+        gifUrl: gif?.url,
       );
+      if (gif != null) {
+        unawaited(
+          KlipyGifService.shared.registerSelection(
+            KlipyGif(
+              slug: gif.slug,
+              title: '',
+              thumbnailUrl: '',
+              avatarUrl: '',
+            ),
+            gif.query,
+          ),
+        );
+      }
       _c.clear();
-      if (mounted) setState(() => _spoiler = false);
+      widget.replyTo.value = null;
+      if (mounted) {
+        setState(() => _gif = null);
+        FocusScope.of(context).unfocus();
+      }
     } on CommentsException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(
@@ -475,11 +730,24 @@ class _ComposerState extends State<_Composer> {
     }
   }
 
+  String? _mainPhoto() {
+    try {
+      final main = sl<ViewerProfileStore>().profiles.where((p) => p.isDefault);
+      final url = main.isEmpty ? null : main.first.photoUrl;
+      return url == null || url.isEmpty ? null : url;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.isKids) return _banner("Kids profiles can't comment.");
     if (!widget.signedIn) return _banner('Sign in to join the comments.');
-    if (widget.paused) return _banner('Comments are paused here for now.');
+    final paused = context.select<CommentsThreadCubit, bool>(
+      (c) => c.state.paused,
+    );
+    if (paused) return _banner('Comments are paused here for now.');
     return BlocBuilder<CommentsAccountCubit, CommentsAccountState>(
       bloc: widget.account,
       builder: (context, a) {
@@ -512,49 +780,231 @@ class _ComposerState extends State<_Composer> {
             () => showRulesSheet(context, widget.account),
           );
         }
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-          child: Column(
-            children: [
-              TextField(
-                controller: _c,
-                maxLength: 500,
-                minLines: 1,
-                maxLines: 4,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: widget.hint,
-                  counterText: '',
-                  suffixIcon: IconButton(
-                    tooltip: 'Post',
-                    onPressed: _busy ? null : _send,
-                    icon: Icon(Icons.send_rounded, color: AppColors.accent),
-                  ),
-                ),
-              ),
-              if (widget.parent == null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _spoiler = !_spoiler),
-                    icon: Icon(
-                      _spoiler
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_outlined,
-                      size: 18,
-                    ),
-                    label: Text(_spoiler ? 'Spoiler' : 'Mark as spoiler'),
-                  ),
-                ),
-            ],
-          ),
-        );
+        return _box(me?.username ?? '');
       },
     );
   }
 
+  Widget _box(String username) {
+    final reply = widget.replyTo.value;
+    final n = _c.text.length;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.hairline)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (reply != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Replying to ${reply.author.name}',
+                        style: AppText.caption.copyWith(
+                          color: AppColors.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => widget.replyTo.value = null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (_gif != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          _gif!.thumb,
+                          width: 96,
+                          height: 68,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: GestureDetector(
+                          onTap: () => setState(() => _gif = null),
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: const BoxDecoration(
+                              color: Color(0xCC000000),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                CommentAvatar(size: 44, name: username, photoUrl: _mainPhoto()),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _c,
+                    focusNode: _focus,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 500,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: AppText.body.copyWith(fontSize: 14.5),
+                    decoration: InputDecoration(
+                      hintText: reply == null
+                          ? 'Add a comment…'
+                          : 'Write a reply…',
+                      hintStyle: AppText.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                      counterText: '',
+                      filled: true,
+                      fillColor: AppColors.surface2,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 13,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: IconButton(
+                    tooltip: 'Formatting and GIFs',
+                    onPressed: () => setState(() => _tools = !_tools),
+                    icon: Icon(
+                      Icons.notes_rounded,
+                      color: _tools
+                          ? AppColors.accent
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: _canSend ? _send : null,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _canSend ? AppColors.accent : AppColors.surface2,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.send_rounded,
+                      size: 20,
+                      color: _canSend
+                          ? const Color(0xFF14120B)
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (n > 400)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4, right: 56),
+                  child: Text(
+                    '$n / 500',
+                    style: AppText.caption.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            if (_tools)
+              Padding(
+                padding: const EdgeInsets.only(left: 52, top: 8),
+                child: Row(
+                  children: [
+                    _Tool(
+                      child: const Text(
+                        'B',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      onTap: () => _mark('**'),
+                    ),
+                    _Tool(
+                      child: const Text(
+                        'I',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                      onTap: () => _mark('*'),
+                    ),
+                    _Tool(
+                      child: const Icon(
+                        Icons.visibility_off_outlined,
+                        size: 20,
+                      ),
+                      onTap: () => _mark('||'),
+                    ),
+                    _Tool(
+                      wide: true,
+                      onTap: _pickGif,
+                      child: const Text(
+                        'GIF',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _banner(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
     child: Text(
       t,
       style: AppText.caption.copyWith(color: AppColors.textSecondary),
@@ -562,7 +1012,211 @@ class _ComposerState extends State<_Composer> {
   );
 
   Widget _action(String t, VoidCallback onTap) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    child: OutlinedButton(onPressed: onTap, child: Text(t)),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+    child: SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(onPressed: onTap, child: Text(t)),
+    ),
   );
+}
+
+class _Tool extends StatelessWidget {
+  const _Tool({required this.child, required this.onTap, this.wide = false});
+  final Widget child;
+  final VoidCallback onTap;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Material(
+      color: AppColors.surface2,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          width: wide ? 52 : 46,
+          height: 38,
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(color: Colors.white),
+            child: IconTheme.merge(
+              data: const IconThemeData(color: Colors.white),
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Search KLIPY and pick a GIF. Searches wait for a pause in typing.
+class _GifPicker extends StatefulWidget {
+  const _GifPicker();
+  @override
+  State<_GifPicker> createState() => _GifPickerState();
+}
+
+class _GifPickerState extends State<_GifPicker> {
+  final _q = TextEditingController();
+  Timer? _later;
+  int _gen = 0;
+  List<KlipyGif> _found = const [];
+  String? _status = 'Search for a GIF';
+  final _cache = <String, List<KlipyGif>>{};
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _changed(String _) {
+    _later?.cancel();
+    _later = Timer(const Duration(milliseconds: 450), _search);
+  }
+
+  Future<void> _search() async {
+    final q = _q.text.trim();
+    final gen = ++_gen;
+    if (q.length < 2) {
+      setState(() {
+        _found = const [];
+        _status = 'Search for a GIF';
+      });
+      return;
+    }
+    final cached = _cache[q.toLowerCase()];
+    if (cached != null) {
+      setState(() {
+        _found = cached;
+        _status = cached.isEmpty ? 'No GIFs for “$q”' : null;
+      });
+      return;
+    }
+    setState(() => _status = 'Searching…');
+    try {
+      final r = await KlipyGifService.shared.search(q);
+      if (!mounted || gen != _gen) return;
+      _cache[q.toLowerCase()] = r;
+      setState(() {
+        _found = r;
+        _status = r.isEmpty ? 'No GIFs for “$q”' : null;
+      });
+    } catch (_) {
+      if (!mounted || gen != _gen) return;
+      setState(
+        () => _status = 'GIFs are busy right now. Try again in a minute.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.sizeOf(context).height;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: h * 0.6,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: TextField(
+                controller: _q,
+                autofocus: true,
+                onChanged: _changed,
+                onSubmitted: (_) => _search(),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search GIFs',
+                  filled: true,
+                  fillColor: AppColors.surface2,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _status != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          _status!,
+                          textAlign: TextAlign.center,
+                          style: AppText.body.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                            childAspectRatio: 1.45,
+                          ),
+                      itemCount: _found.length,
+                      itemBuilder: (_, i) {
+                        final g = _found[i];
+                        return GestureDetector(
+                          onTap: () => Navigator.pop<_GifPick>(context, (
+                            slug: g.slug,
+                            url: g.avatarUrl,
+                            thumb: g.thumbnailUrl,
+                            query: _q.text.trim(),
+                          )),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              g.thumbnailUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  ColoredBox(color: AppColors.surface2),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 18, bottom: 8, top: 2),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'Powered by KLIPY',
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
