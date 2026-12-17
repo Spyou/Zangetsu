@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/app_toast.dart';
 import 'comments_api.dart';
 import 'comments_models.dart';
 
@@ -244,12 +245,11 @@ class AdminPanel extends StatefulWidget {
 
 class _AdminPanelState extends State<AdminPanel> {
   Future<void> _run(Future<void> Function() f, String done) async {
-    final m = ScaffoldMessenger.maybeOf(context);
     try {
       await f();
-      m?.showSnackBar(SnackBar(content: Text(done)));
+      if (mounted) showAppToast(context, done);
     } on CommentsException catch (e) {
-      m?.showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) showAppToast(context, e.message);
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/app_toast.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'admin_panel.dart';
 import 'comment_tile.dart';
@@ -488,11 +489,10 @@ class _ModList extends StatelessWidget {
 }
 
 Future<void> _run(BuildContext context, Future<void> Function() f) async {
-  final m = ScaffoldMessenger.maybeOf(context);
   try {
     await f();
   } on CommentsException catch (e) {
-    m?.showSnackBar(SnackBar(content: Text(e.message)));
+    if (context.mounted) showAppToast(context, e.message);
   }
 }
 

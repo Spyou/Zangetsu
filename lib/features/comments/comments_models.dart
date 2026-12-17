@@ -190,6 +190,7 @@ class CommentsException implements Exception {
     'COMMENTS_PAUSED' => 'Comments are paused here for now.',
     'RATE_LIMIT' => 'Slow down a little and try again soon.',
     'DUPLICATE' => 'You already posted that.',
+    'OWN_COMMENT' => "You can't vote on your own comment.",
     'BAD_GIF' => "That GIF can't be used.",
     'GIF_BUSY' => 'GIFs are busy right now. Try again in a minute.',
     'TOO_MANY_LINKS' => 'Too many links in one comment.',

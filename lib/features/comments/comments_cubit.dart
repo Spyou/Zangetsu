@@ -273,6 +273,10 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
 
   /// Shows the vote straight away and puts it back if the server says no.
   Future<void> vote(Comment c, int value) async {
+    if (c.mine) {
+      emit(state.copyWith(error: const CommentsException('OWN_COMMENT')));
+      return;
+    }
     final now = c.myVote == value ? 0 : value;
     final delta = now - c.myVote;
     _patch(c.id, (x) => x.copyWith(myVote: now, score: x.score + delta));

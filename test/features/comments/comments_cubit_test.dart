@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/features/comments/comments_api.dart';
 import 'package:watch_app/features/comments/comments_cubit.dart';
 import 'package:watch_app/features/comments/comments_models.dart';
 import 'package:watch_app/features/comments/comments_subject.dart';
+import 'package:watch_app/features/comments/comments_tab.dart';
 
 Comment make(
   int id, {
@@ -13,6 +16,7 @@ Comment make(
   int myVote = 0,
   int replies = 0,
   int? parent,
+  bool mine = false,
 }) => Comment(
   id: id,
   parentId: parent,
@@ -22,6 +26,7 @@ Comment make(
   createdAt: DateTime(2026),
   score: score,
   myVote: myVote,
+  mine: mine,
   replyCount: replies,
 );
 
@@ -106,6 +111,43 @@ class FakeApi implements CommentsApi {
 }
 
 void main() {
+  testWidgets('voting on your own comment shows a toast without a request', (
+    tester,
+  ) async {
+    final api = FakeApi(page: CommentsPage(items: [make(1, mine: true)]));
+    final account = CommentsAccountCubit(api);
+    sl.registerSingleton<CommentsApi>(api);
+    sl.registerSingleton<CommentsAccountCubit>(account);
+    addTearDown(() async {
+      await sl.unregister<CommentsApi>();
+      await sl.unregister<CommentsAccountCubit>();
+      await account.close();
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CommentsTab(
+            target: CommentTarget(type: ProviderType.anime, malId: 1),
+            episodes: [(number: 1, season: null)],
+            profileId: 'default',
+            isKids: false,
+            signedIn: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Upvote'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("You can't vote on your own comment."), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(api.calls, isNot(contains('vote')));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
   group('thread', () {
     for (final fails in [false, true]) {
       test(

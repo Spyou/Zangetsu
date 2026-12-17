@@ -9,6 +9,7 @@ import '../../core/profiles/klipy_gif_service.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/app_toast.dart';
 import 'comment_tile.dart';
 import 'comments_api.dart';
 import 'comments_cubit.dart';
@@ -175,16 +176,13 @@ class _Thread extends StatelessWidget {
   final bool signedIn;
   final ValueNotifier<Comment?> replyTo;
 
-  void _toast(BuildContext c, String m) =>
-      ScaffoldMessenger.maybeOf(c)?.showSnackBar(SnackBar(content: Text(m)));
-
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CommentsThreadCubit>();
     return BlocConsumer<CommentsThreadCubit, CommentsThreadState>(
       listenWhen: (a, b) => b.error != null && a.error != b.error,
       listener: (c, s) {
-        _toast(c, s.error!.message);
+        showAppToast(c, s.error!.message);
         cubit.clearError();
       },
       builder: (context, s) {
@@ -545,9 +543,7 @@ class _ItemState extends State<_Item> {
 
   bool _needSignIn(BuildContext context) {
     if (widget.signedIn) return false;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Sign in to join the comments.')),
-    );
+    showAppToast(context, const CommentsException('NOT_SIGNED_IN').message);
     return true;
   }
 
@@ -556,13 +552,17 @@ class _ItemState extends State<_Item> {
     CommentsThreadCubit cubit,
     Comment c,
   ) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final overlay = Overlay.maybeOf(context);
+    void toast(String message) {
+      if (overlay != null && overlay.mounted) showAppToastIn(overlay, message);
+    }
+
     Future<void> run(Future<void> Function() f, String done) async {
       try {
         await f();
-        messenger?.showSnackBar(SnackBar(content: Text(done)));
+        toast(done);
       } on CommentsException catch (e) {
-        messenger?.showSnackBar(SnackBar(content: Text(e.message)));
+        toast(e.message);
       }
     }
 
@@ -604,7 +604,7 @@ class _ItemState extends State<_Item> {
     switch (pick) {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: c.body));
-        messenger?.showSnackBar(const SnackBar(content: Text('Copied')));
+        toast('Copied');
       case 'delete':
         await run(() => cubit.delete(c), 'Deleted');
       case 'report':
@@ -739,9 +739,7 @@ class _ComposerState extends State<_Composer> {
       FocusScope.of(context).unfocus();
     } on CommentsException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(e.message)));
+      showAppToast(context, e.message);
       // Send the person to whatever step the server says is missing.
       switch (e.code) {
         case 'NOT_VERIFIED':

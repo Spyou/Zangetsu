@@ -168,6 +168,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls, ['find:ab', 'ban:u1:true:7']);
     expect(find.text('Unban'), findsOneWidget);
+    expect(find.text('nu1 was banned'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 
   test('load brings the staff and what is paused', () async {
