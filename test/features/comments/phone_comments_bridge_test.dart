@@ -44,6 +44,85 @@ void main() {
     );
   });
 
+  group('gifs', () {
+    const gif = 'https://static.klipy.com/ii/a/b/c_sm.gif';
+    late List<String> shared;
+    late PhoneCommentsBridge gifBridge;
+    setUp(() {
+      shared = [];
+      gifBridge = PhoneCommentsBridge(
+        api: api,
+        account: CommentsAccountCubit(api),
+        gifSearch: (q) async => [
+          {'slug': 'wow', 'title': 'wow', 'thumb': gif, 'url': gif},
+        ],
+        gifShare: (slug, q) async => shared.add('$slug:$q'),
+      );
+    });
+
+    test('search returns picker rows; one letter is not a search', () async {
+      final r = await gifBridge.handle({
+        'op': 'gifSearch',
+        'query': 'wow',
+      }, ctx());
+      expect(((r['gifs'] as List).single as Map)['slug'], 'wow');
+      final short = await gifBridge.handle({
+        'op': 'gifSearch',
+        'query': 'w',
+      }, ctx());
+      expect(short['gifs'], isEmpty);
+    });
+
+    test('a failing GIF service says it is busy, not a crash', () async {
+      final broken = PhoneCommentsBridge(
+        api: api,
+        account: CommentsAccountCubit(api),
+        gifSearch: (q) async => throw Exception('down'),
+      );
+      final r = await broken.handle({'op': 'gifSearch', 'query': 'wow'}, ctx());
+      expect((r['ok'], r['code']), (false, 'GIF_BUSY'));
+    });
+
+    test('kids profiles never see GIFs', () async {
+      final r = await gifBridge.handle({
+        'op': 'gifSearch',
+        'query': 'wow',
+      }, ctx(kids: true));
+      expect(r['code'], 'KIDS_PROFILE');
+    });
+
+    test('posting a GIF tells KLIPY which one was picked', () async {
+      final r = await gifBridge.handle({
+        'op': 'post',
+        'body': '',
+        'gif': gif,
+        'gifSlug': 'wow',
+        'gifQuery': 'surprised',
+      }, ctx());
+      expect(r['ok'], isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(shared, ['wow:surprised']);
+    });
+
+    test(
+      'a link that is not KLIPY is refused before it reaches the server',
+      () async {
+        for (final bad in [
+          'https://evil.example/a.gif',
+          'http://static.klipy.com/a.gif',
+          'https://static.klipy.com.evil.example/a.gif',
+        ]) {
+          final r = await gifBridge.handle({
+            'op': 'post',
+            'body': 'x',
+            'gif': bad,
+          }, ctx());
+          expect((r['ok'], r['code']), (false, 'BAD_GIF'), reason: bad);
+        }
+      },
+    );
+  });
+
   test('open names the thread and says what this account may do', () async {
     final r = await bridge.handle({'op': 'open'}, ctx());
     expect(r['ok'], isTrue);

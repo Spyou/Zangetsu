@@ -170,7 +170,8 @@ internal class PhoneCommentsSheet(
         }
 
         // handle, title, episode pill, close
-        sheet.addView(View(activity).apply { background = shape(0x40FFFFFF, 3) },
+        val grip = View(activity).apply { background = shape(0x40FFFFFF, 3) }
+        sheet.addView(grip,
             LinearLayout.LayoutParams(dp(38), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
         val head = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -251,9 +252,6 @@ internal class PhoneCommentsSheet(
                     val lm = rv.layoutManager as LinearLayoutManager
                     if (dy > 0 && next != null && !paging && lm.findLastVisibleItemPosition() >= rows.size - 4) loadMore()
                 }
-                override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
-                    if (state == RecyclerView.SCROLL_STATE_DRAGGING) hideKeyboard()
-                }
             })
         }
         sheet.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -274,19 +272,70 @@ internal class PhoneCommentsSheet(
             FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM).apply { topMargin = minOf((metrics.widthPixels * 9f / 16f).toInt() + dp(64), (metrics.heightPixels * 0.45f).toInt()) }
         }
         val normalTop = params.topMargin
+        var restTop = normalTop                 // where the sheet rests when the keyboard is down
         frame.addView(sheet, params)
         frame.background = scrim
-        frame.setOnClickListener { close() }
+        var keyboardUp = false
+        // with the keyboard up, a tap outside only lowers it; the sheet stays
+        frame.setOnClickListener { if (keyboardUp) hideKeyboard() else close() }
         // keep the composer above the keyboard and the sheet clear of the system bars
         ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            keyboardUp = ime.bottom > 0
             v.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
             if (!landscape) {
-                val want = if (ime.bottom > 0) dp(8) else normalTop
+                val want = if (ime.bottom > 0) dp(8) else restTop
                 if (params.topMargin != want) { params.topMargin = want; sheet.layoutParams = params }
             }
             insets
+        }
+
+        // pull the sheet up by its handle or title for more room, down to shrink it, further down to close
+        if (!landscape) {
+            val full = dp(8)
+            fun setTop(t: Int) { params.topMargin = t; sheet.layoutParams = params }
+            var startY = 0f; var startTop = 0; var vt: android.view.VelocityTracker? = null
+            val drag = View.OnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        startY = e.rawY; startTop = params.topMargin
+                        vt = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        vt?.addMovement(e)
+                        setTop((startTop + (e.rawY - startY)).toInt().coerceIn(full, metrics.heightPixels))
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        vt?.addMovement(e); vt?.computeCurrentVelocity(1000)
+                        val vy = vt?.yVelocity ?: 0f
+                        vt?.recycle(); vt = null
+                        val now = params.topMargin
+                        when {
+                            now > normalTop + dp(90) || (vy > 1800 && now >= normalTop) -> close()
+                            else -> {
+                                val goal = when {
+                                    vy < -700 -> full
+                                    vy > 700 -> normalTop
+                                    now < (full + normalTop) / 2 -> full
+                                    else -> normalTop
+                                }
+                                restTop = goal
+                                android.animation.ValueAnimator.ofInt(now, goal).apply {
+                                    duration = 180
+                                    addUpdateListener { setTop(it.animatedValue as Int) }
+                                }.start()
+                            }
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+            grip.setOnTouchListener(drag)
+            head.setOnTouchListener(drag)
         }
 
         val d = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
@@ -358,6 +407,10 @@ internal class PhoneCommentsSheet(
 
     /** What's typed so far, kept when the composer is redrawn (a refresh must never eat it). */
     private var draft = ""
+
+    /** A GIF picked for the next comment: its KLIPY id, the animated link, and what was searched. */
+    private class GifPick(val slug: String, val url: String, val thumb: String, val query: String)
+    private var pendingGif: GifPick? = null
     private var closing = false
     private val scrim = ColorDrawable(0x73000000)
 
@@ -629,10 +682,20 @@ internal class PhoneCommentsSheet(
             isEnabled = false
         }
         val initial = ((me["username"] as? String).orEmpty().take(1).ifEmpty { "?" }).uppercase()
-        val myAvatar = text(initial, 16f, 0xFF14120B.toInt(), bold = true).apply {
+        val myLetter = text(initial, 16f, 0xFF14120B.toInt(), bold = true).apply {
             gravity = Gravity.CENTER
             background = avatarBg((me["username"] as? String).orEmpty())
         }
+        val myPhoto = android.widget.ImageView(activity).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+        val myAvatar = FrameLayout(activity).apply {
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+            }
+            addView(myLetter, FrameLayout.LayoutParams(-1, -1))
+            addView(myPhoto, FrameLayout.LayoutParams(-1, -1))
+        }
+        (me["photo"] as? String)?.takeIf { it.isNotEmpty() }?.let { loadPhoto(it, myPhoto) }
         // no baseline alignment: it pinned the avatar to the field's first text line
         val row = LinearLayout(activity).apply { gravity = Gravity.BOTTOM; isBaselineAligned = false }
         val fmt = Icon(activity, "M3 6h18v2.2H3zM3 11h18v2.2H3zM3 16h12v2.2H3z").apply {
@@ -663,14 +726,139 @@ internal class PhoneCommentsSheet(
         val counter = text("", 12f, secondary).apply { gravity = Gravity.END; setPadding(0, dp(4), dp(52), 0); visibility = View.GONE }
         col.addView(counter)
 
+        // ---- GIF: what the send button needs, the chosen GIF's preview, and the search panel ----
+        fun refreshSend() {
+            val has = input.text.isNotBlank() || pendingGif != null
+            send.isEnabled = has
+            send.background = shape(if (has) accent else tint2, 22)
+            send.tintTo(if (has) Color.BLACK else secondary)
+        }
+        val gifThumb = android.widget.ImageView(activity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = shape(tint, 12)
+            clipToOutline = true
+        }
+        val gifX = text("✕", 12f, Color.WHITE).apply { gravity = Gravity.CENTER; background = shape(0xCC000000.toInt(), 11) }
+        val gifPreview = FrameLayout(activity).apply {
+            visibility = View.GONE
+            setPadding(dp(52), 0, 0, dp(8))
+            addView(gifThumb, FrameLayout.LayoutParams(dp(96), dp(68)))
+            addView(gifX, FrameLayout.LayoutParams(dp(22), dp(22)).apply { leftMargin = dp(70); topMargin = dp(4) })
+        }
+        col.addView(gifPreview, 1)
+        pendingGif?.let { g -> gifPreview.visibility = View.VISIBLE; loadPhoto(g.thumb, gifThumb, 320) }
+        gifX.setOnClickListener { pendingGif = null; gifPreview.visibility = View.GONE; refreshSend() }
+
+        val picker = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, dp(8), 0, 0) }
+        val search = EditText(activity).apply {
+            hint = "Search GIFs"
+            setHintTextColor(secondary); setTextColor(Color.WHITE); textSize = 14.5f
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setSingleLine(true)
+            minHeight = dp(44)
+            background = shape(tint, 22)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val results = ArrayList<Map<*, *>>()
+        lateinit var choose: (Map<*, *>) -> Unit
+        val grid = RecyclerView(activity).apply {
+            layoutManager = androidx.recyclerview.widget.GridLayoutManager(activity, 2)
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+            adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun getItemCount() = results.size
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                    val img = android.widget.ImageView(activity).apply {
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                        background = shape(tint, 12)
+                        clipToOutline = true
+                    }
+                    val cell = FrameLayout(activity).apply {
+                        setPadding(dp(3), dp(3), dp(3), dp(3))
+                        layoutParams = RecyclerView.LayoutParams(-1, dp(118))
+                        addView(img, FrameLayout.LayoutParams(-1, -1))
+                    }
+                    return object : RecyclerView.ViewHolder(cell) {}
+                }
+                override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
+                    val g = results[i]
+                    val img = (h.itemView as FrameLayout).getChildAt(0) as android.widget.ImageView
+                    (g["thumb"] as? String)?.let { loadPhoto(it, img, 320) }
+                    h.itemView.setOnClickListener { choose(g) }
+                }
+            }
+        }
+        val status = text("Search for a GIF", 13.5f, secondary).apply { gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0) }
+        val area = FrameLayout(activity)
+        area.addView(grid, FrameLayout.LayoutParams(-1, -1))
+        area.addView(status, FrameLayout.LayoutParams(-1, -1))
+        picker.addView(search, LinearLayout.LayoutParams(-1, -2))
+        picker.addView(area, LinearLayout.LayoutParams(-1, dp(220)).apply { topMargin = dp(6) })
+        picker.addView(text("Powered by KLIPY", 10.5f, secondary).apply { gravity = Gravity.END; setPadding(0, dp(2), dp(6), 0) })
+        col.addView(picker)
+
+        fun showStatus(msg: String?) {
+            status.text = msg ?: ""
+            status.visibility = if (msg == null) View.GONE else View.VISIBLE
+            grid.visibility = if (msg == null) View.VISIBLE else View.INVISIBLE
+        }
+        var searchGen = 0
+        val searchLater = Runnable {
+            val q = search.text.toString().trim()
+            val gen = ++searchGen
+            if (q.length < 2) { results.clear(); grid.adapter?.notifyDataSetChanged(); showStatus("Search for a GIF"); return@Runnable }
+            showStatus("Searching…")
+            call("gifSearch", mapOf("query" to q)) { r ->
+                if (gen != searchGen) return@call
+                if (r["ok"] != true) { showStatus(r["message"] as? String ?: "GIFs are busy right now. Try again in a minute."); return@call }
+                results.clear()
+                (r["gifs"] as? List<*>).orEmpty().mapNotNullTo(results) { it as? Map<*, *> }
+                grid.adapter?.notifyDataSetChanged()
+                grid.scrollToPosition(0)
+                showStatus(if (results.isEmpty()) "No GIFs for “$q”" else null)
+            }
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                activity.handler.removeCallbacks(searchLater)
+                activity.handler.postDelayed(searchLater, 450)      // after a pause, not on every key
+            }
+        })
+        search.setOnEditorActionListener { _, _, _ ->
+            activity.handler.removeCallbacks(searchLater); searchLater.run(); true
+        }
+        fun openPicker(on: Boolean) {
+            picker.visibility = if (on) View.VISIBLE else View.GONE
+            recycler.visibility = if (on) View.GONE else View.VISIBLE
+            if (on) {
+                search.requestFocus()
+                (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT)
+            } else hideKeyboard()
+        }
+        choose = { g ->
+            val url = g["url"] as? String
+            val slug = g["slug"] as? String
+            if (url != null && slug != null) {
+                pendingGif = GifPick(slug, url, g["thumb"] as? String ?: url, search.text.toString().trim())
+                loadPhoto(pendingGif!!.thumb, gifThumb, 320)
+                gifPreview.visibility = View.VISIBLE
+                openPicker(false)
+                refreshSend()
+            }
+        }
+        val gifTile = text("GIF", 13f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+        gifTile.background = shape(tint, 12)
+        gifTile.setOnClickListener { openPicker(picker.visibility != View.VISIBLE) }
+        tools.addView(gifTile, LinearLayout.LayoutParams(dp(52), dp(38)).apply { rightMargin = dp(8) })
+
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                val has = !s.isNullOrBlank()
-                send.isEnabled = has
-                send.background = shape(if (has) accent else tint2, 22)
-                send.tintTo(if (has) Color.BLACK else secondary)
+                refreshSend()
                 val n = s?.length ?: 0
                 counter.visibility = if (n > 400) View.VISIBLE else View.GONE
                 counter.text = "$n / 500"
@@ -683,13 +871,17 @@ internal class PhoneCommentsSheet(
 
         send.setOnClickListener {
             val body = input.text.toString().trim()
-            if (body.isEmpty() || !send.isEnabled) return@setOnClickListener
+            val gif = pendingGif
+            if ((body.isEmpty() && gif == null) || !send.isEnabled) return@setOnClickListener
             send.isEnabled = false
             val target = replyTo
-            call("post", mapOf("body" to body, "spoiler" to false, "parent" to target?.id)) { r ->
-                send.isEnabled = input.text.isNotBlank()
-                if (r["ok"] != true) { refused(r); return@call }
+            val args = mutableMapOf<String, Any?>("body" to body, "spoiler" to false, "parent" to target?.id)
+            if (gif != null) { args["gif"] = gif.url; args["gifSlug"] = gif.slug; args["gifQuery"] = gif.query }
+            call("post", args) { r ->
+                if (r["ok"] != true) { refreshSend(); refused(r); return@call }
+                pendingGif = null; gifPreview.visibility = View.GONE
                 input.setText("")
+                refreshSend()
                 replyTo = null; replying.visibility = View.GONE
                 hideKeyboard()
                 val c = r["comment"] as? Map<*, *> ?: return@call
@@ -851,30 +1043,82 @@ internal class PhoneCommentsSheet(
     }
 
     /** Shows a profile photo in [view] once it has loaded; until then (or if it fails) the letter stays. */
-    private fun loadPhoto(url: String, view: android.widget.ImageView) {
+    /** Images are kept on disk, so a GIF is downloaded once: the still, the tap-to-play and the next visit all reuse it. */
+    private fun fetch(url: String, maxBytes: Int): ByteArray? = runCatching {
+        val dir = java.io.File(activity.cacheDir, "comment_images").apply { mkdirs() }
+        val file = java.io.File(dir, java.security.MessageDigest.getInstance("SHA-1")
+            .digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
+        if (file.isFile && file.length() in 1..maxBytes.toLong()) {
+            file.setLastModified(System.currentTimeMillis())
+            return@runCatching file.readBytes()
+        }
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        val bytes = c.inputStream.use { input -> input.readBytes().takeIf { it.size <= maxBytes } }
+        if (bytes != null) {
+            file.writeBytes(bytes)
+            val all = dir.listFiles().orEmpty()
+            if (all.sumOf { it.length() } > 60_000_000L) {      // trim the oldest down to ~40 MB
+                var total = all.sumOf { it.length() }
+                for (f in all.sortedBy { it.lastModified() }) {
+                    if (total <= 40_000_000L) break
+                    total -= f.length(); f.delete()
+                }
+            }
+        }
+        bytes
+    }.getOrNull()
+
+    /** Shows the first frame of an image (a profile photo, or a GIF still) once loaded; until then the view stays empty. */
+    private fun loadPhoto(url: String, view: android.widget.ImageView, maxPx: Int = 192) {
+        val key = "$url#$maxPx"
         view.tag = url
-        photos.get(url)?.let { view.setImageBitmap(it); return }
+        photos.get(key)?.let { view.setImageBitmap(it); return }
         view.setImageDrawable(null)
-        if (!url.startsWith("https://") || !loading.add(url)) return
+        if (!url.startsWith("https://") || !loading.add(key)) return
         Thread {
             val bmp = runCatching {
-                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
-                c.inputStream.use { input ->
-                    val bytes = input.readBytes().takeIf { it.size <= 2_000_000 } ?: return@use null
-                    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-                    var sample = 1
-                    while (o.outWidth / sample > 192) sample *= 2
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-                }
+                val bytes = fetch(url, if (maxPx > 192) 6_000_000 else 2_000_000) ?: return@runCatching null
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                var sample = 1
+                while (o.outWidth / sample > maxPx) sample *= 2
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
             }.getOrNull()
             activity.runOnUiThread {
-                loading.remove(url)
+                loading.remove(key)
                 if (bmp != null) {
-                    photos.put(url, bmp)
+                    photos.put(key, bmp)
                     if (alive && view.tag == url) view.setImageBitmap(bmp)
+                }
+            }
+        }.start()
+    }
+
+    /** Animates a GIF in place (Android 9+); the list only ever shows stills until you tap. */
+    private fun playGif(url: String, view: android.widget.ImageView, label: View) {
+        if (android.os.Build.VERSION.SDK_INT < 28) { activity.toast("Animated GIFs need Android 9 or newer."); return }
+        label.visibility = View.GONE
+        Thread {
+            val bytes = fetch(url, 8_000_000)
+            activity.runOnUiThread {
+                if (!alive || view.tag != url) return@runOnUiThread
+                val drawable = bytes?.let {
+                    runCatching {
+                        android.graphics.ImageDecoder.decodeDrawable(
+                            android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(it))
+                        ) { dec, info, _ ->
+                            val big = maxOf(info.size.width, info.size.height)
+                            if (big > 360) dec.setTargetSampleSize(Integer.highestOneBit(big / 360))
+                        }
+                    }.getOrNull()
+                }
+                if (drawable == null) { label.visibility = View.VISIBLE; activity.toast("Couldn't play that GIF."); return@runOnUiThread }
+                view.setImageDrawable(drawable)
+                (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.apply {
+                    repeatCount = android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+                    start()
                 }
             }
         }.start()
@@ -1040,6 +1284,20 @@ internal class PhoneCommentsSheet(
             background = shape(tint, 10)
             setPadding(dp(12), dp(9), dp(12), dp(9))
         }
+        private val gifImg = android.widget.ImageView(activity).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = shape(tint, 14)
+            clipToOutline = true
+        }
+        private val gifLabel = text("▶ GIF", 10.5f, Color.WHITE, bold = true).apply {
+            background = shape(0xB3000000.toInt(), 7)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        private val gifBox = FrameLayout(activity).apply {
+            visibility = View.GONE
+            addView(gifImg, FrameLayout.LayoutParams(-1, -1))
+            addView(gifLabel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(8)) })
+        }
         private val up = text("▲", 14f, secondary).apply { setPadding(dp(10), dp(5), dp(6), dp(5)) }
         private val score = text("0", 12.5f, Color.WHITE, bold = true)
         private val down = text("▼", 14f, secondary).apply { setPadding(dp(6), dp(5), dp(10), dp(5)) }
@@ -1059,6 +1317,7 @@ internal class PhoneCommentsSheet(
             col.addView(top)
             col.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             col.addView(cover, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            col.addView(gifBox, LinearLayout.LayoutParams(dp(220), dp(150)).apply { topMargin = dp(6) })
             val acts = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
             val votes = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; background = shape(tint, 16) }
             votes.addView(up); votes.addView(score); votes.addView(down)
@@ -1079,6 +1338,7 @@ internal class PhoneCommentsSheet(
                 current?.let { r -> r.revealed = true; val p = positionOf(r); if (p >= 0) listAdapter.notifyItemChanged(p) }
             }
             cover.setOnClickListener(reveal)
+            gifBox.setOnClickListener { current?.let { r -> (r.data["gif"] as? String)?.let { playGif(it, gifImg, gifLabel) } } }
             body.setOnClickListener(reveal)
         }
 
@@ -1101,8 +1361,15 @@ internal class PhoneCommentsSheet(
                 (if (d["edited"] == true) " · edited" else "") + (if (d["pinned"] == true) " · 📌" else "")
             val covered = d["spoiler"] == true && !row.revealed
             cover.visibility = if (covered) View.VISIBLE else View.GONE
-            body.visibility = if (covered) View.GONE else View.VISIBLE
-            if (!covered) body.text = bodyText(d["body"] as? String ?: "", row.revealed)
+            val raw = d["body"] as? String ?: ""
+            body.visibility = if (covered || raw.isEmpty()) View.GONE else View.VISIBLE
+            if (!covered) body.text = bodyText(raw, row.revealed)
+            val gif = d["gif"] as? String
+            if (!gif.isNullOrEmpty() && !covered) {
+                gifBox.visibility = View.VISIBLE
+                gifLabel.visibility = View.VISIBLE
+                loadPhoto(gif, gifImg, 360)
+            } else { gifBox.visibility = View.GONE; gifImg.tag = null; gifImg.setImageDrawable(null) }
             score.text = row.score.toString()
             up.setTextColor(if (row.vote == 1) accent else secondary)
             down.setTextColor(if (row.vote == -1) accent else secondary)

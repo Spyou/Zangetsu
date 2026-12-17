@@ -30,6 +30,7 @@ abstract interface class CommentsApi {
     required String profileId,
     bool spoiler,
     int? parent,
+    String? gifUrl,
   });
   Future<Comment> edit(int id, String body);
   Future<void> delete(int id);
@@ -105,6 +106,7 @@ class PostgrestCommentsApi implements CommentsApi {
     required String profileId,
     bool spoiler = false,
     int? parent,
+    String? gifUrl,
   }) async => Comment.fromJson(
     _map(
       await _rpc('comments_post', {
@@ -113,6 +115,8 @@ class PostgrestCommentsApi implements CommentsApi {
         'p_profile_id': profileId,
         'p_spoiler': spoiler,
         'p_parent': parent,
+        // only sent when there is one, so an older server keeps working
+        'p_gif_url': ?gifUrl,
       }),
     ),
   );

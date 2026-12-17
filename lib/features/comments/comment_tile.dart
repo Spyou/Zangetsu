@@ -189,6 +189,42 @@ class _CommentTileState extends State<CommentTile> {
       );
     }
     final runs = spoilerRuns(c.body);
+    final gif = c.gifUrl;
+    final text = c.body.isEmpty ? null : _richBody(runs, style);
+    if (gif == null) return text ?? const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ?text,
+        Padding(
+          padding: EdgeInsets.only(top: text == null ? 0 : 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.network(
+              gif,
+              width: 220,
+              height: 150,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: 220,
+                height: 150,
+                color: AppColors.surface2,
+                alignment: Alignment.center,
+                child: Text(
+                  "GIF couldn't load",
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _richBody(List<(String, bool)> runs, TextStyle style) {
     return Text.rich(
       TextSpan(
         children: [

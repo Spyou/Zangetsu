@@ -1,5 +1,11 @@
+import 'dart:async';
+
+import '../../core/di/injector.dart';
 import '../../core/environment.dart';
 import '../../core/models/provider_info.dart';
+import '../../core/profiles/klipy_gif_service.dart';
+import '../../core/profiles/profile_avatar_reference.dart';
+import '../../core/profiles/viewer_profile.dart';
 import 'comment_imdb.dart';
 import 'comments_api.dart';
 import 'comments_cubit.dart';
@@ -35,6 +41,7 @@ Map<String, Object?> commentToMap(Comment c) => {
   'id': c.id,
   'parent_id': c.parentId,
   'body': c.body,
+  'gif': c.gifUrl,
   'spoiler': c.isSpoiler,
   'pinned': c.pinned,
   'score': c.score,
@@ -55,7 +62,19 @@ Map<String, Object?> pageToMap(CommentsPage p) => {
   'paused': p.paused,
 };
 
+/// The main profile's photo: the one every comment of yours shows.
+String? _mainPhoto() {
+  try {
+    final main = sl<ViewerProfileStore>().profiles.where((p) => p.isDefault);
+    final url = main.isEmpty ? null : main.first.photoUrl;
+    return url == null || url.isEmpty ? null : url;
+  } catch (_) {
+    return null; // no store yet (tests): the sheet shows the letter
+  }
+}
+
 Map<String, Object?> meToMap(CommentsMe m) => {
+  'photo': _mainPhoto(),
   'role': m.role,
   'verified': m.verified,
   'username': m.username,
@@ -72,11 +91,19 @@ class PhoneCommentsBridge {
     required this.api,
     required this.account,
     this.imdbLookup = tmdbForImdb,
+    this.gifSearch = _klipySearch,
+    this.gifShare = _klipyShare,
   });
 
   final CommentsApi api;
   final CommentsAccountCubit account;
   final Future<({int id, bool isTv})?> Function(String) imdbLookup;
+
+  /// GIF search for the picker; rows are {slug, title, thumb, url}.
+  final Future<List<Map<String, Object?>>> Function(String query) gifSearch;
+
+  /// Tells KLIPY which GIF was picked (they ask for it); never allowed to fail a post.
+  final Future<void> Function(String slug, String query) gifShare;
 
   Future<Map<String, Object?>> handle(
     Map<String, dynamic> args,
@@ -155,14 +182,32 @@ class PhoneCommentsBridge {
       case 'post':
         if (ctx.isKids) throw const CommentsException('KIDS_PROFILE');
         final parent = a['parent'];
+        final gif = a['gif'];
+        if (gif != null && !(gif is String && isKlipyAvatarMediaUrl(gif))) {
+          throw const CommentsException('BAD_GIF');
+        }
         final c = await api.post(
           await _subject(ctx),
           '${a['body'] ?? ''}',
           profileId: ctx.profileId,
           spoiler: a['spoiler'] == true,
           parent: parent is num ? parent.toInt() : null,
+          gifUrl: gif as String?,
         );
+        final slug = a['gifSlug'];
+        if (gif != null && slug is String) {
+          unawaited(gifShare(slug, '${a['gifQuery'] ?? ''}'));
+        }
         return {'comment': commentToMap(c)};
+      case 'gifSearch':
+        if (ctx.isKids) throw const CommentsException('KIDS_PROFILE');
+        final q = '${a['query'] ?? ''}'.trim();
+        if (q.length < 2) return {'gifs': <Object?>[]};
+        try {
+          return {'gifs': await gifSearch(q)};
+        } catch (_) {
+          throw const CommentsException('GIF_BUSY');
+        }
       case 'vote':
         return {'score': await api.vote(_id(a), _int(a['value']))};
       case 'delete':
@@ -207,3 +252,37 @@ class PhoneCommentsBridge {
 
 /// The Telegram bot people tap to verify. Set when the bot is created.
 const kCommentsTelegramBotName = 'ZangetsuVerifyBot';
+
+final _gifSearches = <String, (DateTime, List<Map<String, Object?>>)>{};
+
+Future<List<Map<String, Object?>>> _klipySearch(String query) async {
+  // same search within 5 minutes: answer from memory, no request at all
+  final key = query.trim().toLowerCase();
+  final hit = _gifSearches[key];
+  if (hit != null && DateTime.now().difference(hit.$1).inMinutes < 5) {
+    return hit.$2;
+  }
+  final rows = await _klipyFetch(query);
+  if (_gifSearches.length > 40) _gifSearches.clear();
+  _gifSearches[key] = (DateTime.now(), rows);
+  return rows;
+}
+
+Future<List<Map<String, Object?>>> _klipyFetch(String query) async {
+  final found = await KlipyGifService.shared.search(query);
+  return [
+    for (final g in found)
+      {
+        'slug': g.slug,
+        'title': g.title,
+        'thumb': g.thumbnailUrl,
+        'url': g.avatarUrl,
+      },
+  ];
+}
+
+Future<void> _klipyShare(String slug, String query) =>
+    KlipyGifService.shared.registerSelection(
+      KlipyGif(slug: slug, title: '', thumbnailUrl: '', avatarUrl: ''),
+      query,
+    );

@@ -34,6 +34,7 @@ class Comment {
     this.mine = false,
     this.myVote = 0,
     this.badge,
+    this.gifUrl,
   });
 
   factory Comment.fromJson(Map<String, dynamic> json) => Comment(
@@ -41,6 +42,7 @@ class Comment {
     parentId: (json['parent_id'] as num?)?.toInt(),
     subjectKey: json['subject_key'] as String? ?? '',
     body: json['body'] as String? ?? '',
+    gifUrl: json['gif_url'] as String?,
     isSpoiler: json['is_spoiler'] == true,
     pinned: json['pinned'] == true,
     score: (json['score'] as num?)?.toInt() ?? 0,
@@ -65,6 +67,9 @@ class Comment {
   final int? parentId;
   final String subjectKey;
   final String body;
+
+  /// A KLIPY GIF link, when the comment carries one (the text may then be empty).
+  final String? gifUrl;
   final bool isSpoiler;
   final bool pinned;
   final int score;
@@ -94,6 +99,7 @@ class Comment {
         myVote: myVote ?? this.myVote,
         author: author,
         badge: badge,
+        gifUrl: gifUrl,
       );
 }
 
@@ -183,6 +189,8 @@ class CommentsException implements Exception {
     'COMMENTS_PAUSED' => 'Comments are paused here for now.',
     'RATE_LIMIT' => 'Slow down a little and try again soon.',
     'DUPLICATE' => 'You already posted that.',
+    'BAD_GIF' => "That GIF can't be used.",
+    'GIF_BUSY' => 'GIFs are busy right now. Try again in a minute.',
     'TOO_MANY_LINKS' => 'Too many links in one comment.',
     'WORD_BLOCKED' => "That comment can't be posted.",
     'BODY_LENGTH' => 'Comments are 1 to 500 characters.',

@@ -78,6 +78,7 @@ class FakeApi implements CommentsApi {
     required String profileId,
     bool spoiler = false,
     int? parent,
+    String? gifUrl,
   }) async => _go('post', () => make(nextId++, parent: parent));
   @override
   Future<Comment> edit(int id, String body) async =>
