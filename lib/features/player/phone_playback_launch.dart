@@ -10,6 +10,11 @@ import 'package:path_provider/path_provider.dart';
 import 'playback_loading_title.dart' show playbackArtworkHeaders;
 
 import '../../core/di/injector.dart';
+import '../../core/profiles/viewer_profile.dart';
+import '../auth/auth_cubit.dart';
+import '../comments/comments_api.dart';
+import '../comments/comments_cubit.dart';
+import '../comments/phone_comments_bridge.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/stremio/stremio_subtitles.dart';
@@ -1970,6 +1975,31 @@ class PhoneNativePlayer {
               phoneSourceMap(sources[i], i),
           ],
         };
+      case 'commentsCall':
+        final ca = _callArgs(call);
+        if (ca == null || ca['sessionId'] != _sessionId) return null;
+        final ci = ca['index'];
+        final cep = ci is int && ci >= 0 && ci < _episodes.length
+            ? _episodes[ci]
+            : null;
+        final profile = sl<ViewerProfileStore>().activeProfile;
+        return PhoneCommentsBridge(
+          api: sl<CommentsApi>(),
+          account: sl<CommentsAccountCubit>(),
+        ).handle(
+          ca,
+          PhoneCommentsContext(
+            malId: _malId,
+            tmdbId: _tmdbId,
+            imdbId: _imdbId,
+            isMovie: _isMovie,
+            number: cep?.number,
+            season: cep?.season,
+            profileId: profile.id,
+            isKids: profile.isKids,
+            signedIn: sl<AuthCubit>().state.isLoggedIn,
+          ),
+        );
       case 'watchEpisodeState':
       case 'setWatchEpisodeWatched':
       case 'watchEpisodeMirrors':

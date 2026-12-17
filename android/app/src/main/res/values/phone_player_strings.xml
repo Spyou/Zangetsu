@@ -61,7 +61,6 @@
     <string name="phone_player_watch_server">Server</string>
     <string name="phone_player_watch_audio">Audio</string>
     <string name="phone_player_watch_comments">Comments</string>
-    <string name="phone_player_watch_coming_soon">Coming soon</string>
     <string name="phone_player_watch_up_next">Up next</string>
     <string name="phone_player_watch_autoplay">Auto-play</string>
     <string name="phone_player_watch_all_episodes">All episodes (%1$d)</string>

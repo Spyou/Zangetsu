@@ -23,6 +23,12 @@ import '../../core/ui/copy_playback_link.dart';
 import '../../core/ui/settings_search_target.dart';
 import '../settings/settings_scaffold.dart';
 import '../../core/di/injector.dart';
+import '../../core/models/provider_info.dart';
+import '../../core/profiles/viewer_profile.dart';
+import '../auth/auth_cubit.dart';
+import '../comments/comment_imdb.dart';
+import '../comments/comments_subject.dart';
+import '../comments/comments_tab.dart';
 import '../../core/metadata/title_logo_service.dart';
 import '../../core/playback/tv_playback_helpers.dart' show mediaItemForPlayback;
 import '../../core/theme/theme_controller.dart';
@@ -3697,35 +3703,42 @@ class _PlayerScreenState extends State<PlayerScreen>
     autoSkipFiller: sl<PlaybackPrefs>().autoSkipFiller,
   );
 
-  void _openComingSoonSheet() {
-    _sheet<void>(
+  /// The comments for the episode being watched, in a sheet over the player.
+  Future<void> _openCommentsSheet() async {
+    var tmdb = widget.tmdbId;
+    var film = widget.isMovie;
+    // A Stremio title may carry only an IMDb id; comments hang on TMDB ids.
+    if (tmdb == null && widget.malId == null && widget.imdbId != null) {
+      final r = await tmdbForImdb(widget.imdbId!);
+      if (r != null) {
+        tmdb = r.id;
+        film = !r.isTv;
+      }
+    }
+    if (!mounted) return;
+    final eps = _c.episodes;
+    final i = _c.state.currentIndex;
+    final ep = i >= 0 && i < eps.length ? eps[i] : null;
+    final profile = sl<ViewerProfileStore>().activeProfile;
+    final height = MediaQuery.sizeOf(context).height * 0.75;
+    final tab = CommentsTab(
+      target: CommentTarget(
+        type: widget.malId != null ? ProviderType.anime : ProviderType.movie,
+        malId: widget.malId,
+        tmdbId: tmdb,
+        isFilm: film,
+      ),
+      episodes: [(number: ep?.number, season: ep?.season)],
+      showChips: false,
+      profileId: profile.id,
+      isKids: profile.isKids,
+      signedIn: sl<AuthCubit>().state.isLoggedIn,
+    );
+    await _sheet<void>(
       _SheetSurface(
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  color: AppColors.accent,
-                  size: 28,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  context.l10n.watchComments,
-                  style: AppText.title.copyWith(color: Colors.white),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.watchComingSoon,
-                  style: AppText.body.copyWith(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
+        child: SizedBox(
+          height: height,
+          child: Material(color: Colors.transparent, child: tab),
         ),
       ),
     );
@@ -4223,7 +4236,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         setState(() => _watchSeason = seasonOf(_c.episodes[i]));
         _c.openEpisode(i);
       },
-      onComments: _openComingSoonSheet,
+      onComments: _openCommentsSheet,
       onAutoplayChanged: _setAutoplayNext,
     );
   }

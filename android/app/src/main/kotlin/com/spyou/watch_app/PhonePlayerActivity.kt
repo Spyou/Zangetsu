@@ -3021,12 +3021,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
     internal fun showComingSoon() {
         handler.removeCallbacks(hideRunnable)
-        PhonePlayerSheet(this)
-            .setTitle(getString(R.string.phone_player_watch_comments))
-            .setMessage(getString(R.string.phone_player_watch_coming_soon))
-            .setPositiveButton(android.R.string.ok, null)
-            .setOnDismissListener { bumpControls() }
-            .showForPlayer()
+        PhoneCommentsSheet(this, currentIndex).show()
     }
 
     /** Hands the stream to the engine. ExoPlayer builds its media source here; mpv just opens the URL. */

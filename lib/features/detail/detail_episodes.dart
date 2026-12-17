@@ -32,6 +32,8 @@ class _EpisodesTab extends StatefulWidget {
     this.onEpisodeMenu,
     this.onRefresh,
     required this.onDownload,
+    this.commentCounts,
+    this.commentKeyOf,
     this.onDownloadMany,
     this.resumeChapter,
     this.onSwitchSource,
@@ -103,6 +105,10 @@ class _EpisodesTab extends StatefulWidget {
   /// Per-row download icon → the download sheet for an episode, or a straight
   /// enqueue for a chapter.
   final void Function(Episode ep) onDownload;
+
+  /// Comments per thread key, and which key an episode has. Both optional.
+  final ValueListenable<Map<String, int>>? commentCounts;
+  final String? Function(Episode ep)? commentKeyOf;
 
   /// Queue a run of chapters in one go. Null for video, where downloading is
   /// per-episode through the source picker.
@@ -732,8 +738,13 @@ class _EpisodesTabState extends State<_EpisodesTab> {
             ),
           );
         }
+        final countKey = widget.commentKeyOf?.call(ep);
         return RepaintBoundary(
-          child: _EpisodeRow(
+          child: ValueListenableBuilder<Map<String, int>>(
+            valueListenable:
+                widget.commentCounts ?? ValueNotifier(const <String, int>{}),
+            builder: (context, counts, _) => _EpisodeRow(
+            commentCount: countKey == null ? 0 : (counts[countKey] ?? 0),
             ep: ep,
             epNum: epNum,
             isMovie: singleMovie,
@@ -756,6 +767,7 @@ class _EpisodesTabState extends State<_EpisodesTab> {
             onDownload: () => widget.onDownload(ep),
             sourceId: widget.sourceId,
             showId: widget.showId,
+            ),
           ),
         );
       },
@@ -1617,8 +1629,10 @@ class _EpisodeRow extends StatelessWidget {
     required this.sourceId,
     required this.showId,
     this.filler = false,
+    this.commentCount = 0,
   });
 
+  final int commentCount;
   final bool isMovie;
   final Episode ep;
   final int epNum;
@@ -1754,6 +1768,45 @@ class _EpisodeRow extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (commentCount > 0)
+                            Positioned(
+                              bottom: 4,
+                              right: 4,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xB3000000),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.chat_bubble_rounded,
+                                        color: Colors.white,
+                                        size: 10,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        commentCount > 99
+                                            ? '99+'
+                                            : '$commentCount',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (isWatched)
                             const Positioned(
                               top: 4,

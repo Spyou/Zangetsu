@@ -1600,12 +1600,6 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      l10n.watchComingSoon,
-                      style: AppText.caption.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
               ),

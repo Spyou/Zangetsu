@@ -1,0 +1,224 @@
+/// What the comments server sends back, as plain Dart.
+library;
+
+/// Mod and admin get a small chip next to their name; everyone else has none.
+enum CommentBadge { mod, admin }
+
+class CommentAuthor {
+  const CommentAuthor({required this.name, this.avatar, this.photoUrl});
+
+  factory CommentAuthor.fromJson(Map<String, dynamic> json) => CommentAuthor(
+    name: json['name'] as String? ?? '[deleted user]',
+    avatar: (json['avatar'] as num?)?.toInt(),
+    photoUrl: json['photo_url'] as String?,
+  );
+
+  final String name;
+  final int? avatar;
+  final String? photoUrl;
+}
+
+class Comment {
+  const Comment({
+    required this.id,
+    required this.subjectKey,
+    required this.body,
+    required this.author,
+    required this.createdAt,
+    this.parentId,
+    this.isSpoiler = false,
+    this.pinned = false,
+    this.score = 0,
+    this.replyCount = 0,
+    this.editedAt,
+    this.mine = false,
+    this.myVote = 0,
+    this.badge,
+  });
+
+  factory Comment.fromJson(Map<String, dynamic> json) => Comment(
+    id: (json['id'] as num).toInt(),
+    parentId: (json['parent_id'] as num?)?.toInt(),
+    subjectKey: json['subject_key'] as String? ?? '',
+    body: json['body'] as String? ?? '',
+    isSpoiler: json['is_spoiler'] == true,
+    pinned: json['pinned'] == true,
+    score: (json['score'] as num?)?.toInt() ?? 0,
+    replyCount: (json['reply_count'] as num?)?.toInt() ?? 0,
+    createdAt:
+        DateTime.tryParse(json['created_at'] as String? ?? '') ??
+        DateTime.fromMillisecondsSinceEpoch(0),
+    editedAt: DateTime.tryParse(json['edited_at'] as String? ?? ''),
+    mine: json['mine'] == true,
+    myVote: (json['my_vote'] as num?)?.toInt() ?? 0,
+    author: CommentAuthor.fromJson(
+      Map<String, dynamic>.from(json['author'] as Map? ?? const {}),
+    ),
+    badge: switch (json['badge']) {
+      'mod' => CommentBadge.mod,
+      'admin' => CommentBadge.admin,
+      _ => null,
+    },
+  );
+
+  final int id;
+  final int? parentId;
+  final String subjectKey;
+  final String body;
+  final bool isSpoiler;
+  final bool pinned;
+  final int score;
+  final int replyCount;
+  final DateTime createdAt;
+  final DateTime? editedAt;
+  final bool mine;
+
+  /// 1 up, -1 down, 0 none.
+  final int myVote;
+  final CommentAuthor author;
+  final CommentBadge? badge;
+
+  Comment copyWith({int? score, int? myVote, int? replyCount, String? body}) =>
+      Comment(
+        id: id,
+        parentId: parentId,
+        subjectKey: subjectKey,
+        body: body ?? this.body,
+        isSpoiler: isSpoiler,
+        pinned: pinned,
+        score: score ?? this.score,
+        replyCount: replyCount ?? this.replyCount,
+        createdAt: createdAt,
+        editedAt: editedAt,
+        mine: mine,
+        myVote: myVote ?? this.myVote,
+        author: author,
+        badge: badge,
+      );
+}
+
+/// One page of a thread (or of one comment's replies).
+class CommentsPage {
+  const CommentsPage({
+    this.items = const [],
+    this.pinned = const [],
+    this.next,
+    this.paused = false,
+  });
+
+  factory CommentsPage.fromJson(Map<String, dynamic> json) {
+    List<Comment> list(Object? raw) => [
+      for (final e in (raw as List? ?? const []))
+        Comment.fromJson(Map<String, dynamic>.from(e as Map)),
+    ];
+    final next = json['next'];
+    return CommentsPage(
+      items: list(json['items']),
+      pinned: list(json['pinned']),
+      next: next is Map ? Map<String, dynamic>.from(next) : null,
+      paused: json['paused'] == true,
+    );
+  }
+
+  final List<Comment> items;
+  final List<Comment> pinned;
+
+  /// Hand this back to load the following page. Null on the last page.
+  final Map<String, dynamic>? next;
+
+  /// The kill switch is on for this thread: reading works, writing doesn't.
+  final bool paused;
+}
+
+/// What this account may do right now. Drives the comment box.
+class CommentsMe {
+  const CommentsMe({
+    this.role = 'user',
+    this.verified = false,
+    this.username,
+    this.rulesAccepted = false,
+    this.banned = false,
+    this.bannedUntil,
+    this.banPermanent = false,
+  });
+
+  factory CommentsMe.fromJson(Map<String, dynamic> json) => CommentsMe(
+    role: json['role'] as String? ?? 'user',
+    verified: json['verified'] == true,
+    username: json['username'] as String?,
+    rulesAccepted: json['rules_accepted'] == true,
+    banned: json['banned'] == true,
+    bannedUntil: DateTime.tryParse(json['banned_until'] as String? ?? ''),
+    banPermanent: json['ban_permanent'] == true,
+  );
+
+  final String role;
+  final bool verified;
+  final String? username;
+  final bool rulesAccepted;
+  final bool banned;
+  final DateTime? bannedUntil;
+  final bool banPermanent;
+
+  bool get isStaff => role == 'mod' || role == 'admin';
+}
+
+/// A refusal from the server, with the short code it sent.
+class CommentsException implements Exception {
+  const CommentsException(this.code, {this.detail});
+  final String code;
+  final String? detail;
+
+  /// What to tell the person. Never says which rule a ban was for.
+  String get message => switch (code) {
+    'NOT_SIGNED_IN' => 'Sign in to join the comments.',
+    'NOT_VERIFIED' => 'Verify your account to comment.',
+    'USERNAME_REQUIRED' => 'Pick a username to comment.',
+    'RULES_NOT_ACCEPTED' => 'Accept the comment rules first.',
+    'KIDS_PROFILE' => "Kids profiles can't comment.",
+    'BANNED' =>
+      detail == 'permanent'
+          ? 'Commenting is turned off on this account.'
+          : 'Commenting is paused on this account until ${_day(detail)}.',
+    'COMMENTS_PAUSED' => 'Comments are paused here for now.',
+    'RATE_LIMIT' => 'Slow down a little and try again soon.',
+    'DUPLICATE' => 'You already posted that.',
+    'TOO_MANY_LINKS' => 'Too many links in one comment.',
+    'WORD_BLOCKED' => "That comment can't be posted.",
+    'BODY_LENGTH' => 'Comments are 1 to 500 characters.',
+    'EDIT_WINDOW_CLOSED' => 'Comments can only be edited for 15 minutes.',
+    'EDIT_LIMIT' => "You can't edit this comment again.",
+    'ACCOUNT_TOO_NEW' => 'New accounts can report after 24 hours.',
+    'USERNAME_INVALID' => 'Use 3 to 20 letters, numbers, dots or underscores.',
+    'USERNAME_NOT_ALLOWED' => "That username isn't available.",
+    'USERNAME_TAKEN' => 'Someone already has that username.',
+    'USERNAME_CHANGE_LOCKED' => 'You can change your username once a month.',
+    'LINK_CODE_INVALID' => 'That link expired. Start again.',
+    'IDENTITY_TAKEN' => 'That account is already used on another profile.',
+    'OFFLINE' => 'No connection. Check your internet and try again.',
+    _ => 'Something went wrong. Please try again.',
+  };
+
+  static String _day(String? iso) {
+    final t = DateTime.tryParse(iso ?? '')?.toLocal();
+    if (t == null) return 'later';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${t.day} ${months[t.month - 1]}';
+  }
+
+  @override
+  String toString() => 'CommentsException($code)';
+}

@@ -19,7 +19,6 @@
         <ImageView android:id="@+id/watch_comments_icon" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/phone_player_tracks" android:tint="@color/phone_player_accent" android:importantForAccessibility="no" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/phone_player_watch_comments" android:textColor="@android:color/white" android:textSize="15sp" android:textStyle="bold" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/phone_player_watch_coming_soon" android:textColor="@color/phone_player_on_surface_variant" android:textSize="13sp" />
         </LinearLayout>
         <TextView android:layout_width="24dp" android:layout_height="24dp" android:gravity="center" android:text="›" android:textColor="@color/phone_player_on_surface_variant" android:textSize="24sp" />
     </LinearLayout>
