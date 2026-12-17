@@ -277,6 +277,17 @@ class CommentsSqlTest(Base):
         self.assertEqual(self.listing(b, s)['items'], [])
         self.assertEqual(len(self.listing(other, s)['items']), 1)
 
+    def test_block_hides_pinned_comments_for_the_blocker_only(self):
+        author, viewer, mod = self.user(), self.user(), self.user(role='mod')
+        subject = self.subject()
+        comment = self.post(author, subject)
+        self.call(mod, 'select sync_api.comments_mod_pin(%d)' % comment['id'])
+        self.assertEqual([row['id'] for row in self.listing(viewer, subject)['pinned']], [comment['id']])
+
+        self.call(viewer, 'select sync_api.comments_block(%d)' % comment['id'])
+        self.assertEqual(self.listing(viewer, subject)['pinned'], [])
+        self.assertEqual([row['id'] for row in self.listing(mod, subject)['pinned']], [comment['id']])
+
     def test_edit_keeps_the_original_and_closes_after_the_window(self):
         a = self.user()
         c = self.post(a, self.subject(), body='first')

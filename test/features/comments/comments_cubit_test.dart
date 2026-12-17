@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/features/comments/comments_api.dart';
@@ -26,11 +28,14 @@ Comment make(
 class FakeApi implements CommentsApi {
   FakeApi({this.page = const CommentsPage(), this.me_ = const CommentsMe()});
   CommentsPage page;
+  Future<CommentsPage>? pendingPage;
   CommentsMe me_;
   CommentsException? failNext;
   final calls = <String>[];
   int nextId = 100;
   List<Comment> replies = [];
+  Map<String, dynamic>? replyNext;
+  Map<String, dynamic>? lastAfter;
 
   T _go<T>(String name, T Function() f) {
     calls.add(name);
@@ -64,10 +69,17 @@ class FakeApi implements CommentsApi {
     int? parent,
     int limit = 20,
     Map<String, dynamic>? after,
-  }) async => _go(
-    'list:$sort:${parent ?? '-'}:${after != null}',
-    () => parent != null ? CommentsPage(items: replies) : page,
-  );
+  }) async {
+    lastAfter = after;
+    final pending = pendingPage;
+    if (pending != null) return pending;
+    return _go(
+      'list:$sort:${parent ?? '-'}:${after != null}',
+      () =>
+          parent != null ? CommentsPage(items: replies, next: replyNext) : page,
+    );
+  }
+
   @override
   Future<Map<String, int>> counts(String show) async =>
       _go('counts', () => {'mal:1:ep:1': 2});
@@ -95,6 +107,26 @@ class FakeApi implements CommentsApi {
 
 void main() {
   group('thread', () {
+    for (final fails in [false, true]) {
+      test(
+        'ignores a ${fails ? 'failed' : 'successful'} response after close',
+        () async {
+          final page = Completer<CommentsPage>();
+          final api = FakeApi()..pendingPage = page.future;
+          final thread = CommentsThreadCubit(api, 'mal:1:ep:1');
+          final request = thread.load();
+
+          await thread.close();
+          if (fails) {
+            page.completeError(const CommentsException('OFFLINE'));
+          } else {
+            page.complete(CommentsPage(items: [make(1)]));
+          }
+          await request;
+        },
+      );
+    }
+
     test('loads a page, then the next one, and sort reloads', () async {
       final api = FakeApi(
         page: CommentsPage(items: [make(1), make(2)], next: {'id': 2}),
@@ -176,6 +208,39 @@ void main() {
         await c.delete(c.state.replies[1]!.first);
         expect(c.state.replies[1]!.length, 1);
         expect(c.state.items.first.replyCount, 1);
+      },
+    );
+
+    test(
+      'loads more than 50 replies and preserves the cursor on failure',
+      () async {
+        final api = FakeApi(page: CommentsPage(items: [make(1, replies: 51)]))
+          ..replies = [for (var id = 2; id <= 51; id++) make(id, parent: 1)]
+          ..replyNext = {'id': 51};
+        final cubit = CommentsThreadCubit(api, 's');
+        addTearDown(cubit.close);
+        await cubit.load();
+        await cubit.loadReplies(1);
+        expect(cubit.state.replies[1], hasLength(50));
+
+        api.failNext = const CommentsException('OFFLINE');
+        await cubit.loadReplies(1, more: true);
+        expect(cubit.state.replyCursors[1], {'id': 51});
+        expect(cubit.state.replies[1], hasLength(50));
+
+        await cubit.post('My reply', profileId: 'default', parent: 1);
+        api.replies = [make(52, parent: 1)];
+        api.replyNext = null;
+        await cubit.loadReplies(1, more: true);
+        expect(api.lastAfter, {'id': 51});
+        expect(cubit.state.replies[1]!.map((reply) => reply.id), [
+          for (var id = 2; id <= 52; id++) id,
+          100,
+        ]);
+        expect(cubit.state.replyCursors[1], isNull);
+        final calls = api.calls.length;
+        await cubit.loadReplies(1, more: true);
+        expect(api.calls, hasLength(calls));
       },
     );
 

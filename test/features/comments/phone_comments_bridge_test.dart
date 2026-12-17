@@ -44,6 +44,24 @@ void main() {
     );
   });
 
+  test('passes the reply cursor between Android and the server', () async {
+    api.replies = [make(3, parent: 1)];
+    api.replyNext = {'id': 3};
+    final first = await bridge.handle({'op': 'list', 'parent': 1}, ctx());
+    expect(first['next'], {'id': 3});
+
+    api.replies = [make(4, parent: 1)];
+    api.replyNext = null;
+    final second = await bridge.handle({
+      'op': 'list',
+      'parent': 1,
+      'after': first['next'],
+    }, ctx());
+    expect(api.lastAfter, {'id': 3});
+    expect((second['items'] as List).single['id'], 4);
+    expect(second['next'], isNull);
+  });
+
   group('gifs', () {
     const gif = 'https://static.klipy.com/ii/a/b/c_sm.gif';
     late List<String> shared;

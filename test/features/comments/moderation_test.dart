@@ -1,6 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/core/di/injector.dart';
+import 'package:watch_app/features/comments/comments_cubit.dart';
 import 'package:watch_app/features/comments/comments_models.dart';
 import 'package:watch_app/features/comments/moderation.dart';
+
+import 'comments_cubit_test.dart' show FakeApi;
 
 ModItem item(int id) => ModItem.fromJson({
   'id': id,
@@ -17,13 +22,20 @@ ModItem item(int id) => ModItem.fromJson({
 class FakeMod implements ModerationApi {
   final calls = <String>[];
   bool fail = false;
+  final queueCursors = <int?>[];
   void _c(String s) {
     if (fail) throw const CommentsException('NOT_ALLOWED');
     calls.add(s);
   }
 
   @override
-  Future<List<ModItem>> queue(String kind) async => [item(1), item(2)];
+  Future<ModerationPage> queue(String kind, {int? after}) async {
+    queueCursors.add(after);
+    if (after == null) return (items: [item(1), item(2)], next: 2);
+    if (fail) throw const CommentsException('OFFLINE');
+    return (items: [item(3)], next: null);
+  }
+
   @override
   Future<List<BannedAccount>> banned() async => [
     const BannedAccount(ref: 'a', permanent: true),
@@ -65,6 +77,63 @@ void main() {
       throwsA(isA<CommentsException>()),
     );
     expect(c.state.items.length, 1);
+  });
+
+  test(
+    'older queue entries remain reachable after actions and failed loads',
+    () async {
+      final api = FakeMod();
+      final cubit = ModerationCubit(api, 'reports');
+      addTearDown(cubit.close);
+      await cubit.load();
+      for (final item in cubit.state.items) {
+        await cubit.act(item, (api) => api.dismiss(item.comment.id));
+      }
+      expect(cubit.state.items, isEmpty);
+      expect(cubit.state.next, 2);
+
+      api.fail = true;
+      await expectLater(cubit.loadMore(), throwsA(isA<CommentsException>()));
+      expect(cubit.state.next, 2);
+      expect(cubit.state.loadingMore, isFalse);
+
+      api.fail = false;
+      await cubit.loadMore();
+      await cubit.loadMore();
+      expect(cubit.state.items.single.comment.id, 3);
+      expect(cubit.state.next, isNull);
+      expect(api.queueCursors, [null, 2, 2]);
+    },
+  );
+
+  testWidgets('moderation screen appends older entries with Load more', (
+    tester,
+  ) async {
+    final api = FakeMod();
+    final account = CommentsAccountCubit(FakeApi());
+    sl.registerSingleton<ModerationApi>(api);
+    sl.registerSingleton<CommentsAccountCubit>(account);
+    addTearDown(() async {
+      await sl.unregister<ModerationApi>();
+      await sl.unregister<CommentsAccountCubit>();
+      await account.close();
+    });
+    await tester.pumpWidget(const MaterialApp(home: ModerationScreen()));
+    await tester.pumpAndSettle();
+
+    final loadMore = find.text('Load more');
+    await tester.scrollUntilVisible(
+      loadMore,
+      160,
+      scrollable: find.descendant(
+        of: find.byType(RefreshIndicator),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+    expect(api.queueCursors, [null, 2]);
+    expect(loadMore, findsNothing);
   });
 
   test('banned list loads and unban removes the row', () async {

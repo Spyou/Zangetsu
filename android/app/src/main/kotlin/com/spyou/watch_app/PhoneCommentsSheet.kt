@@ -57,11 +57,13 @@ internal class PhoneCommentsSheet(
         var replies = (data["replies"] as? Number)?.toInt() ?: 0
         var open = false
         var loadingReplies = false
+        var nextReplyPage: Map<*, *>? = null
         var revealed = false
     }
 
     private sealed class Row {
         class Item(val row: CommentRow) : Row()
+        class MoreReplies(val parent: CommentRow) : Row()
         class Message(val title: String, val body: String?, val retry: Boolean) : Row()
         object Loading : Row()
     }
@@ -510,34 +512,86 @@ internal class PhoneCommentsSheet(
     private fun toggleReplies(row: CommentRow) {
         val at = positionOf(row)
         if (at < 0 || row.loadingReplies) return
-        if (row.open) { collapse(row, at); return }
-        row.open = true; row.loadingReplies = true
-        listAdapter.notifyItemChanged(at)
-        val gen = generation
-        call("list", mapOf("parent" to row.id, "sort" to "new")) { r ->
-            if (gen != generation) return@call
-            row.loadingReplies = false
-            val pos = positionOf(row)
-            if (pos < 0) return@call
-            if (r["ok"] != true) {
-                row.open = false
-                listAdapter.notifyItemChanged(pos)
-                activity.toast(r["message"] as? String ?: "Something went wrong.")
-                return@call
-            }
-            val children = (r["items"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let { m -> Row.Item(CommentRow(id(m), 1, m)) } }
-            rows.addAll(pos + 1, children)
-            listAdapter.notifyItemChanged(pos)
-            listAdapter.notifyItemRangeInserted(pos + 1, children.size)
+        if (row.open) {
+            collapse(row, at)
+        } else {
+            row.open = true
+            loadReplyPage(row)
         }
     }
 
-    private fun collapse(row: CommentRow, at: Int) {
+    private fun loadReplyPage(row: CommentRow, after: Map<*, *>? = null) {
+        val at = positionOf(row)
+        if (at < 0 || !row.open || row.loadingReplies) return
+        row.loadingReplies = true
+        listAdapter.notifyItemChanged(at)
+        if (after != null) listAdapter.notifyItemChanged(repliesEnd(row, at) - 1)
+        val gen = generation
+        call("list", mapOf("parent" to row.id, "sort" to "new", "after" to after)) { result ->
+            if (gen != generation) return@call
+            row.loadingReplies = false
+            val pos = positionOf(row)
+            if (pos < 0 || !row.open) return@call
+            if (result["ok"] != true) {
+                val end = repliesEnd(row, pos)
+                if (after != null) {
+                    listAdapter.notifyItemChanged(end - 1)
+                } else if (end == pos + 1) {
+                    row.open = false
+                }
+                listAdapter.notifyItemChanged(pos)
+                activity.toast(result["message"] as? String ?: "Couldn't load replies.")
+                return@call
+            }
+            row.nextReplyPage = result["next"] as? Map<*, *>
+            val children = (result["items"] as? List<*>).orEmpty().mapNotNull { item ->
+                (item as? Map<*, *>)?.let { Row.Item(CommentRow(id(it), 1, it)) }
+            }
+            updateReplies(row, pos, children)
+            listAdapter.notifyItemChanged(pos)
+        }
+    }
+
+    private fun repliesEnd(parent: CommentRow, at: Int): Int {
         var end = at + 1
-        while (end < rows.size && (rows[end] as? Row.Item)?.row?.depth == 1) end++
+        while (end < rows.size) {
+            val belongsToParent = when (val entry = rows[end]) {
+                is Row.Item -> entry.row.depth == 1
+                is Row.MoreReplies -> entry.parent === parent
+                else -> false
+            }
+            if (!belongsToParent) break
+            end++
+        }
+        return end
+    }
+
+    private fun updateReplies(parent: CommentRow, at: Int, added: List<Row.Item>) {
+        val start = at + 1
+        val end = repliesEnd(parent, at)
+        val current = rows.subList(start, end).filterIsInstance<Row.Item>()
+        val updated = (current + added).distinctBy { it.row.id }.sortedWith(
+            compareBy<Row.Item> { (it.row.data["created"] as? Number)?.toLong() ?: 0L }
+                .thenBy { it.row.id },
+        )
+        val prefix = current.zip(updated).takeWhile { (old, new) -> old === new }.size
+        val changedFrom = start + prefix
+        if (end > changedFrom) {
+            rows.subList(changedFrom, end).clear()
+            listAdapter.notifyItemRangeRemoved(changedFrom, end - changedFrom)
+        }
+        rows.addAll(changedFrom, updated.drop(prefix))
+        if (parent.nextReplyPage != null) rows.add(start + updated.size, Row.MoreReplies(parent))
+        val addedCount = updated.size - prefix + (if (parent.nextReplyPage != null) 1 else 0)
+        if (addedCount > 0) listAdapter.notifyItemRangeInserted(changedFrom, addedCount)
+    }
+
+    private fun collapse(row: CommentRow, at: Int) {
+        val end = repliesEnd(row, at)
         row.open = false
+        row.nextReplyPage = null
         if (end > at + 1) {
-            for (i in end - 1 downTo at + 1) rows.removeAt(i)
+            rows.subList(at + 1, end).clear()
             listAdapter.notifyItemRangeRemoved(at + 1, end - at - 1)
         }
         listAdapter.notifyItemChanged(at)
@@ -589,9 +643,8 @@ internal class PhoneCommentsSheet(
     private fun removeRow(row: CommentRow) {
         val at = positionOf(row)
         if (at < 0) return
-        var end = at + 1
-        if (row.depth == 0) while (end < rows.size && (rows[end] as? Row.Item)?.row?.depth == 1) end++
-        for (i in end - 1 downTo at) rows.removeAt(i)
+        val end = if (row.depth == 0) repliesEnd(row, at) else at + 1
+        rows.subList(at, end).clear()
         listAdapter.notifyItemRangeRemoved(at, end - at)
         if (rows.isEmpty()) setRows(listOf(empty()))
     }
@@ -894,8 +947,10 @@ internal class PhoneCommentsSheet(
                     target.replies += 1
                     val pos = positionOf(target)
                     if (pos >= 0) {
-                        if (target.open) collapse(target, pos)
-                        toggleReplies(target)     // reopens with the new reply in it
+                        val wasOpen = target.open
+                        target.open = true
+                        updateReplies(target, pos, listOf(Row.Item(CommentRow(id(c), 1, c))))
+                        if (wasOpen) listAdapter.notifyItemChanged(pos) else loadReplyPage(target)
                     }
                 }
             }
@@ -1220,11 +1275,13 @@ internal class PhoneCommentsSheet(
             is Row.Item -> 0
             is Row.Message -> 1
             Row.Loading -> 2
+            is Row.MoreReplies -> 3
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
             0 -> ItemHolder()
             1 -> MessageHolder()
+            3 -> MoreRepliesHolder()
             else -> object : RecyclerView.ViewHolder(Shimmer(activity).apply {
                 layoutParams = RecyclerView.LayoutParams(-1, dp(104))
             }) {}
@@ -1234,7 +1291,31 @@ internal class PhoneCommentsSheet(
             when (holder) {
                 is ItemHolder -> holder.bind((rows[position] as Row.Item).row)
                 is MessageHolder -> holder.bind(rows[position] as Row.Message)
+                is MoreRepliesHolder -> holder.bind((rows[position] as Row.MoreReplies).parent)
             }
+        }
+    }
+
+    private inner class MoreRepliesHolder : RecyclerView.ViewHolder(LinearLayout(activity)) {
+        private var parent: CommentRow? = null
+        private val load = button("Load more replies", false) {
+            val row = parent ?: return@button
+            val after = row.nextReplyPage ?: return@button
+            loadReplyPage(row, after)
+        }
+
+        init {
+            (itemView as LinearLayout).apply {
+                layoutParams = RecyclerView.LayoutParams(-1, -2)
+                setPadding(dp(56), 0, dp(16), dp(8))
+                addView(load)
+            }
+        }
+
+        fun bind(row: CommentRow) {
+            parent = row
+            load.isEnabled = !row.loadingReplies
+            load.text = if (row.loadingReplies) "Loading…" else "Load more replies"
         }
     }
 

@@ -222,6 +222,7 @@ class _Thread extends StatelessWidget {
                 );
               }
               return _Item(
+                key: ValueKey(all[i].id),
                 comment: all[i],
                 state: s,
                 signedIn: signedIn,
@@ -465,6 +466,7 @@ class _SkeletonState extends State<_Skeleton>
 
 class _Item extends StatefulWidget {
   const _Item({
+    super.key,
     required this.comment,
     required this.state,
     required this.signedIn,
@@ -486,6 +488,12 @@ class _ItemState extends State<_Item> {
     final cubit = context.read<CommentsThreadCubit>();
     final c = widget.comment;
     final replies = widget.state.replies[c.id] ?? const <Comment>[];
+    final loading = widget.state.loadingReplies.contains(c.id);
+    final hasMore = widget.state.replyCursors[c.id] != null;
+    final retry =
+        !widget.state.replyCursors.containsKey(c.id) &&
+        c.replyCount > 0 &&
+        !loading;
     return Column(
       children: [
         CommentTile(
@@ -498,7 +506,7 @@ class _ItemState extends State<_Item> {
             widget.replyTo.value = c;
           },
           repliesOpen: _open,
-          loadingReplies: _open && c.replyCount > 0 && replies.isEmpty,
+          loadingReplies: _open && loading && replies.isEmpty,
           onToggleReplies: () {
             if (!_open) cubit.loadReplies(c.id);
             setState(() => _open = !_open);
@@ -512,6 +520,25 @@ class _ItemState extends State<_Item> {
               onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
               onMenu: () => _menu(context, cubit, r),
             ),
+        if (_open && (hasMore || retry))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 48),
+              child: TextButton(
+                onPressed: loading
+                    ? null
+                    : () => cubit.loadReplies(c.id, more: hasMore),
+                child: Text(
+                  loading
+                      ? 'Loading…'
+                      : hasMore
+                      ? 'Load more replies'
+                      : 'Retry loading replies',
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -705,12 +732,11 @@ class _ComposerState extends State<_Composer> {
           ),
         );
       }
+      if (!mounted) return;
       _c.clear();
       widget.replyTo.value = null;
-      if (mounted) {
-        setState(() => _gif = null);
-        FocusScope.of(context).unfocus();
-      }
+      setState(() => _gif = null);
+      FocusScope.of(context).unfocus();
     } on CommentsException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(

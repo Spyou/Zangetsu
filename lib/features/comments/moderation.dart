@@ -69,9 +69,11 @@ class BannedAccount {
   final String? username;
 }
 
+typedef ModerationPage = ({List<ModItem> items, int? next});
+
 abstract interface class ModerationApi {
   /// [kind] is `reports`, `review` or `hidden`.
-  Future<List<ModItem>> queue(String kind);
+  Future<ModerationPage> queue(String kind, {int? after});
   Future<List<BannedAccount>> banned();
   Future<void> hide(int id);
   Future<void> restore(int id);
@@ -99,9 +101,18 @@ class PostgrestModerationApi implements ModerationApi {
   ];
 
   @override
-  Future<List<ModItem>> queue(String kind) async {
-    final r = await _rpc('comments_mod_queue', {'p_kind': kind, 'p_limit': 50});
-    return [for (final e in _list((r as Map?)?['items'])) ModItem.fromJson(e)];
+  Future<ModerationPage> queue(String kind, {int? after}) async {
+    final r =
+        await _rpc('comments_mod_queue', {
+              'p_kind': kind,
+              'p_limit': 50,
+              'p_after': ?after,
+            })
+            as Map?;
+    return (
+      items: [for (final e in _list(r?['items'])) ModItem.fromJson(e)],
+      next: (r?['next'] as num?)?.toInt(),
+    );
   }
 
   @override
@@ -137,11 +148,15 @@ class ModerationState {
     this.items = const [],
     this.banned = const [],
     this.loading = true,
+    this.loadingMore = false,
+    this.next,
     this.error,
   });
   final List<ModItem> items;
   final List<BannedAccount> banned;
   final bool loading;
+  final bool loadingMore;
+  final int? next;
   final CommentsException? error;
 }
 
@@ -153,35 +168,81 @@ class ModerationCubit extends Cubit<ModerationState> {
   /// `reports`, `review`, `hidden` or `banned`.
   final String kind;
 
+  int _generation = 0;
+
   Future<void> load() async {
+    final generation = ++_generation;
     emit(const ModerationState());
     try {
-      emit(
-        kind == 'banned'
-            ? ModerationState(banned: await _api.banned(), loading: false)
-            : ModerationState(items: await _api.queue(kind), loading: false),
-      );
+      final ModerationState loaded;
+      if (kind == 'banned') {
+        loaded = ModerationState(banned: await _api.banned(), loading: false);
+      } else {
+        final page = await _api.queue(kind);
+        loaded = ModerationState(
+          items: page.items,
+          next: page.next,
+          loading: false,
+        );
+      }
+      if (!isClosed && generation == _generation) emit(loaded);
     } on CommentsException catch (e) {
-      emit(ModerationState(loading: false, error: e));
+      if (!isClosed && generation == _generation) {
+        emit(ModerationState(loading: false, error: e));
+      }
+    }
+  }
+
+  Future<void> loadMore() async {
+    final after = state.next;
+    if (after == null || state.loadingMore) return;
+    final generation = _generation;
+    emit(
+      ModerationState(
+        items: state.items,
+        next: after,
+        loading: false,
+        loadingMore: true,
+      ),
+    );
+    try {
+      final page = await _api.queue(kind, after: after);
+      if (isClosed || generation != _generation) return;
+      emit(
+        ModerationState(
+          items: [...state.items, ...page.items],
+          next: page.next,
+          loading: false,
+        ),
+      );
+    } on CommentsException {
+      if (isClosed || generation != _generation) return;
+      emit(ModerationState(items: state.items, next: after, loading: false));
+      rethrow;
     }
   }
 
   /// Runs [act], then drops the item from this list. A refusal is rethrown.
   Future<void> act(ModItem m, Future<void> Function(ModerationApi) act) async {
     await act(_api);
+    if (isClosed) return;
     emit(
       ModerationState(
         items: [
           for (final i in state.items)
             if (i.comment.id != m.comment.id) i,
         ],
-        loading: false,
+        next: state.next,
+        loading: state.loading,
+        loadingMore: state.loadingMore,
+        error: state.error,
       ),
     );
   }
 
   Future<void> unban(BannedAccount b) async {
     await _api.unban(b.ref);
+    if (isClosed) return;
     emit(
       ModerationState(
         banned: [
@@ -354,13 +415,24 @@ class _ModList extends StatelessWidget {
         }
         final isBanned = cubit.kind == 'banned';
         final count = isBanned ? s.banned.length : s.items.length;
+        final hasMore = s.next != null;
         return RefreshIndicator(
           onRefresh: cubit.load,
           child: ListView.builder(
-            itemCount: count == 0 ? 1 : count,
+            itemCount: count + (hasMore || count == 0 ? 1 : 0),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             itemBuilder: (context, index) {
+              if (hasMore && index == count) {
+                return Center(
+                  child: TextButton(
+                    onPressed: s.loadingMore
+                        ? null
+                        : () => _run(context, cubit.loadMore),
+                    child: Text(s.loadingMore ? 'Loading…' : 'Load more'),
+                  ),
+                );
+              }
               if (count == 0) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 64),

@@ -78,6 +78,8 @@ class CommentsThreadState {
     this.paused = false,
     this.loadingMore = false,
     this.replies = const {},
+    this.replyCursors = const {},
+    this.loadingReplies = const {},
     this.error,
   });
 
@@ -91,6 +93,10 @@ class CommentsThreadState {
 
   /// Loaded replies, by the id of the comment they belong to.
   final Map<int, List<Comment>> replies;
+
+  /// A present key means the first page loaded, even when the cursor is null.
+  final Map<int, Map<String, dynamic>?> replyCursors;
+  final Set<int> loadingReplies;
   final CommentsException? error;
 
   CommentsThreadState copyWith({
@@ -103,6 +109,8 @@ class CommentsThreadState {
     bool? paused,
     bool? loadingMore,
     Map<int, List<Comment>>? replies,
+    Map<int, Map<String, dynamic>?>? replyCursors,
+    Set<int>? loadingReplies,
     CommentsException? error,
     bool clearError = false,
   }) => CommentsThreadState(
@@ -114,6 +122,8 @@ class CommentsThreadState {
     paused: paused ?? this.paused,
     loadingMore: loadingMore ?? this.loadingMore,
     replies: replies ?? this.replies,
+    replyCursors: replyCursors ?? this.replyCursors,
+    loadingReplies: loadingReplies ?? this.loadingReplies,
     error: clearError ? null : (error ?? this.error),
   );
 }
@@ -125,11 +135,23 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
 
   final CommentsApi _api;
   final String subject;
+  int _generation = 0;
 
   Future<void> load() async {
-    emit(state.copyWith(status: CommentsStatus.loading, clearError: true));
+    final generation = ++_generation;
+    emit(
+      state.copyWith(
+        status: CommentsStatus.loading,
+        clearError: true,
+        loadingMore: false,
+        loadingReplies: const {},
+        replies: const {},
+        replyCursors: const {},
+      ),
+    );
     try {
       final page = await _api.list(subject, sort: state.sort);
+      if (isClosed || generation != _generation) return;
       emit(
         CommentsThreadState(
           status: CommentsStatus.ready,
@@ -141,6 +163,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
         ),
       );
     } on CommentsException catch (e) {
+      if (isClosed || generation != _generation) return;
       emit(state.copyWith(status: CommentsStatus.failed, error: e));
     }
   }
@@ -154,9 +177,11 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
   Future<void> loadMore() async {
     final after = state.next;
     if (after == null || state.loadingMore) return;
+    final generation = _generation;
     emit(state.copyWith(loadingMore: true));
     try {
       final page = await _api.list(subject, sort: state.sort, after: after);
+      if (isClosed || generation != _generation) return;
       emit(
         state.copyWith(
           items: [...state.items, ...page.items],
@@ -166,6 +191,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
         ),
       );
     } on CommentsException catch (e) {
+      if (isClosed || generation != _generation) return;
       emit(state.copyWith(loadingMore: false, error: e));
     }
   }
@@ -187,6 +213,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
       parent: parent,
       gifUrl: gifUrl,
     );
+    if (isClosed) return;
     if (parent == null) {
       emit(state.copyWith(items: [made, ...state.items], clearError: true));
     } else {
@@ -201,12 +228,46 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     }
   }
 
-  Future<void> loadReplies(int parent) async {
+  Future<void> loadReplies(int parent, {bool more = false}) async {
+    final after = state.replyCursors[parent];
+    if (state.loadingReplies.contains(parent) ||
+        (more ? after == null : state.replyCursors.containsKey(parent))) {
+      return;
+    }
+    final generation = _generation;
+    emit(state.copyWith(loadingReplies: {...state.loadingReplies, parent}));
     try {
-      final page = await _api.list(subject, parent: parent, limit: 50);
-      emit(state.copyWith(replies: {...state.replies, parent: page.items}));
+      final page = await _api.list(
+        subject,
+        parent: parent,
+        limit: 50,
+        after: after,
+      );
+      if (isClosed || generation != _generation) return;
+      final replies =
+          {
+            for (final reply in state.replies[parent] ?? const <Comment>[])
+              reply.id: reply,
+            for (final reply in page.items) reply.id: reply,
+          }.values.toList()..sort((a, b) {
+            final byTime = a.createdAt.compareTo(b.createdAt);
+            return byTime != 0 ? byTime : a.id.compareTo(b.id);
+          });
+      emit(
+        state.copyWith(
+          replies: {...state.replies, parent: replies},
+          replyCursors: {...state.replyCursors, parent: page.next},
+          loadingReplies: {...state.loadingReplies}..remove(parent),
+        ),
+      );
     } on CommentsException catch (e) {
-      emit(state.copyWith(error: e));
+      if (isClosed || generation != _generation) return;
+      emit(
+        state.copyWith(
+          loadingReplies: {...state.loadingReplies}..remove(parent),
+          error: e,
+        ),
+      );
     }
   }
 
@@ -217,8 +278,10 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     _patch(c.id, (x) => x.copyWith(myVote: now, score: x.score + delta));
     try {
       final score = await _api.vote(c.id, now);
+      if (isClosed) return;
       _patch(c.id, (x) => x.copyWith(score: score));
     } on CommentsException catch (e) {
+      if (isClosed) return;
       _patch(c.id, (x) => x.copyWith(myVote: c.myVote, score: c.score));
       emit(state.copyWith(error: e));
     }
@@ -226,6 +289,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
 
   Future<void> delete(Comment c) async {
     await _api.delete(c.id);
+    if (isClosed) return;
     _remove(c.id);
   }
 
@@ -235,6 +299,7 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
   /// Blocking hides every comment from that account, now and later.
   Future<void> block(Comment c) async {
     await _api.block(c.id);
+    if (isClosed) return;
     await load();
   }
 

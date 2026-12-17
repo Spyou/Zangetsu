@@ -1,4 +1,5 @@
-"""Identity link (Discord/Telegram) and usernames. Same setup as the other tests, plus sql/005 and 006."""
+"""Identity link (Discord/Telegram) and usernames. Same setup as the other tests, with migrations through sql/010."""
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 import uuid
 
@@ -57,6 +58,24 @@ class IdentityTest(Base):
         self.assertIn('IDENTITY_TAKEN', self.link(self.code(b), 'telegram', pid, ok=False))
         self.assertFalse(self.call(b, 'select sync_api.comments_me()')['verified'])
         self.link(self.code(b, 'discord'), 'discord', pid)          # same id on another provider is a different identity
+
+    def test_concurrent_verification_keeps_one_owner(self):
+        users = [self.fresh(), self.fresh()]
+        codes = [self.code(user) for user in users]
+        pid = self.pid()
+
+        def verify(code):
+            return self.psql("select comments_private.link_identity(%s, 'telegram', %s)" % (q(code), q(pid)))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(verify, codes))
+        verified = [self.call(user, 'select sync_api.comments_me()')['verified'] for user in users]
+        self.assertEqual(sum(verified), 1)
+        for success, result in zip(verified, results):
+            if success:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            else:
+                self.assertIn('IDENTITY_TAKEN', result.stderr)
 
     def test_an_identity_of_a_deleted_account_can_be_used_again(self):
         a, b = self.fresh(), self.fresh()
