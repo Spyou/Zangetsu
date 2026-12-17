@@ -238,10 +238,10 @@ class CommentsSqlTest(Base):
         self.assertIn('NOT_VERIFIED', self.call(self.user(verified=False), 'select sync_api.comments_vote(%d, 1)' % c['id'], ok=False))
 
     # ---- reports ----
-    def test_three_reporters_hide_a_comment_and_a_restore_resets_the_count(self):
+    def test_five_reporters_hide_a_comment_and_a_restore_resets_the_count(self):
         author = self.user()
         c = self.post(author, self.subject())
-        for _ in range(2):
+        for _ in range(4):
             self.call(self.user(), "select sync_api.comments_report(%d, 'spam')" % c['id'])
         self.assertEqual(self.admin("select status from comments_private.comments where id = %d" % c['id']), 'visible')
         self.call(self.user(), "select sync_api.comments_report(%d, 'abuse')" % c['id'])
@@ -263,7 +263,7 @@ class CommentsSqlTest(Base):
     def test_staff_comments_are_never_auto_hidden_and_show_a_badge(self):
         mod = self.user(role='mod')
         c = self.post(mod, self.subject())
-        for _ in range(4):
+        for _ in range(5):
             self.call(self.user(), "select sync_api.comments_report(%d, 'spam')" % c['id'])
         self.assertEqual(self.admin("select status from comments_private.comments where id = %d" % c['id']), 'visible')
         self.assertEqual(c['badge'], 'mod')

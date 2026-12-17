@@ -1,4 +1,4 @@
-"""Moderation, roles and the kill switch. Same setup as test_comments_sql.py, plus sql/004_moderation.sql."""
+"""Moderation, roles and the kill switch. Same setup as test_comments_sql.py, with migrations through sql/011."""
 import unittest
 import uuid
 
@@ -42,20 +42,35 @@ class ModerationSqlTest(Base):
             self.assertIn('NOT_ALLOWED', self.call(self.mod, stmt, ok=False), stmt)
 
     # ---- hide / restore / dismiss / delete ----
-    def test_hide_and_restore_and_the_reporters_cannot_re_hide_it(self):
-        author, c = self.new_comment()
-        for _ in range(3):
-            self.call(self.user(), "select sync_api.comments_report(%d, 'spam')" % c['id'])
-        self.assertEqual(self.hide_status(c['id']), 'hidden')
+    def test_three_reports_queue_visible_comment_and_five_hide_it(self):
+        _, c = self.new_comment()
+        report = "select sync_api.comments_report(%d, 'spam')" % c['id']
+        first_reporter = self.user()
+        self.call(first_reporter, report)
+        self.call(first_reporter, report)
+        self.assertNotIn(c['id'], self.queue_ids('reports'))
+        self.call(self.user(), report)
+        self.assertNotIn(c['id'], self.queue_ids('reports'))
+
+        self.call(self.user(), report)
         mine = [i for i in self.call(self.mod, "select sync_api.comments_mod_queue('reports', 100)")['items'] if i['id'] == c['id']][0]
         self.assertEqual(mine['reasons'], {'spam': 3})
-        self.assertEqual(mine['status'], 'hidden')
+        self.assertEqual(mine['status'], 'visible')
+
+        self.call(self.user(), report)
+        self.assertEqual(self.hide_status(c['id']), 'visible')
+        self.call(self.user(), report)
+        self.assertEqual(self.hide_status(c['id']), 'hidden')
+        self.assertIn(c['id'], self.queue_ids('reports'))
+        self.assertIn(c['id'], self.queue_ids('hidden'))
+
         self.call(self.mod, "select sync_api.comments_mod_restore(%d)" % c['id'])
         self.assertEqual(self.hide_status(c['id']), 'visible')
         self.assertNotIn(c['id'], self.queue_ids('reports'))
         for _ in range(2):
-            self.call(self.user(), "select sync_api.comments_report(%d, 'spam')" % c['id'])
+            self.call(self.user(), report)
         self.assertEqual(self.hide_status(c['id']), 'visible')
+        self.assertNotIn(c['id'], self.queue_ids('reports'))
 
     def test_mod_can_hide_dismiss_and_delete(self):
         _, c = self.new_comment()
@@ -68,7 +83,9 @@ class ModerationSqlTest(Base):
         self.assertIn('NOT_ALLOWED', self.call(self.mod, "select sync_api.comments_mod_restore(%d)" % c['id'], ok=False))
         self.assertIn('NOT_ALLOWED', self.call(self.mod, "select sync_api.comments_mod_hide(%d)" % c['id'], ok=False))
         _, d = self.new_comment()
-        self.call(self.user(), "select sync_api.comments_report(%d, 'other')" % d['id'])
+        for _ in range(3):
+            self.call(self.user(), "select sync_api.comments_report(%d, 'other')" % d['id'])
+        self.assertIn(d['id'], self.queue_ids('reports'))
         self.call(self.mod, "select sync_api.comments_mod_dismiss(%d)" % d['id'])
         self.assertNotIn(d['id'], self.queue_ids('reports'))
 

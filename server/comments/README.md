@@ -4,7 +4,7 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001` to `sql/010` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
+Apply in order: `sql/001` to `sql/011` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
 and fills the per-thread counts).
 Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_verify_service` (an isolated DB with the sync migrations applied).
 
@@ -20,7 +20,7 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql te
 | `comments_post(subject, body, profile_id, spoiler, parent)` | verified | post or reply (replies stay one level deep) |
 | `comments_edit(id, body)` / `comments_delete(id)` | author | edit within 15 min / soft delete |
 | `comments_vote(id, 1/-1/0)` | verified | vote; not on your own comment |
-| `comments_report(id, reason)` | verified, account over 24h | spam / spoiler / abuse / other; 3 reporters auto-hide |
+| `comments_report(id, reason)` | verified, account over 24h | spam / spoiler / abuse / other; 3 distinct reports reach the queue and 5 auto-hide regular members’ comments |
 | `comments_block(id)` | signed in | hides that comment's account for you |
 
 ### Moderation (mods and admins only, checked on the server)
@@ -59,7 +59,7 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-010 to the sync database (then 003 once).
+1. Apply sql 001-011 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in
