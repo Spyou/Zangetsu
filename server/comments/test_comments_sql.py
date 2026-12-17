@@ -341,6 +341,14 @@ class CommentsSqlTest(Base):
         self.assertIn('ACCOUNT_TOO_NEW', self.call(u, "select sync_api.comments_report(%d, 'spam')"
                       % self.post(self.user(), self.subject(), body='target')['id'], ok=False))
 
+    def test_a_comment_always_shows_the_main_profiles_avatar(self):
+        a, b = self.user(name='ana'), self.user()
+        s = self.subject()
+        self.admin("update sync_api.viewer_profiles set avatar = 3 where user_key = %s and profile_id = 'default'" % q(a))
+        self.admin("insert into sync_api.viewer_profiles (user_key, profile_id, name, avatar) values (%s, 'p2', 'Side', 9)" % q(a))
+        self.post(a, s, body='from the side profile', profile_id='p2')
+        self.assertEqual(self.listing(b, s)['items'][0]['author']['avatar'], 3)
+
     def test_profile_names_never_show_on_comments(self):
         a, b = self.user(name='ana'), self.user()
         s = self.subject()

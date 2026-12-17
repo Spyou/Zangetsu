@@ -218,7 +218,7 @@ returns jsonb language sql stable set search_path = '' as $$
     ) as item
     from unnest(p_ids) with ordinality as t(id, ord)
     join comments_private.comments c on c.id = t.id
-    left join sync_api.viewer_profiles vp on vp.user_key = c.user_key and vp.profile_id = c.profile_id
+    left join sync_api.viewer_profiles vp on vp.user_key = c.user_key and vp.profile_id = 'default'
     left join comments_private.account_roles ar on ar.user_key = c.user_key
     left join comments_private.usernames un on un.user_key = c.user_key
     left join comments_private.votes v on v.comment_id = c.id and v.user_key = p_uid
