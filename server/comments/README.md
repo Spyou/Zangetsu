@@ -4,9 +4,9 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001` to `sql/007` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
+Apply in order: `sql/001` to `sql/009` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
 and fills the per-thread counts).
-Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_verify_service` (an isolated DB with the sync migrations applied).
+Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_verify_service` (an isolated DB with the sync migrations applied).
 
 ## Calls
 | Function | Who | What |
@@ -31,6 +31,8 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql te
 | `comments_mod_pin(id, on)` | mod | one pinned root comment per thread |
 | `comments_mod_ban(id, days)` / `_unban(ref)` / `_banned()` | mod | ban the account behind a comment (days null = permanent); mods can't ban staff, nobody bans an admin |
 | `comments_mod_account(id)` / `_edits(id)` | mod | profiles behind a comment; earlier versions of an edited comment |
+| `comments_admin_staff()` / `comments_mod_find(name)` | mod | staff directory and username search with current ban status |
+| `comments_mod_set_member_ban(ref, on, days)` | mod | ban or unban regular members from the directory |
 | `comments_admin_find(name)` / `_set_role(ref, 'user'/'mod')` | admin | pick mods; a new admin is a manual database change |
 | `comments_admin_pause(subject, on)` / `_paused()` | admin | kill switch for a thread, a show (`mal:1`, `tmdb:tv:5`) or `*` |
 
@@ -57,7 +59,7 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-007 to the sync database (then 003 once).
+1. Apply sql 001-009 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in

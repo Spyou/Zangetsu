@@ -1298,9 +1298,9 @@ internal class PhoneCommentsSheet(
             addView(gifImg, FrameLayout.LayoutParams(-1, -1))
             addView(gifLabel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(8)) })
         }
-        private val up = text("▲", 14f, secondary).apply { setPadding(dp(10), dp(5), dp(6), dp(5)) }
+        private val up = Icon(activity, "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z").apply { tintTo(secondary) }
         private val score = text("0", 12.5f, Color.WHITE, bold = true)
-        private val down = text("▼", 14f, secondary).apply { setPadding(dp(6), dp(5), dp(10), dp(5)) }
+        private val down = Icon(activity, "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z").apply { tintTo(secondary) }
         private val reply = text("Reply", 12.5f, secondary, bold = true).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) }
         private val replies = text("", 12.5f, accent, bold = true).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) }
         private val more = text("⋯", 20f, secondary).apply { setPadding(dp(12), 0, dp(4), 0) }
@@ -1320,7 +1320,7 @@ internal class PhoneCommentsSheet(
             col.addView(gifBox, LinearLayout.LayoutParams(dp(220), dp(150)).apply { topMargin = dp(6) })
             val acts = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
             val votes = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; background = shape(tint, 16) }
-            votes.addView(up); votes.addView(score); votes.addView(down)
+            votes.addView(up, LinearLayout.LayoutParams(dp(40), dp(32))); votes.addView(score); votes.addView(down, LinearLayout.LayoutParams(dp(40), dp(32)))
             acts.addView(votes)
             acts.addView(reply)
             acts.addView(replies)
@@ -1371,8 +1371,8 @@ internal class PhoneCommentsSheet(
                 loadPhoto(gif, gifImg, 360)
             } else { gifBox.visibility = View.GONE; gifImg.tag = null; gifImg.setImageDrawable(null) }
             score.text = row.score.toString()
-            up.setTextColor(if (row.vote == 1) accent else secondary)
-            down.setTextColor(if (row.vote == -1) accent else secondary)
+            up.tintTo(if (row.vote == 1) accent else secondary)
+            down.tintTo(if (row.vote == -1) accent else secondary)
             reply.visibility = if (reply1) View.GONE else View.VISIBLE
             replies.visibility = if (!reply1 && row.replies > 0) View.VISIBLE else View.GONE
             replies.text = when {

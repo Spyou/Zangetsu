@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
@@ -5,8 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/settings_widgets.dart';
+import 'admin_panel.dart';
 import 'comment_tile.dart';
 import 'comments_api.dart';
+import 'comments_cubit.dart';
 import 'comments_models.dart';
 import 'comments_subject.dart';
 
@@ -195,6 +200,29 @@ class ModerationScreen extends StatelessWidget {
   static Route<void> route() =>
       MaterialPageRoute(builder: (_) => const ModerationScreen());
 
+  @override
+  Widget build(BuildContext context) {
+    final account = sl<CommentsAccountCubit>().state.me;
+    if (account?.isStaff != true) return const _ModerationPage(staff: false);
+    return BlocProvider(
+      create: (_) =>
+          AdminCubit(sl<AdminApi>(), isAdmin: account!.isAdmin)..load(),
+      child: const _ModerationPage(staff: true),
+    );
+  }
+}
+
+class _ModerationPage extends StatefulWidget {
+  const _ModerationPage({required this.staff});
+
+  final bool staff;
+
+  @override
+  State<_ModerationPage> createState() => _ModerationPageState();
+}
+
+class _ModerationPageState extends State<_ModerationPage>
+    with SingleTickerProviderStateMixin {
   static const _tabs = [
     ('reports', 'Reports'),
     ('review', 'Review'),
@@ -202,26 +230,102 @@ class ModerationScreen extends StatelessWidget {
     ('banned', 'Banned'),
   ];
 
+  late final _tabsController = TabController(
+    length: _tabs.length + (widget.staff ? 1 : 0),
+    vsync: this,
+  )..addListener(_onTabChanged);
+  bool _searchOpen = false;
+
+  bool get _staffSelected =>
+      widget.staff && _tabsController.index == _tabs.length;
+
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: _tabs.length,
+  void dispose() {
+    _tabsController.dispose();
+    super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (_searchOpen && !_staffSelected) {
+      _closeSearch();
+      return;
+    }
+    setState(() {});
+  }
+
+  void _closeSearch() {
+    FocusScope.of(context).unfocus();
+    unawaited(context.read<AdminCubit>().search(''));
+    setState(() => _searchOpen = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_searchOpen,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _searchOpen) _closeSearch();
+    },
     child: Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('Moderation'),
-        bottom: TabBar(
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [for (final t in _tabs) Tab(text: t.$2)],
-        ),
-      ),
-      body: TabBarView(
-        children: [
-          for (final t in _tabs)
-            BlocProvider(
-              create: (_) => ModerationCubit(sl<ModerationApi>(), t.$1)..load(),
-              child: const _ModList(),
+      appBar: settingsAppBar(
+        'Moderation',
+        titleContent: _searchOpen
+            ? TextField(
+                autofocus: true,
+                onChanged: context.read<AdminCubit>().search,
+                style: AppText.body.copyWith(color: AppColors.textPrimary),
+                cursorColor: AppColors.accent,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Search members',
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
+              )
+            : null,
+        actions: [
+          if (_staffSelected)
+            IconButton(
+              tooltip: _searchOpen ? 'Close search' : 'Search members',
+              icon: Icon(
+                _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+              ),
+              onPressed: _searchOpen
+                  ? _closeSearch
+                  : () => setState(() => _searchOpen = true),
             ),
+        ],
+      ),
+      body: Column(
+        children: [
+          TabBar(
+            controller: _tabsController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: AppColors.accent,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.accent,
+            dividerColor: AppColors.hairline,
+            tabs: [
+              for (final t in _tabs) Tab(text: t.$2),
+              if (widget.staff) const Tab(text: 'Zangetsu Staff'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabsController,
+              children: [
+                for (final t in _tabs)
+                  BlocProvider(
+                    create: (_) =>
+                        ModerationCubit(sl<ModerationApi>(), t.$1)..load(),
+                    child: const _ModList(),
+                  ),
+                if (widget.staff) const AdminPanel(),
+              ],
+            ),
+          ),
         ],
       ),
     ),
@@ -248,43 +352,63 @@ class _ModList extends StatelessWidget {
             ),
           );
         }
-        final empty = cubit.kind == 'banned'
-            ? s.banned.isEmpty
-            : s.items.isEmpty;
-        if (empty) {
-          return Center(
-            child: Text(
-              'Nothing here.',
-              style: AppText.body.copyWith(color: AppColors.textSecondary),
-            ),
-          );
-        }
+        final isBanned = cubit.kind == 'banned';
+        final count = isBanned ? s.banned.length : s.items.length;
         return RefreshIndicator(
           onRefresh: cubit.load,
-          child: cubit.kind == 'banned'
-              ? ListView(
-                  children: [
-                    for (final b in s.banned)
-                      ListTile(
-                        title: Text(b.username ?? 'No username'),
-                        subtitle: Text(
-                          b.permanent
-                              ? 'Permanent'
-                              : 'Until ${b.until?.toLocal().toString().split(' ').first}',
-                        ),
-                        trailing: TextButton(
-                          onPressed: () => _run(context, () => cubit.unban(b)),
-                          child: const Text('Unban'),
+          child: ListView.builder(
+            itemCount: count == 0 ? 1 : count,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            itemBuilder: (context, index) {
+              if (count == 0) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 64),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        size: 36,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        switch (cubit.kind) {
+                          'reports' => 'No reported comments',
+                          'review' => 'No comments awaiting review',
+                          'hidden' => 'No hidden comments',
+                          _ => 'No banned accounts',
+                        },
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(
+                          color: AppColors.textSecondary,
                         ),
                       ),
-                  ],
-                )
-              : ListView.separated(
-                  itemCount: s.items.length,
-                  separatorBuilder: (_, _) =>
-                      Divider(color: AppColors.hairline),
-                  itemBuilder: (_, i) => _ModCard(item: s.items[i]),
-                ),
+                    ],
+                  ),
+                );
+              }
+              if (isBanned) {
+                final b = s.banned[index];
+                return Card(
+                  color: AppColors.surface,
+                  child: ListTile(
+                    title: Text(b.username ?? 'No username'),
+                    subtitle: Text(
+                      b.permanent
+                          ? 'Permanent ban'
+                          : 'Until ${b.until?.toLocal().toString().split(' ').first}',
+                    ),
+                    trailing: OutlinedButton(
+                      onPressed: () => _run(context, () => cubit.unban(b)),
+                      child: const Text('Unban'),
+                    ),
+                  ),
+                );
+              }
+              return _ModCard(item: s.items[index]);
+            },
+          ),
         );
       },
     );
@@ -313,65 +437,58 @@ class _ModCard extends StatelessWidget {
           onPressed: () => _run(context, () => cubit.act(item, f)),
           child: Text(label),
         );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CommentTile(
-          comment: item.comment,
-          showTag: true,
-          onVote: (_) {},
-          onMenu: () {},
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            [
-              ?tag,
-              '${item.reportCount} reports',
-              if (item.needsReview) 'needs review',
-              for (final e in item.reasons.entries) '${e.key} ×${e.value}',
-            ].join(' · '),
-            style: AppText.caption.copyWith(color: AppColors.textTertiary),
-          ),
-        ),
-        Wrap(
-          children: [
-            if (item.hidden)
-              btn('Restore', (a) => a.restore(item.comment.id))
-            else
-              btn('Hide', (a) => a.hide(item.comment.id)),
-            btn('Dismiss', (a) => a.dismiss(item.comment.id)),
-            btn('Delete', (a) => a.delete(item.comment.id)),
-            btn('Pin', (a) => a.pin(item.comment.id, true)),
-            TextButton(
-              onPressed: () => _ban(context, cubit),
-              child: const Text('Ban…'),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Future<void> _ban(BuildContext context, ModerationCubit cubit) async {
-    final days = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      builder: (_) => SafeArea(
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: AppColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final (d, l) in const [
-              (1, '1 day'),
-              (7, '7 days'),
-              (30, '30 days'),
-              (0, 'Permanent'),
-            ])
-              ListTile(title: Text(l), onTap: () => Navigator.pop(context, d)),
+            CommentTile(
+              comment: item.comment,
+              showTag: true,
+              onVote: (_) {},
+              onMenu: () {},
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                [
+                  ?tag,
+                  '${item.reportCount} reports',
+                  if (item.needsReview) 'needs review',
+                  for (final e in item.reasons.entries) '${e.key} ×${e.value}',
+                ].join(' · '),
+                style: AppText.caption.copyWith(color: AppColors.textSecondary),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                children: [
+                  if (item.hidden)
+                    btn('Restore', (a) => a.restore(item.comment.id))
+                  else
+                    btn('Hide', (a) => a.hide(item.comment.id)),
+                  btn('Dismiss', (a) => a.dismiss(item.comment.id)),
+                  btn('Delete', (a) => a.delete(item.comment.id)),
+                  btn('Pin', (a) => a.pin(item.comment.id, true)),
+                  TextButton(
+                    onPressed: () => _ban(context, cubit),
+                    child: const Text('Ban…'),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _ban(BuildContext context, ModerationCubit cubit) async {
+    final days = await chooseCommentBanDuration(context);
     if (days == null || !context.mounted) return;
     await _run(
       context,

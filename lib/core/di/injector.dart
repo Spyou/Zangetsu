@@ -163,6 +163,7 @@ import '../cast/cast_proxy.dart';
 import '../supabase/supabase_service.dart';
 import '../../features/comments/comments_api.dart';
 import '../../features/comments/comments_cubit.dart';
+import '../../features/comments/admin_panel.dart';
 import '../../features/comments/moderation.dart';
 
 final GetIt sl = GetIt.instance;
@@ -349,6 +350,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
   sl.registerLazySingleton<ModerationApi>(
     () => PostgrestModerationApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<AdminApi>(
+    () => PostgrestAdminApi(
       vpsClient,
       cloudAccessToken,
       refreshToken: _refreshCloudToken,

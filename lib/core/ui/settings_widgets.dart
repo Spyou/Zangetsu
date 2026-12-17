@@ -101,6 +101,7 @@ class SettingsPresentation extends InheritedWidget {
 PreferredSizeWidget settingsAppBar(
   String title, {
   List<Widget>? actions,
+  Widget? titleContent,
   bool showBack = true,
   VoidCallback? onBack,
 }) {
@@ -121,16 +122,18 @@ PreferredSizeWidget settingsAppBar(
                 TvBackButton(onPressed: onBack),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    title,
-                    style: AppText.barTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child:
+                      titleContent ??
+                      Text(
+                        title,
+                        style: AppText.barTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                 ),
               ],
             )
-          : Text(title, style: AppText.barTitle),
+          : titleContent ?? Text(title, style: AppText.barTitle),
       actions: actions,
       leading: showBack && !tvBack && onBack != null
           ? IconButton(

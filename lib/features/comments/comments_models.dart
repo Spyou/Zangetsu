@@ -167,6 +167,7 @@ class CommentsMe {
   final bool banPermanent;
 
   bool get isStaff => role == 'mod' || role == 'admin';
+  bool get isAdmin => role == 'admin';
 }
 
 /// A refusal from the server, with the short code it sent.
