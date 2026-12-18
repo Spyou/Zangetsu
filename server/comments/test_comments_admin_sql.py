@@ -1,4 +1,4 @@
-"""Staff directory and account moderation, with SQL 001–009 applied."""
+"""Staff directory and account moderation, with SQL 001–009 and 017 applied."""
 import unittest
 
 from test_comments_sql import Base, DB
@@ -32,6 +32,13 @@ class CommentsAdminStaffTest(Base):
         }])
         self.assertIn('NOT_ALLOWED', self.call(
             mod, "select sync_api.comments_admin_set_role('%s', 'mod')" % member, ok=False))
+
+    def test_search_finds_part_of_a_name_and_uses_the_trigram_index(self):
+        mod, member = self.user(role='mod'), self.user()
+        part = self.names[member][2:6].lower()
+        rows = self.call(mod, "select sync_api.comments_mod_find('%s')" % part)
+        self.assertIn(member, {r['account_ref'] for r in rows})
+        self.assertEqual(self.call(mod, "select count(*)::int from pg_indexes where indexname = 'usernames_search_trgm'"), 1)
 
     def test_mod_can_ban_and_unban_a_member_from_search(self):
         mod, member = self.user(role='mod'), self.user()
