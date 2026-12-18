@@ -28,6 +28,8 @@ import '../../core/profiles/viewer_profile.dart';
 import '../auth/auth_cubit.dart';
 import '../comments/comment_imdb.dart';
 import '../comments/comments_api.dart';
+import '../comments/comments_cubit.dart';
+import '../comments/comments_gate.dart';
 import '../comments/comments_subject.dart';
 import '../comments/comments_tab.dart';
 import '../../core/metadata/title_logo_service.dart';
@@ -3774,6 +3776,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     final ep = i >= 0 && i < eps.length ? eps[i] : null;
     final profile = sl<ViewerProfileStore>().activeProfile;
     final height = MediaQuery.sizeOf(context).height * 0.75;
+    // "EP 12" beside the title, like the native sheet; films have no number.
+    final n = ep?.number;
+    final epLabel = film || n == null
+        ? null
+        : 'EP ${n == n.roundToDouble() ? n.round() : n}';
     final tab = CommentsTab(
       target: CommentTarget(
         type: widget.malId != null ? ProviderType.anime : ProviderType.movie,
@@ -3783,15 +3790,76 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
       episodes: [(number: ep?.number, season: ep?.season)],
       showChips: false,
+      sheetTabs: true,
       profileId: profile.id,
       isKids: profile.isKids,
       signedIn: sl<AuthCubit>().state.isLoggedIn,
     );
-    await _sheet<void>(
-      _SheetSurface(
-        child: SizedBox(
-          height: height,
-          child: Material(color: Colors.transparent, child: tab),
+    // Its own sheet, not _sheet: the menu card pads every side, and comments
+    // want to run edge to edge with the composer at the bottom.
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _m3Surface,
+      showDragHandle: true,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => SizedBox(
+        height: height,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+                child: Row(
+                  children: [
+                    Text(
+                      sheetContext.l10n.watchComments,
+                      style: AppText.title.copyWith(color: Colors.white),
+                    ),
+                    const Spacer(),
+                    if (epLabel != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          epLabel,
+                          style: AppText.caption.copyWith(
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Comment guidelines',
+                      icon: const Icon(Icons.info_outline_rounded),
+                      color: AppColors.textSecondary,
+                      onPressed: () => showRulesSheet(
+                        sheetContext,
+                        sl<CommentsAccountCubit>(),
+                        readOnly: true,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      color: AppColors.textSecondary,
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: tab),
+            ],
+          ),
         ),
       ),
     );
