@@ -361,14 +361,19 @@ internal class PhoneCommentsSheet(
             @Suppress("DEPRECATION")
             decorView.systemUiVisibility = activity.window.decorView.systemUiVisibility
         }
+        // Start invisible: otherwise the first frame shows the finished sheet and full scrim before the slide begins (a one-frame flash).
+        scrim.alpha = 0
+        sheet.alpha = 0f
         d.show()
         ViewCompat.requestApplyInsets(frame)
         sheet.post {
             if (landscape) {
                 sheet.translationX = sheet.width.toFloat()
+                sheet.alpha = 1f
                 sheet.animate().translationX(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             } else {
                 sheet.translationY = sheet.height.toFloat()
+                sheet.alpha = 1f
                 sheet.animate().translationY(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
             android.animation.ValueAnimator.ofInt(0, 255).apply {

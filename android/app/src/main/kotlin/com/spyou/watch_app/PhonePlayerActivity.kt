@@ -2944,15 +2944,18 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         commentPreviewFor = idx
         commentPreviewBox = box
         val ask = ++commentPreviewAsk
-        box.visibility = View.GONE
         val countView = watchPanel?.header?.findViewById<TextView>(R.id.watch_comments_count)
-        countView?.visibility = View.GONE
+        // A new episode starts clean; a refresh after the sheet closes keeps what is shown, so the card never collapses and re-expands.
+        if (!force) {
+            box.visibility = View.GONE
+            countView?.visibility = View.GONE
+        }
         channel.invokeMethod("commentsCall", mapOf("sessionId" to sessionId, "index" to idx, "op" to "count"),
             object : io.flutter.plugin.common.MethodChannel.Result {
                 override fun success(result: Any?) {
                     if (ask != commentPreviewAsk || isDestroyed) return
                     val n = ((result as? Map<*, *>)?.get("count") as? Number)?.toInt() ?: return
-                    if (n > 0) countView?.apply { text = n.toString(); visibility = View.VISIBLE }
+                    countView?.apply { if (n > 0) { text = n.toString(); visibility = View.VISIBLE } else visibility = View.GONE }
                 }
                 override fun error(code: String, message: String?, details: Any?) {}
                 override fun notImplemented() {}
@@ -2996,8 +2999,12 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 avatarBox.outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
                 }
-                photo.setImageDrawable(null)
-                (first["photo"] as? String)?.takeIf { it.startsWith("https://") }?.let { loadCommentPhoto(it, photo) }
+                val photoUrl = (first["photo"] as? String)?.takeIf { it.startsWith("https://") }
+                if (photo.tag != photoUrl) {
+                    photo.setImageDrawable(null)
+                    photo.tag = null
+                    photoUrl?.let { loadCommentPhoto(it, photo) }
+                }
                 box.visibility = View.VISIBLE
             }
             override fun error(code: String, message: String?, details: Any?) { commentPreviewFor = -1 }
