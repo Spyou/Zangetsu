@@ -5431,10 +5431,14 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (newZoom > 1f) {
             // Focal-anchored: the content point under the fingers stays put,
             // so the video grows around your grip instead of sliding away.
+            // The fingers are measured from the screen's corner, the picture scales about its
+            // centre: take the centre off first, or every pinch slides the picture to the right.
             val f = focal(pts[0], pts[1])
+            val fx = f.first - vWidth() / 2f
+            val fy = f.second - vHeight() / 2f
             val ratio = newZoom / zoom.coerceAtLeast(1f)
-            panX = f.first - (f.first - panX) * ratio
-            panY = f.second - (f.second - panY) * ratio
+            panX = fx - (fx - panX) * ratio
+            panY = fy - (fy - panY) * ratio
             val maxX = w * (newZoom - 1f) / 2f
             val maxY = h * (newZoom - 1f) / 2f
             panX = panX.coerceIn(-maxX, maxX)
