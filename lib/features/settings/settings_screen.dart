@@ -98,6 +98,7 @@ import '../comments/moderation.dart';
 import '../watch_together/ui/watch_party_lobby_screen.dart';
 import '../watch_together/watch_together_controller.dart';
 import '../profiles/viewer_profiles_screen.dart';
+import '../stats/stats_screen.dart';
 import '../reader/manga_translation_appearance_sheet.dart';
 import '../onboarding/how_it_works.dart';
 import '../notify/subscriptions_screen.dart';
@@ -731,6 +732,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // Build every account entry; .single would throw if the
                 // section ever holds more than one.
                 for (final entry in services) entry.toTile(),
+                Builder(
+                  builder: (rowContext) => SettingsTile(
+                    icon: Icons.bolt_rounded,
+                    title: 'Stats',
+                    subtitle: 'What you watched and read',
+                    onTap: () => _push(
+                      const StatsScreen(),
+                      originRect: _originFor(rowContext),
+                    ),
+                  ),
+                ),
               ],
             ),
           );
