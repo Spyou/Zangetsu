@@ -41,8 +41,12 @@ Future<void> showUsernameSheet(
   CommentsMe? current,
 }) => _sheet(context, (_) => _UsernameBody(cubit: cubit, current: current));
 
-Future<void> showRulesSheet(BuildContext context, CommentsAccountCubit cubit) =>
-    _sheet(context, (_) => _RulesBody(cubit: cubit));
+/// [readOnly] is the plain guidelines (the ⓘ button): no "I agree" step.
+Future<void> showRulesSheet(
+  BuildContext context,
+  CommentsAccountCubit cubit, {
+  bool readOnly = false,
+}) => _sheet(context, (_) => _RulesBody(cubit: cubit, readOnly: readOnly));
 
 Widget _title(String t, String sub) => Column(
   crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,8 +243,9 @@ class _UsernameBodyState extends State<_UsernameBody> {
 }
 
 class _RulesBody extends StatefulWidget {
-  const _RulesBody({required this.cubit});
+  const _RulesBody({required this.cubit, this.readOnly = false});
   final CommentsAccountCubit cubit;
+  final bool readOnly;
   @override
   State<_RulesBody> createState() => _RulesBodyState();
 }
@@ -253,7 +258,10 @@ class _RulesBodyState extends State<_RulesBody> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _title('Comment rules', 'A few things to keep it friendly.'),
+      _title(
+        widget.readOnly ? 'Comment guidelines' : 'Comment rules',
+        'A few things to keep it friendly.',
+      ),
       for (final r in const [
         'Be kind. No hate, harassment or threats.',
         'Mark spoilers with the toggle, or wrap them in ||like this||.',
@@ -264,21 +272,23 @@ class _RulesBodyState extends State<_RulesBody> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('•  $r', style: AppText.body),
         ),
-      const SizedBox(height: 8),
-      FilledButton(
-        onPressed: _busy
-            ? null
-            : () async {
-                setState(() => _busy = true);
-                try {
-                  await widget.cubit.acceptRules();
-                  if (context.mounted) Navigator.of(context).pop();
-                } on CommentsException {
-                  if (mounted) setState(() => _busy = false);
-                }
-              },
-        child: const Text('I agree'),
-      ),
+      if (!widget.readOnly) ...[
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  try {
+                    await widget.cubit.acceptRules();
+                    if (context.mounted) Navigator.of(context).pop();
+                  } on CommentsException {
+                    if (mounted) setState(() => _busy = false);
+                  }
+                },
+          child: const Text('I agree'),
+        ),
+      ],
     ],
   );
 }

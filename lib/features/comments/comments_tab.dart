@@ -32,6 +32,7 @@ class CommentsTab extends StatefulWidget {
     required this.signedIn,
     this.initialNumber,
     this.showChips = true,
+    this.sheetTabs = false,
   });
 
   final CommentTarget target;
@@ -45,6 +46,9 @@ class CommentsTab extends StatefulWidget {
 
   /// Off when only one episode is on offer (the player's sheet).
   final bool showChips;
+
+  /// Underlined Top / Newest tabs, like the native player's sheet.
+  final bool sheetTabs;
 
   @override
   State<CommentsTab> createState() => _CommentsTabState();
@@ -117,6 +121,7 @@ class _CommentsTabState extends State<CommentsTab> {
                   child: Column(
                     children: [
                       _Header(
+                        sheetTabs: widget.sheetTabs,
                         episodes: _single
                             ? null
                             : [
@@ -269,20 +274,74 @@ class _Empty extends StatelessWidget {
 String _epLabel(bool reading, double? n, int i) =>
     '${reading ? 'CH' : 'EP'} ${n == null ? i + 1 : (n == n.roundToDouble() ? n.round() : n)}';
 
+/// Top / Newest as two equal tabs with an accent underline and a hairline.
+class _SortTabs extends StatelessWidget {
+  const _SortTabs();
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<CommentsThreadCubit>();
+    return BlocSelector<CommentsThreadCubit, CommentsThreadState, String>(
+      selector: (s) => s.sort,
+      builder: (context, sort) => Container(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.hairline)),
+        ),
+        child: Row(
+          children: [
+            for (final (id, label) in const [('top', 'Top'), ('new', 'Newest')])
+              Expanded(
+                child: InkWell(
+                  onTap: () => cubit.setSort(id),
+                  child: Container(
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          width: 3,
+                          color: sort == id
+                              ? AppColors.accent
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: AppText.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: sort == id
+                            ? AppColors.accent
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Small Top / Newest chips on the left, the episode dropdown on the right.
 class _Header extends StatelessWidget {
   const _Header({
     required this.episodes,
     required this.index,
     required this.onPick,
+    this.sheetTabs = false,
   });
   final List<String>? episodes;
   final int index;
   final void Function(int) onPick;
+  final bool sheetTabs;
 
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CommentsThreadCubit>();
+    if (sheetTabs) return const _SortTabs();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: BlocSelector<CommentsThreadCubit, CommentsThreadState, String>(
