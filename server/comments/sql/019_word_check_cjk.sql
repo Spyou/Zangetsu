@@ -2,11 +2,14 @@
 -- comment. Japanese has no spaces between words, so whole-word matching can never find one, and the usual
 -- letters-only cleaning would leave such a pattern empty (018 made that match nothing). Ordinary loose
 -- rules, and whole-word rules, work as before; stretched spellings are still squeezed first.
+-- Text is folded with NFKC first, so fullwidth and compatibility forms (ｓｈｉｔ) read as plain letters.
+-- MATERIALIZED: without it Postgres 17 re-does the squeezing once per rule, which made a 250-letter comment take
+-- seconds. Postgres 18 happened to cope, but a function should not depend on that.
 create or replace function comments_private.word_check(p_body text)
 returns text language sql stable set search_path = '' as $$
-  with b as (
-    select lower(p_body) as l, comments_private.norm(p_body) as n
-  ), v as (
+  with b as materialized (
+    select lower(normalize(p_body, nfkc)) as l, comments_private.norm(normalize(p_body, nfkc)) as n
+  ), v as materialized (
     select l, n,
       regexp_replace(l, '(.)\1{2,}', '\1', 'g')   as l1, regexp_replace(l, '(.)\1{2,}', '\1\1', 'g') as l2,
       regexp_replace(n, '(.)\1{2,}', '\1', 'g')   as n1, regexp_replace(n, '(.)\1{2,}', '\1\1', 'g') as n2

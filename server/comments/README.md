@@ -59,12 +59,20 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-019 to the sync database (then 003 once).
+1. Apply sql 001-020 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in
    `/etc/zangetsu-comments/`, install `zangetsu-comments-verify.service`.
 4. Add the two routes in `../sync/Caddyfile` (`/rpc/comments_*` to PostgREST, `/comments-verify/*` to the service) and reload Caddy.
+
+## Second opinion on new comments (optional)
+`ai_review_service.py` sends each new comment's text (nothing else) to an outside text-safety service and FLAGS the ones it
+dislikes: they stay visible and wait in the mod queue, exactly like a soft word. It never hides or blocks anything.
+Needs sql/020, an OS user and database login `comments_ai` (same recipe as `comments_verifier`), the API key in
+`/etc/zangetsu-comments/openai_api_key`, and `zangetsu-comments-ai.service`. Tests: `python3 -m unittest test_ai_review_service`
+and `COMMENTS_TEST_DB=... python3 -m unittest test_comments_ai_sql`. Costs nothing on the free tier (5,000 a day; the worker stops
+at 4,000), and the comment text does leave our server, so the privacy text must say so.
 
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.

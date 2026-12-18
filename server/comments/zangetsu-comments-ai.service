@@ -1,0 +1,28 @@
+[Unit]
+Description=Zangetsu comments second-opinion check (flags only, never blocks)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Same idea as the verify service: an OS user named like the database role, so Postgres peer authentication lets it in.
+#   sudo useradd --system --no-create-home comments_ai
+#   alter role comments_ai login;
+User=comments_ai
+Group=comments_ai
+WorkingDirectory=/opt/zangetsu-comments
+Environment=PGHOST=/var/run/postgresql
+Environment=PGDATABASE=zangetsu_sync_stage
+Environment=PGUSER=comments_ai
+LoadCredential=openai_api_key:/etc/zangetsu-comments/openai_api_key
+ExecStart=/usr/bin/python3 /opt/zangetsu-comments/ai_review_service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

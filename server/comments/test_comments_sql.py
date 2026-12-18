@@ -184,6 +184,22 @@ class CommentsSqlTest(Base):
         finally:
             self.admin("delete from comments_private.word_rules where pattern in ('zzbadword', 'qqwhole', 'zzniga')")
 
+    def test_fullwidth_letters_count_as_plain_ones(self):
+        self.admin("insert into comments_private.word_rules (pattern, kind, loose) values ('zzshit', 'hard', false)")
+        try:
+            self.assertEqual(self.admin("select coalesce(comments_private.word_check(%s), 'ok')" % q('what \uff5a\uff5a\uff53\uff48\uff49\uff54')), 'hard')
+        finally:
+            self.admin("delete from comments_private.word_rules where pattern = 'zzshit'")
+
+    def test_the_filter_stays_fast_on_a_long_comment_with_many_rules(self):
+        self.admin("insert into comments_private.word_rules (pattern, kind, loose) "
+                   "select 'zzrule' || g, 'soft', g % 2 = 0 from generate_series(1, 300) g")
+        try:
+            out = self.admin("set statement_timeout = '8s'; select coalesce(comments_private.word_check(repeat('this episode was great ', 21)), 'ok')")
+            self.assertTrue(out.endswith('ok'), out)      # a timeout would have raised
+        finally:
+            self.admin("delete from comments_private.word_rules where pattern like 'zzrule%'")
+
     def test_a_loose_rule_in_another_script_matches_inside_a_sentence_and_nothing_else(self):
         word = '\u30cb\u30ac\u30fc'                       # a katakana word: nothing a-z/0-9 left after cleaning
         self.admin("insert into comments_private.word_rules (pattern, kind, loose) values (%s, 'hard', true)" % q(word))
