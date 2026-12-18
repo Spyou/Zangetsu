@@ -23,6 +23,10 @@ Future<FakeApi> _show(
   bool signedIn = true,
   Size size = const Size(390, 800),
   double textScale = 1,
+  bool showChips = true,
+  List<({double? number, int? season})> episodes = const [
+    (number: 1, season: null),
+  ],
 }) async {
   final account = CommentsAccountCubit(api);
   sl.registerSingleton<CommentsApi>(api);
@@ -45,7 +49,8 @@ Future<FakeApi> _show(
         child: Scaffold(
           body: CommentsTab(
             target: const CommentTarget(type: ProviderType.anime, malId: 1),
-            episodes: const [(number: 1, season: null)],
+            episodes: episodes,
+            showChips: showChips,
             profileId: 'default',
             isKids: kids,
             signedIn: signedIn,
@@ -102,6 +107,38 @@ void main() {
       _clean(tester);
     });
   }
+
+  testWidgets('Top/Newest sit on the left, the episode dropdown on the right', (
+    tester,
+  ) async {
+    const w = 390.0;
+    await _show(
+      tester,
+      FakeApi(me_: _verified),
+      size: const Size(w, 800),
+      episodes: const [(number: 1, season: null), (number: 2, season: null)],
+    );
+    final top = tester.getTopLeft(find.text('Top')).dx;
+    final newest = tester.getTopLeft(find.text('Newest')).dx;
+    final ep = tester.getTopRight(find.text('EP 1')).dx;
+    expect(top, lessThan(50), reason: 'Top hugs the left edge');
+    expect(newest, greaterThan(top));
+    expect(ep, greaterThan(w - 70), reason: 'EP dropdown hugs the right edge');
+    _clean(tester);
+  });
+
+  testWidgets('with one thread (reader sheet) Top/Newest still sit left', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      FakeApi(me_: _verified),
+      size: const Size(390, 800),
+      showChips: false,
+    );
+    expect(tester.getTopLeft(find.text('Top')).dx, lessThan(50));
+    expect(find.text('EP 1'), findsNothing);
+  });
 
   testWidgets('kids profile and signed-out see a banner, not a box', (
     tester,

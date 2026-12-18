@@ -2346,6 +2346,7 @@ Widget readerFor(ReadEntry e, Episode chapter) {
       chapters: [chapter],
       startIndex: 0,
       resolveChapters: true,
+      malId: e.commentMalId,
     );
   }
   return NovelReaderScreen(
@@ -2357,6 +2358,7 @@ Widget readerFor(ReadEntry e, Episode chapter) {
     chapters: [chapter],
     startIndex: 0,
     resolveChapters: true,
+    malId: e.commentMalId,
   );
 }
 

@@ -286,64 +286,69 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: BlocSelector<CommentsThreadCubit, CommentsThreadState, String>(
         selector: (s) => s.sort,
-        builder: (context, sort) => Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 8,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (id, label) in const [
-                  ('top', 'Top'),
-                  ('new', 'Newest'),
-                ])
-                  _Pill(
-                    label,
-                    selected: sort == id,
-                    onTap: () => cubit.setSort(id),
-                  ),
-              ],
-            ),
-            if (episodes != null && episodes!.isNotEmpty)
-              PopupMenuButton<int>(
-                initialValue: index,
-                onSelected: onPick,
-                color: AppColors.surface2,
-                constraints: const BoxConstraints(
-                  minWidth: 120,
-                  maxHeight: 380,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                position: PopupMenuPosition.under,
-                itemBuilder: (_) => [
-                  for (var i = 0; i < episodes!.length; i++)
-                    PopupMenuItem<int>(
-                      value: i,
-                      height: 44,
-                      child: Text(
-                        episodes![i],
-                        style: AppText.body.copyWith(
-                          fontWeight: i == index
-                              ? FontWeight.w800
-                              : FontWeight.w500,
-                          color: i == index
-                              ? AppColors.accent
-                              : AppColors.textPrimary,
-                        ),
-                      ),
+        // Full width, or the pills shrink-wrap and bunch up in the middle:
+        // Top/Newest sit left, the episode dropdown sits right.
+        builder: (context, sort) => SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (id, label) in const [
+                    ('top', 'Top'),
+                    ('new', 'Newest'),
+                  ])
+                    _Pill(
+                      label,
+                      selected: sort == id,
+                      onTap: () => cubit.setSort(id),
                     ),
                 ],
-                child: _Pill(
-                  episodes![index.clamp(0, episodes!.length - 1)],
-                  selected: true,
-                  trailing: Icons.arrow_drop_down_rounded,
-                ),
               ),
-          ],
+              if (episodes != null && episodes!.isNotEmpty)
+                PopupMenuButton<int>(
+                  initialValue: index,
+                  onSelected: onPick,
+                  color: AppColors.surface2,
+                  constraints: const BoxConstraints(
+                    minWidth: 120,
+                    maxHeight: 380,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  position: PopupMenuPosition.under,
+                  itemBuilder: (_) => [
+                    for (var i = 0; i < episodes!.length; i++)
+                      PopupMenuItem<int>(
+                        value: i,
+                        height: 44,
+                        child: Text(
+                          episodes![i],
+                          style: AppText.body.copyWith(
+                            fontWeight: i == index
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            color: i == index
+                                ? AppColors.accent
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                  ],
+                  child: _Pill(
+                    episodes![index.clamp(0, episodes!.length - 1)],
+                    selected: true,
+                    trailing: Icons.arrow_drop_down_rounded,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -412,12 +417,17 @@ class _SkeletonState extends State<_Skeleton>
     super.dispose();
   }
 
-  Widget _bar(double w, double h) => Container(
-    width: w,
-    height: h,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(h / 2),
+  // A share of the row, not fixed pixels: the shimmer also shows in the
+  // narrow reader sheet and on small screens, where fixed bars overflowed.
+  Widget _bar(double w, double h) => FractionallySizedBox(
+    widthFactor: (w / 260).clamp(0.2, 1.0),
+    alignment: Alignment.centerLeft,
+    child: Container(
+      height: h,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(h / 2),
+      ),
     ),
   );
 
@@ -438,37 +448,42 @@ class _SkeletonState extends State<_Skeleton>
         ).createShader(r),
         child: child,
       ),
-      child: Column(
-        children: [
-          for (var i = 0; i < 4; i++)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          children: [
+            for (var i = 0; i < 4; i++)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _bar(110, 11),
-                      const SizedBox(height: 9),
-                      _bar(230 - i * 18.0, 11),
-                      const SizedBox(height: 7),
-                      _bar(150 + i * 12.0, 11),
-                    ],
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _bar(110, 11),
+                          const SizedBox(height: 9),
+                          _bar(230 - i * 18.0, 11),
+                          const SizedBox(height: 7),
+                          _bar(150 + i * 12.0, 11),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );

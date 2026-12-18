@@ -183,6 +183,7 @@ class _BrokenReadingHistoryRemote implements ReadingHistoryRemote {
 }
 
 void main() {
+  readEntryMalIdTests();
   late Directory dir;
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('read_history');
@@ -844,5 +845,38 @@ void main() {
 
     expect(h.all().map((e) => e.showId).toList(), ['n1']); // local: novel kept
     expect(fake.rows.map((r) => r['show_id']).toList(), ['n1']); // cloud too
+  });
+}
+
+void readEntryMalIdTests() {
+  ReadEntry entry(String showId, {int? malId}) => ReadEntry(
+    sourceId: 's',
+    showId: showId,
+    title: 't',
+    chapterId: 'c',
+    chapterUrl: 'u',
+    pos: 1,
+    total: 2,
+    updatedMs: 3,
+    type: ProviderType.manga,
+    malId: malId,
+  );
+
+  group('ReadEntry malId (comment thread)', () {
+    test('survives a local save/load round trip', () {
+      final back = ReadEntry.fromJson(entry('abc', malId: 42).toJson());
+      expect(back.commentMalId, 42);
+    });
+    test('old rows without it still load', () {
+      final j = entry('abc').toJson()..remove('malId');
+      expect(ReadEntry.fromJson(j).commentMalId, isNull);
+    });
+    test('falls back to a canonical mal: showId', () {
+      expect(entry('mal:13').commentMalId, 13);
+      expect(entry('al:13').commentMalId, isNull);
+    });
+    test('the stored id wins over the showId', () {
+      expect(entry('mal:13', malId: 7).commentMalId, 7);
+    });
   });
 }
