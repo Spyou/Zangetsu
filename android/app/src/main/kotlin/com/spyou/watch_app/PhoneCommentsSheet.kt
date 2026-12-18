@@ -646,6 +646,77 @@ internal class PhoneCommentsSheet(
             }.let { with(activity) { it.showForPlayer() } }
     }
 
+    /** The profile card: photo, name, badge, join month, two counts, and Report / Block (Unblock). */
+    private fun profile(row: CommentRow) {
+        if (!signedIn) { activity.toast("Sign in to join the comments."); return }
+        val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(18)) }
+        val loading = text("Loading…", 14f, secondary).apply { gravity = Gravity.CENTER; setPadding(0, dp(36), 0, dp(36)) }
+        box.addView(loading, LinearLayout.LayoutParams(-1, -2))
+        val dlg = PhonePlayerSheet(activity).setView(box).let { with(activity) { it.showForPlayer() } }
+        call("profile", mapOf("id" to row.id)) { r ->
+            if (!dlg.isShowing) return@call
+            if (r["ok"] != true) { dlg.dismiss(); activity.toast(r["message"] as? String ?: "Something went wrong."); return@call }
+            box.removeAllViews()
+            val who = r["name"] as? String ?: ""
+            val mine = r["mine"] == true
+            val blocked = r["blocked"] == true
+            val av = FrameLayout(activity).apply {
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+                }
+                addView(text(who.take(1).uppercase(), 28f, 0xFF14120B.toInt(), bold = true).apply { gravity = Gravity.CENTER; background = avatarBg(who) }, FrameLayout.LayoutParams(-1, -1))
+            }
+            (r["photo"] as? String)?.takeIf { it.isNotEmpty() }?.let { u ->
+                val img = android.widget.ImageView(activity).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+                av.addView(img, FrameLayout.LayoutParams(-1, -1)); loadPhoto(u, img)
+            }
+            val head = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+            head.addView(av, LinearLayout.LayoutParams(dp(68), dp(68)).apply { rightMargin = dp(14) })
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val line = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(text(who, 19f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            val tag = if (mine) "YOU" else when (r["badge"] as? String) { "admin" -> "ADMIN"; "mod" -> "MOD"; else -> null }
+            if (tag != null) line.addView(text(tag, 10f, accent, bold = true).apply {
+                background = shape(accentWash, 6); setPadding(dp(7), dp(2), dp(7), dp(2))
+            }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+            col.addView(line)
+            val joined = (r["joined"] as? String)?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
+                ?.let { "Joined ${months[it.monthValue - 1]} ${it.year}" }
+            (if (blocked) "Blocked by you" else joined)?.let { col.addView(text(it, 12.5f, secondary), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }) }
+            head.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(head)
+            val stats = LinearLayout(activity).apply { background = shape(tint, 16); setPadding(0, dp(12), 0, dp(12)) }
+            for ((v, l) in listOf((r["comments"] as? Number ?: 0) to "Comments", (r["votes"] as? Number ?: 0) to "Votes")) {
+                val c = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+                c.addView(text(v.toInt().toString(), 17f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+                c.addView(text(l, 11f, secondary).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+                stats.addView(c, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            box.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+            if (!mine) {
+                fun btn(label: String, color: Int, op: String, done: String, then: () -> Unit) = text(label, 14f, color, bold = true).apply {
+                    gravity = Gravity.CENTER; background = shape(tint, 24); setPadding(0, dp(13), 0, dp(13))
+                    setOnClickListener {
+                        dlg.dismiss()
+                        call(op, mapOf("id" to row.id)) { x ->
+                            if (x["ok"] == true) { activity.toast(done); then() } else activity.toast(x["message"] as? String ?: "Something went wrong.")
+                        }
+                    }
+                }
+                val btns = LinearLayout(activity)
+                btns.addView(btn("Report", 0xFFFF8F86.toInt(), "report", "Reported. Thank you.") {}, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
+                btns.addView(
+                    if (blocked) btn("Unblock", accent, "unblock", "Unblocked") { reload() } else btn("Block", Color.WHITE, "block", "Blocked") { reload() },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+                box.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+                box.addView(text(if (blocked) "Their comments stay hidden for you." else "Blocking hides their comments from you only.", 12f, secondary).apply { gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+        }
+    }
+
     private fun removeRow(row: CommentRow) {
         val at = positionOf(row)
         if (at < 0) return
@@ -1421,6 +1492,8 @@ internal class PhoneCommentsSheet(
             reply.setOnClickListener { current?.let { startReply(it) } }
             replies.setOnClickListener { current?.let { toggleReplies(it) } }
             more.setOnClickListener { current?.let { menu(it) } }
+            avatarBox.setOnClickListener { current?.let { profile(it) } }
+            name.setOnClickListener { current?.let { profile(it) } }
             val reveal = View.OnClickListener {
                 current?.let { r -> r.revealed = true; val p = positionOf(r); if (p >= 0) listAdapter.notifyItemChanged(p) }
             }

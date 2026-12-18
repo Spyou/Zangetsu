@@ -39,6 +39,8 @@ abstract interface class CommentsApi {
   Future<int> vote(int id, int value);
   Future<void> report(int id, String reason);
   Future<void> block(int id);
+  Future<void> unblock(int id);
+  Future<CommentProfile> profile(int id);
 }
 
 class PostgrestCommentsApi implements CommentsApi {
@@ -149,6 +151,15 @@ class PostgrestCommentsApi implements CommentsApi {
   Future<void> block(int id) async {
     await _rpc('comments_block', {'p_id': id});
   }
+
+  @override
+  Future<void> unblock(int id) async {
+    await _rpc('comments_unblock', {'p_id': id});
+  }
+
+  @override
+  Future<CommentProfile> profile(int id) async =>
+      CommentProfile.fromJson(_map(await _rpc('comments_profile', {'p_id': id})));
 }
 
 /// One call to the comments server. Turns the server's short refusal codes

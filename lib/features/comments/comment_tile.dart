@@ -35,6 +35,7 @@ class CommentTile extends StatefulWidget {
     required this.onVote,
     required this.onMenu,
     this.onReply,
+    this.onProfile,
     this.onToggleReplies,
     this.repliesOpen = false,
     this.loadingReplies = false,
@@ -46,6 +47,9 @@ class CommentTile extends StatefulWidget {
   final void Function(int value) onVote;
   final VoidCallback onMenu;
   final VoidCallback? onReply;
+
+  /// Tap on the photo or name opens the profile card.
+  final VoidCallback? onProfile;
 
   /// Shows or hides the replies under this comment (the "3 replies" link).
   final VoidCallback? onToggleReplies;
@@ -75,7 +79,10 @@ class _CommentTileState extends State<CommentTile> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CommentAvatar(author: c.author, size: small ? 26 : 34),
+          GestureDetector(
+            onTap: widget.onProfile,
+            child: CommentAvatar(author: c.author, size: small ? 26 : 34),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -84,14 +91,17 @@ class _CommentTileState extends State<CommentTile> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        c.author.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body.copyWith(
-                          color: AppColors.textPrimary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
+                      child: GestureDetector(
+                        onTap: widget.onProfile,
+                        child: Text(
+                          c.author.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body.copyWith(
+                            color: AppColors.textPrimary,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),

@@ -108,6 +108,11 @@ class FakeApi implements CommentsApi {
   Future<void> report(int id, String reason) async => _go('report', () {});
   @override
   Future<void> block(int id) async => _go('block', () {});
+  @override
+  Future<void> unblock(int id) async => _go('unblock', () {});
+  @override
+  Future<CommentProfile> profile(int id) async =>
+      const CommentProfile(author: CommentAuthor(name: 'ren'));
 }
 
 void main() {

@@ -18,6 +18,41 @@ class CommentAuthor {
   final String? photoUrl;
 }
 
+/// What the profile card shows about a commenter (never their account key).
+class CommentProfile {
+  const CommentProfile({
+    required this.author,
+    this.badge,
+    this.joined,
+    this.comments = 0,
+    this.votes = 0,
+    this.mine = false,
+    this.blocked = false,
+  });
+
+  factory CommentProfile.fromJson(Map<String, dynamic> j) => CommentProfile(
+    author: CommentAuthor.fromJson(j),
+    badge: switch (j['badge']) {
+      'admin' => CommentBadge.admin,
+      'mod' => CommentBadge.mod,
+      _ => null,
+    },
+    joined: DateTime.tryParse('${j['joined'] ?? ''}')?.toLocal(),
+    comments: (j['comments'] as num?)?.toInt() ?? 0,
+    votes: (j['votes'] as num?)?.toInt() ?? 0,
+    mine: j['mine'] == true,
+    blocked: j['blocked'] == true,
+  );
+
+  final CommentAuthor author;
+  final CommentBadge? badge;
+  final DateTime? joined;
+  final int comments;
+  final int votes;
+  final bool mine;
+  final bool blocked;
+}
+
 class Comment {
   const Comment({
     required this.id,

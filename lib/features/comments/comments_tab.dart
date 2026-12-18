@@ -16,6 +16,7 @@ import 'comments_cubit.dart';
 import 'comments_gate.dart';
 import 'comments_models.dart';
 import 'comments_subject.dart';
+import 'profile_card.dart';
 
 /// One episode or chapter the chips can pick.
 typedef CommentEpisode = ({double? number, int? season});
@@ -525,6 +526,7 @@ class _ItemState extends State<_Item> {
           comment: c,
           onVote: (v) => _needSignIn(context) ? null : cubit.vote(c, v),
           onMenu: () => _menu(context, cubit, c),
+          onProfile: () => _profile(context, cubit, c),
           onReply: () {
             if (!_open && c.replyCount > 0) cubit.loadReplies(c.id);
             setState(() => _open = true);
@@ -544,6 +546,7 @@ class _ItemState extends State<_Item> {
               indent: true,
               onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
               onMenu: () => _menu(context, cubit, r),
+              onProfile: () => _profile(context, cubit, r),
             ),
         if (_open && (hasMore || retry))
           Align(
@@ -572,6 +575,11 @@ class _ItemState extends State<_Item> {
     if (widget.signedIn) return false;
     showAppToast(context, const CommentsException('NOT_SIGNED_IN').message);
     return true;
+  }
+
+  void _profile(BuildContext context, CommentsThreadCubit cubit, Comment c) {
+    if (_needSignIn(context)) return;
+    showCommentProfile(context, cubit, c);
   }
 
   Future<void> _menu(

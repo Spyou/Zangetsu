@@ -225,6 +225,21 @@ class PhoneCommentsBridge {
       case 'block':
         await api.block(_id(a));
         return {};
+      case 'unblock':
+        await api.unblock(_id(a));
+        return {};
+      case 'profile':
+        final p = await api.profile(_id(a));
+        return {
+          'name': p.author.name,
+          'photo': p.author.photoUrl,
+          'badge': p.badge?.name,
+          'joined': p.joined?.toUtc().toIso8601String(),
+          'comments': p.comments,
+          'votes': p.votes,
+          'mine': p.mine,
+          'blocked': p.blocked,
+        };
       case 'acceptRules':
         await account.acceptRules();
         return {'me': meToMap(account.state.me ?? const CommentsMe())};

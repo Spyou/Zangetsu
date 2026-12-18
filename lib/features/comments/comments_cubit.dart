@@ -307,6 +307,14 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     await load();
   }
 
+  Future<CommentProfile> profile(Comment c) => _api.profile(c.id);
+
+  Future<void> unblock(Comment c) async {
+    await _api.unblock(c.id);
+    if (isClosed) return;
+    await load();
+  }
+
   void clearError() => emit(state.copyWith(clearError: true));
 
   // ---- helpers ----
