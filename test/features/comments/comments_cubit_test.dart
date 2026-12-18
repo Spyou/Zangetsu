@@ -67,6 +67,10 @@ class FakeApi implements CommentsApi {
       _go('start:$provider', () => 'code');
   @override
   Future<String> setUsername(String name) async => _go('username', () => name);
+  Set<String> takenNames = {};
+  @override
+  Future<bool> usernameFree(String name) async =>
+      !takenNames.contains(name.toLowerCase());
   @override
   Future<CommentsPage> list(
     String subject, {

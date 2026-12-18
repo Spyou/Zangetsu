@@ -246,6 +246,10 @@ class PhoneCommentsBridge {
       case 'setUsername':
         await account.setUsername('${a['name'] ?? ''}'.trim());
         return {'me': meToMap(account.state.me ?? const CommentsMe())};
+      case 'usernameFree':
+        return {
+          'free': await account.usernameFree('${a['name'] ?? ''}'.trim()),
+        };
       case 'startLink':
         final provider = a['provider'] == 'telegram' ? 'telegram' : 'discord';
         final code = await account.startLink(provider);

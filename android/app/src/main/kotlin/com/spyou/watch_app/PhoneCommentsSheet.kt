@@ -1098,27 +1098,109 @@ internal class PhoneCommentsSheet(
         }
     }
 
+    /** The server's username rule, so a typo is caught without a round trip. */
+    private fun usernameProblem(n: String): String? = when {
+        !Regex("^[A-Za-z0-9][A-Za-z0-9_.]{1,18}[A-Za-z0-9]$").matches(n) ->
+            "Use letters, numbers, _ or . and start and end with a letter or number."
+        Regex("[_.]{2}").containsMatchIn(n) -> "Don't put _ or . twice in a row."
+        else -> null
+    }
+
     private fun pickUsername() = stepSheet("Pick a username") { box, close ->
-        box.addView(text("Shown on every comment, on all your profiles. You can change it in Edit Profile.", 14f, secondary))
+        val green = 0xFF7BC47F.toInt()
+        val red = 0xFFE57373.toInt()
+        val hint = "3 to 20 characters. Letters, numbers, _ and . only."
+        box.addView(text("Shown on every comment, on all your profiles. Choose carefully: after a few quick changes you can only change it every 14 days.", 14f, secondary))
+        val onlyNameChars = InputFilter { src, start, end, _, _, _ ->
+            val kept = StringBuilder()
+            for (i in start until end) {
+                val ch = src[i]
+                if ((ch in 'a'..'z') || (ch in 'A'..'Z') || (ch in '0'..'9') || ch == '_' || ch == '.') kept.append(ch)
+            }
+            if (kept.length == end - start) null else kept.toString()
+        }
         val input = EditText(activity).apply {
-            hint = "username"
+            this.hint = "username"
             setHintTextColor(secondary)
             setTextColor(Color.WHITE)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            filters = arrayOf(InputFilter.LengthFilter(20))
+            filters = arrayOf(InputFilter.LengthFilter(20), onlyNameChars)
             background = shape(tint, 14)
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val error = text("", 13f, accent).apply { setPadding(dp(4), dp(6), 0, 0) }
-        box.addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        box.addView(text("3–20 letters, numbers, _ .", 12f, secondary).apply { setPadding(dp(4), dp(6), 0, 0) })
-        box.addView(error)
-        box.addView(button("Save", true) {
-            call("setUsername", mapOf("name" to input.text.toString())) { r ->
-                if (r["ok"] == true) { (r["me"] as? Map<*, *>)?.let { me = it }; drawComposer(); close() }
-                else error.text = r["message"] as? String ?: "Something went wrong."
+        val status = text(hint, 12.5f, secondary).apply { setPadding(dp(4), dp(6), 0, 0) }
+        val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        var canSave = false
+        var token = 0
+        var pending: Runnable? = null
+        val save = button("Save", true) {}
+        fun setStatus(msg: String, color: Int, ok: Boolean) {
+            status.text = msg
+            status.setTextColor(color)
+            canSave = ok
+            save.alpha = if (ok) 1f else 0.4f
+        }
+        fun suggest(name: String, mine: Int) {
+            val base = name.take(17).trimEnd('_', '.')
+            val tries = (0 until 5).map { "$base${10 + (Math.random() * 90).toInt()}" }.distinct()
+            val free = mutableListOf<String>()
+            var left = tries.size
+            for (t in tries) call("usernameFree", mapOf("name" to t)) { r ->
+                if (r["free"] == true) free += t
+                if (--left == 0 && mine == token && free.isNotEmpty()) {
+                    chips.removeAllViews()
+                    chips.addView(text("Try:", 12.5f, secondary).apply { setPadding(dp(4), dp(8), dp(8), 0) })
+                    for (s in free.take(3)) chips.addView(text("@$s", 13f).apply {
+                        background = shape(tint2, 16)
+                        setPadding(dp(12), dp(7), dp(12), dp(7))
+                        setOnClickListener { input.setText(s); input.setSelection(s.length) }
+                    }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+                }
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val name = s.toString().trim()
+                val mine = ++token
+                pending?.let { activity.handler.removeCallbacks(it) }
+                chips.removeAllViews()
+                val problem = usernameProblem(name)
+                when {
+                    name.length < 3 -> setStatus(hint, secondary, false)
+                    problem != null -> setStatus(problem, red, false)
+                    else -> {
+                        setStatus("Checking…", secondary, false)
+                        val check = Runnable {
+                            call("usernameFree", mapOf("name" to name)) { res ->
+                                if (mine != token) return@call
+                                when (res["free"]) {
+                                    true -> setStatus("@$name is free.", green, true)
+                                    false -> { setStatus("Someone already has @$name.", red, false); suggest(name, mine) }
+                                    else -> setStatus("Couldn't check right now. You can still try Save.", secondary, true)
+                                }
+                            }
+                        }
+                        pending = check
+                        activity.handler.postAtTime(check, this@PhoneCommentsSheet, SystemClock.uptimeMillis() + 450)
+                    }
+                }
+            }
+        })
+        save.alpha = 0.4f
+        save.setOnClickListener {
+            if (!canSave) return@setOnClickListener
+            activity.bumpControls()
+            call("setUsername", mapOf("name" to input.text.toString().trim())) { r ->
+                if (r["ok"] == true) { (r["me"] as? Map<*, *>)?.let { me = it }; drawComposer(); close() }
+                else setStatus(r["message"] as? String ?: "Something went wrong.", red, false)
+            }
+        }
+        box.addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        box.addView(status)
+        box.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        box.addView(save, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
 
     /** The guidelines. With [accept] it is the step before a first comment; without, it is just to read. */
