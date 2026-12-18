@@ -59,7 +59,7 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-017 to the sync database (then 003 once).
+1. Apply sql 001-019 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in

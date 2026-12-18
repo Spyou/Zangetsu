@@ -173,6 +173,28 @@ class CommentsSqlTest(Base):
         finally:
             self.admin("delete from comments_private.word_rules where pattern in ('zzbadword', 'zzmaybe')")
 
+    def test_word_filter_catches_stretched_spellings_but_not_real_double_letters(self):
+        self.admin("insert into comments_private.word_rules (pattern, kind, loose) values ('zzbadword', 'hard', true), ('qqwhole', 'hard', false), ('zzniga', 'hard', true)")
+        try:
+            check = lambda t: self.admin("select coalesce(comments_private.word_check(%s), 'ok')" % q(t))
+            for stretched in ('zzbaaaaadword', 'zzzzbadword', 'z z b a a a d w o r d', 'qqqqwhole', 'qqwhooole', 'zznigggggga'):
+                self.assertEqual(check(stretched), 'hard', stretched)
+            for fine in ('zzniigata', 'balloon and cool', 'soooo good', 'qqwholesome'):
+                self.assertEqual(check(fine), 'ok', fine)
+        finally:
+            self.admin("delete from comments_private.word_rules where pattern in ('zzbadword', 'qqwhole', 'zzniga')")
+
+    def test_a_loose_rule_in_another_script_matches_inside_a_sentence_and_nothing_else(self):
+        word = '\u30cb\u30ac\u30fc'                       # a katakana word: nothing a-z/0-9 left after cleaning
+        self.admin("insert into comments_private.word_rules (pattern, kind, loose) values (%s, 'hard', true)" % q(word))
+        try:
+            check = lambda t: self.admin("select coalesce(comments_private.word_check(%s), 'ok')" % q(t))
+            self.assertEqual(check('a perfectly normal comment'), 'ok')
+            self.assertEqual(check('\u3053\u306e' + word + '\u3081'), 'hard')       # inside a sentence, no spaces
+            self.assertEqual(check('\u5973\u306e\u5b50'), 'ok')
+        finally:
+            self.admin("delete from comments_private.word_rules where pattern = %s" % q(word))
+
     # ---- threads ----
     def test_list_shows_author_and_replies_stay_one_level(self):
         a, b = self.user(name='ana'), self.user(name='bo')
