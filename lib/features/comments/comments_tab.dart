@@ -625,11 +625,6 @@ class _ItemState extends State<_Item> {
                 title: const Text('Report'),
                 onTap: () => Navigator.pop(context, 'report'),
               ),
-              ListTile(
-                leading: const Icon(Icons.block_rounded),
-                title: const Text('Block this person'),
-                onTap: () => Navigator.pop(context, 'block'),
-              ),
             ],
           ],
         ),
@@ -645,9 +640,6 @@ class _ItemState extends State<_Item> {
       case 'report':
         if (_needSignIn(context)) return;
         await run(() => cubit.report(c, 'other'), 'Reported. Thank you.');
-      case 'block':
-        if (_needSignIn(context)) return;
-        await run(() => cubit.block(c), 'Blocked');
     }
   }
 }
@@ -806,8 +798,9 @@ class _ComposerState extends State<_Composer> {
     final paused = context.select<CommentsThreadCubit, bool>(
       (c) => c.state.paused,
     );
-    if (paused)
+    if (paused) {
       return _banner('An admin has paused comments for everyone for now.');
+    }
     return BlocBuilder<CommentsAccountCubit, CommentsAccountState>(
       bloc: widget.account,
       builder: (context, a) {

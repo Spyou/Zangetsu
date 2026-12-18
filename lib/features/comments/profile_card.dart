@@ -193,37 +193,28 @@ class _ProfileCardState extends State<_ProfileCard> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: p.blocked
-                    ? _Btn(
-                        Icons.lock_open_rounded,
-                        'Unblock',
-                        AppColors.accent,
-                        () => _do(
-                          () => widget.cubit.unblock(widget.comment),
-                          'Unblocked',
-                        ),
-                      )
-                    : _Btn(
-                        Icons.block_rounded,
-                        'Block',
-                        AppColors.textPrimary,
-                        () => _do(
-                          () => widget.cubit.block(widget.comment),
-                          'Blocked',
-                        ),
-                      ),
-              ),
+              // People can't block anyone any more (only staff ban); this just
+              // lets someone undo a block they made earlier.
+              if (p.blocked) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _Btn(
+                    Icons.lock_open_rounded,
+                    'Unblock',
+                    AppColors.accent,
+                    () => _do(
+                      () => widget.cubit.unblock(widget.comment),
+                      'Unblocked',
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            p.blocked
-                ? 'Their comments stay hidden for you.'
-                : 'Blocking hides their comments from you only.',
-            style: AppText.caption,
-          ),
+          if (p.blocked) ...[
+            const SizedBox(height: 12),
+            Text('Their comments stay hidden for you.', style: AppText.caption),
+          ],
         ],
       ],
     );

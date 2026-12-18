@@ -623,7 +623,7 @@ internal class PhoneCommentsSheet(
 
     private fun menu(row: CommentRow) {
         val mine = row.data["mine"] == true
-        val labels = if (mine) arrayOf("Copy", "Delete") else arrayOf("Copy", "Report", "Block this person")
+        val labels = if (mine) arrayOf("Copy", "Delete") else arrayOf("Copy", "Report")
         PhonePlayerSheet(activity)
             .setTitle(row.data["name"] as? String ?: "")
             .setItems(labels) { _, which ->
@@ -639,14 +639,12 @@ internal class PhoneCommentsSheet(
                     "Report" -> call("report", mapOf("id" to row.id)) { r ->
                         activity.toast(if (r["ok"] == true) "Reported. Thank you." else r["message"] as? String ?: "Something went wrong.")
                     }
-                    else -> call("block", mapOf("id" to row.id)) { r ->
-                        if (r["ok"] == true) { activity.toast("Blocked"); reload() } else activity.toast(r["message"] as? String ?: "Something went wrong.")
-                    }
+                    else -> Unit
                 }
             }.let { with(activity) { it.showForPlayer() } }
     }
 
-    /** The profile card: photo, name, badge, join month, two counts, and Report / Block (Unblock). */
+    /** The profile card: photo, name, badge, join month, two counts, and Report (plus Unblock for an old block). */
     private fun profile(row: CommentRow) {
         if (!signedIn) { activity.toast("Sign in to join the comments."); return }
         val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -707,11 +705,10 @@ internal class PhoneCommentsSheet(
                 }
                 val btns = LinearLayout(activity)
                 btns.addView(btn("Report", 0xFFFF8F86.toInt(), "report", "Reported. Thank you.") {}, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
-                btns.addView(
-                    if (blocked) btn("Unblock", accent, "unblock", "Unblocked") { reload() } else btn("Block", Color.WHITE, "block", "Blocked") { reload() },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+                // no new blocks (only staff ban); Unblock just undoes an old one
+                if (blocked) btns.addView(btn("Unblock", accent, "unblock", "Unblocked") { reload() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
                 box.addView(btns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-                box.addView(text(if (blocked) "Their comments stay hidden for you." else "Blocking hides their comments from you only.", 12f, secondary).apply { gravity = Gravity.CENTER },
+                if (blocked) box.addView(text("Their comments stay hidden for you.", 12f, secondary).apply { gravity = Gravity.CENTER },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             }
         }
