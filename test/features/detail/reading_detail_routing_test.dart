@@ -16,6 +16,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/profiles/viewer_profile.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/download/chapter_download_store.dart';
 import 'package:watch_app/core/download/chapter_downloader.dart';
@@ -572,6 +573,7 @@ void main() {
 
     await sl.reset();
     sl.registerSingleton<AppMode>(const AppMode(isTv: false));
+    sl.registerSingleton<ViewerProfileStore>(ViewerProfileStore());
     sl.registerSingleton<AuthCubit>(_FakeAuthCubit());
     sl.registerSingleton<MyListStore>(_FakeMyListStore());
     sl.registerSingleton<ListStatusStore>(_FakeListStatusStore());

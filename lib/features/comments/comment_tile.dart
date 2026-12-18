@@ -104,11 +104,15 @@ class _CommentTileState extends State<CommentTile> {
                     ],
                     if (tag != null) ...[const SizedBox(width: 6), _Chip(tag)],
                     const SizedBox(width: 6),
-                    Text(
-                      '· ${timeAgo(c.createdAt)}${c.editedAt != null ? ' · edited' : ''}',
-                      style: AppText.caption.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
+                    Flexible(
+                      child: Text(
+                        '· ${timeAgo(c.createdAt)}${c.editedAt != null ? ' · edited' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     if (c.pinned) ...[
@@ -125,52 +129,65 @@ class _CommentTileState extends State<CommentTile> {
                 _body(c),
                 const SizedBox(height: 6),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.surface2,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          _VoteButton(
-                            icon: Icons.arrow_upward_rounded,
-                            on: c.myVote == 1,
-                            label: 'Upvote',
-                            onTap: () => widget.onVote(1),
-                          ),
-                          Text(
-                            '${c.score}',
-                            style: AppText.caption.copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w700,
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surface2,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _VoteButton(
+                                  icon: Icons.arrow_upward_rounded,
+                                  on: c.myVote == 1,
+                                  label: 'Upvote',
+                                  onTap: () => widget.onVote(1),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    '${c.score}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.caption.copyWith(
+                                      color: AppColors.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                _VoteButton(
+                                  icon: Icons.arrow_downward_rounded,
+                                  on: c.myVote == -1,
+                                  label: 'Downvote',
+                                  onTap: () => widget.onVote(-1),
+                                ),
+                              ],
                             ),
                           ),
-                          _VoteButton(
-                            icon: Icons.arrow_downward_rounded,
-                            on: c.myVote == -1,
-                            label: 'Downvote',
-                            onTap: () => widget.onVote(-1),
-                          ),
+                          if (widget.onReply != null)
+                            _TextAction('Reply', widget.onReply!),
+                          if (!small &&
+                              replies > 0 &&
+                              widget.onToggleReplies != null)
+                            _TextAction(
+                              widget.loadingReplies
+                                  ? 'Loading…'
+                                  : widget.repliesOpen
+                                  ? 'Hide replies'
+                                  : replies == 1
+                                  ? '1 reply'
+                                  : '$replies replies',
+                              widget.onToggleReplies!,
+                              accent: true,
+                            ),
                         ],
                       ),
                     ),
-                    if (widget.onReply != null)
-                      _TextAction('Reply', widget.onReply!),
-                    if (!small && replies > 0 && widget.onToggleReplies != null)
-                      _TextAction(
-                        widget.loadingReplies
-                            ? 'Loading…'
-                            : widget.repliesOpen
-                            ? 'Hide replies'
-                            : replies == 1
-                            ? '1 reply'
-                            : '$replies replies',
-                        widget.onToggleReplies!,
-                        accent: true,
-                      ),
-                    const Spacer(),
                     IconButton(
                       tooltip: 'More',
                       onPressed: widget.onMenu,
@@ -400,6 +417,8 @@ class _TextAction extends StatelessWidget {
     ),
     child: Text(
       label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: AppText.caption.copyWith(
         fontWeight: FontWeight.w700,
         fontSize: 12.5,

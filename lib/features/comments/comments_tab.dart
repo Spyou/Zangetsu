@@ -286,18 +286,26 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: BlocSelector<CommentsThreadCubit, CommentsThreadState, String>(
         selector: (s) => s.sort,
-        builder: (context, sort) => Row(
+        builder: (context, sort) => Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 8,
           children: [
-            for (final (id, label) in const [('top', 'Top'), ('new', 'Newest')])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _Pill(
-                  label,
-                  selected: sort == id,
-                  onTap: () => cubit.setSort(id),
-                ),
-              ),
-            const Spacer(),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (id, label) in const [
+                  ('top', 'Top'),
+                  ('new', 'Newest'),
+                ])
+                  _Pill(
+                    label,
+                    selected: sort == id,
+                    onTap: () => cubit.setSort(id),
+                  ),
+              ],
+            ),
             if (episodes != null && episodes!.isNotEmpty)
               PopupMenuButton<int>(
                 initialValue: index,
@@ -365,11 +373,15 @@ class _Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: AppText.caption.copyWith(
-                fontWeight: FontWeight.w700,
-                color: fg,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
               ),
             ),
             if (trailing != null) Icon(trailing, size: 22, color: fg),
