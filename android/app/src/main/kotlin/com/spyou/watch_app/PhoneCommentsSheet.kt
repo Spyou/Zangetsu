@@ -1131,6 +1131,7 @@ internal class PhoneCommentsSheet(
         val status = text(hint, 12.5f, secondary).apply { setPadding(dp(4), dp(6), 0, 0) }
         val chips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         var canSave = false
+        var saving = false
         var token = 0
         var pending: Runnable? = null
         val save = button("Save", true) {}
@@ -1190,9 +1191,11 @@ internal class PhoneCommentsSheet(
         })
         save.alpha = 0.4f
         save.setOnClickListener {
-            if (!canSave) return@setOnClickListener
+            if (!canSave || saving) return@setOnClickListener
+            saving = true
             activity.bumpControls()
             call("setUsername", mapOf("name" to input.text.toString().trim())) { r ->
+                saving = false
                 if (r["ok"] == true) { (r["me"] as? Map<*, *>)?.let { me = it }; drawComposer(); close() }
                 else setStatus(r["message"] as? String ?: "Something went wrong.", red, false)
             }
@@ -1217,7 +1220,9 @@ internal class PhoneCommentsSheet(
             box.addView(text(line, 13.5f, secondary).apply { setPadding(0, dp(1), 0, dp(10)) })
         }
         box.addView(text("See something wrong? Use ⋯ → Report on that comment.", 12.5f, secondary)
-            .apply { setPadding(0, dp(2), 0, dp(8)) })
+            .apply { setPadding(0, dp(2), 0, dp(4)) })
+        box.addView(text("Comments are checked automatically by a safety service to catch abuse.", 12.5f, secondary)
+            .apply { setPadding(0, 0, 0, dp(8)) })
         box.addView(button(if (accept) "I agree" else "Got it", true) {
             if (!accept) { close(); return@button }
             call("acceptRules") { r ->

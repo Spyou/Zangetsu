@@ -429,6 +429,11 @@ class _RulesBodyState extends State<_RulesBody> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('•  $r', style: AppText.body),
         ),
+      const SizedBox(height: 4),
+      Text(
+        'Comments are checked automatically by a safety service to catch abuse.',
+        style: AppText.caption.copyWith(color: AppColors.textSecondary),
+      ),
       if (!widget.readOnly) ...[
         const SizedBox(height: 8),
         FilledButton(

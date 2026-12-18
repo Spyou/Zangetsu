@@ -7,6 +7,7 @@ import 'package:watch_app/features/comments/comments_models.dart';
 import 'comments_cubit_test.dart';
 
 void main() {
+  rulesSheetTests();
   test('usernameProblem mirrors the server rule', () {
     expect(usernameProblem('ren_k.2'), isNull);
     expect(usernameProblem('_ren'), isNotNull);
@@ -103,5 +104,35 @@ void main() {
     );
     expect(find.text("That's your current username."), findsOneWidget);
     expect(saveEnabled(t), isFalse);
+  });
+}
+
+void rulesSheetTests() {
+  testWidgets('the rules sheet says comments are checked automatically', (
+    t,
+  ) async {
+    final api = FakeApi(me_: const CommentsMe(verified: true, username: 'ren'));
+    final cubit = CommentsAccountCubit(api);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => Scaffold(
+            body: TextButton(
+              onPressed: () => showRulesSheet(c, cubit),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(
+      find.text(
+        'Comments are checked automatically by a safety service to catch abuse.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('I agree'), findsOneWidget);
   });
 }
