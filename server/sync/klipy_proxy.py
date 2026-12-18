@@ -23,6 +23,8 @@ MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_TOKEN_BYTES = 8192
 MAX_QUERY_LENGTH = 120
 USER_REQUESTS_PER_MINUTE = 120
+SEARCH_CACHE_SECONDS = 300
+SEARCH_CACHE_MAX = 500
 MAX_TRACKED_USERS = 50_000
 ALLOWED_ALGORITHMS = {"ES256": "EC", "RS256": "RSA"}
 SLUG = re.compile(r"^[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*$")
@@ -52,6 +54,9 @@ class KlipyProxy:
         # shortcut: rate windows reset on restart; use shared storage before adding workers.
         self._rates = {}
         self._rate_lock = threading.Lock()
+        # popular searches cost KLIPY one call per 5 minutes, not one per user
+        self._search_cache = {}
+        self._search_lock = threading.Lock()
 
     @classmethod
     def from_environment(cls):
@@ -79,6 +84,13 @@ class KlipyProxy:
                     429, {"error": "Too many requests"}, {"Retry-After": "60"}
                 )
             upstream_url, upstream_method, upstream_body = route
+            cacheable = "/gifs/search?" in upstream_url
+            now = time.time()
+            if cacheable:
+                with self._search_lock:
+                    hit = self._search_cache.get(upstream_url)
+                if hit and hit[0] > now:
+                    return self._response(200, hit[1])
             status, response = self.upstream(
                 upstream_url, upstream_method, upstream_body
             )
@@ -94,6 +106,17 @@ class KlipyProxy:
                         raise ValueError("expected JSON object")
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                     return self._json(502, {"error": "Invalid GIF service response"})
+            if cacheable and status == 200:
+                with self._search_lock:
+                    if len(self._search_cache) >= SEARCH_CACHE_MAX:
+                        self._search_cache = {
+                            k: v for k, v in self._search_cache.items() if v[0] > now
+                        }
+                    if len(self._search_cache) < SEARCH_CACHE_MAX:
+                        self._search_cache[upstream_url] = (
+                            now + SEARCH_CACHE_SECONDS,
+                            response,
+                        )
             return self._response(status, response)
         except _Problem as problem:
             return self._json(problem.status, {"error": problem.message})
