@@ -136,8 +136,9 @@ internal class PhoneWatchPage(
         header.findViewById<View>(R.id.watch_grid).visibility =
             if (isMovie && episodes.size == 1) View.GONE else View.VISIBLE
         button(R.id.watch_episode_more, "more") { more() }
-        header.findViewById<ImageView>(R.id.watch_comments_icon).apply {
-            setImageDrawable(icon("comments")); setColorFilter(accent)
+        header.findViewById<TextView>(R.id.watch_comments_viewall).apply {
+            setTextColor(accent)
+            background = shape(999, 0x26000000 or (accent and 0x00FFFFFF))
         }
     }
 

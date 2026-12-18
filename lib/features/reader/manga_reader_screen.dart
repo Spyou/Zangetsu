@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/reading/reader_image_budget.dart';
@@ -50,6 +51,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
 import 'reader_chrome.dart';
+import 'reader_comments.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_auto_scroll_ui.dart';
 import 'reader_comfort.dart';
@@ -1819,6 +1821,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
           showUrl: widget.showUrl,
         ),
         title: widget.showTitle,
+        malId: widget.malId,
         cover: widget.cover,
         chapterId: ep.id,
         chapterNumber: ep.number,
@@ -2348,7 +2351,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         PaperTurnPager(
           pageViewKey: const ValueKey('manga-pageview'),
           controller: _pageController,
-          enabled: sl<ReaderPrefs>().paperPageTurn &&
+          enabled:
+              sl<ReaderPrefs>().paperPageTurn &&
               !MediaQuery.disableAnimationsOf(context),
           reverse: direction == 'rtl',
           physics: _lockPagedScroll ? const _PagedPinchLockPhysics() : null,
@@ -3677,6 +3681,12 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                   ),
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
+                    icon: CupertinoIcons.chat_bubble_2,
+                    tooltip: context.l10n.watchComments,
+                    onTap: _openComments,
+                  ),
+                  const SizedBox(width: 9),
+                  ReaderPillIconButton(
                     key: _menuButtonKey,
                     icon: Icons.more_vert_rounded,
                     tooltip: context.l10n.readerSettings,
@@ -3850,6 +3860,21 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       );
     }
     if (_chromeVisible) setState(() => _chromeVisible = false);
+  }
+
+  /// Comments for the chapter on screen. In continuous mode that can be the
+  /// next chapter already scrolling in, so ask the page strip, not [_index].
+  void _openComments() {
+    final idx = _slotAt(_pageIndexVN.value)?.chapterIdx ?? _index;
+    showReaderComments(
+      context,
+      title: widget.showTitle,
+      malId: widget.malId,
+      novel: false,
+      chapterNumber: idx >= 0 && idx < _chapters.length
+          ? _chapters[idx].number
+          : null,
+    );
   }
 
   void _openAutoScrollSheet() {

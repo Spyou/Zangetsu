@@ -161,6 +161,10 @@ import '../../features/watch_together/watch_together_controller.dart';
 import '../cast/cast_controller.dart';
 import '../cast/cast_proxy.dart';
 import '../supabase/supabase_service.dart';
+import '../../features/comments/comments_api.dart';
+import '../../features/comments/comments_cubit.dart';
+import '../../features/comments/admin_panel.dart';
+import '../../features/comments/moderation.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -336,6 +340,30 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         return ProfileAvatarUploader(sl<Dio>()).delete(url: url, token: token);
       },
     ),
+  );
+  sl.registerLazySingleton<CommentsApi>(
+    () => PostgrestCommentsApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<ModerationApi>(
+    () => PostgrestModerationApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<AdminApi>(
+    () => PostgrestAdminApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<CommentsAccountCubit>(
+    () => CommentsAccountCubit(sl<CommentsApi>()),
   );
   sl.registerSingleton<ProfileLockStore>(
     SyncedProfileLockStore(
@@ -1392,4 +1420,10 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     }
   });
   refreshNuvioAfterBoot(nuvioManager);
+}
+
+/// A fresh access token for the signed-in account (null if the session is gone).
+Future<String?> _refreshCloudToken() async {
+  final res = await sl<SupabaseService>().client.auth.refreshSession();
+  return res.session?.accessToken;
 }

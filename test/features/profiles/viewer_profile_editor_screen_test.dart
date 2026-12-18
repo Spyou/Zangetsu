@@ -9,7 +9,11 @@ import 'package:watch_app/core/profiles/viewer_profile.dart';
 import 'package:watch_app/core/supabase/auth_user.dart';
 import 'package:watch_app/core/theme/app_colors.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
+import 'package:watch_app/features/comments/comments_cubit.dart';
+import 'package:watch_app/features/comments/comments_models.dart';
 import 'package:watch_app/features/profiles/viewer_profile_editor_screen.dart';
+
+import '../comments/comments_cubit_test.dart' show FakeApi;
 
 Widget _profileEditorHost(
   ValueChanged<ProfileEditorResult?> onResult, {
@@ -82,6 +86,53 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 const profile = ViewerProfile(id: 'default', name: 'Home', avatar: 1);
 
 void main() {
+  testWidgets(
+    'main profile can change its comment username and see the cooldown',
+    (tester) async {
+      final api = _UsernameApi();
+      final comments = CommentsAccountCubit(api);
+      GetIt.instance.registerSingleton<CommentsAccountCubit>(comments);
+      addTearDown(() async {
+        await GetIt.instance.unregister<CommentsAccountCubit>();
+        await comments.close();
+      });
+      await tester.pumpWidget(_profileEditorHost((_) {}));
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+
+      final username = find.text('Comment username');
+      await _scrollTo(tester, username);
+      expect(find.text('@oldname'), findsOneWidget);
+      await tester.tap(username);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 immediate change left'), findsOneWidget);
+
+      final sheet = find.byType(BottomSheet);
+      final field = find.descendant(
+        of: sheet,
+        matching: find.byType(TextField),
+      );
+      final save = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(FilledButton, 'Save'),
+      );
+      await tester.enterText(field, 'newname');
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.calls, ['me', 'username', 'me']);
+      expect(find.text('@newname'), findsOneWidget);
+
+      await tester.tap(username);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('You can change your username again on'),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    },
+  );
+
   testWidgets('editor uses one form and removes built-in avatar choices', (
     tester,
   ) async {
@@ -519,6 +570,29 @@ void main() {
       findsOneWidget,
     );
   });
+}
+
+class _UsernameApi extends FakeApi {
+  _UsernameApi()
+    : super(
+        me_: const CommentsMe(
+          verified: true,
+          username: 'oldname',
+          usernameChangesRemaining: 1,
+        ),
+      );
+
+  @override
+  Future<String> setUsername(String name) async {
+    final saved = await super.setUsername(name);
+    me_ = CommentsMe(
+      verified: true,
+      username: saved,
+      usernameChangesRemaining: 0,
+      usernameChangeAvailableAt: DateTime.now().add(const Duration(days: 14)),
+    );
+    return saved;
+  }
 }
 
 class _RecordingAuthCubit extends Cubit<AuthState> implements AuthCubit {

@@ -182,9 +182,9 @@ class KlipyProxyTest(unittest.TestCase):
 
     def test_user_request_limit_stops_upstream_calls(self):
         token = f"Bearer {self._token()}"
-        for _ in range(120):
+        for i in range(120):
             status, _, _ = self.proxy.handle(
-                "GET", "/klipy/v1/gifs/search?q=cat", token, b""
+                "GET", "/klipy/v1/gifs/search?q=cat%d" % i, token, b""
             )
             self.assertEqual(status, 200)
         status, _, _ = self.proxy.handle(
@@ -192,6 +192,13 @@ class KlipyProxyTest(unittest.TestCase):
         )
         self.assertEqual(status, 429)
         self.assertEqual(len(self.upstream_calls), 120)
+
+    def test_same_search_is_answered_from_memory(self):
+        token = f"Bearer {self._token()}"
+        for _ in range(3):
+            status, _, _ = self.proxy.handle("GET", "/klipy/v1/gifs/search?q=cat", token, b"")
+            self.assertEqual(status, 200)
+        self.assertEqual(len(self.upstream_calls), 1)
 
     def test_http_handler_rejects_oversized_request_body(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
@@ -229,9 +236,10 @@ class KlipyProxyTest(unittest.TestCase):
         good = jwt.encode({**claims, "iss": vps}, other, algorithm="ES256", headers={"kid": "vps-key"})
         bad = [self._token(iss=vps), jwt.encode(claims, other, algorithm="ES256", headers={"kid": "vps-key"}),
                jwt.encode({**claims, "iss": "https://unknown.invalid/auth/v1"}, other, algorithm="ES256", headers={"kid": "vps-key"})]
-        for token, expected in [(self._token(), 200), (good, 200), *[(x, 401) for x in bad]]:
+        for i, (token, expected) in enumerate([(self._token(), 200), (good, 200), *[(x, 401) for x in bad]]):
             with self.subTest(expected=expected):
-                status, _, _ = self.proxy.handle("GET", "/klipy/v1/gifs/search?q=cat", "Bearer " + token, b"")
+                # a different search each time, so the 5-minute search memory doesn't answer for the upstream
+                status, _, _ = self.proxy.handle("GET", "/klipy/v1/gifs/search?q=cat%d" % i, "Bearer " + token, b"")
                 self.assertEqual(status, expected)
         self.assertEqual(len(self.upstream_calls), 2)
 

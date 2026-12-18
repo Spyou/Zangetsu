@@ -1,3 +1,4 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 // Task 18 Part B: MatchLine moved from below the synopsis into the actions
 // column, right under Play/Download. Harness mirrors
 // reading_detail_routing_test.dart's lightweight GetIt stubs (no Hive boxes
@@ -17,6 +18,8 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 import 'package:watch_app/core/ui/route_observer.dart';
 import 'package:watch_app/features/player/player_lifecycle.dart';
 import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/profiles/viewer_profile.dart';
+import 'package:watch_app/features/auth/auth_cubit.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/download/chapter_download_store.dart';
 import 'package:watch_app/core/download/chapter_downloader.dart';
@@ -403,6 +406,13 @@ const _plainDetail = MediaDetail(
   episodes: [Episode(id: 'e1', title: 'Episode 1', url: '/e1', number: 1)],
 );
 
+class _FakeAuthCubit extends Cubit<AuthState> implements AuthCubit {
+  _FakeAuthCubit() : super(const AuthState());
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late ZSourcePrefs prefs;
   late Directory tempDir;
@@ -423,6 +433,8 @@ void main() {
     previewPlatform = _PreviewPlatform();
     VideoPlayerPlatform.instance = previewPlatform;
     sl.registerSingleton<AppMode>(const AppMode(isTv: false));
+    sl.registerSingleton<ViewerProfileStore>(ViewerProfileStore());
+    sl.registerSingleton<AuthCubit>(_FakeAuthCubit());
     sl.registerSingleton<MyListStore>(_FakeMyListStore());
     sl.registerSingleton<ListStatusStore>(_FakeListStatusStore());
     sl.registerSingleton<ResumeStore>(_FakeResumeStore());

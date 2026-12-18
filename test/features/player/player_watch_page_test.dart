@@ -639,7 +639,7 @@ void main() {
     expect(find.text('Server'), findsOneWidget);
     expect(find.text('A great episode.'), findsOneWidget);
     expect(find.text('Comments'), findsOneWidget);
-    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing); // comments are live now
     // No separate Up Next section — the list is the up-next.
     expect(find.text('Up next'), findsNothing);
     expect(find.text('Episodes (2)'), findsOneWidget);

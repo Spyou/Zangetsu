@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
 import '../../core/di/injector.dart';
@@ -25,6 +26,7 @@ import '../tts/tts_view.dart';
 import 'novel_paginator.dart';
 import 'paper_turn_pager.dart';
 import 'reader_chrome.dart';
+import 'reader_comments.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_auto_scroll_ui.dart';
 import 'reader_comfort.dart';
@@ -524,6 +526,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
           showUrl: widget.showUrl,
         ),
         title: widget.showTitle,
+        malId: widget.malId,
         cover: widget.cover,
         chapterId: ep.id,
         chapterNumber: ep.number,
@@ -1100,6 +1103,12 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                   ],
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
+                    icon: CupertinoIcons.chat_bubble_2,
+                    tooltip: context.l10n.watchComments,
+                    onTap: _openComments,
+                  ),
+                  const SizedBox(width: 9),
+                  ReaderPillIconButton(
                     icon: Icons.more_vert_rounded,
                     tooltip: context.l10n.readerSettings,
                     onTap: _openSettingsSheet,
@@ -1254,6 +1263,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   /// Settings -> Reader all read as one design.
   /// Chapter list, opened by tapping the title pill. Same [_goToChapter] the
   /// prev/next buttons use, so progress saving and scrobbling are unchanged.
+  void _openComments() => showReaderComments(
+    context,
+    title: widget.showTitle,
+    malId: widget.malId,
+    novel: true,
+    chapterNumber: _index >= 0 && _index < _chapters.length
+        ? _chapters[_index].number
+        : null,
+  );
+
   void _openChapterSheet() {
     if (_chapters.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(

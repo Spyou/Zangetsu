@@ -1,0 +1,33 @@
+[Unit]
+Description=Zangetsu comments verification (Discord and Telegram)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# An OS user named like the database role, so Postgres peer authentication on the local socket lets it in:
+#   sudo useradd --system --no-create-home comments_verifier
+#   alter role comments_verifier login;
+User=comments_verifier
+Group=comments_verifier
+WorkingDirectory=/opt/zangetsu-comments
+Environment=PGHOST=/var/run/postgresql
+Environment=PGDATABASE=zangetsu_sync_stage
+Environment=PGUSER=comments_verifier
+Environment=PUBLIC_BASE=https://sync.zangetsu.online/comments-verify
+Environment=DISCORD_CLIENT_ID=REPLACE_ME
+Environment=PORT=3112
+LoadCredential=discord_client_secret:/etc/zangetsu-comments/discord_client_secret
+LoadCredential=telegram_bot_token:/etc/zangetsu-comments/telegram_bot_token
+LoadCredential=telegram_webhook_secret:/etc/zangetsu-comments/telegram_webhook_secret
+ExecStart=/usr/bin/python3 /opt/zangetsu-comments/verify_service.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

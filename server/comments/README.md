@@ -1,0 +1,77 @@
+# Comments server
+
+SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, after its migrations.
+The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
+Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
+
+Apply in order: `sql/001` to `sql/017` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
+and fills the per-thread counts).
+Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_comments_hardening_sql test_comments_mangabaka_sql test_comments_profile_sql test_verify_service` (an isolated DB with the sync migrations applied).
+
+## Calls
+| Function | Who | What |
+|---|---|---|
+| `comments_me()` | signed in | role, verified, username, rules accepted, ban state (drives the comment box) |
+| `comments_accept_rules()` | signed in | records that the rules were accepted |
+| `comments_start_link('discord'/'telegram')` | signed in | a one-time code for the Discord/Telegram verification (5 an hour) |
+| `comments_set_username(name)` / `comments_username_free(name)` | verified | pick the public username (3–20 letters, digits, dots or underscores), with 3 immediate changes and then a 14-day cooldown |
+| `comments_list(subject, sort 'top'/'new', parent, limit, after)` | signed in | one thread, or the replies of one comment; `pinned` on page 1; `next` = cursor |
+| `comments_counts(show)` | signed in | comment count per thread for `mal:<id>`, `mb:<id>` or `tmdb:tv:<id>` |
+| `comments_post(subject, body, profile_id, spoiler, parent)` | verified | post or reply (replies stay one level deep) |
+| `comments_edit(id, body)` / `comments_delete(id)` | author | edit within 15 min / soft delete |
+| `comments_vote(id, 1/-1/0)` | verified | vote; not on your own comment |
+| `comments_report(id, reason)` | verified, account over 24h | spam / spoiler / abuse / other; 3 distinct reports reach the queue and 5 auto-hide regular members’ comments |
+| `comments_block(id)` | signed in | hides that comment's account for you |
+
+### Moderation (mods and admins only, checked on the server)
+| Function | Who | What |
+|---|---|---|
+| `comments_mod_queue(kind 'reports'/'review'/'hidden', limit, after)` | mod | the queue, with report reasons and the account ref |
+| `comments_mod_hide(id)` / `_restore(id)` / `_dismiss(id)` / `_delete(id)` | mod | restore and dismiss wipe earlier reports, so the same reporters can't re-hide it |
+| `comments_mod_pin(id, on)` | mod | one pinned root comment per thread |
+| `comments_mod_ban(id, days)` / `_unban(ref)` / `_banned()` | mod | ban the account behind a comment (days null = permanent); mods can't ban staff, nobody bans an admin |
+| `comments_mod_account(id)` / `_edits(id)` | mod | profiles behind a comment; earlier versions of an edited comment |
+| `comments_admin_staff()` / `comments_mod_find(name)` | mod | staff directory and username search with current ban status |
+| `comments_mod_set_member_ban(ref, on, days)` | mod | ban or unban regular members from the directory |
+| `comments_admin_find(name)` / `_set_role(ref, 'user'/'mod')` | admin | pick mods; a new admin is a manual database change |
+| `comments_admin_pause(subject, on)` / `_paused()` | admin | kill switch for a thread, a show (`mal:1`, `mb:1`, `tmdb:tv:5`) or `*` |
+
+Every staff action is written to `mod_log`.
+
+Thread keys: `mal:<id>:ep:<n>`, `mal:<id>:ch:<n>`, `mb:<id>:ch:<n>` (MangaBaka id, only for manga/novels with no MAL page), `tmdb:tv:<id>:s<S>e<E>`, `tmdb:movie:<id>`.
+
+Errors: HTTP 401/403/422/429, with a short code as the message (`NOT_VERIFIED`, `BANNED` (detail = end date or `permanent`),
+`KIDS_PROFILE`, `USERNAME_REQUIRED`, `USERNAME_INVALID`, `USERNAME_NOT_ALLOWED`, `USERNAME_TAKEN`, `USERNAME_CHANGE_LOCKED`, `RULES_NOT_ACCEPTED`, `COMMENTS_PAUSED`, `RATE_LIMIT`, `DUPLICATE`, `TOO_MANY_LINKS`, `WORD_BLOCKED`, `BODY_LENGTH`, `BAD_SUBJECT`, `BAD_PARENT`, `NOT_ALLOWED`, `OWN_COMMENT`, `ACCOUNT_TOO_NEW`, `EDIT_WINDOW_CLOSED`, `EDIT_LIMIT`, `LINK_CODE_INVALID`, `IDENTITY_TAKEN`).
+
+## Verification with Discord or Telegram, and ban memory
+Free, no mail service. The app never sees the proof; a small service does (`verify_service.py`, standard library only).
+1. App: `comments_start_link('discord' | 'telegram')` returns a one-time code tied to the signed-in account (valid 10 minutes).
+2. Discord: the app opens `<PUBLIC_BASE>/discord/start?code=<code>`; the person logs in with Discord; the service swaps Discord's
+   code for their Discord id. Telegram: the app opens `https://t.me/<bot>?start=<code>`; the person taps Start; Telegram posts the
+   message to `<PUBLIC_BASE>/telegram/webhook` (checked with a secret header).
+3. The service calls `comments_private.link_identity(code, provider, id)` as the limited database role `comments_verifier`
+   (it can run that one function and read nothing). The account is marked verified.
+4. The app polls `comments_me()` until `verified` is true, then asks for a username (`comments_set_username`).
+One Discord or Telegram id verifies one live account only (an id of a deleted account can be used again). A ban is remembered against a
+hash of provider + id, so a new account with the same Discord/Telegram is banned at once; an unban clears it.
+
+Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a phone number, which makes that harder);
+a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
+
+## Going live (changes production, needs an OK first)
+1. Apply sql 001-017 to the sync database (then 003 once).
+2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
+   webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
+3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in
+   `/etc/zangetsu-comments/`, install `zangetsu-comments-verify.service`.
+4. Add the two routes in `../sync/Caddyfile` (`/rpc/comments_*` to PostgREST, `/comments-verify/*` to the service) and reload Caddy.
+
+## Not built yet
+The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
+Top sort is plain votes for now (time decay later).
+
+## Security notes
+- The app can write its own profile's name, kids flag and created_at, so none of those is trusted for safety:
+  account age comes from our own `account_roles` row, and comments show the account's username, never a profile name.
+- Comment text is cleaned (control, zero-width and direction-override characters removed, blank lines squashed) before any check.
+- Known limits: look-alike letters from other alphabets can slip past the word filter; a brand-new email is a brand-new account.

@@ -61,7 +61,6 @@
     <string name="phone_player_watch_server">Server</string>
     <string name="phone_player_watch_audio">Audio</string>
     <string name="phone_player_watch_comments">Comments</string>
-    <string name="phone_player_watch_coming_soon">Coming soon</string>
     <string name="phone_player_watch_up_next">Up next</string>
     <string name="phone_player_watch_autoplay">Auto-play</string>
     <string name="phone_player_watch_all_episodes">All episodes (%1$d)</string>
@@ -129,4 +128,7 @@
     <string name="phone_player_loading">Loading…</string>
     <string name="phone_player_server_n">Server %1$d</string>
     <string name="phone_player_mpv_unavailable">mpv isn\'t available on this device, using Android Player</string>
+    <string name="phone_player_comment_preview_spoiler">Spoiler hidden</string>
+    <string name="phone_player_comment_preview_empty">No comments yet</string>
+    <string name="phone_player_comments_view_all">View all</string>
 </resources>

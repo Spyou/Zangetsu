@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, TargetPlatform, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart' as preview;
@@ -152,6 +153,13 @@ import '../reader/novel_reader_screen.dart';
 import '../trailer/trailer_screen.dart';
 import 'cubit/detail_cubit.dart';
 import 'wrong_title_sheet.dart';
+import '../../core/profiles/viewer_profile.dart';
+import '../comments/comment_counts.dart';
+import '../comments/comment_imdb.dart';
+import '../comments/comment_mangabaka.dart';
+import '../comments/comments_api.dart';
+import '../comments/comments_subject.dart';
+import '../comments/comments_tab.dart';
 import '../../l10n/l10n.dart';
 import 'package:watch_app/core/ui/sized_cached_image.dart';
 
@@ -677,6 +685,13 @@ class _DetailViewState extends State<_DetailView>
     return false;
   }
 
+  final CommentCounts _commentCounts = CommentCounts();
+  String? _commentImdbAsked;
+  ({int id, bool isTv})? _commentImdbTmdb;
+  // Manga/novel with no MAL id: the MangaBaka series for this exact title.
+  String? _commentMbAsked;
+  MangabakaMatch? _commentMb;
+
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
 
@@ -882,6 +897,7 @@ class _DetailViewState extends State<_DetailView>
   @override
   void dispose() {
     _routeAnimation?.removeStatusListener(_onRouteStatusChanged);
+    _commentCounts.dispose();
     _playerWarmupTimer?.cancel();
     final prepared = _playerWarmupPool;
     if (prepared != null) unawaited(prepared.clear());
@@ -2928,6 +2944,52 @@ class _DetailViewState extends State<_DetailView>
       ],
     );
 
+    final ownTmdb = detail.tmdbId ?? item.tmdbId;
+    final imdb = detail.imdbId ?? item.imdbId;
+    if (ownTmdb == null &&
+        (detail.malId ?? item.malId) == null &&
+        imdb != null &&
+        _commentImdbAsked != imdb) {
+      _commentImdbAsked = imdb;
+      tmdbForImdb(imdb).then((r) {
+        if (mounted && r != null) setState(() => _commentImdbTmdb = r);
+      });
+    }
+    final viaImdb = ownTmdb == null ? _commentImdbTmdb : null;
+    final ownMal = detail.malId ?? item.malId;
+    final readingKind =
+        detail.type == ProviderType.manga || detail.type == ProviderType.novel;
+    if (readingKind &&
+        ownMal == null &&
+        _commentMbAsked != detail.title &&
+        sl<AuthCubit>().state.isLoggedIn) {
+      final asked = _commentMbAsked = detail.title;
+      _commentMb = null;
+      mangabakaForTitle(
+        asked,
+        novel: detail.type == ProviderType.novel,
+      ).then((r) {
+        if (mounted && r != null && _commentMbAsked == asked) {
+          setState(() => _commentMb = r);
+        }
+      });
+    }
+    final viaMb = readingKind &&
+            ownMal == null &&
+            _commentMbAsked == detail.title
+        ? _commentMb
+        : null;
+    final commentTarget = CommentTarget(
+      type: detail.type,
+      malId: ownMal ?? viaMb?.malId,
+      mangabakaId: viaMb?.id,
+      tmdbId: ownTmdb ?? viaImdb?.id,
+      isFilm: viaImdb != null ? !viaImdb.isTv : detail.isFilm,
+    );
+    if (commentTarget.showKey != null && sl<AuthCubit>().state.isLoggedIn) {
+      _commentCounts.load(sl<CommentsApi>(), commentTarget.showKey!);
+    }
+
     // Built once here; _tabletBody decides how it is wrapped (phone: as is).
     final detailPages = _FadePages(
       controller: _tabController,
@@ -2974,6 +3036,13 @@ class _DetailViewState extends State<_DetailView>
         ),
         // ── Episodes ──────────────────────────────────────────────────────
         _EpisodesTab(
+          commentCounts: _commentCounts,
+          commentKeyOf: commentTarget.showKey == null
+              ? null
+              : (e) => commentTarget.subject(
+                  number: e.number,
+                  season: e.season,
+                ),
           loading: state.episodesLoading,
           versionPicker: showSubDubFor(detail)
               ? SegmentedButton<String>(
@@ -3045,8 +3114,21 @@ class _DetailViewState extends State<_DetailView>
           filmTitle: detail.title,
           hasScheduledVideos: detail.hasScheduledVideos,
         ),
-        // ── Comments: not built yet ─────────────────────────────────────────
-        _emptyTab(Icons.forum_outlined, context.l10n.watchComingSoon),
+        // ── Comments ────────────────────────────────────────────────────────
+        CommentsTab(
+          key: ValueKey('comments-${commentTarget.showKey}'),
+          target: commentTarget,
+          episodes: [for (final e in eps) (number: e.number, season: e.season)],
+          // open on the episode they're up to, not always the first
+          initialNumber: eps.isEmpty
+              ? null
+              : eps[(isReading ? (readResume?.index ?? 0) : _resumeIndex(eps))
+                        .clamp(0, eps.length - 1)]
+                    .number,
+          profileId: sl<ViewerProfileStore>().activeProfile.id,
+          isKids: sl<ViewerProfileStore>().activeProfile.isKids,
+          signedIn: sl<AuthCubit>().state.isLoggedIn,
+        ),
       ],
     );
 
@@ -3403,7 +3485,7 @@ class _DetailViewState extends State<_DetailView>
                                 : context.l10n.episodes),
                     ],
                     trailingLabel: context.l10n.watchComments,
-                    trailingIcon: Icons.forum_outlined,
+                    trailingIcon: CupertinoIcons.chat_bubble_2,
                   ),
                   tint: ThemeController.adaptiveColour ? _tint : null,
                 ),
