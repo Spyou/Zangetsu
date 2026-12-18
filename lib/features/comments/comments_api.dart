@@ -13,6 +13,9 @@ abstract interface class CommentsApi {
   Future<String> startLink(String provider);
   Future<String> setUsername(String name);
 
+  /// Whether nobody else has [name] (case-insensitive). Checked while typing.
+  Future<bool> usernameFree(String name);
+
   Future<CommentsPage> list(
     String subject, {
     String sort,
@@ -73,6 +76,10 @@ class PostgrestCommentsApi implements CommentsApi {
       _map(await _rpc('comments_set_username', {'p_name': name}))['username']
           as String? ??
       name;
+
+  @override
+  Future<bool> usernameFree(String name) async =>
+      (await _rpc('comments_username_free', {'p_name': name})) == true;
 
   @override
   Future<CommentsPage> list(
@@ -158,8 +165,9 @@ class PostgrestCommentsApi implements CommentsApi {
   }
 
   @override
-  Future<CommentProfile> profile(int id) async =>
-      CommentProfile.fromJson(_map(await _rpc('comments_profile', {'p_id': id})));
+  Future<CommentProfile> profile(int id) async => CommentProfile.fromJson(
+    _map(await _rpc('comments_profile', {'p_id': id})),
+  );
 }
 
 /// One call to the comments server. Turns the server's short refusal codes

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/environment.dart';
@@ -134,33 +138,113 @@ class _VerifyBodyState extends State<_VerifyBody> {
   );
 }
 
+/// Why [name] can't be a username, or null if it can. Mirrors the server's
+/// rule so a typo is caught without a round trip.
+String? usernameProblem(String name) {
+  if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.]{1,18}[A-Za-z0-9]$').hasMatch(name)) {
+    return 'Use letters, numbers, _ or . and start and end with a letter or number.';
+  }
+  if (RegExp(r'[_.]{2}').hasMatch(name)) {
+    return "Don't put _ or . twice in a row.";
+  }
+  return null;
+}
+
 class _UsernameBody extends StatefulWidget {
-  const _UsernameBody({required this.cubit, required this.current});
+  const _UsernameBody({required this.cubit, this.current});
   final CommentsAccountCubit cubit;
   final CommentsMe? current;
   @override
   State<_UsernameBody> createState() => _UsernameBodyState();
 }
 
+enum _Check { idle, checking, free, taken, invalid, same, unknown }
+
 class _UsernameBodyState extends State<_UsernameBody> {
   late final _c = TextEditingController(text: widget.current?.username ?? '');
   String? _error;
   bool _busy = false;
+  _Check _check = _Check.same;
+  String? _problem;
+  List<String> _suggestions = const [];
+  Timer? _debounce;
+  int _token =
+      0; // a slow answer for an old name must not overwrite a newer one
 
   bool get _locked =>
       widget.current?.usernameChangeAvailableAt?.isAfter(DateTime.now()) ??
       false;
 
   bool get _canSave =>
-      !_busy &&
-      !_locked &&
-      _c.text.trim().isNotEmpty &&
-      _c.text.trim() != widget.current?.username;
+      !_busy && !_locked && (_check == _Check.free || _check == _Check.unknown);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.current?.username == null) _check = _Check.idle;
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _c.dispose();
     super.dispose();
+  }
+
+  void _onChanged(String raw) {
+    final name = raw.trim();
+    _debounce?.cancel();
+    final mine = widget.current?.username;
+    _token++;
+    setState(() {
+      _error = null;
+      _suggestions = const [];
+      _problem = null;
+      if (name.length < 3) {
+        _check = _Check.idle;
+      } else if (mine != null && name == mine) {
+        _check = _Check.same;
+      } else if ((_problem = usernameProblem(name)) != null) {
+        _check = _Check.invalid;
+      } else {
+        _check = _Check.checking;
+      }
+    });
+    if (_check != _Check.checking) return;
+    final mine0 = _token;
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      bool? free;
+      try {
+        free = await widget.cubit.usernameFree(name);
+      } catch (_) {}
+      if (!mounted || mine0 != _token) return;
+      setState(
+        () => _check = free == null
+            ? _Check.unknown
+            : free
+            ? _Check.free
+            : _Check.taken,
+      );
+      if (free == false) _suggest(name, mine0);
+    });
+  }
+
+  /// A few free alternatives, so a taken name isn't a dead end.
+  Future<void> _suggest(String name, int token) async {
+    final room = name.length > 17 ? name.substring(0, 17) : name;
+    final base = room.replaceAll(RegExp(r'[_.]+$'), '');
+    final rnd = Random();
+    final tries = {for (var i = 0; i < 5; i++) '$base${10 + rnd.nextInt(90)}'};
+    final free = <String>[];
+    await Future.wait(
+      tries.map((t) async {
+        try {
+          if (await widget.cubit.usernameFree(t)) free.add(t);
+        } catch (_) {}
+      }),
+    );
+    if (!mounted || token != _token) return;
+    setState(() => _suggestions = free.take(3).toList());
   }
 
   Future<void> _save() async {
@@ -182,18 +266,41 @@ class _UsernameBodyState extends State<_UsernameBody> {
     }
   }
 
+  Widget? _statusIcon() => switch (_check) {
+    _Check.checking => const Padding(
+      padding: EdgeInsets.all(12),
+      child: SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+    _Check.free => const Icon(
+      Icons.check_circle_rounded,
+      color: Color(0xFF4CAF50),
+    ),
+    _Check.taken || _Check.invalid => Icon(
+      Icons.cancel_rounded,
+      color: Theme.of(context).colorScheme.error,
+    ),
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final current = widget.current;
     final remaining = current?.usernameChangesRemaining;
-    final String? changeDetails;
+    final name = _c.text.trim();
+    final String changeDetails;
     if (_locked) {
       final available = MaterialLocalizations.of(
         context,
       ).formatFullDate(current!.usernameChangeAvailableAt!.toLocal());
       changeDetails = 'You can change your username again on $available.';
     } else if (current?.username == null || remaining == null) {
-      changeDetails = null;
+      changeDetails =
+          'Choose carefully. After a few quick changes you can '
+          'only change it every 14 days.';
     } else if (remaining > 0) {
       changeDetails = remaining == 1
           ? '1 immediate change left. After that, you can change it every 14 days.'
@@ -202,6 +309,21 @@ class _UsernameBodyState extends State<_UsernameBody> {
       changeDetails =
           'You can change it now. Your next change will be available in 14 days.';
     }
+
+    final String? errorText =
+        _error ??
+        switch (_check) {
+          _Check.taken => 'Someone already has @$name.',
+          _Check.invalid => _problem,
+          _ => null,
+        };
+    final String helper = switch (_check) {
+      _Check.checking => 'Checking…',
+      _Check.free => '@$name is free.',
+      _Check.same => "That's your current username.",
+      _Check.unknown => "Couldn't check right now. You can still try Save.",
+      _ => '3 to 20 characters. Letters, numbers, _ and . only.',
+    };
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -213,10 +335,6 @@ class _UsernameBodyState extends State<_UsernameBody> {
               : 'Change comment username',
           'It appears on all your comments, including ones you already posted.',
         ),
-        if (changeDetails != null) ...[
-          Text(changeDetails, style: AppText.body),
-          const SizedBox(height: 12),
-        ],
         TextField(
           controller: _c,
           enabled: !_locked && !_busy,
@@ -224,15 +342,54 @@ class _UsernameBodyState extends State<_UsernameBody> {
           maxLength: 20,
           autocorrect: false,
           enableSuggestions: false,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_.]')),
+          ],
           decoration: InputDecoration(
             hintText: 'username',
-            errorText: _error,
             prefixText: '@',
+            errorText: errorText,
+            errorMaxLines: 2,
+            helperText: errorText == null ? helper : null,
+            helperMaxLines: 2,
+            helperStyle: _check == _Check.free
+                ? const TextStyle(color: Color(0xFF4CAF50))
+                : null,
+            suffixIcon: _statusIcon(),
           ),
-          onChanged: (_) => setState(() => _error = null),
+          onChanged: _onChanged,
           onSubmitted: (_) => _save(),
         ),
-        const SizedBox(height: 8),
+        if (_suggestions.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Try one of these',
+            style: AppText.caption.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final s in _suggestions)
+                ActionChip(
+                  label: Text('@$s'),
+                  onPressed: () {
+                    _c.value = TextEditingValue(
+                      text: s,
+                      selection: TextSelection.collapsed(offset: s.length),
+                    );
+                    _onChanged(s);
+                  },
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Text(
+          changeDetails,
+          style: AppText.caption.copyWith(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 16),
         FilledButton(
           onPressed: _canSave ? _save : null,
           child: Text(_busy ? 'Saving…' : 'Save'),

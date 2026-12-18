@@ -44,6 +44,8 @@ class CommentsAccountCubit extends Cubit<CommentsAccountState> {
     await refresh();
   }
 
+  Future<bool> usernameFree(String name) => _api.usernameFree(name);
+
   /// Checks every few seconds until the account shows as verified, for as
   /// long as the one-time link lives. Returns whether it got verified.
   Future<bool> waitForVerified({

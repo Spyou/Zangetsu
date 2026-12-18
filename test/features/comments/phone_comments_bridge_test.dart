@@ -44,6 +44,21 @@ void main() {
     );
   });
 
+  test('usernameFree tells Android whether a name is taken', () async {
+    api.takenNames = {'ren2'};
+    final taken = await bridge.handle({
+      'op': 'usernameFree',
+      'name': ' Ren2 ',
+    }, ctx());
+    expect(taken['ok'], true);
+    expect(taken['free'], false);
+    final free = await bridge.handle({
+      'op': 'usernameFree',
+      'name': 'ren3',
+    }, ctx());
+    expect(free['free'], true);
+  });
+
   test('count gives the thread count, 0 when it has none', () async {
     final has = await bridge.handle({'op': 'count'}, ctx(mal: 1, number: 1));
     expect(has['ok'], true);
