@@ -881,7 +881,7 @@ internal class PhoneCommentsSheet(
 
         val picker = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, dp(8), 0, 0) }
         val search = EditText(activity).apply {
-            hint = "Search GIFs"
+            hint = "Search KLIPY"
             setHintTextColor(secondary); setTextColor(Color.WHITE); textSize = 14.5f
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -925,7 +925,6 @@ internal class PhoneCommentsSheet(
         area.addView(status, FrameLayout.LayoutParams(-1, -1))
         picker.addView(search, LinearLayout.LayoutParams(-1, -2))
         picker.addView(area, LinearLayout.LayoutParams(-1, dp(220)).apply { topMargin = dp(6) })
-        picker.addView(text("Powered by KLIPY", 10.5f, secondary).apply { gravity = Gravity.END; setPadding(0, dp(2), dp(6), 0) })
         col.addView(picker)
 
         fun showStatus(msg: String?) {

@@ -1199,7 +1199,7 @@ class _GifPickerState extends State<_GifPicker> {
                 onSubmitted: (_) => _search(),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search GIFs',
+                  hintText: 'Search KLIPY',
                   filled: true,
                   fillColor: AppColors.surface2,
                   isDense: true,
@@ -1260,19 +1260,7 @@ class _GifPickerState extends State<_GifPicker> {
                       },
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: 18, bottom: 8, top: 2),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Powered by KLIPY',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
