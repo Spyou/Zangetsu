@@ -231,7 +231,7 @@ class CommentsException implements Exception {
       detail == 'permanent'
           ? 'Commenting is turned off on this account.'
           : 'Commenting is paused on this account until ${_day(detail)}.',
-    'COMMENTS_PAUSED' => 'Comments are paused here for now.',
+    'COMMENTS_PAUSED' => 'An admin has paused comments for everyone for now.',
     'RATE_LIMIT' => 'Slow down a little and try again soon.',
     'DUPLICATE' => 'You already posted that.',
     'OWN_COMMENT' => "You can't vote on your own comment.",

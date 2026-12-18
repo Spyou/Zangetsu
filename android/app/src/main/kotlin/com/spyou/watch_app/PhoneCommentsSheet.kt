@@ -737,7 +737,7 @@ internal class PhoneCommentsSheet(
         when {
             kids -> note = "Kids profiles can't comment."
             !signedIn -> note = "Sign in to join the conversation."
-            paused -> note = "Comments are paused here for now."
+            paused -> note = "An admin has paused comments for everyone for now."
             me["banned"] == true -> note = if (me["permanent"] == true) "Commenting is turned off on this account."
                 else "Commenting is paused on your account."
             me["verified"] != true -> { note = "Verify to join the conversation"; step = { verify() } }

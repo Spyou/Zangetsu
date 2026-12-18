@@ -806,7 +806,8 @@ class _ComposerState extends State<_Composer> {
     final paused = context.select<CommentsThreadCubit, bool>(
       (c) => c.state.paused,
     );
-    if (paused) return _banner('Comments are paused here for now.');
+    if (paused)
+      return _banner('An admin has paused comments for everyone for now.');
     return BlocBuilder<CommentsAccountCubit, CommentsAccountState>(
       bloc: widget.account,
       builder: (context, a) {

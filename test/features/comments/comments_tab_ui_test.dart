@@ -162,7 +162,7 @@ void main() {
       tester,
       FakeApi(page: const CommentsPage(paused: true), me_: _verified),
     );
-    expect(find.text('Comments are paused here for now.'), findsOneWidget);
+    expect(find.text('An admin has paused comments for everyone for now.'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
   });
 
