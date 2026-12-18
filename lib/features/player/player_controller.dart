@@ -479,6 +479,11 @@ class PlayerCubit extends Cubit<PlayerState> {
   // of the last USER seek, which is a legitimate jump we must not reject.
   Duration _goodPos = Duration.zero;
   int _goodPosMs = 0;
+
+  /// True from the moment we switch episodes until the new file is opened. The old
+  /// video keeps playing while the new one's sources load, and its position
+  /// events must not be saved under (or drive the prefetch of) the new episode.
+  bool _oldFileStillPlaying = false;
   int _userSeekMs = 0;
   int _lastResumeSeekMs = 0; // throttle for the resume re-seek (anti-thrash)
   int _lastHistoryMs = 0; // throttle: last wall-clock ms we wrote progress
@@ -1131,6 +1136,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     );
     _subs.add(
       player.stream.position.listen((p) {
+        if (_oldFileStillPlaying) return;
         final jumped = (p - _lastPos).abs() > const Duration(seconds: 3);
         _lastPos = p;
         // Keep the resume target as a FLOOR for re-opens until we're safely past
@@ -2226,7 +2232,16 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _persist(flush: true);
     // Only drop the pending resume when actually switching episodes — a
     // same-episode re-open (recovery/failover) must keep targeting it.
-    if (index != state.currentIndex) _pendingResume = Duration.zero;
+    if (index != state.currentIndex) {
+      _pendingResume = Duration.zero;
+      // The old episode was just saved above. From here until the new file opens,
+      // positions still arriving belong to the old one: without this the new
+      // episode got the old position as its resume mark and started there.
+      _oldFileStillPlaying = true;
+      _lastPos = Duration.zero;
+      _goodPos = Duration.zero;
+      _goodPosMs = 0;
+    }
     _tried.clear();
     _sourceHops = 0;
     _recovering = false;
@@ -3148,6 +3163,7 @@ class PlayerCubit extends Cubit<PlayerState> {
         if (invalidatesSoftwareRetry) _recovering = false;
       }
       await player.open(Media(playUrl, httpHeaders: s.headers));
+      if (g == _gen) _oldFileStillPlaying = false; // the new file is loaded now
       if (g == _gen && !isClosed) {
         _simklOpening = false;
         _syncSimkl();
@@ -4141,6 +4157,7 @@ class PlayerCubit extends Cubit<PlayerState> {
 
   Future<void> _persist({bool flush = false}) async {
     if (peek) return; // just looking — leave saved progress alone
+    if (_oldFileStillPlaying) return; // that position is the previous episode's
     // Nothing watched yet — don't overwrite a real mark with position 0.
     if (_lastPos <= Duration.zero) return;
     // Ignore a clearly bogus position (mpv occasionally emits a spurious huge
