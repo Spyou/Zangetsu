@@ -34,6 +34,28 @@ class DecideTest(unittest.TestCase):
         self.assertFalse(ai.decide({})[0])
 
 
+class HidesTest(unittest.TestCase):
+    def test_very_sure_insults_and_real_threats_hide(self):
+        self.assertTrue(ai.hides(result(harassment=0.98)))                                  # "shut up you idiot"
+        self.assertTrue(ai.hides(result(**{'harassment/threatening': 0.79, 'harassment': 0.81})))   # "hope you die in a fire"
+        self.assertTrue(ai.hides(result(**{'sexual/minors': 0.5})))
+
+    def test_borderline_and_fight_talk_only_flag(self):
+        self.assertFalse(ai.hides(result(harassment=0.65)))
+        self.assertFalse(ai.hides(result(**{'harassment/threatening': 0.40, 'harassment': 0.40})))   # "I will find you and hurt you"
+        self.assertFalse(ai.hides(result(**{'harassment/threatening': 0.22, 'violence': 0.94})))     # a villain's line
+        self.assertFalse(ai.hides({}))
+
+    def test_a_hidden_one_is_logged_as_hidden_and_a_flagged_one_as_flagged(self):
+        saved, logged = [], []
+        rows = [{'id': 1, 'body': 'a'}, {'id': 2, 'body': 'b'}]
+        ai.work_once('k', fetch=lambda: rows, ask=lambda t, k: [result(harassment=0.97), result(harassment=0.6)],
+                     save=lambda *a: saved.append(a), log=logged.append)
+        self.assertEqual([s[5] for s in saved], [True, False])
+        self.assertTrue(logged[0].startswith('hid comment 1'))
+        self.assertTrue(logged[1].startswith('flagged comment 2'))
+
+
 class WorkTest(unittest.TestCase):
     def run_once(self, rows, results, ask_raises=None):
         saved, logged = [], []

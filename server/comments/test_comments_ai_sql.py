@@ -58,6 +58,28 @@ class AiReviewTest(Base):
     def test_recording_a_deleted_comment_is_harmless(self):
         self.admin("select comments_private.ai_record(999999999, true, 'hate', 0.9, null)")
 
+    def test_a_very_sure_result_hides_the_comment_and_a_moderator_can_restore_it(self):
+        cid = self.make('you absolute idiot')
+        self.admin("select comments_private.ai_record(%d, true, 'harassment', 0.98, null, true)" % cid)
+        self.assertEqual(self.admin("select status || ',' || needs_review from comments_private.comments where id = %d" % cid), 'hidden,true')
+        mod = self.user(name='mod', role='mod')
+        listed = self.call(mod, "select sync_api.comments_mod_queue('hidden')")
+        self.assertIn(cid, [i['id'] for i in listed['items']])
+        self.call(mod, 'select sync_api.comments_mod_restore(%d)' % cid)
+        self.assertEqual(self.admin("select status || ',' || needs_review from comments_private.comments where id = %d" % cid), 'visible,false')
+        self.assertNotIn(cid, self.pending_ids())          # a restore is not undone by checking it again
+
+    def test_staff_are_never_hidden_only_flagged(self):
+        admin = self.user(name='boss', role='admin')
+        cid = self.post(admin, self.subject(), body='you absolute idiot')['id']
+        self.admin("select comments_private.ai_record(%d, true, 'harassment', 0.99, null, true)" % cid)
+        self.assertEqual(self.admin("select status || ',' || needs_review from comments_private.comments where id = %d" % cid), 'visible,true')
+
+    def test_an_old_five_argument_call_still_only_flags(self):
+        cid = self.make('you absolute idiot')
+        self.admin("select comments_private.ai_record(%d, true, 'harassment', 0.7, null)" % cid)
+        self.assertEqual(self.admin("select status from comments_private.comments where id = %d" % cid), 'visible')
+
     def test_the_worker_role_can_do_its_two_jobs_and_nothing_else(self):
         cid = self.make()
         as_worker = lambda sql: self.psql(sql, prefix='set role comments_ai; ')

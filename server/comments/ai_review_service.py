@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Sends new comments to an outside text-safety service and FLAGS the ones it dislikes for the moderators.
-
-It never hides or blocks anything: a flagged comment just gets needs_review = true (the mod queue). Only the comment
-text is sent, with no user, thread or profile information. Standard library only, like verify_service.py.
+"""Sends new comments to an outside text-safety service. A comment it dislikes is FLAGGED for the moderators (it stays
+visible, in the review queue); one it is very sure about is HIDDEN, the same way a pile of reports hides it, and a
+moderator can restore it. It never deletes or blocks anyone, and never hides staff. Only the comment text is sent,
+with no user, thread or profile information. Standard library only, like verify_service.py.
 
 Settings (environment, or systemd credentials for the secret):
   OPENAI_API_KEY         credential openai_api_key
@@ -25,6 +25,10 @@ BATCH = 20
 # category's number flags the comment. Threats get a lower bar: real ones scored 0.40 to 0.80, anime talk under 0.25.
 THRESHOLDS = {'harassment': 0.5, 'hate': 0.5, 'harassment/threatening': 0.35, 'hate/threatening': 0.35,
               'self-harm/intent': 0.5, 'self-harm/instructions': 0.5, 'sexual/minors': 0.5}
+# Very sure: the comment is hidden, not just flagged. Higher bars than THRESHOLDS on purpose, because a wrong guess hides
+# a good comment. Anime fight talk scores under 0.25 on the threat categories; real threats 0.4 to 0.8.
+HIDE_AT = {'harassment': 0.9, 'hate': 0.9, 'harassment/threatening': 0.6, 'hate/threatening': 0.6,
+           'self-harm/intent': 0.9, 'self-harm/instructions': 0.9, 'sexual/minors': 0.5}
 MAX_TEXT = 2000
 
 
@@ -50,6 +54,12 @@ def decide(result):
     return score >= THRESHOLDS[category], category, score
 
 
+def hides(result):
+    """True when ANY category is over its (higher) hiding bar."""
+    scores = result.get('category_scores') or {}
+    return any(float(scores.get(c) or 0) >= bar for c, bar in HIDE_AT.items())
+
+
 def psql(sql, **variables):
     args = ['psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1']
     for k, v in variables.items():
@@ -67,9 +77,9 @@ def pending():
     return json.loads(out or '[]')
 
 
-def record(comment_id, flagged, category, score, seen=None):
-    psql("select comments_private.ai_record(:'i'::bigint, :'f'::boolean, :'c', :'s'::real, nullif(:'t', '')::timestamptz)",
-         i=comment_id, f='true' if flagged else 'false', c=category, s='%.4f' % score, t=seen or '')
+def record(comment_id, flagged, category, score, seen=None, hide=False):
+    psql("select comments_private.ai_record(:'i'::bigint, :'f'::boolean, :'c', :'s'::real, nullif(:'t', '')::timestamptz, :'h'::boolean)",
+         i=comment_id, f='true' if flagged else 'false', c=category, s='%.4f' % score, t=seen or '', h='true' if hide else 'false')
 
 
 def moderate(texts, key):
@@ -112,13 +122,16 @@ def work_once(key, fetch=pending, ask=moderate, save=record, log=print):
                 results.append(None)
     for row, res in zip(rows, results):
         if res is None:
-            save(row['id'], False, 'unchecked', 0.0, row.get('seen'))
+            save(row['id'], False, 'unchecked', 0.0, row.get('seen'), False)
             log('comment %s was refused by the service, marked unchecked' % row['id'])
             continue
         flagged, category, score = decide(res)
-        save(row['id'], flagged, category, score, row.get('seen'))
-        if flagged:
-            log('flagged comment %s (%s %.2f)' % (row['id'], category, score))      # never the text itself
+        hide = hides(res)
+        save(row['id'], flagged, category, score, row.get('seen'), hide)
+        if hide:
+            log('hid comment %s (%s %.2f)' % (row['id'], category, score))          # never the text itself
+        elif flagged:
+            log('flagged comment %s (%s %.2f)' % (row['id'], category, score))
     return len(rows)
 
 
