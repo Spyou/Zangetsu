@@ -4,18 +4,24 @@ import '../../core/models/provider_info.dart';
 /// the source, so the same show opened from any source shares one thread.
 ///
 /// * anime episode: `mal:ID:ep:N`, manga or novel chapter: `mal:ID:ch:N`
+/// * manga/manhwa/novel with no MAL page: `mb:ID:ch:N` (MangaBaka id)
 /// * TV episode: `tmdb:tv:ID:s1e2`, movie: `tmdb:movie:ID`
 class CommentTarget {
   const CommentTarget({
     required this.type,
     this.malId,
     this.tmdbId,
+    this.mangabakaId,
     this.isFilm = false,
   });
 
   final ProviderType type;
   final int? malId;
   final int? tmdbId;
+
+  /// Only used for manga and novels that have no [malId]: MAL always wins, so
+  /// one series never ends up with two threads.
+  final int? mangabakaId;
 
   /// A one-part title: one thread, no episode chips.
   final bool isFilm;
@@ -26,6 +32,7 @@ class CommentTarget {
   /// aren't available for this title (no MAL or TMDB id to hang them on).
   String? get showKey {
     if (malId != null && type != ProviderType.movie) return 'mal:$malId';
+    if (mangabakaId != null && _reading) return 'mb:$mangabakaId';
     if (tmdbId != null && !_reading) {
       return isFilm ? 'tmdb:movie:$tmdbId' : 'tmdb:tv:$tmdbId';
     }
@@ -40,6 +47,9 @@ class CommentTarget {
     if (malId != null && type != ProviderType.movie) {
       if (n == null) return null;
       return 'mal:$malId:${_reading ? 'ch' : 'ep'}:$n';
+    }
+    if (mangabakaId != null && _reading) {
+      return n == null ? null : 'mb:$mangabakaId:ch:$n';
     }
     if (tmdbId != null && !_reading) {
       if (isFilm) return 'tmdb:movie:$tmdbId';
@@ -59,7 +69,9 @@ class CommentTarget {
 
   /// "EP 5" / "CH 12.5" for a thread key, or null for a film or unknown key.
   static String? tag(String subjectKey) {
-    final ep = RegExp(r'^mal:\d+:(ep|ch):([0-9.]+)$').firstMatch(subjectKey);
+    final ep = RegExp(
+      r'^(?:mal|mb):\d+:(ep|ch):([0-9.]+)$',
+    ).firstMatch(subjectKey);
     if (ep != null) return '${ep.group(1)!.toUpperCase()} ${ep.group(2)}';
     final tv = RegExp(r'^tmdb:tv:\d+:s(\d+)e(\d+)$').firstMatch(subjectKey);
     if (tv != null) return 'S${tv.group(1)} E${tv.group(2)}';

@@ -155,6 +155,7 @@ import 'wrong_title_sheet.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../comments/comment_counts.dart';
 import '../comments/comment_imdb.dart';
+import '../comments/comment_mangabaka.dart';
 import '../comments/comments_api.dart';
 import '../comments/comments_subject.dart';
 import '../comments/comments_tab.dart';
@@ -686,6 +687,9 @@ class _DetailViewState extends State<_DetailView>
   final CommentCounts _commentCounts = CommentCounts();
   String? _commentImdbAsked;
   ({int id, bool isTv})? _commentImdbTmdb;
+  // Manga/novel with no MAL id: the MangaBaka series for this exact title.
+  String? _commentMbAsked;
+  MangabakaMatch? _commentMb;
 
   late final ScrollController _scrollController = ScrollController()
     ..addListener(_onScroll);
@@ -2951,9 +2955,33 @@ class _DetailViewState extends State<_DetailView>
       });
     }
     final viaImdb = ownTmdb == null ? _commentImdbTmdb : null;
+    final ownMal = detail.malId ?? item.malId;
+    final readingKind =
+        detail.type == ProviderType.manga || detail.type == ProviderType.novel;
+    if (readingKind &&
+        ownMal == null &&
+        _commentMbAsked != detail.title &&
+        sl<AuthCubit>().state.isLoggedIn) {
+      final asked = _commentMbAsked = detail.title;
+      _commentMb = null;
+      mangabakaForTitle(
+        asked,
+        novel: detail.type == ProviderType.novel,
+      ).then((r) {
+        if (mounted && r != null && _commentMbAsked == asked) {
+          setState(() => _commentMb = r);
+        }
+      });
+    }
+    final viaMb = readingKind &&
+            ownMal == null &&
+            _commentMbAsked == detail.title
+        ? _commentMb
+        : null;
     final commentTarget = CommentTarget(
       type: detail.type,
-      malId: detail.malId ?? item.malId,
+      malId: ownMal ?? viaMb?.malId,
+      mangabakaId: viaMb?.id,
       tmdbId: ownTmdb ?? viaImdb?.id,
       isFilm: viaImdb != null ? !viaImdb.isTv : detail.isFilm,
     );

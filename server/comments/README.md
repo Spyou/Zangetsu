@@ -4,9 +4,9 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001` to `sql/013` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
+Apply in order: `sql/001` to `sql/014` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
 and fills the per-thread counts).
-Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_comments_hardening_sql test_verify_service` (an isolated DB with the sync migrations applied).
+Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_comments_hardening_sql test_comments_mangabaka_sql test_verify_service` (an isolated DB with the sync migrations applied).
 
 ## Calls
 | Function | Who | What |
@@ -16,7 +16,7 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql te
 | `comments_start_link('discord'/'telegram')` | signed in | a one-time code for the Discord/Telegram verification (5 an hour) |
 | `comments_set_username(name)` / `comments_username_free(name)` | verified | pick the public username (3–20 letters, digits, dots or underscores), with 3 immediate changes and then a 14-day cooldown |
 | `comments_list(subject, sort 'top'/'new', parent, limit, after)` | signed in | one thread, or the replies of one comment; `pinned` on page 1; `next` = cursor |
-| `comments_counts(show)` | signed in | comment count per thread for `mal:<id>` or `tmdb:tv:<id>` |
+| `comments_counts(show)` | signed in | comment count per thread for `mal:<id>`, `mb:<id>` or `tmdb:tv:<id>` |
 | `comments_post(subject, body, profile_id, spoiler, parent)` | verified | post or reply (replies stay one level deep) |
 | `comments_edit(id, body)` / `comments_delete(id)` | author | edit within 15 min / soft delete |
 | `comments_vote(id, 1/-1/0)` | verified | vote; not on your own comment |
@@ -34,11 +34,11 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql te
 | `comments_admin_staff()` / `comments_mod_find(name)` | mod | staff directory and username search with current ban status |
 | `comments_mod_set_member_ban(ref, on, days)` | mod | ban or unban regular members from the directory |
 | `comments_admin_find(name)` / `_set_role(ref, 'user'/'mod')` | admin | pick mods; a new admin is a manual database change |
-| `comments_admin_pause(subject, on)` / `_paused()` | admin | kill switch for a thread, a show (`mal:1`, `tmdb:tv:5`) or `*` |
+| `comments_admin_pause(subject, on)` / `_paused()` | admin | kill switch for a thread, a show (`mal:1`, `mb:1`, `tmdb:tv:5`) or `*` |
 
 Every staff action is written to `mod_log`.
 
-Thread keys: `mal:<id>:ep:<n>`, `mal:<id>:ch:<n>`, `tmdb:tv:<id>:s<S>e<E>`, `tmdb:movie:<id>`.
+Thread keys: `mal:<id>:ep:<n>`, `mal:<id>:ch:<n>`, `mb:<id>:ch:<n>` (MangaBaka id, only for manga/novels with no MAL page), `tmdb:tv:<id>:s<S>e<E>`, `tmdb:movie:<id>`.
 
 Errors: HTTP 401/403/422/429, with a short code as the message (`NOT_VERIFIED`, `BANNED` (detail = end date or `permanent`),
 `KIDS_PROFILE`, `USERNAME_REQUIRED`, `USERNAME_INVALID`, `USERNAME_NOT_ALLOWED`, `USERNAME_TAKEN`, `USERNAME_CHANGE_LOCKED`, `RULES_NOT_ACCEPTED`, `COMMENTS_PAUSED`, `RATE_LIMIT`, `DUPLICATE`, `TOO_MANY_LINKS`, `WORD_BLOCKED`, `BODY_LENGTH`, `BAD_SUBJECT`, `BAD_PARENT`, `NOT_ALLOWED`, `OWN_COMMENT`, `ACCOUNT_TOO_NEW`, `EDIT_WINDOW_CLOSED`, `EDIT_LIMIT`, `LINK_CODE_INVALID`, `IDENTITY_TAKEN`).
@@ -59,7 +59,7 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-013 to the sync database (then 003 once).
+1. Apply sql 001-014 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in
