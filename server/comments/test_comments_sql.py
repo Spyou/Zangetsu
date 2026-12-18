@@ -306,6 +306,13 @@ class CommentsSqlTest(Base):
         self.assertEqual(self.admin("select status from comments_private.comments where id = %d" % c['id']), 'visible')
         self.assertEqual(c['badge'], 'mod')
 
+    def test_a_staff_badge_shows_on_every_profile_of_the_account(self):
+        mod, plain = self.user(role='mod'), self.user()
+        for u in (mod, plain):
+            self.admin("insert into sync_api.viewer_profiles (user_key, profile_id, name) values (%s, 'p2', 'Side')" % q(u))
+        self.assertEqual(self.post(mod, self.subject(), profile_id='p2')['badge'], 'mod')
+        self.assertIsNone(self.post(plain, self.subject(), profile_id='p2')['badge'])
+
     # ---- block, edit, delete ----
     def test_block_hides_that_account_for_the_blocker_only(self):
         a, b, other = self.user(), self.user(), self.user()
