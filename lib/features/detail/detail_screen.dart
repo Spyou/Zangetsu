@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, TargetPlatform, listEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:video_player/video_player.dart' as preview;
@@ -3484,7 +3485,7 @@ class _DetailViewState extends State<_DetailView>
                                 : context.l10n.episodes),
                     ],
                     trailingLabel: context.l10n.watchComments,
-                    trailingIcon: Icons.forum_outlined,
+                    trailingIcon: CupertinoIcons.chat_bubble_2,
                   ),
                   tint: ThemeController.adaptiveColour ? _tint : null,
                 ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
 import '../../core/di/injector.dart';
@@ -1102,7 +1103,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                   ],
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
-                    icon: Icons.chat_bubble_outline_rounded,
+                    icon: CupertinoIcons.chat_bubble_2,
                     tooltip: context.l10n.watchComments,
                     onTap: _openComments,
                   ),

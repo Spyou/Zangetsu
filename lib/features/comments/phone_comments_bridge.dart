@@ -164,6 +164,12 @@ class PhoneCommentsBridge {
           'kids': ctx.isKids,
           'me': me == null ? null : meToMap(me),
         };
+      case 'count':
+        final target = await _target(ctx);
+        final subject = await _subject(ctx);
+        final show = target.showKey;
+        if (show == null) return {'count': 0};
+        return {'count': (await api.counts(show))[subject] ?? 0};
       case 'me':
         final me = await account.refresh();
         return {'me': me == null ? null : meToMap(me)};

@@ -87,6 +87,8 @@ class PlayerWatchPage extends StatefulWidget {
     this.downloadButton,
     this.isEpisodeWatched,
     required this.onComments,
+    this.loadCommentPreview,
+    this.commentsRev = 0,
     required this.onAutoplayChanged,
     this.isMovie = false,
   });
@@ -189,6 +191,14 @@ class PlayerWatchPage extends StatefulWidget {
   final Widget Function(WatchPageEpisode)? downloadButton;
   final bool Function(int)? isEpisodeWatched;
   final VoidCallback onComments;
+
+  /// Top comment of the playing episode for the card, or null for none.
+  final Future<({String name, String text, int count, String? photo})?>
+  Function()?
+  loadCommentPreview;
+
+  /// Changes when the thread may have changed (the comments sheet closed).
+  final int commentsRev;
   final ValueChanged<bool> onAutoplayChanged;
 
   @override
@@ -1580,31 +1590,11 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
         blur: false,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(
-                Icons.chat_bubble_outline_rounded,
-                color: AppColors.accent,
-                size: 22,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.watchComments,
-                      style: AppText.body.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
-            ],
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: _CommentsCardBody(
+            title: l10n.watchComments,
+            load: widget.loadCommentPreview,
+            refreshKey: Object.hash(widget.header.subtitle, widget.commentsRev),
           ),
         ),
       ),
@@ -2354,6 +2344,153 @@ class _ScrubBubble extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Title row (title, light count, "View all" chip) with the top comment's
+/// avatar and first two lines under it. The preview stays empty when there is
+/// nothing to show (signed out, offline).
+class _CommentsCardBody extends StatefulWidget {
+  const _CommentsCardBody({
+    required this.title,
+    required this.load,
+    required this.refreshKey,
+  });
+  final String title;
+  final Future<({String name, String text, int count, String? photo})?>
+  Function()?
+  load;
+  final Object? refreshKey;
+
+  @override
+  State<_CommentsCardBody> createState() => _CommentsCardBodyState();
+}
+
+class _CommentsCardBodyState extends State<_CommentsCardBody> {
+  ({String name, String text, int count, String? photo})? _item;
+  int _ask = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+  }
+
+  @override
+  void didUpdateWidget(_CommentsCardBody old) {
+    super.didUpdateWidget(old);
+    if (old.refreshKey != widget.refreshKey) _fetch();
+  }
+
+  Future<void> _fetch() async {
+    final load = widget.load;
+    final ask = ++_ask;
+    if (load == null) return;
+    ({String name, String text, int count, String? photo})? got;
+    try {
+      got = await load();
+    } catch (_) {}
+    if (mounted && ask == _ask) setState(() => _item = got);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final it = _item;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              widget.title,
+              style: AppText.body.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (it != null && it.count > 0) ...[
+              const SizedBox(width: 6),
+              Text(
+                '${it.count}',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w300,
+                ),
+              ),
+            ],
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'View all',
+                style: TextStyle(
+                  color: AppColors.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (it != null) _preview(it),
+      ],
+    );
+  }
+
+  Widget _preview(({String name, String text, int count, String? photo}) it) {
+    final style = AppText.body.copyWith(
+      color: AppColors.textSecondary,
+      fontSize: 13,
+    );
+    if (it.name.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(it.text, style: style),
+      );
+    }
+    final hue = (it.name.hashCode & 0x7fffffff) % 360;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 13,
+            foregroundImage: (it.photo ?? '').startsWith('https://')
+                ? NetworkImage(it.photo!)
+                : null,
+            onForegroundImageError: (_, _) {},
+            backgroundColor: HSVColor.fromAHSV(
+              1,
+              hue.toDouble(),
+              .55,
+              .55,
+            ).toColor(),
+            child: Text(
+              it.name.characters.first.toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              it.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

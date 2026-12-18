@@ -1786,7 +1786,7 @@ class _EpisodeRow extends StatelessWidget {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const Icon(
-                                        Icons.chat_bubble_rounded,
+                                        CupertinoIcons.chat_bubble_2_fill,
                                         color: Colors.white,
                                         size: 10,
                                       ),

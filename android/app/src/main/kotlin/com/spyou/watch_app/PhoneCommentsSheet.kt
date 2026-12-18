@@ -421,6 +421,7 @@ internal class PhoneCommentsSheet(
         if (closing) return
         closing = true
         hideKeyboard()
+        activity.refreshCommentPreview(force = true)
         val away = if (sheet.parent is FrameLayout && (sheet.layoutParams as FrameLayout.LayoutParams).gravity and Gravity.END != 0) sheet.width.toFloat() else sheet.height.toFloat()
         val landscapeSheet = (sheet.layoutParams as FrameLayout.LayoutParams).gravity and Gravity.END != 0
         val fx = sheet.animate().setDuration(200).setInterpolator(android.view.animation.AccelerateInterpolator())

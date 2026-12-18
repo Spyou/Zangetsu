@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/reading/reader_image_budget.dart';
@@ -3680,7 +3681,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                   ),
                   const SizedBox(width: 9),
                   ReaderPillIconButton(
-                    icon: Icons.chat_bubble_outline_rounded,
+                    icon: CupertinoIcons.chat_bubble_2,
                     tooltip: context.l10n.watchComments,
                     onTap: _openComments,
                   ),

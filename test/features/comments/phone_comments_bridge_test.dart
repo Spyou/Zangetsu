@@ -44,6 +44,18 @@ void main() {
     );
   });
 
+  test('count gives the thread count, 0 when it has none', () async {
+    final has = await bridge.handle({'op': 'count'}, ctx(mal: 1, number: 1));
+    expect(has['ok'], true);
+    expect(has['count'], 2);
+    final none = await bridge.handle({'op': 'count'}, ctx(mal: 1, number: 9));
+    expect(none['count'], 0);
+    final out = await bridge.handle({
+      'op': 'count',
+    }, ctx(mal: 1, number: 1, signedIn: false));
+    expect(out['ok'], false);
+  });
+
   test('passes the reply cursor between Android and the server', () async {
     api.replies = [make(3, parent: 1)];
     api.replyNext = {'id': 3};
