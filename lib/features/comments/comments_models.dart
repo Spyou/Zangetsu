@@ -142,6 +142,8 @@ class CommentsMe {
     this.role = 'user',
     this.verified = false,
     this.username,
+    this.usernameChangesRemaining,
+    this.usernameChangeAvailableAt,
     this.rulesAccepted = false,
     this.banned = false,
     this.bannedUntil,
@@ -152,6 +154,11 @@ class CommentsMe {
     role: json['role'] as String? ?? 'user',
     verified: json['verified'] == true,
     username: json['username'] as String?,
+    usernameChangesRemaining: (json['username_changes_remaining'] as num?)
+        ?.toInt(),
+    usernameChangeAvailableAt: DateTime.tryParse(
+      json['username_change_available_at'] as String? ?? '',
+    ),
     rulesAccepted: json['rules_accepted'] == true,
     banned: json['banned'] == true,
     bannedUntil: DateTime.tryParse(json['banned_until'] as String? ?? ''),
@@ -161,6 +168,8 @@ class CommentsMe {
   final String role;
   final bool verified;
   final String? username;
+  final int? usernameChangesRemaining;
+  final DateTime? usernameChangeAvailableAt;
   final bool rulesAccepted;
   final bool banned;
   final DateTime? bannedUntil;
@@ -202,7 +211,10 @@ class CommentsException implements Exception {
     'USERNAME_INVALID' => 'Use 3 to 20 letters, numbers, dots or underscores.',
     'USERNAME_NOT_ALLOWED' => "That username isn't available.",
     'USERNAME_TAKEN' => 'Someone already has that username.',
-    'USERNAME_CHANGE_LOCKED' => 'You can change your username once a month.',
+    'USERNAME_CHANGE_LOCKED' =>
+      (DateTime.tryParse(detail ?? '')?.isAfter(DateTime.now()) ?? false)
+          ? 'You can change your username again on ${_day(detail)}.'
+          : "You can't change your username yet.",
     'LINK_CODE_INVALID' => 'That link expired. Start again.',
     'IDENTITY_TAKEN' => 'That account is already used on another profile.',
     'OFFLINE' => 'No connection. Check your internet and try again.',

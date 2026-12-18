@@ -26,7 +26,7 @@ Future<void> _sheet(BuildContext context, WidgetBuilder b) =>
           20,
           20 + MediaQuery.viewInsetsOf(c).bottom,
         ),
-        child: SafeArea(top: false, child: b(c)),
+        child: SafeArea(top: false, child: SingleChildScrollView(child: b(c))),
       ),
     );
 
@@ -37,8 +37,9 @@ Future<void> showVerifySheet(
 
 Future<void> showUsernameSheet(
   BuildContext context,
-  CommentsAccountCubit cubit,
-) => _sheet(context, (_) => _UsernameBody(cubit: cubit));
+  CommentsAccountCubit cubit, {
+  CommentsMe? current,
+}) => _sheet(context, (_) => _UsernameBody(cubit: cubit, current: current));
 
 Future<void> showRulesSheet(BuildContext context, CommentsAccountCubit cubit) =>
     _sheet(context, (_) => _RulesBody(cubit: cubit));
@@ -130,16 +131,27 @@ class _VerifyBodyState extends State<_VerifyBody> {
 }
 
 class _UsernameBody extends StatefulWidget {
-  const _UsernameBody({required this.cubit});
+  const _UsernameBody({required this.cubit, required this.current});
   final CommentsAccountCubit cubit;
+  final CommentsMe? current;
   @override
   State<_UsernameBody> createState() => _UsernameBodyState();
 }
 
 class _UsernameBodyState extends State<_UsernameBody> {
-  final _c = TextEditingController();
+  late final _c = TextEditingController(text: widget.current?.username ?? '');
   String? _error;
   bool _busy = false;
+
+  bool get _locked =>
+      widget.current?.usernameChangeAvailableAt?.isAfter(DateTime.now()) ??
+      false;
+
+  bool get _canSave =>
+      !_busy &&
+      !_locked &&
+      _c.text.trim().isNotEmpty &&
+      _c.text.trim() != widget.current?.username;
 
   @override
   void dispose() {
@@ -148,6 +160,7 @@ class _UsernameBodyState extends State<_UsernameBody> {
   }
 
   Future<void> _save() async {
+    if (!_canSave) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -166,35 +179,63 @@ class _UsernameBodyState extends State<_UsernameBody> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _title(
-        'Pick a username',
-        'It shows on every comment, on all your profiles. You can change it '
-            'once a month.',
-      ),
-      TextField(
-        controller: _c,
-        autofocus: true,
-        maxLength: 20,
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: InputDecoration(
-          hintText: 'username',
-          errorText: _error,
-          prefixText: '@',
+  Widget build(BuildContext context) {
+    final current = widget.current;
+    final remaining = current?.usernameChangesRemaining;
+    final String? changeDetails;
+    if (_locked) {
+      final available = MaterialLocalizations.of(
+        context,
+      ).formatFullDate(current!.usernameChangeAvailableAt!.toLocal());
+      changeDetails = 'You can change your username again on $available.';
+    } else if (current?.username == null || remaining == null) {
+      changeDetails = null;
+    } else if (remaining > 0) {
+      changeDetails = remaining == 1
+          ? '1 immediate change left. After that, you can change it every 14 days.'
+          : '$remaining immediate changes left. After that, you can change it every 14 days.';
+    } else {
+      changeDetails =
+          'You can change it now. Your next change will be available in 14 days.';
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _title(
+          current?.username == null
+              ? 'Pick a username'
+              : 'Change comment username',
+          'It appears on all your comments, including ones you already posted.',
         ),
-        onSubmitted: (_) => _save(),
-      ),
-      const SizedBox(height: 8),
-      FilledButton(
-        onPressed: _busy ? null : _save,
-        child: Text(_busy ? 'Saving…' : 'Save'),
-      ),
-    ],
-  );
+        if (changeDetails != null) ...[
+          Text(changeDetails, style: AppText.body),
+          const SizedBox(height: 12),
+        ],
+        TextField(
+          controller: _c,
+          enabled: !_locked && !_busy,
+          autofocus: !_locked,
+          maxLength: 20,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(
+            hintText: 'username',
+            errorText: _error,
+            prefixText: '@',
+          ),
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: (_) => _save(),
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _canSave ? _save : null,
+          child: Text(_busy ? 'Saving…' : 'Save'),
+        ),
+      ],
+    );
+  }
 }
 
 class _RulesBody extends StatefulWidget {

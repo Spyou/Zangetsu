@@ -4,7 +4,7 @@ SQL for the Zangetsu comments. Runs on the same database as `server/sync/`, afte
 The app never touches tables; it calls `sync_api.comments_*` through the existing PostgREST.
 Every rule (verified email, ban, limits, kids, names, word filter, auto-hide) is checked in these functions.
 
-Apply in order: `sql/001` to `sql/011` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
+Apply in order: `sql/001` to `sql/012` (`003_backfill_accounts.sql` is run once when going live: it gives existing accounts their real age
 and fills the per-thread counts).
 Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql test_comments_moderation_sql test_comments_identity_sql test_comments_gif_sql test_comments_admin_sql test_verify_service` (an isolated DB with the sync migrations applied).
 
@@ -14,7 +14,7 @@ Test: `COMMENTS_TEST_DB=comments_test_1 python3 -m unittest test_comments_sql te
 | `comments_me()` | signed in | role, verified, username, rules accepted, ban state (drives the comment box) |
 | `comments_accept_rules()` | signed in | records that the rules were accepted |
 | `comments_start_link('discord'/'telegram')` | signed in | a one-time code for the Discord/Telegram verification (5 an hour) |
-| `comments_set_username(name)` / `comments_username_free(name)` | verified | pick the public username (3-20 letters, digits, `_` `.`; once a month) |
+| `comments_set_username(name)` / `comments_username_free(name)` | verified | pick the public username (3–20 letters, digits, dots or underscores), with 3 immediate changes and then a 14-day cooldown |
 | `comments_list(subject, sort 'top'/'new', parent, limit, after)` | signed in | one thread, or the replies of one comment; `pinned` on page 1; `next` = cursor |
 | `comments_counts(show)` | signed in | comment count per thread for `mal:<id>` or `tmdb:tv:<id>` |
 | `comments_post(subject, body, profile_id, spoiler, parent)` | verified | post or reply (replies stay one level deep) |
@@ -59,7 +59,7 @@ Known limits: someone can make extra Discord/Telegram accounts (Telegram needs a
 a person tricked into opening an attacker's Discord link would burn their own Discord id for that attacker's account.
 
 ## Going live (changes production, needs an OK first)
-1. Apply sql 001-011 to the sync database (then 003 once).
+1. Apply sql 001-012 to the sync database (then 003 once).
 2. Create a Discord app (redirect `<PUBLIC_BASE>/discord/callback`, scope `identify`) and a Telegram bot (BotFather); set the Telegram
    webhook to `<PUBLIC_BASE>/telegram/webhook` with a secret token.
 3. Copy `verify_service.py` to `/opt/zangetsu-comments/`, create the OS user and database login `comments_verifier`, put the three secrets in

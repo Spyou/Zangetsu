@@ -1,4 +1,4 @@
-"""Identity link (Discord/Telegram) and usernames. Same setup as the other tests, with migrations through sql/010."""
+"""Identity link (Discord/Telegram) and usernames. Same setup as the other tests, with migrations through sql/012."""
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 import uuid
@@ -138,15 +138,29 @@ class IdentityTest(Base):
         self.assertTrue(self.call(b, "select to_json(sync_api.comments_username_free(%s))" % q(n.lower())))
         self.assertEqual(self.set_name(b, n.lower())['username'], n.lower())
 
-    def test_username_can_change_once_a_month_but_not_its_case(self):
-        u = self.user(username=False)
-        n = 'Moon' + uuid.uuid4().hex[:8]
-        self.set_name(u, n)
-        self.set_name(u, n.lower())                                       # only the case: always allowed
-        self.assertIn('USERNAME_CHANGE_LOCKED', self.set_name(u, 'other' + uuid.uuid4().hex[:6], ok=False))
-        self.admin("update comments_private.usernames set changed_at = now() - interval '31 days' where user_key = %s" % q(u))
-        fresh = 'new' + uuid.uuid4().hex[:8]
-        self.assertEqual(self.set_name(u, fresh)['username'], fresh)
+    def test_three_immediate_renames_then_one_every_fourteen_days(self):
+        user = self.user(username=False)
+        prefix = 'Moon' + uuid.uuid4().hex[:8]
+        self.set_name(user, prefix)
+        me = self.call(user, 'select sync_api.comments_me()')
+        self.assertEqual(me['username_changes_remaining'], 3)
+        self.assertIsNone(me['username_change_available_at'])
+
+        for number in range(1, 4):
+            name = prefix + str(number)
+            self.set_name(user, name)
+            self.set_name(user, name)
+            me = self.call(user, 'select sync_api.comments_me()')
+            self.assertEqual(me['username_changes_remaining'], 3 - number)
+        self.assertIsNotNone(me['username_change_available_at'])
+        self.assertIn('USERNAME_CHANGE_LOCKED', self.set_name(user, prefix + '4', ok=False))
+
+        reset_age = "update comments_private.usernames set changed_at = now() - interval '%s days' where user_key = %s"
+        self.admin(reset_age % (13, q(user)))
+        self.assertIn('USERNAME_CHANGE_LOCKED', self.set_name(user, prefix + '4', ok=False))
+        self.admin(reset_age % (14, q(user)))
+        self.assertEqual(self.set_name(user, prefix + '4')['username'], prefix + '4')
+        self.assertIn('USERNAME_CHANGE_LOCKED', self.set_name(user, prefix + '5', ok=False))
 
     def test_comments_show_the_username_and_posting_needs_one(self):
         u = self.user(username=False)
@@ -157,11 +171,12 @@ class IdentityTest(Base):
         c = self.post(u, s)
         self.assertEqual(c['author']['name'], name)
         self.assertEqual(self.call(u, 'select sync_api.comments_me()')['username'], name)
-        self.set_name(u, name.upper())
-        self.assertEqual(self.listing(self.user(), s)['items'][0]['author']['name'], name.upper())
+        self.admin("select comments_private.set_ban(%s, 'infinity')" % q(u))
+        changed = 'renamed' + uuid.uuid4().hex[:6]
+        self.set_name(u, changed)
+        self.assertEqual(self.listing(self.user(), s)['items'][0]['author']['name'], changed)
+        self.assertTrue(self.call(u, 'select sync_api.comments_me()')['banned'])
 
-
-    # ---- found by the audit ----
     def test_underscore_cannot_hide_a_word_from_a_plain_word_rule(self):
         self.admin("insert into comments_private.word_rules (pattern, kind, loose) values ('zzprobeword', 'hard', false)")
         try:

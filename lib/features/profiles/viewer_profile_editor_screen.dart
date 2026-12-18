@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/di/injector.dart';
@@ -22,6 +23,9 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../auth/auth_cubit.dart';
 import '../auth/auth_screens.dart' show requireLogin;
+import '../comments/comments_cubit.dart';
+import '../comments/comments_gate.dart';
+import '../comments/comments_models.dart';
 import 'klipy_gif_picker.dart';
 import 'package:watch_app/core/ui/sized_cached_image.dart';
 
@@ -237,6 +241,13 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
   final _uploadedUrls = <String>{};
   String? _uploadToken;
   bool _saved = false;
+  Future<CommentsMe?>? _commentAccount;
+
+  CommentsAccountCubit? get _comments =>
+      widget.profile?.isDefault == true &&
+          sl.isRegistered<CommentsAccountCubit>()
+      ? sl<CommentsAccountCubit>()
+      : null;
 
   ProfileLockStore? get _locks =>
       sl.isRegistered<ProfileLockStore>() ? sl<ProfileLockStore>() : null;
@@ -244,6 +255,10 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
   @override
   void initState() {
     super.initState();
+    final comments = _comments;
+    if (comments != null && context.read<AuthCubit>().state.isLoggedIn) {
+      _commentAccount = comments.refresh();
+    }
     final id = widget.profile?.id;
     final locks = _locks;
     if (id != null && locks != null) {
@@ -258,6 +273,32 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
             },
           );
     }
+  }
+
+  Future<void> _editCommentUsername(
+    CommentsAccountCubit comments,
+    CommentsMe? current,
+  ) async {
+    if (!requireLogin(context, action: 'change your comment username')) return;
+    if (current == null) {
+      final refresh = comments.refresh();
+      setState(() => _commentAccount = refresh);
+      current = await refresh;
+      if (!mounted || current == null) return;
+    }
+    if (!current.verified) {
+      await showVerifySheet(context, comments);
+      if (!mounted) return;
+      current = comments.state.me;
+      if (current?.verified != true) return;
+    }
+    await showUsernameSheet(context, comments, current: current);
+    if (!mounted) return;
+    setState(() {
+      _commentAccount = comments.state.error == null
+          ? Future.value(comments.state.me)
+          : comments.refresh();
+    });
   }
 
   Future<void> _manageLock() async {
@@ -574,6 +615,7 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
+    final comments = _comments;
     final previewProfile = ViewerProfile(
       id: profile?.id ?? 'new-profile-preview',
       name: _name.text,
@@ -747,6 +789,43 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              if (comments != null) ...[
+                SettingsCard(
+                  margin: EdgeInsets.zero,
+                  children: [
+                    FutureBuilder<CommentsMe?>(
+                      future: _commentAccount,
+                      builder: (context, snapshot) {
+                        final loading =
+                            snapshot.connectionState == ConnectionState.waiting;
+                        final me = snapshot.data;
+                        final subtitle = loading
+                            ? 'Loading…'
+                            : switch (me) {
+                                CommentsMe(username: final String name) =>
+                                  '@$name',
+                                CommentsMe(verified: false) =>
+                                  'Verify your account to choose a username',
+                                CommentsMe() =>
+                                  'Choose the name shown on your comments',
+                                null when _commentAccount != null =>
+                                  'Could not load. Tap to retry.',
+                                null => 'Sign in to choose a username',
+                              };
+                        return SettingsTile(
+                          icon: Icons.alternate_email_rounded,
+                          title: 'Comment username',
+                          subtitle: subtitle,
+                          onTap: loading
+                              ? null
+                              : () => _editCommentUsername(comments, me),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               _editorCard(
                 'profile-editor-cover-card',
                 Column(

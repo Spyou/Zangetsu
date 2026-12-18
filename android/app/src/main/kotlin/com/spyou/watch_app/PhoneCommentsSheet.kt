@@ -1026,7 +1026,7 @@ internal class PhoneCommentsSheet(
     }
 
     private fun pickUsername() = stepSheet("Pick a username") { box, close ->
-        box.addView(text("Shown on every comment, on all your profiles. You can change it once a month.", 14f, secondary))
+        box.addView(text("Shown on every comment, on all your profiles. You can change it in Edit Profile.", 14f, secondary))
         val input = EditText(activity).apply {
             hint = "username"
             setHintTextColor(secondary)
