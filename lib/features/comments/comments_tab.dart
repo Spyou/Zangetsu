@@ -10,6 +10,7 @@ import '../../core/profiles/viewer_profile.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
+import 'comment_thread_tree.dart';
 import 'comment_tile.dart';
 import 'comments_api.dart';
 import 'comments_cubit.dart';
@@ -146,6 +147,7 @@ class _CommentsTabState extends State<CommentsTab> {
                           account: _account,
                           profileId: widget.profileId,
                           signedIn: widget.signedIn,
+                          isKids: widget.isKids,
                           replyTo: _replyTo,
                         ),
                       ),
@@ -177,12 +179,35 @@ class _Thread extends StatelessWidget {
     required this.account,
     required this.profileId,
     required this.signedIn,
+    this.isKids = false,
     required this.replyTo,
   });
   final CommentsAccountCubit account;
   final String profileId;
   final bool signedIn;
+  final bool isKids;
   final ValueNotifier<Comment?> replyTo;
+
+  void _openBranch(BuildContext context, Comment top, Comment branch) {
+    final cubit = context.read<CommentsThreadCubit>();
+    final reply = ValueNotifier<Comment?>(branch);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider.value(
+          value: cubit,
+          child: _BranchPage(
+            top: top,
+            branch: branch,
+            account: account,
+            profileId: profileId,
+            signedIn: signedIn,
+            isKids: isKids,
+            replyTo: reply,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -233,6 +258,7 @@ class _Thread extends StatelessWidget {
                 state: s,
                 signedIn: signedIn,
                 replyTo: replyTo,
+                onContinue: (top, branch) => _openBranch(context, top, branch),
               );
             },
           );
@@ -558,60 +584,82 @@ class _Item extends StatefulWidget {
     required this.state,
     required this.signedIn,
     required this.replyTo,
+    this.onContinue,
+    this.threadTop,
   });
+
+  /// The comment drawn at the top (a top comment, or the reply a branch screen starts from).
   final Comment comment;
   final CommentsThreadState state;
   final bool signedIn;
   final ValueNotifier<Comment?> replyTo;
+
+  /// "Continue thread": open a deeper branch on its own screen (top comment, branch start).
+  final void Function(Comment top, Comment branch)? onContinue;
+
+  /// On a branch screen, the real top comment of the thread (its replies hold the whole tree).
+  final Comment? threadTop;
   @override
   State<_Item> createState() => _ItemState();
 }
 
 class _ItemState extends State<_Item> {
-  bool _open = false;
+  late bool _open = widget.threadTop != null;
+
+  /// Replies whose own replies are folded away.
+  final _folded = <int>{};
 
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CommentsThreadCubit>();
     final c = widget.comment;
-    final replies = widget.state.replies[c.id] ?? const <Comment>[];
-    final loading = widget.state.loadingReplies.contains(c.id);
-    final hasMore = widget.state.replyCursors[c.id] != null;
+    final top = widget.threadTop ?? c;
+    final branch = widget.threadTop != null;
+    final all = widget.state.replies[top.id] ?? const <Comment>[];
+    final nodes = _open
+        ? buildThreadNodes(all, branch: branch ? c.id : null, folded: _folded)
+        : const <ThreadNode>[];
+    final loading = widget.state.loadingReplies.contains(top.id);
+    final hasMore = widget.state.replyCursors[top.id] != null;
     final retry =
-        !widget.state.replyCursors.containsKey(c.id) &&
-        c.replyCount > 0 &&
+        !widget.state.replyCursors.containsKey(top.id) &&
+        top.replyCount > 0 &&
         !loading;
+    final footer = _open && (hasMore || retry);
+    final showTopLine = _open && nodes.isNotEmpty;
     return Column(
       children: [
-        CommentTile(
-          comment: c,
-          onVote: (v) => _needSignIn(context) ? null : cubit.vote(c, v),
-          onMenu: () => _menu(context, cubit, c),
-          onProfile: () => _profile(context, cubit, c),
-          onReply: () {
-            if (!_open && c.replyCount > 0) cubit.loadReplies(c.id);
-            setState(() => _open = true);
-            widget.replyTo.value = c;
-          },
-          repliesOpen: _open,
-          loadingReplies: _open && loading && replies.isEmpty,
-          onToggleReplies: () {
-            if (!_open) cubit.loadReplies(c.id);
-            setState(() => _open = !_open);
-          },
+        _row(
+          context,
+          CommentTile(
+            comment: c,
+            guides: showTopLine || (_open && footer)
+                ? const ThreadGuides(own: 0)
+                : ThreadGuides.none,
+            onVote: (v) => _needSignIn(context) ? null : cubit.vote(c, v),
+            onMenu: () => _menu(context, cubit, c),
+            onProfile: () => _profile(context, cubit, c),
+            onReply: () {
+              if (!_open && c.replyCount > 0) cubit.loadReplies(c.id);
+              setState(() => _open = true);
+              widget.replyTo.value = c;
+            },
+            repliesOpen: _open,
+            loadingReplies: _open && loading && nodes.isEmpty,
+            // a branch screen is already open: no "hide replies" there
+            onToggleReplies: branch
+                ? null
+                : () {
+                    if (!_open) cubit.loadReplies(c.id);
+                    setState(() => _open = !_open);
+                  },
+          ),
+          strips: showTopLine
+              ? [(0, () => setState(() => _open = false), true)]
+              : const [],
         ),
-        if (_open)
-          for (final r in replies)
-            CommentTile(
-              comment: r,
-              indent: true,
-              onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
-              onMenu: () => _menu(context, cubit, r),
-              onProfile: () => _profile(context, cubit, r),
-              // answering a reply stays in this thread; the server records who it answers
-              onReply: () => widget.replyTo.value = r,
-            ),
-        if (_open && (hasMore || retry))
+        for (final n in nodes) ..._nodeRows(context, cubit, n, top, footer),
+        if (footer)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Padding(
@@ -619,7 +667,7 @@ class _ItemState extends State<_Item> {
               child: TextButton(
                 onPressed: loading
                     ? null
-                    : () => cubit.loadReplies(c.id, more: hasMore),
+                    : () => cubit.loadReplies(top.id, more: hasMore),
                 child: Text(
                   loading
                       ? 'Loading…'
@@ -627,6 +675,108 @@ class _ItemState extends State<_Item> {
                       ? 'Load more replies'
                       : 'Retry loading replies',
                 ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _nodeRows(
+    BuildContext context,
+    CommentsThreadCubit cubit,
+    ThreadNode n,
+    Comment top,
+    bool footer,
+  ) {
+    final r = n.comment;
+    final col = n.depth - 1;
+    final guides = ThreadGuides(
+      pass: n.pass,
+      elbow: col,
+      elbowContinues: !n.last,
+      own: n.kids > 0 ? n.depth : null,
+    );
+    void foldAncestor(int column) {
+      // column k >= 1 belongs to the reply at depth k, which is ancestors[k - 1]
+      setState(() => _folded.add(n.ancestors[column - 1]));
+    }
+
+    final tile = _row(
+      context,
+      CommentTile(
+        comment: r,
+        depth: n.depth,
+        guides: guides,
+        foldedCount: n.foldedCount,
+        onUnfold: () => setState(() => _folded.remove(r.id)),
+        onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
+        onMenu: () => _menu(context, cubit, r),
+        onProfile: () => _profile(context, cubit, r),
+        // answering a reply files it under this thread; the server records who it answers
+        onReply: () => widget.replyTo.value = r,
+      ),
+      strips: [
+        for (final k in {...n.pass, col})
+          (
+            k,
+            () => k == 0 ? setState(() => _open = false) : foldAncestor(k),
+            true,
+          ),
+        if (n.kids > 0)
+          (n.depth, () => setState(() => _folded.add(r.id)), false),
+      ],
+    );
+    return [
+      tile,
+      if (n.cut > 0)
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: ThreadLinePainter.colX(n.depth - 1) + 25,
+            bottom: 6,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: GestureDetector(
+              key: ValueKey('continue-${r.id}'),
+              onTap: () => widget.onContinue?.call(top, r),
+              child: Text(
+                'Continue thread →',
+                style: AppText.caption.copyWith(
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// A row with invisible strips over its line columns: tap a line to fold that branch.
+  /// A strip sits left of every body, so it never covers a button. `(column, onTap, fromTop)`.
+  Widget _row(
+    BuildContext context,
+    Widget tile, {
+    required List<(int, VoidCallback, bool)> strips,
+  }) {
+    if (strips.isEmpty) return tile;
+    return Stack(
+      children: [
+        tile,
+        for (final (col, tap, fromTop) in strips)
+          PositionedDirectional(
+            start: ThreadLinePainter.colX(col) - 10,
+            top: fromTop ? 0 : 12 + 26 + 6,
+            bottom: 0,
+            width: 20,
+            child: Semantics(
+              button: true,
+              label: 'Fold replies',
+              child: GestureDetector(
+                key: ValueKey('thread-line-$col'),
+                behavior: HitTestBehavior.translucent,
+                onTap: tap,
               ),
             ),
           ),
@@ -751,6 +901,87 @@ class _ItemState extends State<_Item> {
 
 /// What was picked in the GIF search.
 typedef _GifPick = ({String slug, String url, String thumb, String query});
+
+/// "Continue thread": one deep branch on its own screen, starting again from the first level.
+class _BranchPage extends StatelessWidget {
+  const _BranchPage({
+    required this.top,
+    required this.branch,
+    required this.account,
+    required this.profileId,
+    required this.signedIn,
+    required this.isKids,
+    required this.replyTo,
+  });
+  final Comment top;
+  final Comment branch;
+  final CommentsAccountCubit account;
+  final String profileId;
+  final bool signedIn;
+  final bool isKids;
+  final ValueNotifier<Comment?> replyTo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppBar(
+        backgroundColor: AppColors.bg,
+        title: Text("${branch.author.name}'s thread"),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: BlocBuilder<CommentsThreadCubit, CommentsThreadState>(
+              builder: (context, s) {
+                // the branch comment itself, kept fresh (votes, edits) from the loaded replies
+                final fresh = [
+                  ...?s.replies[top.id],
+                ].where((r) => r.id == branch.id).firstOrNull;
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  children: [
+                    _Item(
+                      comment: fresh ?? branch,
+                      threadTop: top,
+                      state: s,
+                      signedIn: signedIn,
+                      replyTo: replyTo,
+                      // a branch is always shown from its own first level, so nothing opens another one
+                      onContinue: (t, b) => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => BlocProvider.value(
+                            value: context.read<CommentsThreadCubit>(),
+                            child: _BranchPage(
+                              top: t,
+                              branch: b,
+                              account: account,
+                              profileId: profileId,
+                              signedIn: signedIn,
+                              isKids: isKids,
+                              replyTo: ValueNotifier<Comment?>(b),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          _Composer(
+            account: account,
+            profileId: profileId,
+            isKids: isKids,
+            signedIn: signedIn,
+            replyTo: replyTo,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// The pinned box at the bottom: your photo, the field, ☰ for formatting and
 /// GIFs, and a send button. Shows whatever the person still has to do first.

@@ -51,7 +51,22 @@ internal class PhoneCommentsSheet(
 ) {
     // ---- rows ----
 
-    private class CommentRow(val id: Long, val depth: Int, val data: Map<*, *>) {
+    private class CommentRow(val id: Long, var depth: Int, val data: Map<*, *>) {
+        /** The thread this belongs to: a top comment's own id, or on a branch screen the real top comment's id. */
+        var threadKey: Long = id
+        /** Set while this reply is shown as the top of a "Continue thread" screen. */
+        var branchOf: Long? = null
+        val item: Row.Item by lazy { Row.Item(this) }
+        /** The reply this one answers (null: the top comment, or an old reply from before nesting). */
+        val replyToId: Long? = ((data["reply_to"] as? Map<*, *>)?.get("id") as? Number)?.toLong()
+        // where it sits in the nested thread (worked out by layoutGroup)
+        var level = 0
+        var pass: List<Int> = emptyList()
+        var last = false
+        var kids = 0
+        var cut = 0
+        var foldedCount = 0
+        var ancestors: List<Long> = emptyList()
         var vote = (data["vote"] as? Number)?.toInt() ?: 0
         var score = (data["score"] as? Number)?.toInt() ?: 0
         var replies = (data["replies"] as? Number)?.toInt() ?: 0
@@ -66,6 +81,7 @@ internal class PhoneCommentsSheet(
         class MoreReplies(val parent: CommentRow) : Row()
         class Message(val title: String, val body: String?, val retry: Boolean) : Row()
         object Loading : Row()
+        object Back : Row()
     }
 
     private val rows = ArrayList<Row>()
@@ -98,6 +114,13 @@ internal class PhoneCommentsSheet(
     private var kids = false
     private var paused = false
     private var paging = false
+    /** Every reply loaded so far, by the top comment of their thread (the list shows the nested, unfolded part). */
+    private val loaded = HashMap<Long, MutableList<CommentRow>>()
+    private val folded = HashSet<Long>()
+    private var branch: CommentRow? = null
+    private val branchRows = ArrayList<CommentRow>()
+    private var savedRows: List<Row> = emptyList()
+    private var savedTop = 0
     private var generation = 0          // bumps on every reload, so a late answer is dropped
     private var replyTo: CommentRow? = null
     private var startReplyUi: ((CommentRow) -> Unit)? = null
@@ -252,7 +275,7 @@ internal class PhoneCommentsSheet(
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                     val lm = rv.layoutManager as LinearLayoutManager
-                    if (dy > 0 && next != null && !paging && lm.findLastVisibleItemPosition() >= rows.size - 4) loadMore()
+                    if (dy > 0 && next != null && !paging && branch == null && lm.findLastVisibleItemPosition() >= rows.size - 4) loadMore()
                 }
             })
         }
@@ -474,6 +497,9 @@ internal class PhoneCommentsSheet(
     private fun reload() {
         val gen = ++generation
         next = null; paging = false
+        for (r in branchRows) { r.depth = 1; r.threadKey = r.id; r.branchOf = null }
+        branchRows.clear(); branch = null; savedRows = emptyList()
+        loaded.clear(); folded.clear()
         setRows(skeletons())
         call("list", mapOf("sort" to sort)) { r ->
             if (gen != generation) return@call
@@ -584,14 +610,46 @@ internal class PhoneCommentsSheet(
         return end
     }
 
+    private val maxLevel = 3
+
+    /** The visible replies of a thread in drawing order: nested under the reply each one answers. */
+    private fun layoutGroup(parent: CommentRow): List<Row.Item> {
+        val all = loaded[parent.threadKey].orEmpty()
+        val ids = all.map { it.id }.toHashSet()
+        val children = HashMap<Long, MutableList<CommentRow>>()
+        for (r in all) {
+            val to = r.replyToId
+            val at = if (to != null && to != r.id && ids.contains(to)) to else 0L
+            children.getOrPut(at) { ArrayList() }.add(r)
+        }
+        fun count(id: Long): Int = children[id].orEmpty().sumOf { 1 + count(it.id) }
+        val out = ArrayList<Row.Item>()
+        fun walk(at: Long, level: Int, ancestors: List<Long>, pass: List<Int>) {
+            val list = children[at].orEmpty()
+            for ((i, r) in list.withIndex()) {
+                val last = i == list.size - 1
+                val below = children[r.id].orEmpty()
+                val isFolded = folded.contains(r.id) && below.isNotEmpty()
+                val cut = if (level == maxLevel && below.isNotEmpty()) count(r.id) else 0
+                val shows = if (!isFolded && cut == 0) below.size else 0
+                r.level = level; r.ancestors = ancestors; r.pass = pass; r.last = last
+                r.kids = shows; r.cut = cut; r.foldedCount = if (isFolded) count(r.id) else 0
+                out.add(r.item)
+                if (shows > 0) walk(r.id, level + 1, ancestors + r.id, if (last) pass else pass + (level - 1))
+            }
+        }
+        walk(parent.branchOf ?: 0L, 1, emptyList(), emptyList())
+        return out
+    }
+
     private fun updateReplies(parent: CommentRow, at: Int, added: List<Row.Item>) {
+        val store = loaded.getOrPut(parent.threadKey) { ArrayList() }
+        for (a in added) if (store.none { it.id == a.row.id }) store.add(a.row)
+        store.sortWith(compareBy<CommentRow> { (it.data["created"] as? Number)?.toLong() ?: 0L }.thenBy { it.id })
         val start = at + 1
         val end = repliesEnd(parent, at)
         val current = rows.subList(start, end).filterIsInstance<Row.Item>()
-        val updated = (current + added).distinctBy { it.row.id }.sortedWith(
-            compareBy<Row.Item> { (it.row.data["created"] as? Number)?.toLong() ?: 0L }
-                .thenBy { it.row.id },
-        )
+        val updated = layoutGroup(parent)
         val prefix = current.zip(updated).takeWhile { (old, new) -> old === new }.size
         val changedFrom = start + prefix
         if (end > changedFrom) {
@@ -602,12 +660,16 @@ internal class PhoneCommentsSheet(
         if (parent.nextReplyPage != null) rows.add(start + updated.size, Row.MoreReplies(parent))
         val addedCount = updated.size - prefix + (if (parent.nextReplyPage != null) 1 else 0)
         if (addedCount > 0) listAdapter.notifyItemRangeInserted(changedFrom, addedCount)
+        // the line pieces depend on what sits below each row, so redraw the whole group
+        val groupEnd = repliesEnd(parent, positionOf(parent))
+        listAdapter.notifyItemRangeChanged(at, groupEnd - at)
     }
 
     private fun collapse(row: CommentRow, at: Int) {
         val end = repliesEnd(row, at)
         row.open = false
         row.nextReplyPage = null
+        loaded.remove(row.threadKey)
         if (end > at + 1) {
             rows.subList(at + 1, end).clear()
             listAdapter.notifyItemRangeRemoved(at + 1, end - at - 1)
@@ -760,18 +822,62 @@ internal class PhoneCommentsSheet(
     }
 
     private fun removeRow(row: CommentRow) {
+        if (row === branch || branchRows.contains(row)) exitBranch()
         val at = positionOf(row)
         if (at < 0) return
-        val top = if (row.depth == 1) topOf(row) else null
+        if (row.depth == 1) {
+            val top = topOf(row)
+            if (top != null) {
+                // its own replies move up a level when it goes; the thread is laid out again
+                loaded[top.threadKey]?.removeAll { it.id == row.id }
+                top.replies = maxOf(0, top.replies - 1)
+                val t = positionOf(top)
+                if (t >= 0) { updateReplies(top, t, emptyList()); listAdapter.notifyItemChanged(t) }
+                return
+            }
+        }
         val end = if (row.depth == 0) repliesEnd(row, at) else at + 1
+        if (row.depth == 0) loaded.remove(row.threadKey)
         rows.subList(at, end).clear()
         listAdapter.notifyItemRangeRemoved(at, end - at)
-        if (top != null) {
-            top.replies = maxOf(0, top.replies - 1)
-            val t = positionOf(top)
-            if (t >= 0) listAdapter.notifyItemChanged(t)
-        }
         if (rows.isEmpty()) setRows(listOf(empty()))
+    }
+
+    /** Fold or unfold the replies under one reply (tap the line under its photo). */
+    private fun setFolded(reply: Long, on: Boolean, from: CommentRow) {
+        if (on) folded.add(reply) else folded.remove(reply)
+        val top = topOf(from) ?: return
+        val at = positionOf(top)
+        if (at >= 0) updateReplies(top, at, emptyList())
+    }
+
+    /** "Continue thread": a deep branch on its own page, starting again from the first level. */
+    private fun enterBranch(row: CommentRow) {
+        val top = topOf(row) ?: return
+        if (branch == null) {
+            savedRows = ArrayList(rows)
+            savedTop = (recycler.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: 0
+        }
+        row.depth = 0; row.threadKey = top.threadKey; row.branchOf = row.id; row.open = true
+        branch = row; branchRows.add(row)
+        setRows(listOf(Row.Back, row.item))
+        updateReplies(row, 1, emptyList())
+        recycler.scrollToPosition(0)
+    }
+
+    private fun exitBranch() {
+        if (branch == null) return
+        for (r in branchRows) { r.depth = 1; r.threadKey = r.id; r.branchOf = null; r.open = false }
+        branchRows.clear(); branch = null
+        setRows(savedRows); savedRows = emptyList()
+        // the branch screen laid the same rows out differently: lay every open thread out again
+        for (e in ArrayList(rows)) {
+            if (e is Row.Item && e.row.depth == 0 && e.row.open) {
+                val at = positionOf(e.row)
+                if (at >= 0) updateReplies(e.row, at, emptyList())
+            }
+        }
+        (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(savedTop, 0)
     }
 
     // ---- the pinned bar at the bottom ----
@@ -1063,6 +1169,7 @@ internal class PhoneCommentsSheet(
                 hideKeyboard()
                 val c = r["comment"] as? Map<*, *> ?: return@call
                 if (target == null) {
+                    exitBranch()
                     if (rows.size == 1 && rows[0] is Row.Message) setRows(emptyList())
                     rows.add(0, Row.Item(CommentRow(id(c), 0, c)))
                     listAdapter.notifyItemInserted(0)
@@ -1489,12 +1596,14 @@ internal class PhoneCommentsSheet(
             is Row.Message -> 1
             Row.Loading -> 2
             is Row.MoreReplies -> 3
+            Row.Back -> 4
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
             0 -> ItemHolder()
             1 -> MessageHolder()
             3 -> MoreRepliesHolder()
+            4 -> BackHolder()
             else -> object : RecyclerView.ViewHolder(Shimmer(activity).apply {
                 layoutParams = RecyclerView.LayoutParams(-1, dp(104))
             }) {}
@@ -1505,6 +1614,7 @@ internal class PhoneCommentsSheet(
                 is ItemHolder -> holder.bind((rows[position] as Row.Item).row)
                 is MessageHolder -> holder.bind(rows[position] as Row.Message)
                 is MoreRepliesHolder -> holder.bind((rows[position] as Row.MoreReplies).parent)
+                is BackHolder -> holder.bind()
             }
         }
     }
@@ -1555,8 +1665,83 @@ internal class PhoneCommentsSheet(
         }
     }
 
-    private inner class ItemHolder : RecyclerView.ViewHolder(LinearLayout(activity)) {
-        private val root = itemView as LinearLayout
+    /** "← Back to full thread", the first row of a "Continue thread" page. */
+    private inner class BackHolder : RecyclerView.ViewHolder(TextView(activity)) {
+        fun bind() { (itemView as TextView).text = "← Back to full thread  ·  ${branch?.data?.get("name") ?: ""}'s thread" }
+        init {
+            (itemView as TextView).apply {
+                layoutParams = RecyclerView.LayoutParams(-1, -2)
+                setTextColor(accent)
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(16), dp(12), dp(16), dp(4))
+                setOnClickListener { exitBranch() }
+            }
+        }
+    }
+
+    private class Strip(val col: Int, val belowPhoto: Boolean, val act: () -> Unit)
+
+    /**
+     * A comment row that draws its pieces of the quiet thread lines: a straight line under a
+     * comment's photo and a rounded elbow from it into each reply's photo. Tapping a line folds that branch.
+     * Columns: 0 is the line under the top comment's photo, 1 under a first-level reply's photo, and so on.
+     */
+    private inner class ThreadRow(ctx: Context) : LinearLayout(ctx) {
+        var pass: List<Int> = emptyList()
+        var elbow = -1
+        var elbowContinues = false
+        var own = -1
+        var topLevel = false
+        var strips: List<Strip> = emptyList()
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x4DFFFFFF
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.BUTT      // seamless joints between rows
+        }
+        private val elbowPath = android.graphics.Path()
+        private var downOn: Strip? = null
+        init { setWillNotDraw(false) }
+
+        private fun colX(col: Int) = dp(33 + 38 * col).toFloat()
+        private fun ownTop() = dp(if (topLevel) 12 + 34 + 4 else 12 + 26 + 4).toFloat()
+
+        private fun stripAt(x: Float, y: Float) = strips.firstOrNull {
+            kotlin.math.abs(x - colX(it.col)) <= dp(10) && (!it.belowPhoto || y >= ownTop())
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            paint.strokeWidth = dp(2).toFloat()
+            val h = height.toFloat()
+            for (c in pass) canvas.drawLine(colX(c), 0f, colX(c), h, paint)
+            if (own >= 0) canvas.drawLine(colX(own), ownTop(), colX(own), h, paint)
+            if (elbow < 0) return
+            val x = colX(elbow)
+            val cy = dp(12 + 13).toFloat()          // middle of the reply's photo
+            val r = dp(11).toFloat()
+            elbowPath.reset()
+            elbowPath.moveTo(x, 0f)
+            elbowPath.lineTo(x, cy - r)
+            elbowPath.arcTo(android.graphics.RectF(x, cy - 2 * r, x + 2 * r, cy), 180f, -90f, false)
+            elbowPath.lineTo(x + dp(20), cy)
+            canvas.drawPath(elbowPath, paint)
+            if (elbowContinues) canvas.drawLine(x, cy - r, x, h, paint)
+        }
+
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (strips.isEmpty()) return super.onTouchEvent(e)
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downOn = stripAt(e.x, e.y); return downOn != null }
+                android.view.MotionEvent.ACTION_UP -> downOn?.let { it.act(); downOn = null; return true }
+                android.view.MotionEvent.ACTION_CANCEL -> downOn = null
+            }
+            return downOn != null || super.onTouchEvent(e)
+        }
+    }
+
+    private inner class ItemHolder : RecyclerView.ViewHolder(ThreadRow(activity)) {
+        private val root = itemView as ThreadRow
         private val avatar = text("", 14f, 0xFF14120B.toInt(), bold = true).apply { gravity = Gravity.CENTER }
         private val photo = android.widget.ImageView(activity).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
         private val avatarBox = FrameLayout(activity).apply {
@@ -1573,7 +1758,7 @@ internal class PhoneCommentsSheet(
             setPadding(dp(6), dp(1), dp(6), dp(1))
         }
         private val meta = text("", 12f, secondary)
-        private val replyLine = text("", 12f, secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val cont = text("Continue thread →", 12.5f, accent, bold = true).apply { setPadding(0, dp(6), dp(12), dp(6)) }
         private val body = text("", 14.5f)
         private val cover = text("Spoiler · tap to show", 13f, secondary).apply {
             background = shape(tint, 10)
@@ -1610,7 +1795,6 @@ internal class PhoneCommentsSheet(
             top.addView(badge, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
             top.addView(meta, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
             col.addView(top)
-            col.addView(replyLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             col.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             col.addView(cover, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             col.addView(gifBox, LinearLayout.LayoutParams(dp(220), dp(150)).apply { topMargin = dp(6) })
@@ -1623,12 +1807,14 @@ internal class PhoneCommentsSheet(
             acts.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
             acts.addView(more)
             col.addView(acts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            col.addView(cont, LinearLayout.LayoutParams(-2, -2))
             root.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
 
             up.setOnClickListener { current?.let { cast(it, 1) } }
             down.setOnClickListener { current?.let { cast(it, -1) } }
             reply.setOnClickListener { current?.let { startReply(it) } }
-            replies.setOnClickListener { current?.let { toggleReplies(it) } }
+            replies.setOnClickListener { current?.let { if (it.depth == 1) setFolded(it.id, false, it) else toggleReplies(it) } }
+            cont.setOnClickListener { current?.let { enterBranch(it) } }
             more.setOnClickListener { current?.let { menu(it) } }
             avatarBox.setOnClickListener { current?.let { profile(it) } }
             name.setOnClickListener { current?.let { profile(it) } }
@@ -1645,7 +1831,32 @@ internal class PhoneCommentsSheet(
             val d = row.data
             val who = d["name"] as? String ?: ""
             val reply1 = row.depth == 1
-            root.setPadding(dp(if (reply1) 54 else 16), dp(12), dp(16), dp(4))
+            val lvl = row.level.coerceAtLeast(1)
+            root.setPadding(dp(if (reply1) 58 + 38 * (lvl - 1) else 16), dp(12), dp(16), dp(4))
+            val here = positionOf(row)
+            val after = if (here >= 0) rows.getOrNull(here + 1) else null
+            val repliesBelow = after is Row.Item && after.row.depth == 1 || after is Row.MoreReplies
+            root.topLevel = !reply1
+            if (reply1) {
+                root.pass = row.pass
+                root.elbow = lvl - 1
+                root.elbowContinues = !row.last
+                root.own = if (row.kids > 0) lvl else -1
+                root.strips = buildList {
+                    for (k in row.pass + (lvl - 1)) {
+                        add(Strip(k, false) {
+                            if (k == 0) { if (branch == null) topOf(row)?.let { t -> val at = positionOf(t); if (at >= 0) collapse(t, at) } }
+                            else setFolded(row.ancestors[k - 1], true, row)
+                        })
+                    }
+                    if (row.kids > 0) add(Strip(lvl, true) { setFolded(row.id, true, row) })
+                }
+            } else {
+                root.pass = emptyList(); root.elbow = -1; root.elbowContinues = false
+                root.own = if (row.open && repliesBelow) 0 else -1
+                root.strips = if (root.own == 0 && branch == null) listOf(Strip(0, true) { val at = positionOf(row); if (at >= 0) collapse(row, at) }) else emptyList()
+            }
+            root.invalidate()
             (avatarBox.layoutParams as LinearLayout.LayoutParams).apply { width = dp(if (reply1) 26 else 34); height = width }
             avatar.text = who.take(1).uppercase()
             avatar.background = avatarBg(who)
@@ -1657,12 +1868,6 @@ internal class PhoneCommentsSheet(
             badge.text = if (b == "admin") "ADMIN" else "MOD"
             meta.text = "· ${ago((d["created"] as? Number)?.toLong() ?: 0L)}" +
                 (if (d["edited"] == true) " · edited" else "") + (if (d["pinned"] == true) " · 📌" else "")
-            val answers = d["reply_to"] as? Map<*, *>
-            replyLine.visibility = if (answers == null) View.GONE else View.VISIBLE
-            if (answers != null) {
-                val who2 = answers["name"] as? String
-                replyLine.text = if (who2 != null) "↪ Replying to @$who2" else "↪ Replying to a deleted comment"
-            }
             val covered = d["spoiler"] == true && !row.revealed
             cover.visibility = if (covered) View.VISIBLE else View.GONE
             val raw = d["body"] as? String ?: ""
@@ -1678,8 +1883,11 @@ internal class PhoneCommentsSheet(
             up.tintTo(if (row.vote == 1) accent else secondary)
             down.tintTo(if (row.vote == -1) accent else secondary)
             reply.visibility = View.VISIBLE
-            replies.visibility = if (!reply1 && row.replies > 0) View.VISIBLE else View.GONE
+            cont.visibility = if (reply1 && row.cut > 0) View.VISIBLE else View.GONE
+            // a branch screen is already open: no "hide replies" on its top comment
+            replies.visibility = if ((reply1 && row.foldedCount > 0) || (!reply1 && row.replies > 0 && row.branchOf == null)) View.VISIBLE else View.GONE
             replies.text = when {
+                reply1 -> if (row.foldedCount == 1) "Show 1 reply" else "Show ${row.foldedCount} replies"
                 row.loadingReplies -> "Loading…"
                 row.open -> "Hide replies"
                 row.replies == 1 -> "1 reply"
