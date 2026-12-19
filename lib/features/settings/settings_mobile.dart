@@ -346,13 +346,25 @@ extension _MobileSettings on _SettingsScreenState {
       else
         SettingsCard(
           children: [
-            for (final page in group.pages)
+            for (final page in group.pages) ...[
               if (_mobilePageAvailable(page, entries))
                 _mobilePageRow(page, entries),
+              if (page == SettingsPageId.services) _statsRow(),
+            ],
           ],
         ),
     ],
   ];
+
+  Widget _statsRow() => Builder(
+    builder: (rowContext) => SettingsTile(
+      icon: Icons.bolt_rounded,
+      title: 'Stats',
+      subtitle: 'What you watched and read',
+      onTap: () =>
+          _push(const StatsScreen(), originRect: _originFor(rowContext)),
+    ),
+  );
 
   /// General, with Moderation on top for a mod or admin on the main profile.
   Widget _generalCard(SettingsGroup group, List<_SettingsEntry> entries) {

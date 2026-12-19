@@ -29,7 +29,6 @@ import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../l10n/l10n.dart';
 import '../home/cubit/home_cubit.dart';
-import '../stats/stats_screen.dart';
 import 'viewer_profile_editor_screen.dart';
 
 const Object kViewerProfileHeroTag = 'viewer-profile-selector';
@@ -799,22 +798,6 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
           padding: const EdgeInsets.only(top: 12, bottom: 36),
           children: [
             _settingsProfileHeader(active, onSwitch),
-            const SizedBox(height: 12),
-            SettingsCard(
-              radius: useMobileSettings ? 22 : 26,
-              children: [
-                SettingsTile(
-                  icon: Icons.bolt_rounded,
-                  title: 'Stats',
-                  subtitle: 'What you watched and read',
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const StatsScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 12),
             for (final profile in _profiles.recoverableProfiles)
               SettingsTile(
