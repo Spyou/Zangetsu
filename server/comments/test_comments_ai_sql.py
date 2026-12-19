@@ -69,6 +69,20 @@ class AiReviewTest(Base):
         self.assertEqual(self.admin("select status || ',' || needs_review from comments_private.comments where id = %d" % cid), 'visible,false')
         self.assertNotIn(cid, self.pending_ids())          # a restore is not undone by checking it again
 
+    def test_an_ai_hide_is_logged_and_the_queue_shows_what_it_found(self):
+        cid = self.make('you absolute idiot')
+        self.admin("select comments_private.ai_record(%d, true, 'harassment', 0.98, null, true)" % cid)
+        self.assertEqual(self.admin("select actor_key || ',' || action || ',' || note from comments_private.mod_log where target = '%d'" % cid),
+                         'ai,hide,harassment 98%')
+        mod = self.user(name='mod', role='mod')
+        item = next(i for i in self.call(mod, "select sync_api.comments_mod_queue('hidden')")['items'] if i['id'] == cid)
+        self.assertEqual(item['ai']['category'], 'harassment')
+        admin = self.user(name='boss', role='admin')
+        entry = next(i for i in self.call(admin, 'select sync_api.comments_mod_log()')['items'] if i['action'] == 'hide')
+        self.assertEqual(entry['actor'], 'AI')
+        self.admin("select comments_private.ai_record(%d, true, 'harassment', 0.98, null, true)" % cid)   # already hidden: no second row
+        self.assertEqual(self.admin("select count(*) from comments_private.mod_log where target = '%d'" % cid), '1')
+
     def test_staff_are_never_hidden_only_flagged(self):
         admin = self.user(name='boss', role='admin')
         cid = self.post(admin, self.subject(), body='you absolute idiot')['id']

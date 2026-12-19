@@ -157,6 +157,7 @@ class CommentTile extends StatefulWidget {
     this.guides = ThreadGuides.none,
     this.foldedCount = 0,
     this.onUnfold,
+    this.readOnly = false,
   });
 
   final Comment comment;
@@ -184,6 +185,9 @@ class CommentTile extends StatefulWidget {
   /// Replies folded away under this one (shows a "Show N replies" link that calls [onUnfold]).
   final int foldedCount;
   final VoidCallback? onUnfold;
+
+  /// Just the comment: no votes, reply or menu (the moderation lists put their own buttons below).
+  final bool readOnly;
 
   @override
   State<CommentTile> createState() => _CommentTileState();
@@ -276,88 +280,90 @@ class _CommentTileState extends State<CommentTile> {
                   ),
                   const SizedBox(height: 3),
                   _body(c),
-                  const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.surface2,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _VoteButton(
-                                    icon: Icons.arrow_upward_rounded,
-                                    on: c.myVote == 1,
-                                    label: 'Upvote',
-                                    onTap: () => widget.onVote(1),
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      '${c.score}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppText.caption.copyWith(
-                                        color: AppColors.textPrimary,
-                                        fontWeight: FontWeight.w700,
+                  if (!widget.readOnly) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface2,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _VoteButton(
+                                      icon: Icons.arrow_upward_rounded,
+                                      on: c.myVote == 1,
+                                      label: 'Upvote',
+                                      onTap: () => widget.onVote(1),
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        '${c.score}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.caption.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  _VoteButton(
-                                    icon: Icons.arrow_downward_rounded,
-                                    on: c.myVote == -1,
-                                    label: 'Downvote',
-                                    onTap: () => widget.onVote(-1),
-                                  ),
-                                ],
+                                    _VoteButton(
+                                      icon: Icons.arrow_downward_rounded,
+                                      on: c.myVote == -1,
+                                      label: 'Downvote',
+                                      onTap: () => widget.onVote(-1),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            if (widget.onReply != null)
-                              _TextAction('Reply', widget.onReply!),
-                            if (widget.foldedCount > 0 &&
-                                widget.onUnfold != null)
-                              _TextAction(
-                                widget.foldedCount == 1
-                                    ? 'Show 1 reply'
-                                    : 'Show ${widget.foldedCount} replies',
-                                widget.onUnfold!,
-                                accent: true,
-                              ),
-                            if (!small &&
-                                replies > 0 &&
-                                widget.onToggleReplies != null)
-                              _TextAction(
-                                widget.loadingReplies
-                                    ? 'Loading…'
-                                    : widget.repliesOpen
-                                    ? 'Hide replies'
-                                    : replies == 1
-                                    ? '1 reply'
-                                    : '$replies replies',
-                                widget.onToggleReplies!,
-                                accent: true,
-                              ),
-                          ],
+                              if (widget.onReply != null)
+                                _TextAction('Reply', widget.onReply!),
+                              if (widget.foldedCount > 0 &&
+                                  widget.onUnfold != null)
+                                _TextAction(
+                                  widget.foldedCount == 1
+                                      ? 'Show 1 reply'
+                                      : 'Show ${widget.foldedCount} replies',
+                                  widget.onUnfold!,
+                                  accent: true,
+                                ),
+                              if (!small &&
+                                  replies > 0 &&
+                                  widget.onToggleReplies != null)
+                                _TextAction(
+                                  widget.loadingReplies
+                                      ? 'Loading…'
+                                      : widget.repliesOpen
+                                      ? 'Hide replies'
+                                      : replies == 1
+                                      ? '1 reply'
+                                      : '$replies replies',
+                                  widget.onToggleReplies!,
+                                  accent: true,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'More',
-                        onPressed: widget.onMenu,
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 20,
-                          color: AppColors.textSecondary,
+                        IconButton(
+                          tooltip: 'More',
+                          onPressed: widget.onMenu,
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.more_horiz_rounded,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

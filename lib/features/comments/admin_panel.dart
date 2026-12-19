@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
+import 'comment_tile.dart' show CommentAvatar;
 import 'comments_api.dart';
 import 'comments_models.dart';
 
@@ -15,17 +16,23 @@ class StaffMember {
     required this.username,
     required this.role,
     this.banned = false,
+    this.avatar,
+    this.photoUrl,
   });
   factory StaffMember.fromJson(Map<String, dynamic> j) => StaffMember(
     ref: j['account_ref'] as String? ?? '',
     username: j['username'] as String? ?? '',
     role: j['role'] as String? ?? 'user',
     banned: j['banned'] == true,
+    avatar: (j['avatar'] as num?)?.toInt(),
+    photoUrl: j['photo_url'] as String?,
   );
   final String ref;
   final String username;
   final String role;
   final bool banned;
+  final int? avatar;
+  final String? photoUrl;
 
   bool get isAdmin => role == 'admin';
   bool get isMod => role == 'mod';
@@ -175,6 +182,8 @@ class AdminCubit extends Cubit<AdminState> {
       ref: m.ref,
       username: m.username,
       role: mod ? 'mod' : 'user',
+      avatar: m.avatar,
+      photoUrl: m.photoUrl,
     );
     emit(
       state.copyWith(
@@ -211,6 +220,8 @@ class AdminCubit extends Cubit<AdminState> {
                 username: result.username,
                 role: result.role,
                 banned: on,
+                avatar: result.avatar,
+                photoUrl: result.photoUrl,
               )
             else
               result,
@@ -277,12 +288,20 @@ class _AdminPanelState extends State<AdminPanel> {
     return BlocBuilder<AdminCubit, AdminState>(
       builder: (context, s) {
         if (s.loading) return const Center(child: CircularProgressIndicator());
-        final shown = s.results ?? s.staff;
+        final searching = s.results != null || s.searching;
+        final admins = [
+          for (final m in s.staff)
+            if (m.isAdmin) m,
+        ];
+        final mods = [
+          for (final m in s.staff)
+            if (m.isMod) m,
+        ];
         return RefreshIndicator(
           onRefresh: cubit.load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            padding: const EdgeInsets.only(bottom: 32),
             children: [
               if (s.error != null)
                 Padding(
@@ -292,68 +311,65 @@ class _AdminPanelState extends State<AdminPanel> {
                     style: AppText.caption.copyWith(color: AppColors.accent),
                   ),
                 ),
-              _header(
-                s.results == null && !s.searching
-                    ? 'Staff directory'
-                    : 'Search results',
-              ),
               if (s.searching)
                 const Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (shown.isEmpty && s.error == null)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    s.results == null
-                        ? 'No staff members yet.'
-                        : 'Nobody matches that name.',
-                    textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(
-                      color: AppColors.textSecondary,
+              else if (searching) ...[
+                _header('Search results'),
+                if ((s.results ?? const []).isEmpty && s.error == null)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Nobody matches that name.',
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
-                )
-              else if (shown.isNotEmpty)
-                Card(
-                  color: AppColors.surface,
-                  margin: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final member in shown) ...[
-                        if (member != shown.first)
-                          const Divider(height: 1, color: AppColors.hairline),
-                        _memberRow(cubit, member),
-                      ],
-                    ],
+                for (final m in s.results ?? const <StaffMember>[])
+                  _memberTile(cubit, m, showRole: true),
+              ] else ...[
+                if (admins.isNotEmpty) _header('Admins'),
+                for (final m in admins) _memberTile(cubit, m),
+                if (mods.isNotEmpty) _header('Moderators'),
+                for (final m in mods) _memberTile(cubit, m),
+                if (admins.isEmpty && mods.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No staff members yet.',
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                   ),
-                ),
+              ],
               if (cubit.isAdmin) ...[
                 _header('Comment controls (admin only)'),
-                Card(
-                  color: AppColors.surface,
-                  child: SwitchListTile(
-                    value: s.allPaused,
-                    title: const Text('Pause all comments'),
-                    subtitle: const Text(
-                      'Nobody can post anywhere until you turn this off.',
-                    ),
-                    onChanged: (on) async {
-                      if (on &&
-                          !await _confirm(
-                            'Pause all comments?',
-                            'Posting stops everywhere. Reading still works.',
-                            'Pause',
-                          )) {
-                        return;
-                      }
-                      await _run(
-                        () => cubit.setPaused('*', on),
-                        on ? 'Comments paused' : 'Comments are back on',
-                      );
-                    },
+                SwitchListTile(
+                  value: s.allPaused,
+                  title: const Text('Pause all comments'),
+                  subtitle: const Text(
+                    'Nobody can post until you turn it off.',
                   ),
+                  onChanged: (on) async {
+                    if (on &&
+                        !await _confirm(
+                          'Pause all comments?',
+                          'Posting stops everywhere. Reading still works.',
+                          'Pause',
+                        )) {
+                      return;
+                    }
+                    await _run(
+                      () => cubit.setPaused('*', on),
+                      on ? 'Comments paused' : 'Comments are back on',
+                    );
+                  },
                 ),
                 for (final p in s.paused.where((p) => p != '*'))
                   ListTile(
@@ -374,75 +390,67 @@ class _AdminPanelState extends State<AdminPanel> {
     );
   }
 
-  Widget _memberRow(AdminCubit cubit, StaffMember member) {
+  /// One person: avatar, name, and a menu with what you may do to them (admins have none).
+  Widget _memberTile(
+    AdminCubit cubit,
+    StaffMember member, {
+    bool showRole = false,
+  }) {
     final regular = !member.isAdmin && !member.isMod;
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: AppColors.accentSoft,
-                foregroundColor: AppColors.accent,
-                child: Icon(
-                  member.isAdmin
-                      ? Icons.admin_panel_settings_outlined
-                      : Icons.person_outline,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(member.username, style: AppText.headline),
-                    Text(
-                      member.isAdmin
-                          ? 'Admin'
-                          : member.isMod
-                          ? 'Moderator'
-                          : member.banned
-                          ? 'Banned member'
-                          : 'Member',
-                      style: AppText.caption.copyWith(
-                        color: member.isAdmin
-                            ? AppColors.accent
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (regular || (cubit.isAdmin && member.isMod))
-            Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  if (regular)
-                    OutlinedButton(
-                      onPressed: () => _banMember(cubit, member),
-                      child: Text(member.banned ? 'Unban' : 'Ban'),
-                    ),
-                  if (cubit.isAdmin && member.isMod)
-                    OutlinedButton(
-                      onPressed: () => _changeRole(cubit, member),
-                      child: const Text('Remove mod'),
-                    ),
-                  if (cubit.isAdmin && regular && !member.banned)
-                    FilledButton(
-                      onPressed: () => _changeRole(cubit, member),
-                      child: const Text('Make mod'),
-                    ),
-                ],
-              ),
-            ),
-        ],
+    final canRemoveMod = cubit.isAdmin && member.isMod;
+    final canMakeMod = cubit.isAdmin && regular && !member.banned;
+    return ListTile(
+      key: ValueKey('member-${member.ref}'),
+      leading: CommentAvatar(
+        size: 40,
+        author: CommentAuthor(
+          name: member.username,
+          avatar: member.avatar,
+          photoUrl: member.photoUrl,
+        ),
       ),
+      title: Text(member.username),
+      subtitle: showRole
+          ? Text(
+              member.isAdmin
+                  ? 'Admin'
+                  : member.isMod
+                  ? 'Moderator'
+                  : member.banned
+                  ? 'Banned member'
+                  : 'Member',
+            )
+          : null,
+      trailing: !(regular || canRemoveMod)
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (v) {
+                switch (v) {
+                  case 'mod':
+                    _changeRole(cubit, member);
+                  case 'ban':
+                    _banMember(cubit, member);
+                }
+              },
+              itemBuilder: (_) => [
+                if (canRemoveMod)
+                  const PopupMenuItem(
+                    value: 'mod',
+                    child: Text('Remove moderator'),
+                  ),
+                if (canMakeMod)
+                  const PopupMenuItem(
+                    value: 'mod',
+                    child: Text('Make moderator'),
+                  ),
+                if (regular)
+                  PopupMenuItem(
+                    value: 'ban',
+                    child: Text(member.banned ? 'Unban' : 'Ban…'),
+                  ),
+              ],
+            ),
     );
   }
 
@@ -487,13 +495,12 @@ class _AdminPanelState extends State<AdminPanel> {
   }
 
   Widget _header(String t) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
     child: Text(
       t,
       style: AppText.body.copyWith(
-        color: AppColors.textPrimary,
-        fontWeight: FontWeight.w800,
-        fontSize: 16,
+        color: AppColors.accent,
+        fontWeight: FontWeight.w600,
       ),
     ),
   );

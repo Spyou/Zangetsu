@@ -42,6 +42,35 @@ class FakeMod implements ModerationApi {
     const BannedAccount(ref: 'b', permanent: false),
   ];
   @override
+  Future<ModCounts> counts() async =>
+      const ModCounts(reports: 2, review: 5, hidden: 1, banned: 2);
+
+  @override
+  Future<ModLogPage> log({int? after}) async {
+    return (
+      items: [
+        ModLogEntry(
+          id: 2,
+          at: DateTime.now(),
+          action: 'delete',
+          actor: 'svoer',
+          commentAuthor: 'SunGodNika',
+          body: 'nah Andrew',
+        ),
+        ModLogEntry(
+          id: 1,
+          at: DateTime.now(),
+          action: 'set_role',
+          actor: 'KBOT09',
+          account: 'Bakugo',
+          note: 'mod',
+        ),
+      ],
+      next: null,
+    );
+  }
+
+  @override
   Future<void> hide(int id) async => _c('hide$id');
   @override
   Future<void> restore(int id) async => _c('restore$id');
@@ -61,6 +90,80 @@ void main() {
   test('queue items carry report counts, reasons and hidden state', () {
     final i = item(5);
     expect((i.hidden, i.reportCount, i.reasons['spam']), (true, 3, 2));
+  });
+
+  test('why says it in one plain line', () {
+    ModItem with_(Map<String, dynamic> extra) => ModItem.fromJson({
+      'id': 1,
+      'subject_key': 'mal:1:ep:1',
+      'body': 'x',
+      'author': {'name': 'a'},
+      'created_at': '2026-12-16T10:00:00+00:00',
+      'account_ref': 'a',
+      ...extra,
+    });
+    expect(item(5).why, '3 reports: spam ×2, abuse');
+    expect(
+      with_({
+        'report_count': 1,
+        'reasons': {'spam': 1},
+      }).why,
+      '1 report: spam',
+    );
+    expect(
+      with_({
+        'needs_review': true,
+        'ai': {'category': 'harassment', 'score': 0.74},
+      }).why,
+      'AI: harassment, 74%',
+    );
+    expect(with_({'needs_review': true}).why, 'Flagged by the word list');
+    expect(with_({'status': 'hidden'}).why, 'Hidden');
+  });
+
+  test('a log row reads as a sentence', () {
+    ModLogEntry e(
+      String action, {
+      String? account,
+      String? author,
+      String? note,
+      String? target,
+    }) => ModLogEntry(
+      id: 1,
+      at: DateTime(2026),
+      action: action,
+      actor: 'svoer',
+      account: account,
+      commentAuthor: author,
+      note: note,
+      target: target,
+    );
+    expect(
+      e('delete', author: 'SunGodNika').sentence,
+      'svoer deleted a comment by SunGodNika',
+    );
+    expect(
+      e('dismiss', author: 'FAIZANN').sentence,
+      'svoer dismissed a report on a comment by FAIZANN',
+    );
+    expect(e('hide').sentence, 'svoer hid a comment');
+    expect(
+      e('set_role', account: 'Bakugo', note: 'mod').sentence,
+      'svoer made Bakugo a mod',
+    );
+    expect(
+      e('set_role', account: 'Bakugo', note: 'user').sentence,
+      'svoer removed Bakugo as a mod',
+    );
+    expect(
+      e('ban', account: 'xzy', note: '7 days').sentence,
+      'svoer banned xzy',
+    );
+    expect(e('pause', target: '*').sentence, 'svoer paused all comments');
+    expect(
+      e('resume', target: 'mb:5').sentence,
+      'svoer resumed comments on mb:5',
+    );
   });
 
   test('acting removes the item; a refusal keeps it and is rethrown', () async {

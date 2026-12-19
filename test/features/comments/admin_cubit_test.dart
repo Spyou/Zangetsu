@@ -53,12 +53,15 @@ class FakeAdmin implements AdminApi {
 }
 
 void main() {
+  late FakeMod mod;
+
   Future<FakeAdmin> openModeration(WidgetTester tester, String role) async {
     final api = FakeAdmin();
     final account = CommentsAccountCubit(FakeApi(me_: CommentsMe(role: role)));
     await account.refresh();
     sl.registerSingleton<AdminApi>(api);
-    sl.registerSingleton<ModerationApi>(FakeMod());
+    mod = FakeMod();
+    sl.registerSingleton<ModerationApi>(mod);
     sl.registerSingleton<CommentsAccountCubit>(account);
     addTearDown(() async {
       await sl.unregister<AdminApi>();
@@ -86,67 +89,110 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('staff search opens in the toolbar and clears when closed', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final api = await openModeration(tester, 'admin');
-    expect(find.byTooltip('Search members'), findsNothing);
-    await openStaff(tester);
-    expect(find.text('Staff directory'), findsOneWidget);
-    expect(find.text('na'), findsOneWidget);
-    expect(find.text('Remove mod'), findsOneWidget);
-    expect(find.text('Pause all comments'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
+  Finder menuOf(String ref) => find.descendant(
+    of: find.byKey(ValueKey('member-$ref')),
+    matching: find.byType(PopupMenuButton<String>),
+  );
 
-    await searchStaff(tester, 'ab');
-    expect(
-      tester.getTopLeft(find.byType(TextField)).dy,
-      lessThan(tester.getTopLeft(find.byType(TabBar)).dy),
-    );
-    expect(api.calls, ['find:ab']);
-    expect(find.text('Search results'), findsOneWidget);
-    expect(find.text('Make mod'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Close search'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
-    expect(find.text('Staff directory'), findsOneWidget);
-    expect(find.text('na'), findsOneWidget);
-
-    await searchStaff(tester, 'ab');
-    await tester.tap(find.text('Banned'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
-    expect(find.byTooltip('Search members'), findsNothing);
-    await openStaff(tester);
-    expect(find.text('Staff directory'), findsOneWidget);
+  testWidgets('tabs show a count badge where work is waiting', (tester) async {
+    await openModeration(tester, 'admin');
+    Finder badge(String n) =>
+        find.descendant(of: find.byType(TabBar), matching: find.text(n));
+    expect(badge('2'), findsOneWidget);
+    expect(badge('5'), findsOneWidget);
+    expect(badge('1'), findsOneWidget);
+    expect(find.text('Log'), findsOneWidget);
   });
 
-  testWidgets('a pending or failed search hides the previous account actions', (
+  testWidgets('a hidden comment offers Restore, with the reason in one line', (
+    tester,
+  ) async {
+    await openModeration(tester, 'admin');
+    expect(find.text('3 reports: spam ×2, abuse'), findsWidgets);
+    expect(find.text('Restore'), findsWidgets);
+    expect(find.text('Delete'), findsWidgets);
+    await tester.tap(find.text('Restore').first);
+    await tester.pumpAndSettle();
+    expect(mod.calls, ['restore1']);
+  });
+
+  testWidgets('the Log tab reads as sentences, by day', (tester) async {
+    await openModeration(tester, 'admin');
+    await tester.tap(find.text('Log'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('svoer deleted a comment by SunGodNika'), findsOneWidget);
+    expect(find.text('“nah Andrew”'), findsOneWidget);
+    expect(find.text('KBOT09 made Bakugo a mod'), findsOneWidget);
+  });
+
+  testWidgets('a moderator has no Log tab', (tester) async {
+    await openModeration(tester, 'mod');
+    expect(find.text('Log'), findsNothing);
+    expect(find.text('Zangetsu Staff'), findsOneWidget);
+  });
+
+  testWidgets('staff: admins and moderators first, comment controls last', (
+    tester,
+  ) async {
+    await openModeration(tester, 'admin');
+    await openStaff(tester);
+    expect(find.text('Admins'), findsOneWidget);
+    expect(find.text('Moderators'), findsOneWidget);
+    expect(
+      menuOf('a'),
+      findsNothing,
+      reason: 'an admin cannot be changed here',
+    );
+    await tester.tap(menuOf('m1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove moderator'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Comment controls (admin only)')).dy,
+      greaterThan(tester.getTopLeft(find.text('Moderators')).dy),
+    );
+    expect(find.text('Pause all comments'), findsOneWidget);
+    expect(find.text('mal:5'), findsOneWidget);
+    expect(find.text('Resume'), findsOneWidget);
+    expect(find.byType(CircleAvatar), findsNothing);
+  });
+
+  testWidgets('searching shows results with what you may do, and clears', (
     tester,
   ) async {
     final api = await openModeration(tester, 'admin');
     await openStaff(tester);
     await searchStaff(tester, 'ab');
-    expect(find.text('Make mod'), findsOneWidget);
+    expect(api.calls, ['find:ab']);
+    expect(find.text('Search results'), findsOneWidget);
+    expect(find.text('Admins'), findsNothing);
+    await tester.tap(menuOf('u1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Make moderator'), findsOneWidget);
+    expect(find.text('Ban…'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5)); // close the menu
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admins'), findsOneWidget);
+  });
 
+  testWidgets('a pending or failed search hides the previous results', (
+    tester,
+  ) async {
+    final api = await openModeration(tester, 'admin');
+    await openStaff(tester);
+    await searchStaff(tester, 'ab');
+    expect(find.text('nu1'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'offline');
     await tester.pump();
-    expect(find.text('Make mod'), findsNothing);
-    expect(find.text('Ban'), findsNothing);
-
+    expect(find.text('nu1'), findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.calls, ['find:ab', 'find:offline']);
-    expect(find.text('Make mod'), findsNothing);
-    expect(find.text('Ban'), findsNothing);
-
-    await tester.tap(find.byTooltip('Close search'));
-    await tester.pumpAndSettle();
-    expect(find.text('Staff directory'), findsOneWidget);
-    expect(find.text('Remove mod'), findsOneWidget);
+    expect(find.text('nu1'), findsNothing);
   });
 
   testWidgets('moderators can search and ban without role controls', (
@@ -154,20 +200,17 @@ void main() {
   ) async {
     final api = await openModeration(tester, 'mod');
     await openStaff(tester);
-    expect(find.text('Staff directory'), findsOneWidget);
-    expect(find.text('na'), findsOneWidget);
-    expect(find.text('Remove mod'), findsNothing);
     expect(find.text('Pause all comments'), findsNothing);
-
+    expect(menuOf('m1'), findsNothing);
     await searchStaff(tester, 'ab');
-    expect(find.text('Ban'), findsOneWidget);
-    expect(find.text('Make mod'), findsNothing);
-    await tester.tap(find.text('Ban'));
+    await tester.tap(menuOf('u1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Make moderator'), findsNothing);
+    await tester.tap(find.text('Ban…'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('7 days'));
     await tester.pumpAndSettle();
     expect(api.calls, ['find:ab', 'ban:u1:true:7']);
-    expect(find.text('Unban'), findsOneWidget);
     expect(find.text('nu1 was banned'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();

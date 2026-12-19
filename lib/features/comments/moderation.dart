@@ -14,7 +14,6 @@ import 'comment_tile.dart';
 import 'comments_api.dart';
 import 'comments_cubit.dart';
 import 'comments_models.dart';
-import 'comments_subject.dart';
 
 /// A comment in the mods' queue, with what they need to decide.
 class ModItem {
@@ -25,6 +24,8 @@ class ModItem {
     required this.needsReview,
     required this.accountRef,
     required this.reasons,
+    this.aiCategory,
+    this.aiScore,
   });
 
   factory ModItem.fromJson(Map<String, dynamic> j) => ModItem(
@@ -33,6 +34,8 @@ class ModItem {
     reportCount: (j['report_count'] as num?)?.toInt() ?? 0,
     needsReview: j['needs_review'] == true,
     accountRef: j['account_ref'] as String? ?? '',
+    aiCategory: (j['ai'] as Map?)?['category'] as String?,
+    aiScore: ((j['ai'] as Map?)?['score'] as num?)?.toDouble(),
     reasons: {
       for (final e in Map<String, dynamic>.from(
         j['reasons'] as Map? ?? {},
@@ -48,7 +51,53 @@ class ModItem {
   final String accountRef;
   final Map<String, int> reasons;
 
+  /// What the AI check found, when it flagged this comment.
+  final String? aiCategory;
+  final double? aiScore;
+
   bool get hidden => status == 'hidden';
+
+  /// One plain line on why it is in the list ("2 reports: spam ×2 · AI: harassment, 74%").
+  String get why {
+    final parts = <String>[
+      if (reportCount > 0)
+        '$reportCount ${reportCount == 1 ? 'report' : 'reports'}'
+            '${reasons.isEmpty ? '' : ': ${reasons.entries.map((e) => e.value > 1 ? '${e.key} ×${e.value}' : e.key).join(', ')}'}',
+      if (aiCategory != null)
+        'AI: $aiCategory${aiScore == null ? '' : ', ${(aiScore! * 100).round()}%'}'
+      else if (needsReview)
+        'Flagged by the word list',
+    ];
+    return parts.isEmpty ? (hidden ? 'Hidden' : 'Reported') : parts.join(' · ');
+  }
+}
+
+/// How many are waiting in each tab (the badges).
+class ModCounts {
+  const ModCounts({
+    this.reports = 0,
+    this.review = 0,
+    this.hidden = 0,
+    this.banned = 0,
+  });
+  factory ModCounts.fromJson(Map<String, dynamic> j) => ModCounts(
+    reports: (j['reports'] as num?)?.toInt() ?? 0,
+    review: (j['review'] as num?)?.toInt() ?? 0,
+    hidden: (j['hidden'] as num?)?.toInt() ?? 0,
+    banned: (j['banned'] as num?)?.toInt() ?? 0,
+  );
+  final int reports;
+  final int review;
+  final int hidden;
+  final int banned;
+
+  int of(String kind) => switch (kind) {
+    'reports' => reports,
+    'review' => review,
+    'hidden' => hidden,
+    'banned' => banned,
+    _ => 0,
+  };
 }
 
 class BannedAccount {
@@ -72,10 +121,95 @@ class BannedAccount {
 
 typedef ModerationPage = ({List<ModItem> items, int? next});
 
+/// One row of the action log.
+class ModLogEntry {
+  const ModLogEntry({
+    required this.id,
+    required this.at,
+    required this.action,
+    required this.actor,
+    this.actorAvatar,
+    this.actorPhoto,
+    this.commentAuthor,
+    this.body,
+    this.account,
+    this.note,
+    this.target,
+  });
+  factory ModLogEntry.fromJson(Map<String, dynamic> j) => ModLogEntry(
+    id: (j['id'] as num).toInt(),
+    at: DateTime.parse(j['at'] as String),
+    action: j['action'] as String? ?? '',
+    actor: j['actor'] as String? ?? 'someone',
+    actorAvatar: (j['actor_avatar'] as num?)?.toInt(),
+    actorPhoto: j['actor_photo'] as String?,
+    commentAuthor: j['comment_author'] as String?,
+    body: j['body'] as String?,
+    account: j['account'] as String?,
+    note: j['note'] as String?,
+    target: j['target'] as String?,
+  );
+  final int id;
+  final DateTime at;
+  final String action;
+  final String actor;
+  final int? actorAvatar;
+  final String? actorPhoto;
+  final String? commentAuthor;
+  final String? body;
+  final String? account;
+  final String? note;
+  final String? target;
+
+  String get sentence {
+    final by = commentAuthor == null ? '' : ' by $commentAuthor';
+    final who = account ?? 'an account';
+    return switch (action) {
+      'delete' => '$actor deleted a comment$by',
+      'dismiss' => '$actor dismissed a report on a comment$by',
+      'hide' => '$actor hid a comment$by',
+      'restore' => '$actor restored a comment$by',
+      'pin' => '$actor pinned a comment$by',
+      'unpin' => '$actor unpinned a comment$by',
+      'set_role' =>
+        note == 'mod'
+            ? '$actor made $who a mod'
+            : '$actor removed $who as a mod',
+      'ban' => '$actor banned $who',
+      'unban' => '$actor unbanned $who',
+      'pause' =>
+        target == '*'
+            ? '$actor paused all comments'
+            : '$actor paused comments on $target',
+      'resume' =>
+        target == '*'
+            ? '$actor resumed all comments'
+            : '$actor resumed comments on $target',
+      _ => '$actor: $action',
+    };
+  }
+
+  /// A second line under the sentence: the comment, or why.
+  String? get detail {
+    if (body != null && body!.isNotEmpty) return '\u201c$body\u201d';
+    if (const {'ban', 'hide'}.contains(action) && (note ?? '').isNotEmpty) {
+      return note;
+    }
+    return null;
+  }
+}
+
+typedef ModLogPage = ({List<ModLogEntry> items, int? next});
+
 abstract interface class ModerationApi {
   /// [kind] is `reports`, `review` or `hidden`.
   Future<ModerationPage> queue(String kind, {int? after});
   Future<List<BannedAccount>> banned();
+  Future<ModCounts> counts();
+
+  /// The action log (admins).
+  Future<ModLogPage> log({int? after});
+
   Future<void> hide(int id);
   Future<void> restore(int id);
   Future<void> dismiss(int id);
@@ -123,6 +257,22 @@ class PostgrestModerationApi implements ModerationApi {
   ];
 
   @override
+  Future<ModCounts> counts() async => ModCounts.fromJson(
+    Map<String, dynamic>.from(await _rpc('comments_mod_counts') as Map? ?? {}),
+  );
+
+  @override
+  Future<ModLogPage> log({int? after}) async {
+    final r =
+        await _rpc('comments_mod_log', {'p_limit': 40, 'p_after': ?after})
+            as Map?;
+    return (
+      items: [for (final e in _list(r?['items'])) ModLogEntry.fromJson(e)],
+      next: (r?['next'] as num?)?.toInt(),
+    );
+  }
+
+  @override
   Future<void> hide(int id) async => _rpc('comments_mod_hide', {'p_id': id});
   @override
   Future<void> restore(int id) async =>
@@ -148,6 +298,7 @@ class ModerationState {
   const ModerationState({
     this.items = const [],
     this.banned = const [],
+    this.log = const [],
     this.loading = true,
     this.loadingMore = false,
     this.next,
@@ -155,6 +306,7 @@ class ModerationState {
   });
   final List<ModItem> items;
   final List<BannedAccount> banned;
+  final List<ModLogEntry> log;
   final bool loading;
   final bool loadingMore;
   final int? next;
@@ -163,11 +315,13 @@ class ModerationState {
 
 /// One list of the Moderation screen: a queue, or the banned accounts.
 class ModerationCubit extends Cubit<ModerationState> {
-  ModerationCubit(this._api, this.kind) : super(const ModerationState());
+  ModerationCubit(this._api, this.kind, {this.onChanged})
+    : super(const ModerationState());
   final ModerationApi _api;
-
-  /// `reports`, `review`, `hidden` or `banned`.
   final String kind;
+
+  /// Called after a comment is acted on, so the tab badges can refresh.
+  final VoidCallback? onChanged;
 
   int _generation = 0;
 
@@ -178,6 +332,13 @@ class ModerationCubit extends Cubit<ModerationState> {
       final ModerationState loaded;
       if (kind == 'banned') {
         loaded = ModerationState(banned: await _api.banned(), loading: false);
+      } else if (kind == 'log') {
+        final page = await _api.log();
+        loaded = ModerationState(
+          log: page.items,
+          next: page.next,
+          loading: false,
+        );
       } else {
         final page = await _api.queue(kind);
         loaded = ModerationState(
@@ -201,12 +362,25 @@ class ModerationCubit extends Cubit<ModerationState> {
     emit(
       ModerationState(
         items: state.items,
+        log: state.log,
         next: after,
         loading: false,
         loadingMore: true,
       ),
     );
     try {
+      if (kind == 'log') {
+        final page = await _api.log(after: after);
+        if (isClosed || generation != _generation) return;
+        emit(
+          ModerationState(
+            log: [...state.log, ...page.items],
+            next: page.next,
+            loading: false,
+          ),
+        );
+        return;
+      }
       final page = await _api.queue(kind, after: after);
       if (isClosed || generation != _generation) return;
       emit(
@@ -218,7 +392,14 @@ class ModerationCubit extends Cubit<ModerationState> {
       );
     } on CommentsException {
       if (isClosed || generation != _generation) return;
-      emit(ModerationState(items: state.items, next: after, loading: false));
+      emit(
+        ModerationState(
+          items: state.items,
+          log: state.log,
+          next: after,
+          loading: false,
+        ),
+      );
       rethrow;
     }
   }
@@ -239,6 +420,7 @@ class ModerationCubit extends Cubit<ModerationState> {
         error: state.error,
       ),
     );
+    onChanged?.call();
   }
 
   Future<void> unban(BannedAccount b) async {
@@ -253,6 +435,7 @@ class ModerationCubit extends Cubit<ModerationState> {
         loading: false,
       ),
     );
+    onChanged?.call();
   }
 }
 
@@ -264,20 +447,22 @@ class ModerationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final account = sl<CommentsAccountCubit>().state.me;
-    if (account?.isStaff != true) return const _ModerationPage(staff: false);
+    final me = sl<CommentsAccountCubit>().state.me;
+    if (me == null || !me.isStaff) {
+      return const _ModerationPage(staff: false, admin: false);
+    }
     return BlocProvider(
-      create: (_) =>
-          AdminCubit(sl<AdminApi>(), isAdmin: account!.isAdmin)..load(),
-      child: const _ModerationPage(staff: true),
+      create: (_) => AdminCubit(sl<AdminApi>(), isAdmin: me.isAdmin)..load(),
+      child: _ModerationPage(staff: true, admin: me.isAdmin),
     );
   }
 }
 
 class _ModerationPage extends StatefulWidget {
-  const _ModerationPage({required this.staff});
+  const _ModerationPage({required this.staff, required this.admin});
 
   final bool staff;
+  final bool admin;
 
   @override
   State<_ModerationPage> createState() => _ModerationPageState();
@@ -285,21 +470,32 @@ class _ModerationPage extends StatefulWidget {
 
 class _ModerationPageState extends State<_ModerationPage>
     with SingleTickerProviderStateMixin {
-  static const _tabs = [
+  static const _queues = [
     ('reports', 'Reports'),
     ('review', 'Review'),
     ('hidden', 'Hidden'),
     ('banned', 'Banned'),
   ];
 
+  /// The tabs that are lists of moderation work, then the admin Log, then the staff directory.
+  late final _lists = [..._queues, if (widget.admin) ('log', 'Log')];
+
   late final _tabsController = TabController(
-    length: _tabs.length + (widget.staff ? 1 : 0),
+    length: _lists.length + (widget.staff ? 1 : 0),
     vsync: this,
-  )..addListener(_onTabChanged);
+  );
+  ModCounts _counts = const ModCounts();
   bool _searchOpen = false;
 
   bool get _staffSelected =>
-      widget.staff && _tabsController.index == _tabs.length;
+      widget.staff && _tabsController.index == _lists.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabsController.addListener(_onTabChanged);
+    unawaited(_loadCounts());
+  }
 
   @override
   void dispose() {
@@ -319,6 +515,15 @@ class _ModerationPageState extends State<_ModerationPage>
     FocusScope.of(context).unfocus();
     unawaited(context.read<AdminCubit>().search(''));
     setState(() => _searchOpen = false);
+  }
+
+  Future<void> _loadCounts() async {
+    try {
+      final c = await sl<ModerationApi>().counts();
+      if (mounted) setState(() => _counts = c);
+    } on CommentsException {
+      // the badges are a nicety; the lists still work without them
+    }
   }
 
   @override
@@ -370,7 +575,18 @@ class _ModerationPageState extends State<_ModerationPage>
             indicatorColor: AppColors.accent,
             dividerColor: AppColors.hairline,
             tabs: [
-              for (final t in _tabs) Tab(text: t.$2),
+              for (final t in _lists)
+                Tab(
+                  child: Badge(
+                    label: Text('${_counts.of(t.$1)}'),
+                    isLabelVisible:
+                        t.$1 != 'banned' &&
+                        t.$1 != 'log' &&
+                        _counts.of(t.$1) > 0,
+                    offset: const Offset(10, -6),
+                    child: Text(t.$2),
+                  ),
+                ),
               if (widget.staff) const Tab(text: 'Zangetsu Staff'),
             ],
           ),
@@ -378,10 +594,13 @@ class _ModerationPageState extends State<_ModerationPage>
             child: TabBarView(
               controller: _tabsController,
               children: [
-                for (final t in _tabs)
+                for (final t in _lists)
                   BlocProvider(
-                    create: (_) =>
-                        ModerationCubit(sl<ModerationApi>(), t.$1)..load(),
+                    create: (_) => ModerationCubit(
+                      sl<ModerationApi>(),
+                      t.$1,
+                      onChanged: _loadCounts,
+                    )..load(),
                     child: const _ModList(),
                   ),
                 if (widget.staff) const AdminPanel(),
@@ -415,14 +634,20 @@ class _ModList extends StatelessWidget {
           );
         }
         final isBanned = cubit.kind == 'banned';
-        final count = isBanned ? s.banned.length : s.items.length;
+        final isLog = cubit.kind == 'log';
+        final rows = isLog ? _logRows(s.log) : const <Object>[];
+        final count = isBanned
+            ? s.banned.length
+            : isLog
+            ? rows.length
+            : s.items.length;
         final hasMore = s.next != null;
         return RefreshIndicator(
           onRefresh: cubit.load,
           child: ListView.builder(
             itemCount: count + (hasMore || count == 0 ? 1 : 0),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             itemBuilder: (context, index) {
               if (hasMore && index == count) {
                 return Center(
@@ -450,6 +675,7 @@ class _ModList extends StatelessWidget {
                           'reports' => 'No reported comments',
                           'review' => 'No comments awaiting review',
                           'hidden' => 'No hidden comments',
+                          'log' => 'Nothing has been logged yet',
                           _ => 'No banned accounts',
                         },
                         textAlign: TextAlign.center,
@@ -461,10 +687,10 @@ class _ModList extends StatelessWidget {
                   ),
                 );
               }
+              if (isLog) return _logRow(rows[index]);
               if (isBanned) {
                 final b = s.banned[index];
-                return Card(
-                  color: AppColors.surface,
+                return _ModCardShell(
                   child: ListTile(
                     title: Text(b.username ?? 'No username'),
                     subtitle: Text(
@@ -472,7 +698,7 @@ class _ModList extends StatelessWidget {
                           ? 'Permanent ban'
                           : 'Until ${b.until?.toLocal().toString().split(' ').first}',
                     ),
-                    trailing: OutlinedButton(
+                    trailing: FilledButton.tonal(
                       onPressed: () => _run(context, () => cubit.unban(b)),
                       child: const Text('Unban'),
                     ),
@@ -486,6 +712,89 @@ class _ModList extends StatelessWidget {
       },
     );
   }
+
+  /// The log with a small day heading above the first entry of each day.
+  static List<Object> _logRows(List<ModLogEntry> log) {
+    final out = <Object>[];
+    DateTime? day;
+    for (final e in log) {
+      final t = e.at.toLocal();
+      final d = DateTime(t.year, t.month, t.day);
+      if (day != d) {
+        out.add(_dayLabel(d));
+        day = d;
+      }
+      out.add(e);
+    }
+    return out;
+  }
+
+  static String _dayLabel(DateTime d) {
+    final n = DateTime.now();
+    final diff = DateTime(n.year, n.month, n.day).difference(d).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[d.month - 1]} ${d.day}';
+  }
+
+  Widget _logRow(Object row) {
+    if (row is String) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+        child: Text(
+          row,
+          style: AppText.body.copyWith(
+            color: AppColors.accent,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+    final e = row as ModLogEntry;
+    return ListTile(
+      key: ValueKey('log-${e.id}'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: e.actor == 'AI'
+          ? CircleAvatar(
+              backgroundColor: AppColors.accentSoft,
+              foregroundColor: AppColors.accent,
+              child: const Icon(Icons.auto_awesome_rounded, size: 20),
+            )
+          : CommentAvatar(
+              size: 40,
+              author: CommentAuthor(
+                name: e.actor,
+                avatar: e.actorAvatar,
+                photoUrl: e.actorPhoto,
+              ),
+            ),
+      title: Text(
+        e.sentence,
+        style: AppText.body.copyWith(color: AppColors.textPrimary),
+      ),
+      subtitle: e.detail == null
+          ? null
+          : Text(e.detail!, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: Text(
+        timeAgo(e.at),
+        style: AppText.caption.copyWith(color: AppColors.textSecondary),
+      ),
+    );
+  }
 }
 
 Future<void> _run(BuildContext context, Future<void> Function() f) async {
@@ -496,6 +805,24 @@ Future<void> _run(BuildContext context, Future<void> Function() f) async {
   }
 }
 
+/// The plain outlined card every moderation list uses.
+class _ModCardShell extends StatelessWidget {
+  const _ModCardShell({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    elevation: 0,
+    margin: const EdgeInsets.only(bottom: 12),
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: AppColors.hairline),
+    ),
+    child: child,
+  );
+}
+
 class _ModCard extends StatelessWidget {
   const _ModCard({required this.item});
   final ModItem item;
@@ -503,58 +830,88 @@ class _ModCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<ModerationCubit>();
-    final tag = CommentTarget.tag(item.comment.subjectKey);
-    Widget btn(String label, Future<void> Function(ModerationApi) f) =>
-        TextButton(
-          onPressed: () => _run(context, () => cubit.act(item, f)),
-          child: Text(label),
-        );
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: AppColors.surface,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CommentTile(
-              comment: item.comment,
-              showTag: true,
-              onVote: (_) {},
-              onMenu: () {},
+    final id = item.comment.id;
+    Future<void> act(Future<void> Function(ModerationApi) f) =>
+        _run(context, () => cubit.act(item, f));
+    return _ModCardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CommentTile(
+            comment: item.comment,
+            showTag: true,
+            readOnly: true,
+            onVote: (_) {},
+            onMenu: () {},
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: Text(
+              item.why,
+              style: AppText.caption.copyWith(color: AppColors.textSecondary),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                [
-                  ?tag,
-                  '${item.reportCount} reports',
-                  if (item.needsReview) 'needs review',
-                  for (final e in item.reasons.entries) '${e.key} ×${e.value}',
-                ].join(' · '),
-                style: AppText.caption.copyWith(color: AppColors.textSecondary),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Wrap(
-                children: [
-                  if (item.hidden)
-                    btn('Restore', (a) => a.restore(item.comment.id))
-                  else
-                    btn('Hide', (a) => a.hide(item.comment.id)),
-                  btn('Dismiss', (a) => a.dismiss(item.comment.id)),
-                  btn('Delete', (a) => a.delete(item.comment.id)),
-                  btn('Pin', (a) => a.pin(item.comment.id, true)),
-                  TextButton(
-                    onPressed: () => _ban(context, cubit),
-                    child: const Text('Ban…'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 16, 12),
+            child: Row(
+              children: [
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                  onSelected: (v) {
+                    switch (v) {
+                      case 'delete':
+                        act((a) => a.delete(id));
+                      case 'dismiss':
+                        act((a) => a.dismiss(id));
+                      case 'pin':
+                        act((a) => a.pin(id, true));
+                      case 'ban':
+                        _ban(context, cubit);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (item.hidden)
+                      const PopupMenuItem(
+                        value: 'dismiss',
+                        child: Text('Dismiss'),
+                      ),
+                    if (!item.hidden) ...const [
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      PopupMenuItem(value: 'pin', child: Text('Pin')),
+                    ],
+                    const PopupMenuItem(value: 'ban', child: Text('Ban…')),
+                  ],
+                ),
+                const Spacer(),
+                if (item.hidden) ...[
+                  FilledButton.tonal(
+                    onPressed: () => act((a) => a.delete(id)),
+                    child: const Text('Delete'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => act((a) => a.restore(id)),
+                    child: const Text('Restore'),
+                  ),
+                ] else ...[
+                  FilledButton.tonal(
+                    onPressed: () => act((a) => a.dismiss(id)),
+                    child: const Text('Dismiss'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => act((a) => a.hide(id)),
+                    child: const Text('Hide'),
                   ),
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

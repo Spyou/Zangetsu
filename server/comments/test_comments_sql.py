@@ -144,6 +144,38 @@ class CommentsSqlTest(Base):
         self.post(u, s, body='same words')
         self.post(u, s, body='same words')   # no duplicate guard any more; the rate limits still apply
 
+    def test_mod_screen_counts_and_log(self):
+        author, mod, admin = self.user(name='au'), self.user(name='mo', role='mod'), self.user(name='ad', role='admin')
+        s = self.subject()
+        cid = self.post(author, s, body='some rude words here')['id']
+        self.call(mod, 'select sync_api.comments_mod_hide(%d)' % cid)
+        counts = self.call(mod, 'select sync_api.comments_mod_counts()')
+        self.assertGreaterEqual(counts['hidden'], 1)
+        self.assertEqual(set(counts), {'reports', 'review', 'hidden', 'banned'})
+        self.assertIn('NOT_ALLOWED', self.call(author, 'select sync_api.comments_mod_counts()', ok=False))
+        # the log is admin only, and reads as a sentence: who, what, to whom, the first words
+        self.assertIn('NOT_ALLOWED', self.call(mod, 'select sync_api.comments_mod_log()', ok=False))
+        log = self.call(admin, 'select sync_api.comments_mod_log()')
+        row = next(i for i in log['items'] if i['action'] == 'hide' and i['body'] == 'some rude words here')
+        self.assertEqual(row['actor'], self.names[mod])
+        self.assertEqual(row['comment_author'], self.names[author])
+        self.call(admin, "select sync_api.comments_admin_set_role(%s, 'mod')" % q(author))
+        log = self.call(admin, 'select sync_api.comments_mod_log()')
+        role = next(i for i in log['items'] if i['action'] == 'set_role')
+        self.assertEqual((role['account'], role['note']), (self.names[author], 'mod'))
+        # the log can start from a date, and the staff list carries avatars
+        self.assertEqual(self.call(admin, "select sync_api.comments_mod_log(p_since => now() + interval '1 day')")['items'], [])
+        self.assertGreaterEqual(len(self.call(admin, "select sync_api.comments_mod_log(p_since => now() - interval '1 day')")['items']), 2)
+        self.admin("update sync_api.viewer_profiles set photo_url = 'https://x.test/a.png' where user_key = %s" % q(mod))
+        staff = self.call(admin, 'select sync_api.comments_admin_staff()')
+        self.assertEqual(next(m for m in staff if m['account_ref'] == mod)['photo_url'], 'https://x.test/a.png')
+        self.assertIn('avatar', self.call(admin, 'select sync_api.comments_mod_find(%s)' % q(self.names[author][:4]))[0])
+        log = self.call(admin, 'select sync_api.comments_mod_log()')
+        self.assertEqual(next(i for i in log['items'] if i['action'] == 'hide')['actor_photo'], 'https://x.test/a.png')
+        page = self.call(admin, 'select sync_api.comments_mod_log(p_limit => 1)')
+        self.assertEqual(len(page['items']), 1)
+        self.assertIsNotNone(page['next'])
+
     def test_links_new_account_none_old_account_one(self):
         new, old = self.user(old=False), self.user()
         s = self.subject()
