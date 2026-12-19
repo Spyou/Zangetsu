@@ -208,6 +208,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     MetadataProviderPrefs.revision.addListener(_onProviderChanged);
     _mobileSearchFocus.addListener(_mobileFocusChanged);
+    if (sl.isRegistered<CommentsAccountCubit>() &&
+        sl<AuthCubit>().state.isLoggedIn) {
+      sl<CommentsAccountCubit>().refresh();
+    }
     if (!_isTv && Platform.isAndroid) {
       ThemeController.supported().then((supported) {
         if (!mounted) return;
