@@ -135,6 +135,32 @@ class _CommentTileState extends State<CommentTile> {
                     ],
                   ],
                 ),
+                if (c.replyTo != null) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.subdirectory_arrow_right_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          c.replyTo!.name != null
+                              ? 'Replying to @${c.replyTo!.name}'
+                              : 'Replying to a deleted comment',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 3),
                 _body(c),
                 const SizedBox(height: 6),

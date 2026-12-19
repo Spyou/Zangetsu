@@ -16,6 +16,8 @@ import 'comments_cubit.dart';
 import 'comments_gate.dart';
 import 'comments_models.dart';
 import 'comments_subject.dart';
+import 'moderation.dart';
+import 'admin_panel.dart' show chooseCommentBanDuration;
 import 'profile_card.dart';
 
 /// One episode or chapter the chips can pick.
@@ -606,6 +608,8 @@ class _ItemState extends State<_Item> {
               onVote: (v) => _needSignIn(context) ? null : cubit.vote(r, v),
               onMenu: () => _menu(context, cubit, r),
               onProfile: () => _profile(context, cubit, r),
+              // answering a reply stays in this thread; the server records who it answers
+              onReply: () => widget.replyTo.value = r,
             ),
         if (_open && (hasMore || retry))
           Align(
@@ -660,6 +664,13 @@ class _ItemState extends State<_Item> {
       }
     }
 
+    final me = sl<CommentsAccountCubit>().state.me;
+    final staff = me?.isStaff == true;
+    // the server refuses to ban staff (admins can ban a mod), so don't offer what would fail
+    final canBan =
+        staff &&
+        (c.badge == null ||
+            (me?.isAdmin == true && c.badge == CommentBadge.mod));
     final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -684,6 +695,24 @@ class _ItemState extends State<_Item> {
                 title: const Text('Report'),
                 onTap: () => Navigator.pop(context, 'report'),
               ),
+              if (staff) ...[
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('Hide comment'),
+                  onTap: () => Navigator.pop(context, 'mod_hide'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded),
+                  title: const Text('Delete comment'),
+                  onTap: () => Navigator.pop(context, 'mod_delete'),
+                ),
+                if (canBan)
+                  ListTile(
+                    leading: const Icon(Icons.gavel_rounded),
+                    title: const Text('Ban this user…'),
+                    onTap: () => Navigator.pop(context, 'mod_ban'),
+                  ),
+              ],
             ],
           ],
         ),
@@ -699,6 +728,23 @@ class _ItemState extends State<_Item> {
       case 'report':
         if (_needSignIn(context)) return;
         await run(() => cubit.report(c, 'other'), 'Reported. Thank you.');
+      case 'mod_hide':
+        await run(() async {
+          await sl<ModerationApi>().hide(c.id);
+          cubit.dropLocally(c.id);
+        }, 'Hidden. Restore it from Moderation → Hidden.');
+      case 'mod_delete':
+        await run(() async {
+          await sl<ModerationApi>().delete(c.id);
+          cubit.dropLocally(c.id);
+        }, 'Deleted');
+      case 'mod_ban':
+        final days = await chooseCommentBanDuration(context);
+        if (days == null) return;
+        await run(
+          () => sl<ModerationApi>().ban(c.id, days == 0 ? null : days),
+          'Banned',
+        );
     }
   }
 }

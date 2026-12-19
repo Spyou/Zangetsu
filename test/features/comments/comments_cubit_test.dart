@@ -17,6 +17,8 @@ Comment make(
   int replies = 0,
   int? parent,
   bool mine = false,
+  ReplyTarget? replyTo,
+  CommentBadge? badge,
 }) => Comment(
   id: id,
   parentId: parent,
@@ -28,6 +30,8 @@ Comment make(
   myVote: myVote,
   mine: mine,
   replyCount: replies,
+  replyTo: replyTo,
+  badge: badge,
 );
 
 class FakeApi implements CommentsApi {
@@ -39,6 +43,10 @@ class FakeApi implements CommentsApi {
   final calls = <String>[];
   int nextId = 100;
   List<Comment> replies = [];
+
+  /// What the server would answer for a reply to a reply: the thread's top comment (id of the reply -> top id).
+  final roots = <int, int>{};
+  int? lastParent;
   Map<String, dynamic>? replyNext;
   Map<String, dynamic>? lastAfter;
 
@@ -100,7 +108,17 @@ class FakeApi implements CommentsApi {
     bool spoiler = false,
     int? parent,
     String? gifUrl,
-  }) async => _go('post', () => make(nextId++, parent: parent));
+  }) async => _go('post', () {
+    lastParent = parent;
+    final root = roots[parent] ?? parent;
+    return make(
+      nextId++,
+      parent: root,
+      replyTo: root != parent && parent != null
+          ? ReplyTarget(id: parent, name: 'bo')
+          : null,
+    );
+  });
   @override
   Future<Comment> edit(int id, String body) async =>
       _go('edit', () => make(id));

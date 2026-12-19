@@ -70,6 +70,7 @@ class Comment {
     this.myVote = 0,
     this.badge,
     this.gifUrl,
+    this.replyTo,
   });
 
   factory Comment.fromJson(Map<String, dynamic> json) => Comment(
@@ -96,6 +97,11 @@ class Comment {
       'admin' => CommentBadge.admin,
       _ => null,
     },
+    replyTo: json['reply_to'] is Map
+        ? ReplyTarget.fromJson(
+            Map<String, dynamic>.from(json['reply_to'] as Map),
+          )
+        : null,
   );
 
   final int id;
@@ -118,6 +124,9 @@ class Comment {
   final CommentAuthor author;
   final CommentBadge? badge;
 
+  /// Which earlier reply this one answers (replies to a reply stay in the same thread).
+  final ReplyTarget? replyTo;
+
   Comment copyWith({int? score, int? myVote, int? replyCount, String? body}) =>
       Comment(
         id: id,
@@ -135,7 +144,21 @@ class Comment {
         author: author,
         badge: badge,
         gifUrl: gifUrl,
+        replyTo: replyTo,
       );
+}
+
+/// The comment a reply answers. [name] is null when that comment was deleted or hidden.
+class ReplyTarget {
+  const ReplyTarget({required this.id, this.name});
+
+  factory ReplyTarget.fromJson(Map<String, dynamic> json) => ReplyTarget(
+    id: (json['id'] as num).toInt(),
+    name: json['name'] as String?,
+  );
+
+  final int id;
+  final String? name;
 }
 
 /// One page of a thread (or of one comment's replies).

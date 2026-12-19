@@ -11,6 +11,7 @@ import 'comments_api.dart';
 import 'comments_cubit.dart';
 import 'comments_models.dart';
 import 'comments_subject.dart';
+import 'moderation.dart';
 
 /// What the native phone player knows about what is playing.
 class PhoneCommentsContext {
@@ -53,6 +54,9 @@ Map<String, Object?> commentToMap(Comment c) => {
   'name': c.author.name,
   'photo': c.author.photoUrl,
   'badge': c.badge?.name,
+  'reply_to': c.replyTo == null
+      ? null
+      : {'id': c.replyTo!.id, 'name': c.replyTo!.name},
 };
 
 Map<String, Object?> pageToMap(CommentsPage p) => {
@@ -90,6 +94,7 @@ class PhoneCommentsBridge {
   PhoneCommentsBridge({
     required this.api,
     required this.account,
+    this.moderation,
     this.imdbLookup = tmdbForImdb,
     this.gifSearch = _klipySearch,
     this.gifShare = _klipyShare,
@@ -97,6 +102,9 @@ class PhoneCommentsBridge {
 
   final CommentsApi api;
   final CommentsAccountCubit account;
+
+  /// Hide / delete / ban for moderators. The server still checks the role on every call.
+  final ModerationApi? moderation;
   final Future<({int id, bool isTv})?> Function(String) imdbLookup;
 
   /// GIF search for the picker; rows are {slug, title, thumb, url}.
@@ -121,6 +129,9 @@ class PhoneCommentsBridge {
       };
     }
   }
+
+  ModerationApi _mod() =>
+      moderation ?? (throw const CommentsException('NOT_ALLOWED'));
 
   Future<CommentTarget> _target(PhoneCommentsContext ctx) async {
     var tmdb = ctx.tmdbId;
@@ -221,6 +232,16 @@ class PhoneCommentsBridge {
         return {};
       case 'report':
         await api.report(_id(a), 'other');
+        return {};
+      case 'modHide':
+        await _mod().hide(_id(a));
+        return {};
+      case 'modDelete':
+        await _mod().delete(_id(a));
+        return {};
+      case 'modBan':
+        final days = a['days'] == null ? null : _int(a['days']);
+        await _mod().ban(_id(a), days == 0 ? null : days);
         return {};
       case 'block':
         await api.block(_id(a));

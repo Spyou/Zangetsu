@@ -515,6 +515,18 @@ internal class PhoneCommentsSheet(
 
     private fun positionOf(row: CommentRow) = rows.indexOfFirst { it is Row.Item && it.row === row }
 
+    /** The top comment a reply sits under (a reply to a reply stays in the same thread). */
+    private fun topOf(row: CommentRow): CommentRow? {
+        if (row.depth == 0) return row
+        var i = positionOf(row) - 1
+        while (i >= 0) {
+            val e = rows[i]
+            if (e is Row.Item && e.row.depth == 0) return e.row
+            i--
+        }
+        return null
+    }
+
     private fun toggleReplies(row: CommentRow) {
         val at = positionOf(row)
         if (at < 0 || row.loadingReplies) return
@@ -623,10 +635,21 @@ internal class PhoneCommentsSheet(
 
     private fun menu(row: CommentRow) {
         val mine = row.data["mine"] == true
-        val labels = if (mine) arrayOf("Copy", "Delete") else arrayOf("Copy", "Report")
+        val role = me["role"] as? String
+        val staff = role == "mod" || role == "admin"
+        val theirs = row.data["badge"] as? String
+        // the server refuses to ban staff (an admin may ban a mod), so don't offer what would fail
+        val canBan = staff && !mine && (theirs == null || (role == "admin" && theirs == "mod"))
+        val labels = ArrayList<String>()
+        labels.add("Copy")
+        if (mine) labels.add("Delete") else {
+            labels.add("Report")
+            if (staff) { labels.add("Hide comment"); labels.add("Delete comment") }
+            if (canBan) labels.add("Ban this user…")
+        }
         PhonePlayerSheet(activity)
             .setTitle(row.data["name"] as? String ?: "")
-            .setItems(labels) { _, which ->
+            .setItems(labels.toTypedArray()) { _, which ->
                 when (labels[which]) {
                     "Copy" -> {
                         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -639,7 +662,29 @@ internal class PhoneCommentsSheet(
                     "Report" -> call("report", mapOf("id" to row.id)) { r ->
                         activity.toast(if (r["ok"] == true) "Reported. Thank you." else r["message"] as? String ?: "Something went wrong.")
                     }
+                    "Hide comment" -> call("modHide", mapOf("id" to row.id)) { r ->
+                        if (r["ok"] == true) { removeRow(row); activity.toast("Hidden. Restore it from Moderation → Hidden.") }
+                        else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                    }
+                    "Delete comment" -> call("modDelete", mapOf("id" to row.id)) { r ->
+                        if (r["ok"] == true) { removeRow(row); activity.toast("Deleted") }
+                        else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                    }
+                    "Ban this user…" -> chooseBan(row)
                     else -> Unit
+                }
+            }.let { with(activity) { it.showForPlayer() } }
+    }
+
+    /** Asks how long, then bans the account behind this comment. 0 days = permanent. */
+    private fun chooseBan(row: CommentRow) {
+        val labels = arrayOf("1 day", "7 days", "30 days", "Permanent")
+        val days = intArrayOf(1, 7, 30, 0)
+        PhonePlayerSheet(activity)
+            .setTitle("Ban ${row.data["name"] ?: "this user"}")
+            .setItems(labels) { _, which ->
+                call("modBan", mapOf("id" to row.id, "days" to days[which])) { r ->
+                    activity.toast(if (r["ok"] == true) "Banned" else r["message"] as? String ?: "Something went wrong.")
                 }
             }.let { with(activity) { it.showForPlayer() } }
     }
@@ -717,9 +762,15 @@ internal class PhoneCommentsSheet(
     private fun removeRow(row: CommentRow) {
         val at = positionOf(row)
         if (at < 0) return
+        val top = if (row.depth == 1) topOf(row) else null
         val end = if (row.depth == 0) repliesEnd(row, at) else at + 1
         rows.subList(at, end).clear()
         listAdapter.notifyItemRangeRemoved(at, end - at)
+        if (top != null) {
+            top.replies = maxOf(0, top.replies - 1)
+            val t = positionOf(top)
+            if (t >= 0) listAdapter.notifyItemChanged(t)
+        }
         if (rows.isEmpty()) setRows(listOf(empty()))
     }
 
@@ -1017,13 +1068,15 @@ internal class PhoneCommentsSheet(
                     listAdapter.notifyItemInserted(0)
                     recycler.scrollToPosition(0)
                 } else {
-                    target.replies += 1
-                    val pos = positionOf(target)
+                    // answering a reply still files the new one under the top comment of the thread
+                    val top = topOf(target) ?: target
+                    top.replies += 1
+                    val pos = positionOf(top)
                     if (pos >= 0) {
-                        val wasOpen = target.open
-                        target.open = true
-                        updateReplies(target, pos, listOf(Row.Item(CommentRow(id(c), 1, c))))
-                        if (wasOpen) listAdapter.notifyItemChanged(pos) else loadReplyPage(target)
+                        val wasOpen = top.open
+                        top.open = true
+                        updateReplies(top, pos, listOf(Row.Item(CommentRow(id(c), 1, c))))
+                        if (wasOpen) listAdapter.notifyItemChanged(pos) else loadReplyPage(top)
                     }
                 }
             }
@@ -1520,6 +1573,7 @@ internal class PhoneCommentsSheet(
             setPadding(dp(6), dp(1), dp(6), dp(1))
         }
         private val meta = text("", 12f, secondary)
+        private val replyLine = text("", 12f, secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         private val body = text("", 14.5f)
         private val cover = text("Spoiler · tap to show", 13f, secondary).apply {
             background = shape(tint, 10)
@@ -1556,6 +1610,7 @@ internal class PhoneCommentsSheet(
             top.addView(badge, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
             top.addView(meta, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
             col.addView(top)
+            col.addView(replyLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             col.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
             col.addView(cover, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             col.addView(gifBox, LinearLayout.LayoutParams(dp(220), dp(150)).apply { topMargin = dp(6) })
@@ -1602,6 +1657,12 @@ internal class PhoneCommentsSheet(
             badge.text = if (b == "admin") "ADMIN" else "MOD"
             meta.text = "· ${ago((d["created"] as? Number)?.toLong() ?: 0L)}" +
                 (if (d["edited"] == true) " · edited" else "") + (if (d["pinned"] == true) " · 📌" else "")
+            val answers = d["reply_to"] as? Map<*, *>
+            replyLine.visibility = if (answers == null) View.GONE else View.VISIBLE
+            if (answers != null) {
+                val who2 = answers["name"] as? String
+                replyLine.text = if (who2 != null) "↪ Replying to @$who2" else "↪ Replying to a deleted comment"
+            }
             val covered = d["spoiler"] == true && !row.revealed
             cover.visibility = if (covered) View.VISIBLE else View.GONE
             val raw = d["body"] as? String ?: ""
@@ -1616,7 +1677,7 @@ internal class PhoneCommentsSheet(
             score.text = row.score.toString()
             up.tintTo(if (row.vote == 1) accent else secondary)
             down.tintTo(if (row.vote == -1) accent else secondary)
-            reply.visibility = if (reply1) View.GONE else View.VISIBLE
+            reply.visibility = View.VISIBLE
             replies.visibility = if (!reply1 && row.replies > 0) View.VISIBLE else View.GONE
             replies.text = when {
                 row.loadingReplies -> "Loading…"

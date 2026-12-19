@@ -219,12 +219,14 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     if (parent == null) {
       emit(state.copyWith(items: [made, ...state.items], clearError: true));
     } else {
-      final list = [...(state.replies[parent] ?? const <Comment>[]), made];
+      // answering a reply still files the new one under the top comment of the thread
+      final root = made.parentId ?? parent;
+      final list = [...(state.replies[root] ?? const <Comment>[]), made];
       emit(
         state.copyWith(
-          replies: {...state.replies, parent: list},
-          items: _bump(state.items, parent, 1),
-          pinned: _bump(state.pinned, parent, 1),
+          replies: {...state.replies, root: list},
+          items: _bump(state.items, root, 1),
+          pinned: _bump(state.pinned, root, 1),
         ),
       );
     }
@@ -298,6 +300,9 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     if (isClosed) return;
     _remove(c.id);
   }
+
+  /// Takes a comment off the screen after a moderator hid or deleted it (the server already did the real work).
+  void dropLocally(int id) => _remove(id);
 
   /// A report hides nothing for the reporter; the comment stays until a mod acts.
   Future<void> report(Comment c, String reason) => _api.report(c.id, reason);

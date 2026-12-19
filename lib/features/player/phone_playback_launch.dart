@@ -14,6 +14,7 @@ import '../../core/profiles/viewer_profile.dart';
 import '../auth/auth_cubit.dart';
 import '../comments/comments_api.dart';
 import '../comments/comments_cubit.dart';
+import '../comments/moderation.dart';
 import '../comments/phone_comments_bridge.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/stremio/stremio_ref.dart';
@@ -1986,6 +1987,7 @@ class PhoneNativePlayer {
         return PhoneCommentsBridge(
           api: sl<CommentsApi>(),
           account: sl<CommentsAccountCubit>(),
+          moderation: sl<ModerationApi>(),
         ).handle(
           ca,
           PhoneCommentsContext(
