@@ -229,6 +229,42 @@ class CommentsSqlTest(Base):
         self.call(a, 'select sync_api.comments_delete(%d)' % r2['id'])
         self.assertEqual(self.listing(b, s)['items'][0]['reply_count'], 1)
 
+    def test_a_reply_to_a_reply_says_who_it_answers(self):
+        a, b, c = self.user(name='ana'), self.user(name='bo'), self.user(name='cy')
+        s = self.subject()
+        root = self.post(a, s, body='root')
+        r1 = self.post(b, s, body='first reply', parent=root['id'])
+        self.assertIsNone(r1['reply_to'])                        # answers the top comment: nothing to point at
+        r2 = self.post(c, s, body='to bo', parent=r1['id'])
+        self.assertEqual(r2['parent_id'], root['id'])            # still one level deep
+        self.assertEqual(r2['reply_to'], {'id': r1['id'], 'name': self.names[b]})
+        r3 = self.post(a, s, body='to cy', parent=r2['id'])      # a chain keeps pointing at the one before
+        self.assertEqual(r3['parent_id'], root['id'])
+        self.assertEqual(r3['reply_to'], {'id': r2['id'], 'name': self.names[c]})
+        listed = self.listing(a, s, parent=root['id'])['items']
+        self.assertEqual([i['reply_to'] and i['reply_to']['name'] for i in listed], [None, self.names[b], self.names[c]])
+        self.assertEqual(self.listing(a, s)['items'][0]['reply_count'], 3)
+
+    def test_the_replied_to_name_disappears_when_that_comment_is_gone(self):
+        a, b, c = self.user(name='ana'), self.user(name='bo'), self.user(name='cy')
+        s = self.subject()
+        root = self.post(a, s, body='root')
+        r1 = self.post(b, s, body='first reply', parent=root['id'])
+        r2 = self.post(c, s, body='to bo', parent=r1['id'])
+        self.call(b, 'select sync_api.comments_delete(%d)' % r1['id'])
+        shown = [i for i in self.listing(a, s, parent=root['id'])['items'] if i['id'] == r2['id']][0]
+        self.assertEqual(shown['reply_to'], {'id': r1['id'], 'name': None})
+        self.assertEqual(shown['body'], 'to bo')                 # the reply itself stays
+
+    def test_a_reply_to_a_reply_in_another_thread_or_a_hidden_one_is_rejected(self):
+        a, b = self.user(name='ana'), self.user(name='bo')
+        s1, s2 = self.subject(), self.subject()
+        root = self.post(a, s1, body='root')
+        r1 = self.post(b, s1, body='reply', parent=root['id'])
+        self.assertIn('BAD_PARENT', self.post(a, s2, body='wrong thread', ok=False, parent=r1['id']))
+        self.admin("update comments_private.comments set status = 'hidden' where id = %d" % r1['id'])
+        self.assertIn('BAD_PARENT', self.post(a, s1, body='to a hidden one', ok=False, parent=r1['id']))
+
     def test_reply_to_other_thread_is_rejected(self):
         u = self.user()
         c = self.post(u, self.subject(), body='elsewhere')
