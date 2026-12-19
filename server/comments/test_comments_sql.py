@@ -138,11 +138,11 @@ class CommentsSqlTest(Base):
         self.post(u, 'tmdb:tv:1399:s1e2', body='two')
         self.post(u, 'mal:21:ch:12.5', body='three')
 
-    def test_duplicate_is_rejected(self):
+    def test_the_same_words_can_be_posted_again(self):
         u = self.user()
         s = self.subject()
         self.post(u, s, body='same words')
-        self.assertIn('DUPLICATE', self.post(u, s, body='Same Words', ok=False))
+        self.post(u, s, body='same words')   # no duplicate guard any more; the rate limits still apply
 
     def test_links_new_account_none_old_account_one(self):
         new, old = self.user(old=False), self.user()
