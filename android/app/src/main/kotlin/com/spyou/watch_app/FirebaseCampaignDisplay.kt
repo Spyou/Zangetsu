@@ -52,6 +52,16 @@ internal class FirebaseCampaignDisplay(private val activity: Activity) {
     }
 
     fun attach() {
+        // Firebase builds campaigns inside an RxJava chain with no onError, so one malformed
+        // campaign (e.g. a Card action with no button) killed the app on every launch.
+        // Swallow and log it instead.
+        runCatching {
+            if (io.reactivex.plugins.RxJavaPlugins.getErrorHandler() == null) {
+                io.reactivex.plugins.RxJavaPlugins.setErrorHandler {
+                    android.util.Log.w("ZangCampaign", "Bad campaign ignored", it.cause ?: it)
+                }
+            }
+        }
         runCatching {
             val messaging = FirebaseInAppMessaging.getInstance()
             val stockDisplay = FirebaseInAppMessagingDisplay.getInstance()
