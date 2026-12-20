@@ -3866,7 +3866,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         val footer = listOfNotNull(
             PhonePlayerSheet.SheetRow("Search online", icon = R.drawable.sheet_ic_search) {
                 if (subtitleStyleDialog?.isShowing != true) {
-                    subtitleStyleDialog = PhonePlayerBridge.openFlutterSheet(this, "openOnlineSubtitles")
+                    subtitleStyleDialog = PhonePlayerBridge.openFlutterSheet(this, "openOnlineSubtitles", mapOf("index" to currentIndex))
                 }
             },
             PhonePlayerSheet.SheetRow("Load from file", icon = R.drawable.sheet_ic_file) { pickSubtitleFile() },

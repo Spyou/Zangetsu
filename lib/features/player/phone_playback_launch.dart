@@ -1297,7 +1297,10 @@ class PhoneNativePlayer {
 
   /// Online subtitle search over the native player; the chosen file is handed
   /// back to the player as a new track.
-  static Future<void> _searchSubtitlesOnline(int sessionId) async {
+  static Future<void> _searchSubtitlesOnline(
+    int sessionId, {
+    int? index,
+  }) async {
     final navigator = rootNavigatorKey.currentState;
     if (navigator == null || _subtitleStyleOpen) return;
     _subtitleStyleOpen = true;
@@ -1311,11 +1314,17 @@ class PhoneNativePlayer {
       final title = _showTitle.trim().isNotEmpty
           ? _showTitle.trim()
           : (_scrobbleTitle?.trim() ?? '');
+      final ep = (index != null && index >= 0 && index < _episodes.length)
+          ? _episodes[index]
+          : null;
       await showOnlineSubtitleSheet(
         navigator.context,
         initialQuery: title,
         imdbId: _imdbId,
         tmdbId: _tmdbId,
+        isTv: _tmdbIsTv && ep != null,
+        season: _tmdbIsTv && ep != null ? (seasonOf(ep) ?? 1) : null,
+        episode: _tmdbIsTv ? ep?.number?.toInt() : null,
         onRoute: (route) => _subtitleStyleRoute = route,
         onApply: (path) async {
           if (sessionId != _sessionId) return;
@@ -1626,7 +1635,10 @@ class PhoneNativePlayer {
             onlineArgs?['sessionId'] != _sessionId) {
           return null;
         }
-        await _searchSubtitlesOnline(_sessionId);
+        await _searchSubtitlesOnline(
+          _sessionId,
+          index: (onlineArgs?['index'] as num?)?.toInt(),
+        );
         return null;
       case 'openSubtitleLanguage':
         final args = _callArgs(call);

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../di/injector.dart';
 import '../metadata/tmdb.dart';
+import 'playback_prefs.dart';
 
 /// Online subtitle lookup for the auto-download feature, in two tiers:
 ///
@@ -39,8 +40,32 @@ class SubtitleDownloadService {
   // `--dart-define=SUBDL_API_KEY=...`. Empty when unset → SubDL tier disabled
   // (keyless Stremio only). SubDL's free tier has no download cap (~2000
   // searches/day shared across installs).
-  static const String subDlApiKey =
-      String.fromEnvironment('SUBDL_API_KEY', defaultValue: '');
+  static const String subDlApiKey = String.fromEnvironment(
+    'SUBDL_API_KEY',
+    defaultValue: '',
+  );
+
+  /// Only the user's own key (Settings). Manual search uses this, never the
+  /// built-in one.
+  static String get ownSubDlKey {
+    try {
+      return sl<PlaybackPrefs>().subDlApiKey.trim();
+    } catch (_) {
+      return ''; // prefs not registered (tests)
+    }
+  }
+
+  /// The key actually used: the user's own (Settings) wins over the built-in one.
+  static String get activeSubDlKey {
+    try {
+      final own = sl<PlaybackPrefs>().subDlApiKey.trim();
+      if (own.isNotEmpty) return own;
+    } catch (_) {
+      // Prefs not registered (tests): fall back to the built-in key.
+    }
+    return subDlApiKey;
+  }
+
   static const String _subDlApi = 'https://api.subdl.com/api/v1';
   static const String _subDlCdn = 'https://dl.subdl.com';
 
@@ -73,12 +98,18 @@ class SubtitleDownloadService {
 
     // 1. Keyless Stremio tier (needs an IMDb id).
     if (resolvedImdb != null && resolvedImdb.isNotEmpty) {
-      final stremio = await _findStremio(resolvedImdb, isTv, season, episode, iso2);
+      final stremio = await _findStremio(
+        resolvedImdb,
+        isTv,
+        season,
+        episode,
+        iso2,
+      );
       if (stremio.isNotEmpty) return stremio;
     }
 
     // 2. SubDL fallback (covers languages Stremio omits). Only when keyed.
-    if (subDlApiKey.isNotEmpty && iso1.trim().isNotEmpty) {
+    if (activeSubDlKey.isNotEmpty && iso1.trim().isNotEmpty) {
       return _findSubDl(
         imdbId: resolvedImdb,
         tmdbId: tmdbId,
@@ -138,10 +169,11 @@ class SubtitleDownloadService {
     String? title,
     required String iso1Upper,
   }) async {
-    if (subDlApiKey.isEmpty) return const [];
+    final key = activeSubDlKey;
+    if (key.isEmpty) return const [];
     try {
       final params = <String, dynamic>{
-        'api_key': subDlApiKey,
+        'api_key': key,
         'languages': iso1Upper,
         'type': isTv ? 'tv' : 'movie',
         'unpack': 1,
@@ -188,13 +220,22 @@ class SubtitleDownloadService {
     }
   }
 
+  /// Downloads a SubDL subtitle (a ZIP at [url], relative to SubDL's CDN or
+  /// absolute) and returns the extracted subtitle file's local path, or null.
+  ///
+  /// [name] (the release name) becomes the file's name, so the player's track
+  /// list shows it instead of a hash.
+  Future<String?> fetchSubDl(String url, {String? name}) =>
+      _downloadAndExtractSub(_subDlUrl(url), name: name);
+
   /// Absolute SubDL download URL ([u] is relative to the SubDL CDN).
   String _subDlUrl(String u) =>
       u.startsWith('http') ? u : '$_subDlCdn${u.startsWith('/') ? '' : '/'}$u';
 
   /// Downloads a SubDL subtitle ZIP and extracts the first subtitle file to a
   /// temp file, returning its path (or null on any failure).
-  Future<String?> _downloadAndExtractSub(String zipUrl) async {
+  Future<String?> _downloadAndExtractSub(String zipUrl, {String? name}) async {
+    lastDownloadStatus = null;
     try {
       final res = await _dio.get<List<int>>(
         zipUrl,
@@ -203,29 +244,54 @@ class SubtitleDownloadService {
       final bytes = res.data;
       if (bytes == null || bytes.isEmpty) return null;
       final archive = ZipDecoder().decodeBytes(bytes);
+      const known = {'.srt', '.ssa', '.ass', '.vtt', '.sub'};
       for (final file in archive) {
         if (!file.isFile) continue;
-        final name = file.name.toLowerCase();
-        final dot = name.lastIndexOf('.');
-        final ext = dot >= 0 ? name.substring(dot) : '';
-        if (ext == '.srt' ||
-            ext == '.ssa' ||
-            ext == '.ass' ||
-            ext == '.vtt' ||
-            ext == '.sub') {
-          final segs = Uri.tryParse(zipUrl)?.pathSegments ?? const <String>[];
-          final token = (segs.isNotEmpty ? segs.last : 'sub')
-              .replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
-          final dir = await getTemporaryDirectory();
-          final out = File('${dir.path}/zangetsu-subdl-$token$ext');
-          await out.writeAsBytes(file.content as List<int>);
-          return out.path;
+        final entry = file.name.toLowerCase();
+        final dot = entry.lastIndexOf('.');
+        var ext = dot >= 0 ? entry.substring(dot) : '';
+        final content = file.content as List<int>;
+        if (!known.contains(ext)) {
+          // Some uploads are an SRT named .txt. Take it when it really is one.
+          if (ext != '.txt' || !_looksLikeSrt(content)) continue;
+          ext = '.srt';
         }
+        final segs = Uri.tryParse(zipUrl)?.pathSegments ?? const <String>[];
+        final token = (segs.isNotEmpty ? segs.last : 'sub').replaceAll(
+          RegExp(r'[^A-Za-z0-9_-]'),
+          '',
+        );
+        // One folder per subtitle, so the file can carry a readable name
+        // without two releases with the same name overwriting each other.
+        final tmp = await getTemporaryDirectory();
+        final dir = await Directory(
+          '${tmp.path}/subdl-$token',
+        ).create(recursive: true);
+        final base = (name ?? '')
+            .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        final out = File('${dir.path}/${base.isEmpty ? 'SubDL' : base}$ext');
+        await out.writeAsBytes(content);
+        return out.path;
       }
+      return null;
+    } on DioException catch (e) {
+      lastDownloadStatus = e.response?.statusCode;
       return null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// HTTP status of the last failed [fetchSubDl] (404 = the file is gone).
+  int? lastDownloadStatus;
+
+  static bool _looksLikeSrt(List<int> bytes) {
+    final head = String.fromCharCodes(
+      bytes.take(4096).where((c) => c < 128 || c > 159),
+    );
+    return head.contains('-->');
   }
 
   /// Resolves the IMDb id from [imdbId] (preferred) or via a TMDB external_ids
@@ -268,7 +334,11 @@ class SubtitleDownloadService {
 
   /// Searches TMDB for [title] and returns the first result's id, or null.
   /// Only called when no imdbId/tmdbId is available — never on the fast path.
-  Future<int?> _searchTmdbId(String title, {bool isTv = false, int? year}) async {
+  Future<int?> _searchTmdbId(
+    String title, {
+    bool isTv = false,
+    int? year,
+  }) async {
     try {
       final tmdbDio = sl<Dio>();
       final kind = isTv ? 'tv' : 'movie';

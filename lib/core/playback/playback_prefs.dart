@@ -1271,6 +1271,11 @@ class PlaybackPrefs {
   Future<void> setSubtitleApiKey(String value) =>
       _box.put('subtitleApiKey', value);
 
+  /// The user's own SubDL API key (subdl.com → API). Empty by default: the app's
+  /// built-in key is used instead. A personal key gets its own daily search quota.
+  String get subDlApiKey => _box.get('subDlApiKey', defaultValue: '') as String;
+  Future<void> setSubDlApiKey(String value) => _box.put('subDlApiKey', value);
+
   /// Vertical subtitle position (0 = top, 100 = bottom), maps to mpv `sub-pos`.
   /// Default 95 keeps subtitles near the bottom edge.
   int get subtitlePosition =>
