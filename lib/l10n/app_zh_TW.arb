@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "即時預覽",
 	"torboxCompactPreset": "精簡",
 	"torboxDetailedPreset": "詳細",
-	"torboxDefaultPreview": "使用附加元件的原始文字"
+	"torboxDefaultPreview": "使用附加元件的原始文字",
+	"serverFailToast": "伺服器失敗時提示",
+	"serverFailToastDescription": "伺服器失敗且播放器切換到其他伺服器時，顯示一則簡短提示",
+	"serverNotStartedTrying": "該來源無法啟動。正在嘗試 {name}",
+	"serverNoReplyTrying": "該伺服器沒有回應。正在嘗試 {name}",
+	"serverFailedTryingAnother": "該來源失敗。正在嘗試其他來源",
+	"anotherServer": "其他伺服器"
 }

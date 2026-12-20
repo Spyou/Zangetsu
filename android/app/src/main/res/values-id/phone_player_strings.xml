@@ -13,4 +13,8 @@
     <string name="phone_player_loading">Memuat…</string>
     <string name="phone_player_server_n">Server %1$d</string>
     <string name="phone_player_mpv_unavailable">mpv tidak tersedia di perangkat ini, memakai pemutar Android</string>
+    <string name="phone_player_source_failed_next">Sumber itu gagal. Mencoba %1$s</string>
+    <string name="phone_player_source_blocked_next">Sumber itu diblokir atau kedaluwarsa. Mencoba %1$s</string>
+    <string name="phone_player_another_server">server lain</string>
+    <string name="phone_player_all_sources_failed">Semua sumber gagal</string>
 </resources>

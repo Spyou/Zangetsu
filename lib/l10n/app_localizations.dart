@@ -11997,6 +11997,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Uses the original addon text'**
   String get torboxDefaultPreview;
+
+  /// No description provided for @serverFailToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Toast when server fails'**
+  String get serverFailToast;
+
+  /// No description provided for @serverFailToastDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a short message when a server fails and the player switches to another one'**
+  String get serverFailToastDescription;
+
+  /// No description provided for @serverNotStartedTrying.
+  ///
+  /// In en, this message translates to:
+  /// **'That one didn\'t start. Trying {name}'**
+  String serverNotStartedTrying(String name);
+
+  /// No description provided for @serverNoReplyTrying.
+  ///
+  /// In en, this message translates to:
+  /// **'That server didn\'t respond. Trying {name}'**
+  String serverNoReplyTrying(String name);
+
+  /// No description provided for @serverFailedTryingAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'That source failed. Trying another one'**
+  String get serverFailedTryingAnother;
+
+  /// No description provided for @anotherServer.
+  ///
+  /// In en, this message translates to:
+  /// **'another server'**
+  String get anotherServer;
 }
 
 class _AppLocalizationsDelegate

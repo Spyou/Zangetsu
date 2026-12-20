@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "Vista previa en directo",
 	"torboxCompactPreset": "Compacta",
 	"torboxDetailedPreset": "Detallada",
-	"torboxDefaultPreview": "Usa el texto original del complemento"
+	"torboxDefaultPreview": "Usa el texto original del complemento",
+	"serverFailToast": "Aviso cuando falla un servidor",
+	"serverFailToastDescription": "Muestra un mensaje breve cuando un servidor falla y el reproductor cambia a otro",
+	"serverNotStartedTrying": "Esa fuente no arrancó. Probando {name}",
+	"serverNoReplyTrying": "Ese servidor no respondió. Probando {name}",
+	"serverFailedTryingAnother": "Esa fuente falló. Probando otra",
+	"anotherServer": "otro servidor"
 }

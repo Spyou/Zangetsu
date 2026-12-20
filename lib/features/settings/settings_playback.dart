@@ -1153,10 +1153,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               id: 'serverFailToast',
               child: _toggleRow(
                 icon: Icons.notifications_active_outlined,
-                title: 'Toast when server fails',
-                subtitle:
-                    'Show a short message when a server fails and the player '
-                    'switches to another one',
+                title: context.l10n.serverFailToast,
+                subtitle: context.l10n.serverFailToastDescription,
                 value: _prefs.serverFailToast,
                 onChanged: (value) async {
                   await _prefs.setServerFailToast(value);

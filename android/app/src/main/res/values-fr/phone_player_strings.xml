@@ -13,4 +13,8 @@
     <string name="phone_player_loading">Chargement…</string>
     <string name="phone_player_server_n">Serveur %1$d</string>
     <string name="phone_player_mpv_unavailable">mpv n’est pas disponible sur cet appareil, le lecteur Android est utilisé</string>
+    <string name="phone_player_source_failed_next">Cette source a échoué. Essai : %1$s</string>
+    <string name="phone_player_source_blocked_next">Cette source est bloquée ou a expiré. Essai : %1$s</string>
+    <string name="phone_player_another_server">un autre serveur</string>
+    <string name="phone_player_all_sources_failed">Toutes les sources ont échoué</string>
 </resources>

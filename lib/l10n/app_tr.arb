@@ -3229,5 +3229,11 @@
 	"torboxLivePreview": "Canlı önizleme",
 	"torboxCompactPreset": "Kısa",
 	"torboxDetailedPreset": "Ayrıntılı",
-	"torboxDefaultPreview": "Eklentinin özgün metnini kullanır"
+	"torboxDefaultPreview": "Eklentinin özgün metnini kullanır",
+	"serverFailToast": "Sunucu başarısız olunca bildir",
+	"serverFailToastDescription": "Bir sunucu başarısız olup oynatıcı başka birine geçtiğinde kısa bir mesaj gösterir",
+	"serverNotStartedTrying": "Bu kaynak başlamadı. Deneniyor: {name}",
+	"serverNoReplyTrying": "Bu sunucu yanıt vermedi. Deneniyor: {name}",
+	"serverFailedTryingAnother": "Bu kaynak başarısız oldu. Başkası deneniyor",
+	"anotherServer": "başka bir sunucu"
 }

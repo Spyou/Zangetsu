@@ -6903,4 +6903,28 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get torboxDefaultPreview => 'Utilise le texte original de l’extension';
+
+  @override
+  String get serverFailToast => 'Message en cas d\'échec d\'un serveur';
+
+  @override
+  String get serverFailToastDescription =>
+      'Affiche un court message quand un serveur échoue et que le lecteur passe à un autre';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Cette source n\'a pas démarré. Essai : $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Ce serveur n\'a pas répondu. Essai : $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother =>
+      'Cette source a échoué. Essai d\'une autre';
+
+  @override
+  String get anotherServer => 'un autre serveur';
 }

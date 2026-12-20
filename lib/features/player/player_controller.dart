@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:dio/dio.dart';
 import 'package:equatable/equatable.dart';
@@ -9,6 +10,9 @@ import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'engine/z_types.dart';
 import '../../core/platform/app_paths.dart';
+import '../../core/locale/locale_controller.dart';
+import '../../l10n/app_localizations_en.dart';
+import '../../l10n/l10n.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/app_mode.dart';
@@ -454,7 +458,19 @@ class PlayerCubit extends Cubit<PlayerState> {
     final l = s.label?.trim();
     if (l != null && l.isNotEmpty) return l;
     final q = s.quality?.trim();
-    return q != null && q.isNotEmpty ? q : 'another server';
+    return q != null && q.isNotEmpty ? q : _l10n.anotherServer;
+  }
+
+  /// Translations without a BuildContext: the app's chosen locale, else the
+  /// device's, else English.
+  AppLocalizations get _l10n {
+    try {
+      return lookupAppLocalizations(
+        LocaleController.locale ?? PlatformDispatcher.instance.locale,
+      );
+    } catch (_) {
+      return AppLocalizationsEn();
+    }
   }
 
   /// Server-switch messages, shown only when the user turned them on.
@@ -3428,7 +3444,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       // Say so, the same way a stall failover already does. Silence here
       // looked identical to a frozen screen at the exact moment the player
       // was working hardest.
-      _hopToast("That one didn't start. Trying ${_hopName(next)}");
+      _hopToast(_l10n.serverNotStartedTrying(_hopName(next)));
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality(); // honor the quality pref on the fallback source too
     } else if (!await _tryNextSource()) {
@@ -3521,7 +3537,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _cancelProgressive();
     _sourceHops++;
     resolver.markSourceUnplayable(epUrl, winner, category: _activeCategory);
-    _hopToast('That one didn\'t cut. Trying another source.');
+    _hopToast(_l10n.serverFailedTryingAnother);
     try {
       final resolved = await _resolveNoted(epUrl);
       if (gen != _gen) return true; // superseded; leaving is not a dead end
@@ -3676,7 +3692,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       preferQuality: _preferredQuality(),
     );
     if (next != null) {
-      _hopToast("That server didn't respond. Trying ${_hopName(next)}");
+      _hopToast(_l10n.serverNoReplyTrying(_hopName(next)));
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality();
     } else {

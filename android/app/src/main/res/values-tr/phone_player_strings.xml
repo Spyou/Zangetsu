@@ -13,4 +13,8 @@
     <string name="phone_player_loading">Yükleniyor…</string>
     <string name="phone_player_server_n">Sunucu %1$d</string>
     <string name="phone_player_mpv_unavailable">mpv bu cihazda kullanılamıyor, Android oynatıcı kullanılıyor</string>
+    <string name="phone_player_source_failed_next">Bu kaynak başarısız oldu. Deneniyor: %1$s</string>
+    <string name="phone_player_source_blocked_next">Bu kaynak engellendi veya süresi doldu. Deneniyor: %1$s</string>
+    <string name="phone_player_another_server">başka bir sunucu</string>
+    <string name="phone_player_all_sources_failed">Tüm kaynaklar başarısız oldu</string>
 </resources>

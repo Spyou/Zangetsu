@@ -13,4 +13,8 @@
     <string name="phone_player_loading">載入中…</string>
     <string name="phone_player_server_n">伺服器 %1$d</string>
     <string name="phone_player_mpv_unavailable">此裝置不支援 mpv，正在使用 Android 播放器</string>
+    <string name="phone_player_source_failed_next">該來源失敗。正在嘗試 %1$s</string>
+    <string name="phone_player_source_blocked_next">該來源已被封鎖或已過期。正在嘗試 %1$s</string>
+    <string name="phone_player_another_server">其他伺服器</string>
+    <string name="phone_player_all_sources_failed">所有來源都失敗了</string>
 </resources>

@@ -3702,5 +3702,25 @@
 	"torboxLivePreview": "Live preview",
 	"torboxCompactPreset": "Compact",
 	"torboxDetailedPreset": "Detailed",
-	"torboxDefaultPreview": "Uses the original addon text"
+	"torboxDefaultPreview": "Uses the original addon text",
+	"serverFailToast": "Toast when server fails",
+	"serverFailToastDescription": "Show a short message when a server fails and the player switches to another one",
+	"serverNotStartedTrying": "That one didn't start. Trying {name}",
+	"@serverNotStartedTrying": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
+	"serverNoReplyTrying": "That server didn't respond. Trying {name}",
+	"@serverNoReplyTrying": {
+		"placeholders": {
+			"name": {
+				"type": "String"
+			}
+		}
+	},
+	"serverFailedTryingAnother": "That source failed. Trying another one",
+	"anotherServer": "another server"
 }

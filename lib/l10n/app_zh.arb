@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "实时预览",
 	"torboxCompactPreset": "精简",
 	"torboxDetailedPreset": "详细",
-	"torboxDefaultPreview": "使用插件的原始文本"
+	"torboxDefaultPreview": "使用插件的原始文本",
+	"serverFailToast": "服务器失败时提示",
+	"serverFailToastDescription": "服务器失败且播放器切换到其他服务器时，显示一条简短提示",
+	"serverNotStartedTrying": "该来源未能启动。正在尝试 {name}",
+	"serverNoReplyTrying": "该服务器没有响应。正在尝试 {name}",
+	"serverFailedTryingAnother": "该来源失败。正在尝试其他来源",
+	"anotherServer": "其他服务器"
 }

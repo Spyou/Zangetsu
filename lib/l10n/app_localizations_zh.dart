@@ -6695,6 +6695,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get torboxDefaultPreview => '使用插件的原始文本';
+
+  @override
+  String get serverFailToast => '服务器失败时提示';
+
+  @override
+  String get serverFailToastDescription => '服务器失败且播放器切换到其他服务器时，显示一条简短提示';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return '该来源未能启动。正在尝试 $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return '该服务器没有响应。正在尝试 $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother => '该来源失败。正在尝试其他来源';
+
+  @override
+  String get anotherServer => '其他服务器';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -12133,4 +12155,26 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get torboxDefaultPreview => '使用附加元件的原始文字';
+
+  @override
+  String get serverFailToast => '伺服器失敗時提示';
+
+  @override
+  String get serverFailToastDescription => '伺服器失敗且播放器切換到其他伺服器時，顯示一則簡短提示';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return '該來源無法啟動。正在嘗試 $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return '該伺服器沒有回應。正在嘗試 $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother => '該來源失敗。正在嘗試其他來源';
+
+  @override
+  String get anotherServer => '其他伺服器';
 }

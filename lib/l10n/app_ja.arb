@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "ライブプレビュー",
 	"torboxCompactPreset": "簡潔",
 	"torboxDetailedPreset": "詳細",
-	"torboxDefaultPreview": "アドオンの元のテキストを使用します"
+	"torboxDefaultPreview": "アドオンの元のテキストを使用します",
+	"serverFailToast": "サーバー失敗時に通知",
+	"serverFailToastDescription": "サーバーが失敗して別のサーバーに切り替わるとき、短いメッセージを表示します",
+	"serverNotStartedTrying": "このソースは開始しませんでした。{name} を試しています",
+	"serverNoReplyTrying": "このサーバーは応答しませんでした。{name} を試しています",
+	"serverFailedTryingAnother": "このソースは失敗しました。別のソースを試しています",
+	"anotherServer": "別のサーバー"
 }

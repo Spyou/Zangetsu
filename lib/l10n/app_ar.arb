@@ -3229,5 +3229,11 @@
 	"torboxLivePreview": "معاينة مباشرة",
 	"torboxCompactPreset": "مختصر",
 	"torboxDetailedPreset": "مفصّل",
-	"torboxDefaultPreview": "يُستخدم نص الإضافة الأصلي"
+	"torboxDefaultPreview": "يُستخدم نص الإضافة الأصلي",
+	"serverFailToast": "تنبيه عند فشل الخادم",
+	"serverFailToastDescription": "يعرض رسالة قصيرة عند فشل خادم وانتقال المشغّل إلى خادم آخر",
+	"serverNotStartedTrying": "تعذّر تشغيل هذا المصدر. جارٍ تجربة {name}",
+	"serverNoReplyTrying": "لم يستجب هذا الخادم. جارٍ تجربة {name}",
+	"serverFailedTryingAnother": "فشل هذا المصدر. جارٍ تجربة مصدر آخر",
+	"anotherServer": "خادم آخر"
 }

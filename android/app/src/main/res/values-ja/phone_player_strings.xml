@@ -13,4 +13,8 @@
     <string name="phone_player_loading">読み込み中…</string>
     <string name="phone_player_server_n">サーバー %1$d</string>
     <string name="phone_player_mpv_unavailable">このデバイスでは mpv を利用できないため、Android プレーヤーを使用します</string>
+    <string name="phone_player_source_failed_next">このソースは失敗しました。%1$s を試しています</string>
+    <string name="phone_player_source_blocked_next">このソースはブロックされたか期限切れです。%1$s を試しています</string>
+    <string name="phone_player_another_server">別のサーバー</string>
+    <string name="phone_player_all_sources_failed">すべてのソースが失敗しました</string>
 </resources>

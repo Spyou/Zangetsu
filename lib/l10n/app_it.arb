@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "Anteprima in tempo reale",
 	"torboxCompactPreset": "Compatto",
 	"torboxDetailedPreset": "Dettagliato",
-	"torboxDefaultPreview": "Usa il testo originale del componente aggiuntivo"
+	"torboxDefaultPreview": "Usa il testo originale del componente aggiuntivo",
+	"serverFailToast": "Avviso quando un server non funziona",
+	"serverFailToastDescription": "Mostra un breve messaggio quando un server fallisce e il lettore passa a un altro",
+	"serverNotStartedTrying": "Quella sorgente non è partita. Provo {name}",
+	"serverNoReplyTrying": "Quel server non ha risposto. Provo {name}",
+	"serverFailedTryingAnother": "Quella sorgente è fallita. Ne provo un'altra",
+	"anotherServer": "un altro server"
 }

@@ -947,11 +947,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
     [
       ('defaultPlayer', l.defaultPlayer, 'external mpv android native vlc'),
       ('autoPlayerFallback', l.autoPlayerFallback, ''),
-      (
-        'serverFailToast',
-        'Toast when server fails',
-        'switch source error message',
-      ),
+      ('serverFailToast', l.serverFailToast, 'switch source error message'),
       ('videoDecoder', l.videoDecoder, 'hardware software codec'),
       ('videoRenderer', l.videoRenderer, 'output gpu vulkan'),
     ],

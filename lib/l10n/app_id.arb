@@ -3229,5 +3229,11 @@
 	"torboxLivePreview": "Pratinjau langsung",
 	"torboxCompactPreset": "Ringkas",
 	"torboxDetailedPreset": "Terperinci",
-	"torboxDefaultPreview": "Menggunakan teks asli add-on"
+	"torboxDefaultPreview": "Menggunakan teks asli add-on",
+	"serverFailToast": "Pemberitahuan saat server gagal",
+	"serverFailToastDescription": "Tampilkan pesan singkat saat server gagal dan pemutar beralih ke server lain",
+	"serverNotStartedTrying": "Sumber itu tidak mau mulai. Mencoba {name}",
+	"serverNoReplyTrying": "Server itu tidak merespons. Mencoba {name}",
+	"serverFailedTryingAnother": "Sumber itu gagal. Mencoba yang lain",
+	"anotherServer": "server lain"
 }

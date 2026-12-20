@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "Aperçu en direct",
 	"torboxCompactPreset": "Compact",
 	"torboxDetailedPreset": "Détaillé",
-	"torboxDefaultPreview": "Utilise le texte original de l’extension"
+	"torboxDefaultPreview": "Utilise le texte original de l’extension",
+	"serverFailToast": "Message en cas d'échec d'un serveur",
+	"serverFailToastDescription": "Affiche un court message quand un serveur échoue et que le lecteur passe à un autre",
+	"serverNotStartedTrying": "Cette source n'a pas démarré. Essai : {name}",
+	"serverNoReplyTrying": "Ce serveur n'a pas répondu. Essai : {name}",
+	"serverFailedTryingAnother": "Cette source a échoué. Essai d'une autre",
+	"anotherServer": "un autre serveur"
 }

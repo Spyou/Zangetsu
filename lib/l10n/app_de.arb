@@ -3078,5 +3078,11 @@
 	"torboxLivePreview": "Live-Vorschau",
 	"torboxCompactPreset": "Kompakt",
 	"torboxDetailedPreset": "Detailliert",
-	"torboxDefaultPreview": "Verwendet den Originaltext des Add-ons"
+	"torboxDefaultPreview": "Verwendet den Originaltext des Add-ons",
+	"serverFailToast": "Hinweis bei Serverausfall",
+	"serverFailToastDescription": "Zeigt kurz eine Meldung, wenn ein Server ausfällt und der Player zu einem anderen wechselt",
+	"serverNotStartedTrying": "Diese Quelle ließ sich nicht starten. Versuche {name}",
+	"serverNoReplyTrying": "Dieser Server antwortet nicht. Versuche {name}",
+	"serverFailedTryingAnother": "Diese Quelle ist fehlgeschlagen. Versuche eine andere",
+	"anotherServer": "einen anderen Server"
 }

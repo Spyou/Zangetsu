@@ -6891,4 +6891,28 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get torboxDefaultPreview =>
       'Usa il testo originale del componente aggiuntivo';
+
+  @override
+  String get serverFailToast => 'Avviso quando un server non funziona';
+
+  @override
+  String get serverFailToastDescription =>
+      'Mostra un breve messaggio quando un server fallisce e il lettore passa a un altro';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Quella sorgente non è partita. Provo $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Quel server non ha risposto. Provo $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother =>
+      'Quella sorgente è fallita. Ne provo un\'altra';
+
+  @override
+  String get anotherServer => 'un altro server';
 }

@@ -6903,4 +6903,28 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get torboxDefaultPreview => 'Verwendet den Originaltext des Add-ons';
+
+  @override
+  String get serverFailToast => 'Hinweis bei Serverausfall';
+
+  @override
+  String get serverFailToastDescription =>
+      'Zeigt kurz eine Meldung, wenn ein Server ausfällt und der Player zu einem anderen wechselt';
+
+  @override
+  String serverNotStartedTrying(String name) {
+    return 'Diese Quelle ließ sich nicht starten. Versuche $name';
+  }
+
+  @override
+  String serverNoReplyTrying(String name) {
+    return 'Dieser Server antwortet nicht. Versuche $name';
+  }
+
+  @override
+  String get serverFailedTryingAnother =>
+      'Diese Quelle ist fehlgeschlagen. Versuche eine andere';
+
+  @override
+  String get anotherServer => 'einen anderen Server';
 }
