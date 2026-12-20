@@ -50,6 +50,10 @@
     <string name="phone_player_quick_speed">Speed</string>
     <string name="phone_player_status_finding">Finding sources&#8230;</string>
     <string name="phone_player_status_starting">Starting stream&#8230;</string>
+    <string name="phone_player_source_failed_next">That source failed. Trying %1$s</string>
+    <string name="phone_player_source_blocked_next">That source was blocked or expired. Trying %1$s</string>
+    <string name="phone_player_another_server">another server</string>
+    <string name="phone_player_all_sources_failed">All sources failed</string>
     <string name="phone_player_status_retrying">Trying another source&#8230;</string>
     <string name="phone_player_error_title">Couldn\'t play this video</string>
     <string name="phone_player_error_load">Couldn\'t load this episode</string>

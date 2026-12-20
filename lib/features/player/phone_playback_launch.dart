@@ -329,6 +329,7 @@ Map<String, dynamic> phonePlayerArgs({
   bool isMovie = false,
   bool stremioSubtitles = false,
   bool autoPlayerFallback = false,
+  bool serverFailToast = false,
   bool ambientPlayer = true,
   bool ambientLandscape = false,
   String defaultAspect = 'fit',
@@ -377,6 +378,7 @@ Map<String, dynamic> phonePlayerArgs({
     },
     if (stremioSubtitles) 'stremioSubtitles': true,
     if (autoPlayerFallback) 'autoPlayerFallback': true,
+    if (serverFailToast) 'serverFailToast': true,
     'ambientPlayer': ambientPlayer,
     'ambientLandscape': ambientLandscape,
     'defaultAspect': defaultAspect,
@@ -1016,6 +1018,7 @@ class PhoneNativePlayer {
           engineFallback != null &&
           onEngineFallback != null &&
           prefs.autoPlayerFallback,
+      serverFailToast: prefs.serverFailToast,
       ambientPlayer: prefs.ambientPlayer,
       ambientLandscape: prefs.ambientLandscape,
       defaultAspect: prefs.defaultAspect,

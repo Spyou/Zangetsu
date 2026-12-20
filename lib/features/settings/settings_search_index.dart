@@ -669,6 +669,7 @@ Iterable<MobileSettingsResult> mobileSettingsLeaves(
   bool available(String id) => switch (id) {
     'defaultPlayer' ||
     'autoPlayerFallback' ||
+    'serverFailToast' ||
     'autoPictureInPicture' ||
     'androidNativeCache' ||
     'androidDiskCache' ||
@@ -934,6 +935,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
         l.opensubtitlesAPIKey,
         'subs download account opensubtitles',
       ),
+      ('subdlAPIKey', 'SubDL API key', 'subs search subdl key'),
       ('autoDownloadSubtitles', l.autoDownloadSubtitles, 'subs opensubtitles'),
     ],
     'downloads',
@@ -945,6 +947,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
     [
       ('defaultPlayer', l.defaultPlayer, 'external mpv android native vlc'),
       ('autoPlayerFallback', l.autoPlayerFallback, ''),
+      (
+        'serverFailToast',
+        'Toast when server fails',
+        'switch source error message',
+      ),
       ('videoDecoder', l.videoDecoder, 'hardware software codec'),
       ('videoRenderer', l.videoRenderer, 'output gpu vulkan'),
     ],

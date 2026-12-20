@@ -1074,6 +1074,12 @@ class PlaybackPrefs {
     remoteSkipChanges.value++;
   }
 
+  /// Shows a short message when a server fails and the player switches.
+  bool get serverFailToast =>
+      _box.get('serverFailToast', defaultValue: false) as bool;
+  Future<void> setServerFailToast(bool value) =>
+      _box.put('serverFailToast', value);
+
   bool get autoPlayerFallback =>
       _box.get('autoPlayerFallback', defaultValue: false) as bool;
   Future<void> setAutoPlayerFallback(bool value) =>

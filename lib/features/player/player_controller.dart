@@ -448,6 +448,20 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// shows as a transient toast. Auto-clears after a couple of seconds.
   final ValueNotifier<String?> toast = ValueNotifier<String?>(null);
   Timer? _toastTimer;
+
+  /// Name for the "Trying …" toast: the server's label, else its quality.
+  String _hopName(VideoSource s) {
+    final l = s.label?.trim();
+    if (l != null && l.isNotEmpty) return l;
+    final q = s.quality?.trim();
+    return q != null && q.isNotEmpty ? q : 'another server';
+  }
+
+  /// Server-switch messages, shown only when the user turned them on.
+  void _hopToast(String msg) {
+    if (sl<PlaybackPrefs>().serverFailToast) _toast(msg);
+  }
+
   void _toast(String msg, {Duration duration = const Duration(seconds: 2)}) {
     toast.value = msg;
     _toastTimer?.cancel();
@@ -3414,7 +3428,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       // Say so, the same way a stall failover already does. Silence here
       // looked identical to a frozen screen at the exact moment the player
       // was working hardest.
-      _toast("That one didn't cut. Trying another source.");
+      _hopToast("That one didn't start. Trying ${_hopName(next)}");
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality(); // honor the quality pref on the fallback source too
     } else if (!await _tryNextSource()) {
@@ -3507,7 +3521,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     await _cancelProgressive();
     _sourceHops++;
     resolver.markSourceUnplayable(epUrl, winner, category: _activeCategory);
-    _toast('That one didn\'t cut. Trying another source.');
+    _hopToast('That one didn\'t cut. Trying another source.');
     try {
       final resolved = await _resolveNoted(epUrl);
       if (gen != _gen) return true; // superseded; leaving is not a dead end
@@ -3662,7 +3676,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       preferQuality: _preferredQuality(),
     );
     if (next != null) {
-      _toast('Switching server…');
+      _hopToast("That server didn't respond. Trying ${_hopName(next)}");
       await _open(next, seekTo: _lastPos);
       _applyDefaultQuality();
     } else {

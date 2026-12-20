@@ -949,7 +949,11 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
         (
           label: l.downloads,
-          ids: const ['opensubtitlesAPIKey', 'autoDownloadSubtitles'],
+          ids: const [
+            'opensubtitlesAPIKey',
+            'subdlAPIKey',
+            'autoDownloadSubtitles',
+          ],
           id: 'downloads',
         ),
       ]),
@@ -959,6 +963,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           ids: const [
             'defaultPlayer',
             'autoPlayerFallback',
+            'serverFailToast',
             'videoDecoder',
             'videoRenderer',
           ],
@@ -1140,6 +1145,21 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 value: _prefs.autoPlayerFallback,
                 onChanged: (value) async {
                   await _prefs.setAutoPlayerFallback(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            SettingsAnchoredRow(
+              id: 'serverFailToast',
+              child: _toggleRow(
+                icon: Icons.notifications_active_outlined,
+                title: 'Toast when server fails',
+                subtitle:
+                    'Show a short message when a server fails and the player '
+                    'switches to another one',
+                value: _prefs.serverFailToast,
+                onChanged: (value) async {
+                  await _prefs.setServerFailToast(value);
                   if (mounted) setState(() {});
                 },
               ),

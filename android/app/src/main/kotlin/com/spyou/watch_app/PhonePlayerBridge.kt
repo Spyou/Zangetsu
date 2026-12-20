@@ -319,6 +319,8 @@ object PhonePlayerBridge {
                 if (mpvScreen) PhoneMpvActivity::class.java else PhonePlayerActivity::class.java)
             i.putExtra(PhonePlayerIntent.EXTRA_AUTO_ENGINE_FALLBACK,
                 call.argument<Boolean>("autoPlayerFallback") ?: false)
+            i.putExtra(PhonePlayerIntent.EXTRA_SERVER_FAIL_TOAST,
+                call.argument<Boolean>("serverFailToast") ?: false)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_ENABLED,
                 call.argument<Boolean>("ambientPlayer") ?: true)
             i.putExtra(PhonePlayerIntent.EXTRA_AMBIENT_LANDSCAPE,

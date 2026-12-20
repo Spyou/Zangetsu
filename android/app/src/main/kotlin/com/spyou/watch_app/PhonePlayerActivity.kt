@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.graphics.Color
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -3509,6 +3510,14 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     } else if (next == null) {
                         failoverFailed()
                     } else {
+                        val name = (next["label"] as? String).orEmpty().trim()
+                            .ifEmpty { (next["quality"] as? String).orEmpty().trim() }
+                            .ifEmpty { getString(R.string.phone_player_another_server) }
+                        hopToast(getString(
+                            if (forbidden) R.string.phone_player_source_blocked_next
+                            else R.string.phone_player_source_failed_next,
+                            name,
+                        ))
                         playMirror(next, position, generation)
                     }
                 }
@@ -3531,7 +3540,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal fun failoverFailed() {
         failoverInFlight = false
         if (playbackStarted) {
-            toast("All sources failed")
+            toast(getString(R.string.phone_player_all_sources_failed))
             finish()
         } else {
             failSwitch(getString(R.string.phone_player_error_load))
@@ -3554,6 +3563,37 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     }
 
     override fun showToast(message: String) = runOnUiThread { toast(message) }
+
+    private var hopToastView: TextView? = null
+
+    /** Dark pill at the top, like the Flutter player's status toast. */
+    internal fun hopToast(message: String) {
+        if (!uiAlive() || !intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SERVER_FAIL_TOAST, false)) return
+        val root = findViewById<ViewGroup>(android.R.id.content) ?: return
+        hopToastView?.let { root.removeView(it) }
+        val pill = TextView(this).apply {
+            text = message
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxLines = 2
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xCC000000.toInt())
+                cornerRadius = dpF(20f)
+            }
+            isClickable = false
+        }
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = dp(56); marginStart = dp(24); marginEnd = dp(24) }
+        root.addView(pill, lp)
+        hopToastView = pill
+        handler.postDelayed({
+            if (hopToastView === pill) hopToastView = null
+            (pill.parent as? ViewGroup)?.removeView(pill)
+        }, 2500)
+    }
 
     internal fun toast(message: String) {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
