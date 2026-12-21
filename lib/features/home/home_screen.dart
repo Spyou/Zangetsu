@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../comments/comment_notifications.dart' show commentUnread;
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/stremio/stremio_poster_shape.dart';
@@ -1095,8 +1096,9 @@ class _HomeViewState extends State<_HomeView>
         scrollProgress: scrollProgress,
       );
       final hasUnread =
-          Hive.isBoxOpen(AnnouncementStore.boxName) &&
-          AnnouncementStore().unseenCount() > 0;
+          commentUnread.value > 0 ||
+          (Hive.isBoxOpen(AnnouncementStore.boxName) &&
+              AnnouncementStore().unseenCount() > 0);
       return FloatingGlassClusterAction(
         tooltip: context.l10n.notifications,
         scrollProgress: scrollProgress,
@@ -1131,11 +1133,17 @@ class _HomeViewState extends State<_HomeView>
       );
     }
 
-    // Rebuild the dot when the announcements box changes (e.g. markAllSeen).
-    if (!Hive.isBoxOpen(AnnouncementStore.boxName)) return bell();
-    return ValueListenableBuilder(
-      valueListenable: Hive.box(AnnouncementStore.boxName).listenable(),
-      builder: (context, _, child) => bell(),
+    // Rebuild the dot when the announcements box changes (e.g. markAllSeen),
+    // or when comment notifications arrive / are read.
+    return ValueListenableBuilder<int>(
+      valueListenable: commentUnread,
+      builder: (context, _, child) {
+        if (!Hive.isBoxOpen(AnnouncementStore.boxName)) return bell();
+        return ValueListenableBuilder(
+          valueListenable: Hive.box(AnnouncementStore.boxName).listenable(),
+          builder: (context, _, child) => bell(),
+        );
+      },
     );
   }
 

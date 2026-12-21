@@ -1,4 +1,6 @@
+import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
+import '../../core/zmode/zmode_ids.dart';
 
 /// Which thread a comment belongs to. The key uses MAL and TMDB ids and never
 /// the source, so the same show opened from any source shares one thread.
@@ -77,4 +79,45 @@ class CommentTarget {
     if (tv != null) return 'S${tv.group(1)} E${tv.group(2)}';
     return null;
   }
+}
+
+/// Where a comment thread key leads: the metadata page of the title plus the
+/// episode or chapter number. Null for keys that have no such page (MangaBaka).
+({MediaItem item, double? number})? commentLink(String? subjectKey) {
+  final k = subjectKey;
+  if (k == null) return null;
+  MediaItem item(ZKind kind, ProviderType type, String id) => MediaItem(
+    id: id,
+    title: '',
+    url: ZmodeIds.showUrl(ZCanonical(kind, id)),
+    type: type,
+    sourceId: ZmodeIds.sourceId,
+  );
+  final mal = RegExp(r'^mal:(\d+):(ep|ch):([0-9.]+)$').firstMatch(k);
+  if (mal != null) {
+    final reading = mal.group(2) == 'ch';
+    return (
+      item: item(
+        reading ? ZKind.manga : ZKind.anime,
+        reading ? ProviderType.manga : ProviderType.anime,
+        'mal:${mal.group(1)}',
+      ),
+      number: double.tryParse(mal.group(3)!),
+    );
+  }
+  final tv = RegExp(r'^tmdb:tv:(\d+):s\d+e(\d+)$').firstMatch(k);
+  if (tv != null) {
+    return (
+      item: item(ZKind.tv, ProviderType.movie, 'tmdb:${tv.group(1)}'),
+      number: double.tryParse(tv.group(2)!),
+    );
+  }
+  final movie = RegExp(r'^tmdb:movie:(\d+)$').firstMatch(k);
+  if (movie != null) {
+    return (
+      item: item(ZKind.movie, ProviderType.movie, 'tmdb:${movie.group(1)}'),
+      number: null,
+    );
+  }
+  return null;
 }

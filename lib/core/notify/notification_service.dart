@@ -55,6 +55,20 @@ class NotificationService {
       onDidReceiveNotificationResponse: (r) =>
           openShowFromNotification(r.payload),
     );
+    // The server's comment pushes name this channel, so it has to exist before
+    // one arrives (and it lets people mute comments on their own).
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            'comments',
+            'Comments',
+            description: 'Replies to your comments',
+            importance: Importance.high,
+          ),
+        );
     _inited = true;
   }
 

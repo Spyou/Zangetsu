@@ -1,0 +1,199 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:watch_app/core/announce/announcement.dart';
+import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/di/injector.dart' show sl;
+import 'package:watch_app/core/notify/subscription_store.dart';
+import 'package:watch_app/core/supabase/auth_user.dart';
+import 'package:watch_app/features/auth/auth_cubit.dart';
+import 'package:watch_app/core/models/provider_info.dart';
+import 'package:watch_app/features/comments/comment_notifications.dart';
+import 'package:watch_app/features/comments/comments_subject.dart';
+import 'package:watch_app/features/notify/subscriptions_screen.dart';
+import 'package:watch_app/l10n/app_localizations.dart';
+
+class _Auth extends Cubit<AuthState> implements AuthCubit {
+  _Auth()
+    : super(
+        const AuthState(
+          status: AuthStatus.authenticated,
+          user: AuthUser(id: 'u', name: 'ren', email: 'r@x.y'),
+        ),
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Api implements CommentNotificationsApi {
+  _Api(this.items, {this.unread = 0});
+  List<CommentNotification> items;
+  int unread;
+  final calls = <String>[];
+  NotifPrefs saved = const NotifPrefs();
+
+  @override
+  Future<CommentNotificationsPage> list({int? after}) async {
+    calls.add('list');
+    return (items: items, next: null, unread: unread);
+  }
+
+  @override
+  Future<void> markRead([List<int>? ids]) async => calls.add('read');
+  @override
+  Future<NotifPrefs> prefs() async => saved;
+  @override
+  Future<void> setPrefs({bool? replies, bool? previews}) async {
+    calls.add('prefs:$replies:$previews');
+    saved = NotifPrefs(
+      replies: replies ?? saved.replies,
+      previews: previews ?? saved.previews,
+    );
+  }
+
+  @override
+  Future<void> registerToken(String token, String platform) async {}
+  @override
+  Future<void> unregisterToken(String token) async {}
+}
+
+CommentNotification note(
+  int id, {
+  String who = 'bo',
+  String? preview = 'nice take',
+  String? subject = 'mal:1:ep:4',
+  bool read = false,
+}) => CommentNotification.fromJson({
+  'id': id,
+  'kind': 'reply',
+  'actor_name': who,
+  'preview': preview,
+  'subject_key': subject,
+  'thread_id': 7,
+  'comment_id': 9,
+  'created_at': '2026-12-20T10:00:00+00:00',
+  'read': read,
+});
+
+class _Announcements extends AnnouncementStore {
+  @override
+  List<Announcement> all() => const [];
+  @override
+  Future<void> markAllSeen() async {}
+}
+
+void main() {
+  group('commentLink', () {
+    test('anime episode, reading chapter, tv episode and movie', () {
+      final a = commentLink('mal:21:ep:4')!;
+      expect(
+        (a.item.url, a.item.type, a.number),
+        ('zm://anime/mal:21', ProviderType.anime, 4.0),
+      );
+      final m = commentLink('mal:9:ch:12.5')!;
+      expect(
+        (m.item.url, m.item.type, m.number),
+        ('zm://manga/mal:9', ProviderType.manga, 12.5),
+      );
+      final t = commentLink('tmdb:tv:77:s2e3')!;
+      expect((t.item.url, t.number), ('zm://tv/tmdb:77', 3.0));
+      final f = commentLink('tmdb:movie:5')!;
+      expect((f.item.url, f.number), ('zm://movie/tmdb:5', null));
+    });
+    test('keys with no page give null', () {
+      expect(commentLink('mb:3:ch:1'), isNull);
+      expect(commentLink(null), isNull);
+      expect(commentLink('junk'), isNull);
+    });
+  });
+
+  group('model', () {
+    test('says what happened and where, from the thread key', () {
+      expect(note(1).title, 'bo replied to your comment');
+      expect(note(1).where, 'Episode 4');
+      expect(note(1, subject: 'mal:1:ch:12').where, 'Chapter 12');
+      expect(note(1, subject: 'tmdb:tv:5:s1e2').where, 'S1 E2');
+      expect(note(1, subject: 'tmdb:movie:5').where, isNull);
+      expect(note(1, subject: null).where, isNull);
+    });
+
+    test('a push-less or odd row still parses', () {
+      final n = CommentNotification.fromJson({'id': 3});
+      expect((n.actorName, n.preview, n.read), ('Someone', null, false));
+    });
+  });
+
+  group('Notifications screen', () {
+    late Directory dir;
+    late _Api api;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('comment-notif');
+      Hive.init(dir.path);
+      await SubscriptionStore.init();
+      await sl.reset();
+      api = _Api([
+        note(1),
+        note(2, who: 'cy', preview: null, read: true),
+      ], unread: 1);
+      sl.registerSingleton<AnnouncementStore>(_Announcements());
+      sl.registerSingleton<SubscriptionStore>(SubscriptionStore());
+      sl.registerSingleton<AppMode>(const AppMode(isTv: false));
+      sl.registerSingleton<AuthCubit>(_Auth());
+      sl.registerSingleton<CommentNotificationsApi>(api);
+      commentUnread.value = 1;
+    });
+
+    tearDown(() async {
+      await sl.reset();
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SubscriptionsScreen(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('shows replies with where and the text, and reads them', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text('COMMENTS'), findsOneWidget);
+      expect(find.text('bo replied to your comment'), findsOneWidget);
+      expect(find.text('Episode 4 · nice take'), findsOneWidget);
+      expect(find.text('cy replied to your comment'), findsOneWidget);
+      expect(api.calls, ['list', 'read']);
+      expect(commentUnread.value, 0, reason: 'the bell dot clears');
+    });
+
+    testWidgets('the settings sheet changes the replies and text switches', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Comment notifications'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replies to my comments'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show the comment text'));
+      await tester.pumpAndSettle();
+      expect(
+        api.calls,
+        containsAllInOrder(['prefs:false:null', 'prefs:null:false']),
+      );
+      expect(api.saved.replies, isFalse);
+      expect(api.saved.previews, isFalse);
+    });
+  });
+}

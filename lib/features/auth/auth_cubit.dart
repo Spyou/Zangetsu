@@ -8,6 +8,7 @@ import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthException, UserAttributes;
 
+import '../../core/notify/push_service.dart';
 import '../../core/supabase/auth_user.dart';
 import '../../core/supabase/supabase_service.dart';
 
@@ -444,6 +445,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> logout() async {
+    await PushService.instance.unregisterAccount();
     try {
       await _sb.client.auth.signOut();
     } catch (_) {

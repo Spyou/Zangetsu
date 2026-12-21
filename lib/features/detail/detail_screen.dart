@@ -421,8 +421,12 @@ class DetailScreen extends StatelessWidget {
     required this.item,
     this.prefer,
     this.initialTab = 0,
+    this.commentNumber,
   });
   final MediaItem item;
+
+  /// Episode or chapter whose comments to open first (a comment notification).
+  final double? commentNumber;
 
   /// Which page opens first: 0 Overview, 1 Episodes (or Chapters), 2 Comments.
   final int initialTab;
@@ -433,10 +437,19 @@ class DetailScreen extends StatelessWidget {
   final PreferredProvider? prefer;
 
   /// Opens with a Cue spring while the lightweight tapped-title preview shows.
-  static Route<void> route(MediaItem item, {PreferredProvider? prefer}) =>
-      _CueDetailRoute(
-        pageBuilder: (_, _, _) => DetailScreen(item: item, prefer: prefer),
-      );
+  static Route<void> route(
+    MediaItem item, {
+    PreferredProvider? prefer,
+    int initialTab = 0,
+    double? commentNumber,
+  }) => _CueDetailRoute(
+    pageBuilder: (_, _, _) => DetailScreen(
+      item: item,
+      prefer: prefer,
+      initialTab: initialTab,
+      commentNumber: commentNumber,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -453,7 +466,12 @@ class DetailScreen extends StatelessWidget {
         // label agree instead of one naming AniList over MAL's data.
         prefer: prefer ?? _preferFromName(item.savedFrom),
       )..load(),
-      child: _DetailView(item: item, prefer: prefer, initialTab: initialTab),
+      child: _DetailView(
+        item: item,
+        prefer: prefer,
+        initialTab: initialTab,
+        commentNumber: commentNumber,
+      ),
     );
   }
 }
@@ -497,9 +515,15 @@ class _CueDetailRoute extends PageRouteBuilder<void>
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _DetailView extends StatefulWidget {
-  const _DetailView({required this.item, this.prefer, this.initialTab = 0});
+  const _DetailView({
+    required this.item,
+    this.prefer,
+    this.initialTab = 0,
+    this.commentNumber,
+  });
   final MediaItem item;
   final int initialTab;
+  final double? commentNumber;
 
   /// The catalogue this title was opened from, so the name matches the data.
   final PreferredProvider? prefer;
@@ -3120,11 +3144,15 @@ class _DetailViewState extends State<_DetailView>
           target: commentTarget,
           episodes: [for (final e in eps) (number: e.number, season: e.season)],
           // open on the episode they're up to, not always the first
-          initialNumber: eps.isEmpty
-              ? null
-              : eps[(isReading ? (readResume?.index ?? 0) : _resumeIndex(eps))
-                        .clamp(0, eps.length - 1)]
-                    .number,
+          initialNumber:
+              widget.commentNumber ??
+              (eps.isEmpty
+                  ? null
+                  : eps[(isReading
+                                ? (readResume?.index ?? 0)
+                                : _resumeIndex(eps))
+                            .clamp(0, eps.length - 1)]
+                        .number),
           profileId: sl<ViewerProfileStore>().activeProfile.id,
           isKids: sl<ViewerProfileStore>().activeProfile.isKids,
           signedIn: sl<AuthCubit>().state.isLoggedIn,

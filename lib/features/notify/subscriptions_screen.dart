@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../settings/settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +20,10 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/states.dart';
 import '../announce/announcement_sheet.dart';
+import '../auth/auth_cubit.dart';
+import '../comments/open_comment_thread.dart';
+import '../comments/comment_notifications.dart';
+import '../comments/comments_models.dart' show CommentsException;
 import '../detail/detail_screen.dart';
 import '../sources/providers_hub_screen.dart';
 import 'subscriptions_screen_tv.dart';
@@ -42,11 +48,88 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   /// is hidden here first.
   final Set<String> _hidden = {};
 
+  /// Replies and other things that happened to your comments (from the server).
+  List<CommentNotification> _comments = const [];
+  int? _commentsNext;
+
   @override
   void initState() {
     super.initState();
     // Viewing the list clears the "new announcement" badge.
     _announcements.markAllSeen();
+    unawaited(_loadComments());
+  }
+
+  bool get _signedIn =>
+      sl.isRegistered<AuthCubit>() && sl<AuthCubit>().state.isLoggedIn;
+
+  Future<void> _loadComments({bool more = false}) async {
+    if (!_signedIn || !sl.isRegistered<CommentNotificationsApi>()) return;
+    try {
+      final api = sl<CommentNotificationsApi>();
+      final page = await api.list(after: more ? _commentsNext : null);
+      if (!mounted) return;
+      setState(() {
+        _comments = more ? [..._comments, ...page.items] : page.items;
+        _commentsNext = page.next;
+      });
+      // Opening the list reads them; they stay highlighted for this visit.
+      if (!more && page.unread > 0) {
+        await api.markRead();
+        commentUnread.value = 0;
+      }
+    } on CommentsException {
+      // offline or signed out: the rest of the screen still works
+    }
+  }
+
+  Future<void> _commentSettings() async {
+    final api = sl<CommentNotificationsApi>();
+    NotifPrefs prefs;
+    try {
+      prefs = await api.prefs();
+    } on CommentsException {
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: const Text('Replies to my comments'),
+                value: prefs.replies,
+                onChanged: (v) {
+                  setSheet(
+                    () => prefs = NotifPrefs(
+                      replies: v,
+                      previews: prefs.previews,
+                    ),
+                  );
+                  unawaited(api.setPrefs(replies: v));
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Show the comment text'),
+                subtitle: const Text('Off: only says who replied'),
+                value: prefs.previews,
+                onChanged: (v) {
+                  setSheet(
+                    () =>
+                        prefs = NotifPrefs(replies: prefs.replies, previews: v),
+                  );
+                  unawaited(api.setPrefs(previews: v));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openDetail(Subscription s) async {
@@ -175,12 +258,19 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       for (final a in _announcements.all())
         if (!_hidden.contains(a.id)) a,
     ];
-    final empty = subs.isEmpty && announcements.isEmpty;
+    final empty = subs.isEmpty && announcements.isEmpty && _comments.isEmpty;
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.notifications,
       floatingActions: FloatingGlassActionGroup(
         children: [
+          if (_signedIn)
+            FloatingGlassClusterAction(
+              icon: Icons.tune_rounded,
+              iconSize: 20,
+              tooltip: 'Comment notifications',
+              onPressed: _commentSettings,
+            ),
           if (announcements.isNotEmpty)
             FloatingGlassClusterAction(
               icon: Icons.delete_sweep_rounded,
@@ -205,6 +295,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           : ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
+                if (_comments.isNotEmpty) ...[
+                  _header('Comments'),
+                  for (final n in _comments) _commentTile(n),
+                  if (_commentsNext != null)
+                    TextButton(
+                      onPressed: () => _loadComments(more: true),
+                      child: const Text('Load more'),
+                    ),
+                  const SizedBox(height: 8),
+                ],
                 if (announcements.isNotEmpty) ...[
                   _header(context.l10n.announcements),
                   for (final a in announcements) _announcementTile(a),
@@ -230,6 +330,41 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       ),
     ),
   );
+
+  Widget _commentTile(CommentNotification n) {
+    final place = n.where;
+    final text = n.preview == null
+        ? place
+        : (place == null ? n.preview : '$place · ${n.preview}');
+    return ListTile(
+      onTap: () => openCommentThread(n.subjectKey),
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: AppColors.accent.withValues(alpha: 0.14),
+        child: Icon(Icons.reply_rounded, color: AppColors.accent, size: 20),
+      ),
+      title: Text(
+        n.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.body.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: n.read ? FontWeight.w400 : FontWeight.w700,
+        ),
+      ),
+      subtitle: text == null
+          ? null
+          : Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption,
+            ),
+      trailing: n.read
+          ? null
+          : Icon(Icons.circle, size: 10, color: AppColors.accent),
+    );
+  }
 
   Widget _announcementTile(Announcement a) {
     final (icon, tint) = switch (a.type) {

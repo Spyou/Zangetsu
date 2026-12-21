@@ -162,6 +162,7 @@ import '../cast/cast_controller.dart';
 import '../cast/cast_proxy.dart';
 import '../supabase/supabase_service.dart';
 import '../../features/comments/comments_api.dart';
+import '../../features/comments/comment_notifications.dart';
 import '../../features/comments/comments_cubit.dart';
 import '../../features/comments/admin_panel.dart';
 import '../../features/comments/moderation.dart';
@@ -343,6 +344,13 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   );
   sl.registerLazySingleton<CommentsApi>(
     () => PostgrestCommentsApi(
+      vpsClient,
+      cloudAccessToken,
+      refreshToken: _refreshCloudToken,
+    ),
+  );
+  sl.registerLazySingleton<CommentNotificationsApi>(
+    () => PostgrestCommentNotificationsApi(
       vpsClient,
       cloudAccessToken,
       refreshToken: _refreshCloudToken,
