@@ -44,6 +44,10 @@ abstract interface class CommentsApi {
   Future<void> block(int id);
   Future<void> unblock(int id);
   Future<CommentProfile> profile(int id);
+
+  /// One comment and the top comment of its thread, for opening the exact reply a notification points at.
+  /// Null when it is not shown any more (hidden, deleted, by someone you blocked).
+  Future<({Comment comment, Comment top})?> get(int id);
 }
 
 class PostgrestCommentsApi implements CommentsApi {
@@ -162,6 +166,16 @@ class PostgrestCommentsApi implements CommentsApi {
   @override
   Future<void> unblock(int id) async {
     await _rpc('comments_unblock', {'p_id': id});
+  }
+
+  @override
+  Future<({Comment comment, Comment top})?> get(int id) async {
+    final j = await _rpc('comments_get', {'p_id': id});
+    if (j is! Map) return null;
+    return (
+      comment: Comment.fromJson(Map<String, dynamic>.from(j['comment'] as Map)),
+      top: Comment.fromJson(Map<String, dynamic>.from(j['top'] as Map)),
+    );
   }
 
   @override

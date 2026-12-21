@@ -9,7 +9,8 @@ import 'comments_subject.dart';
 /// with no metadata page (and anything unknown) land on the Notifications
 /// screen instead, where the reply is listed. On a cold launch it waits for the
 /// app shell: pushing while the splash is up gets the page replaced by Home.
-Future<void> openCommentThread(String? subjectKey) async {
+/// With a [commentId] the exact comment opens on its own screen, lit up.
+Future<void> openCommentThread(String? subjectKey, {int? commentId}) async {
   await appShellReady;
   final nav = rootNavigatorKey.currentState;
   if (nav == null) return;
@@ -21,6 +22,7 @@ Future<void> openCommentThread(String? subjectKey) async {
             link.item,
             initialTab: 2,
             commentNumber: link.number,
+            focusCommentId: commentId,
           ),
   );
 }

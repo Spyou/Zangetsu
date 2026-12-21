@@ -355,7 +355,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       // a ban or a new role has no thread to go to
       onTap: n.subjectKey == null
           ? null
-          : () => openCommentThread(n.subjectKey),
+          : () => openCommentThread(n.subjectKey, commentId: n.commentId),
       leading: CircleAvatar(
         radius: 20,
         backgroundColor: AppColors.accent.withValues(alpha: 0.14),

@@ -34,6 +34,8 @@ class CommentsTab extends StatefulWidget {
     required this.isKids,
     required this.signedIn,
     this.initialNumber,
+    this.focusCommentId,
+    this.onFocusOpened,
     this.showChips = true,
     this.sheetTabs = false,
   });
@@ -46,6 +48,12 @@ class CommentsTab extends StatefulWidget {
 
   /// Episode to open first (e.g. the one being watched). Defaults to the first.
   final double? initialNumber;
+
+  /// A comment to open straight away (a notification's), on its own screen with its thread.
+  final int? focusCommentId;
+
+  /// Called when that screen opens, so a rebuilt tab does not open it again.
+  final VoidCallback? onFocusOpened;
 
   /// Off when only one episode is on offer (the player's sheet).
   final bool showChips;
@@ -60,6 +68,7 @@ class CommentsTab extends StatefulWidget {
 class _CommentsTabState extends State<CommentsTab> {
   late final CommentsAccountCubit _account = sl<CommentsAccountCubit>();
   CommentsThreadCubit? _thread;
+  Future<void>? _loaded;
   int _index = 0;
 
   /// The comment the box is replying to, if any.
@@ -77,6 +86,47 @@ class _CommentsTabState extends State<CommentsTab> {
     _index = i < 0 ? 0 : i;
     if (widget.signedIn) _account.refresh();
     _open();
+    final focus = widget.focusCommentId;
+    if (focus != null) unawaited(_focus(focus));
+  }
+
+  /// Opens the comment a notification pointed at: its thread on its own screen, the comment lit up.
+  Future<void> _focus(int id) async {
+    final cubit = _thread;
+    await _loaded;
+    if (cubit == null || !mounted || cubit != _thread) return;
+    final got = await cubit.focus(id);
+    if (got == null || !mounted || cubit != _thread) return;
+    widget.onFocusOpened?.call();
+    final top = got.top;
+    final replies = cubit.state.replies[top.id] ?? const <Comment>[];
+    // Shown inline under the top comment when it fits; a reply that would sit behind "Continue thread"
+    // starts its own screen from the reply it answers, so it is always on screen.
+    var branch = top;
+    if (got.comment.id != top.id &&
+        !buildThreadNodes(replies).any((n) => n.comment.id == got.comment.id)) {
+      final to = got.comment.replyTo?.id;
+      branch = replies.where((r) => r.id == to).firstOrNull ?? top;
+    }
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BlocProvider.value(
+            value: cubit,
+            child: _BranchPage(
+              top: top,
+              branch: branch,
+              focusId: got.comment.id,
+              account: _account,
+              profileId: widget.profileId,
+              signedIn: widget.signedIn,
+              isKids: widget.isKids,
+              replyTo: ValueNotifier<Comment?>(branch),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String? _subject() {
@@ -94,7 +144,8 @@ class _CommentsTabState extends State<CommentsTab> {
       _thread = null;
       return;
     }
-    _thread = CommentsThreadCubit(sl<CommentsApi>(), s)..load();
+    final cubit = _thread = CommentsThreadCubit(sl<CommentsApi>(), s);
+    _loaded = cubit.load();
   }
 
   @override
@@ -586,6 +637,8 @@ class _Item extends StatefulWidget {
     required this.replyTo,
     this.onContinue,
     this.threadTop,
+    this.startOpen = false,
+    this.highlightId,
   });
 
   /// The comment drawn at the top (a top comment, or the reply a branch screen starts from).
@@ -599,12 +652,18 @@ class _Item extends StatefulWidget {
 
   /// On a branch screen, the real top comment of the thread (its replies hold the whole tree).
   final Comment? threadTop;
+
+  /// Opens with its replies showing (the screen for one notification's thread).
+  final bool startOpen;
+
+  /// The comment a notification pointed at: it is scrolled into view and lit up for a moment.
+  final int? highlightId;
   @override
   State<_Item> createState() => _ItemState();
 }
 
 class _ItemState extends State<_Item> {
-  late bool _open = widget.threadTop != null;
+  late bool _open = widget.threadTop != null || widget.startOpen;
 
   /// Replies whose own replies are folded away.
   final _folded = <int>{};
@@ -657,6 +716,7 @@ class _ItemState extends State<_Item> {
           strips: showTopLine
               ? [(0, () => setState(() => _open = false), true)]
               : const [],
+          id: c.id,
         ),
         for (final n in nodes) ..._nodeRows(context, cubit, n, top, footer),
         if (footer)
@@ -726,6 +786,7 @@ class _ItemState extends State<_Item> {
         if (n.kids > 0)
           (n.depth, () => setState(() => _folded.add(r.id)), false),
       ],
+      id: r.id,
     );
     return [
       tile,
@@ -759,29 +820,32 @@ class _ItemState extends State<_Item> {
     BuildContext context,
     Widget tile, {
     required List<(int, VoidCallback, bool)> strips,
+    int? id,
   }) {
-    if (strips.isEmpty) return tile;
-    return Stack(
-      children: [
-        tile,
-        for (final (col, tap, fromTop) in strips)
-          PositionedDirectional(
-            start: ThreadLinePainter.colX(col) - 10,
-            top: fromTop ? 0 : 12 + 26 + 6,
-            bottom: 0,
-            width: 20,
-            child: Semantics(
-              button: true,
-              label: 'Fold replies',
-              child: GestureDetector(
-                key: ValueKey('thread-line-$col'),
-                behavior: HitTestBehavior.translucent,
-                onTap: tap,
-              ),
-            ),
-          ),
-      ],
-    );
+    final row = strips.isEmpty
+        ? tile
+        : Stack(
+            children: [
+              tile,
+              for (final (col, tap, fromTop) in strips)
+                PositionedDirectional(
+                  start: ThreadLinePainter.colX(col) - 10,
+                  top: fromTop ? 0 : 12 + 26 + 6,
+                  bottom: 0,
+                  width: 20,
+                  child: Semantics(
+                    button: true,
+                    label: 'Fold replies',
+                    child: GestureDetector(
+                      key: ValueKey('thread-line-$col'),
+                      behavior: HitTestBehavior.translucent,
+                      onTap: tap,
+                    ),
+                  ),
+                ),
+            ],
+          );
+    return id != null && id == widget.highlightId ? _Flash(child: row) : row;
   }
 
   bool _needSignIn(BuildContext context) {
@@ -899,6 +963,43 @@ class _ItemState extends State<_Item> {
   }
 }
 
+/// Draws the eye to the comment a notification pointed at: scrolls it into view, then a highlight fades away.
+class _Flash extends StatefulWidget {
+  const _Flash({required this.child});
+  final Widget child;
+  @override
+  State<_Flash> createState() => _FlashState();
+}
+
+class _FlashState extends State<_Flash> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.3,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0.25, end: 0),
+    duration: const Duration(seconds: 3),
+    builder: (_, v, child) => ColoredBox(
+      color: AppColors.accent.withValues(alpha: v),
+      child: child,
+    ),
+    child: widget.child,
+  );
+}
+
 /// What was picked in the GIF search.
 typedef _GifPick = ({String slug, String url, String thumb, String query});
 
@@ -912,9 +1013,13 @@ class _BranchPage extends StatelessWidget {
     required this.signedIn,
     required this.isKids,
     required this.replyTo,
+    this.focusId,
   });
   final Comment top;
   final Comment branch;
+
+  /// The comment to scroll to and light up (the one a notification pointed at).
+  final int? focusId;
   final CommentsAccountCubit account;
   final String profileId;
   final bool signedIn;
@@ -936,6 +1041,8 @@ class _BranchPage extends StatelessWidget {
               builder: (context, s) {
                 // the branch comment itself, kept fresh (votes, edits) from the loaded replies
                 final fresh = [
+                  ...s.pinned,
+                  ...s.items,
                   ...?s.replies[top.id],
                 ].where((r) => r.id == branch.id).firstOrNull;
                 return ListView(
@@ -943,7 +1050,10 @@ class _BranchPage extends StatelessWidget {
                   children: [
                     _Item(
                       comment: fresh ?? branch,
-                      threadTop: top,
+                      // the top comment itself is drawn like in the list, with its replies open
+                      threadTop: branch.id == top.id ? null : top,
+                      startOpen: branch.id == top.id,
+                      highlightId: focusId,
                       state: s,
                       signedIn: signedIn,
                       replyTo: replyTo,

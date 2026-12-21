@@ -422,11 +422,15 @@ class DetailScreen extends StatelessWidget {
     this.prefer,
     this.initialTab = 0,
     this.commentNumber,
+    this.focusCommentId,
   });
   final MediaItem item;
 
   /// Episode or chapter whose comments to open first (a comment notification).
   final double? commentNumber;
+
+  /// The exact comment to open on its own screen once the Comments tab is up.
+  final int? focusCommentId;
 
   /// Which page opens first: 0 Overview, 1 Episodes (or Chapters), 2 Comments.
   final int initialTab;
@@ -442,12 +446,14 @@ class DetailScreen extends StatelessWidget {
     PreferredProvider? prefer,
     int initialTab = 0,
     double? commentNumber,
+    int? focusCommentId,
   }) => _CueDetailRoute(
     pageBuilder: (_, _, _) => DetailScreen(
       item: item,
       prefer: prefer,
       initialTab: initialTab,
       commentNumber: commentNumber,
+      focusCommentId: focusCommentId,
     ),
   );
 
@@ -471,6 +477,7 @@ class DetailScreen extends StatelessWidget {
         prefer: prefer,
         initialTab: initialTab,
         commentNumber: commentNumber,
+        focusCommentId: focusCommentId,
       ),
     );
   }
@@ -520,10 +527,12 @@ class _DetailView extends StatefulWidget {
     this.prefer,
     this.initialTab = 0,
     this.commentNumber,
+    this.focusCommentId,
   });
   final MediaItem item;
   final int initialTab;
   final double? commentNumber;
+  final int? focusCommentId;
 
   /// The catalogue this title was opened from, so the name matches the data.
   final PreferredProvider? prefer;
@@ -534,6 +543,9 @@ class _DetailView extends StatefulWidget {
 
 class _DetailViewState extends State<_DetailView>
     with TickerProviderStateMixin {
+  /// The comment a notification pointed at was opened already (a rebuilt Comments tab must not open it twice).
+  bool _focusUsed = false;
+
   /// Banner height: tall, scaling with the screen width (about 490px on a
   /// typical phone). Set from the screen size each time the page builds.
   double _heroHeight = 320;
@@ -3144,6 +3156,8 @@ class _DetailViewState extends State<_DetailView>
           target: commentTarget,
           episodes: [for (final e in eps) (number: e.number, season: e.season)],
           // open on the episode they're up to, not always the first
+          focusCommentId: _focusUsed ? null : widget.focusCommentId,
+          onFocusOpened: () => _focusUsed = true,
           initialNumber:
               widget.commentNumber ??
               (eps.isEmpty

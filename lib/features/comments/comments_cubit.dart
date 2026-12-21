@@ -275,6 +275,33 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
     }
   }
 
+  /// Gets ready to show the comment [id] in its thread: fetches it with its top comment, loads that thread's replies
+  /// (a few pages at most, until [id] is among them). Null when the comment is not shown any more.
+  Future<({Comment comment, Comment top})?> focus(int id) async {
+    try {
+      final got = await _api.get(id);
+      // a comment of another episode is not in this thread (the tab can open on a different one)
+      if (got == null || isClosed || got.comment.subjectKey != subject) {
+        return null;
+      }
+      final top = got.top.id;
+      await loadReplies(top);
+      for (var i = 0; i < 6; i++) {
+        final have = state.replies[top] ?? const <Comment>[];
+        if (isClosed ||
+            got.comment.id == top ||
+            have.any((r) => r.id == got.comment.id) ||
+            state.replyCursors[top] == null) {
+          break;
+        }
+        await loadReplies(top, more: true);
+      }
+      return got;
+    } on CommentsException {
+      return null;
+    }
+  }
+
   /// Shows the vote straight away and puts it back if the server says no.
   Future<void> vote(Comment c, int value) async {
     if (c.mine) {

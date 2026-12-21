@@ -143,7 +143,10 @@ class PushService {
   /// rest are recorded as announcements.
   void _opened(RemoteMessage m) {
     if (!_isComment(m)) return _record(m);
-    openCommentThread(m.data['subject_key']);
+    openCommentThread(
+      m.data['subject_key'],
+      commentId: int.tryParse(m.data['comment_id'] ?? ''),
+    );
   }
 
   /// Persist a received message to the in-app Notifications list. Idempotent
