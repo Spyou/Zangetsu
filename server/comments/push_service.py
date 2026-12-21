@@ -110,10 +110,28 @@ class Fcm:
             raise
 
 
+# One fixed sentence per moderation notice: (title, body). `detail` says which. Never a moderator's name.
+MODERATION = {
+    'removed': ('A moderator removed your comment', 'It broke the comment rules.'),
+    'hidden': ('A moderator hid your comment', 'It is hidden for now.'),
+    'ai_hidden': ('Your comment is hidden', 'It is waiting for a review.'),
+    'banned': ('Commenting is turned off for you', 'Open Zangetsu for details.'),
+    'unbanned': ('You can comment again', 'Your restriction was lifted.'),
+    'promoted': ('You are now a moderator', 'Thanks for helping out.'),
+}
+
+
 def compose(group):
-    """(title, body, data) for one person's burst of replies in one thread. `group` is oldest first."""
+    """(title, body, data) for one push. Replies from one person's burst in one thread arrive as a group, oldest
+    first; a milestone or a moderation notice is always on its own."""
     last = group[-1]
-    if len(group) == 1:
+    kind = last['kind']
+    if kind == 'votes':
+        title = 'Your comment reached %s upvotes' % last['detail']
+        body = last['preview'] or 'Tap to see it'
+    elif kind == 'moderation':
+        title, body = MODERATION.get(last['detail'], ('Update on your comments', 'Open Zangetsu for details.'))
+    elif len(group) == 1:
         title = '%s replied to you' % last['actor_name']
         body = last['preview'] or 'Tap to read it'
     else:
@@ -123,7 +141,7 @@ def compose(group):
                 names.append(r['actor_name'])
         title = '%d new replies' % len(group)
         body = 'From ' + ', '.join(names[:3]) + (' and others' if len(names) > 3 else '')
-    data = {'kind': last['kind'], 'subject_key': last['subject_key'] or '', 'thread_id': str(last['thread_id'] or ''),
+    data = {'kind': kind, 'subject_key': last['subject_key'] or '', 'thread_id': str(last['thread_id'] or ''),
             'comment_id': str(last['comment_id'] or ''), 'notification_id': str(last['id'])}
     return title, body, data
 
@@ -144,7 +162,8 @@ def work_once(send, fetch=pending, done=mark_done, drop=drop_token, log=print):
         return 0
     groups = {}
     for r in rows:
-        groups.setdefault((r['user_key'], r['kind'], r['thread_id']), []).append(r)
+        # only replies are batched; anything else is its own push
+        groups.setdefault((r['user_key'], r['kind'], r['thread_id'] if r['kind'] == 'reply' else r['id']), []).append(r)
     failure = None
     for group in groups.values():
         title, body, data = compose(group)

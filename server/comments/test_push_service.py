@@ -57,6 +57,25 @@ class PushServiceTest(unittest.TestCase):
         _, done, dropped = self.run_once([row(1)], lambda m: 'rejected')
         self.assertEqual((done, dropped), ([1], []))
 
+    def test_a_milestone_and_each_moderation_notice_are_their_own_push_with_fixed_text(self):
+        sent = []
+        mile = dict(row(1), kind='votes', detail='25', preview='nice')
+        gone = dict(row(2), kind='moderation', detail='removed', preview=None, subject_key='mal:1:ep:1')
+        ban = dict(row(3), kind='moderation', detail='banned', preview=None, subject_key=None, thread_id=None)
+        n, done, _ = self.run_once([mile, gone, ban], lambda m: sent.append(m) or 'ok')
+        self.assertEqual(sorted(done), [1, 2, 3])
+        text = [(m['notification']['title'], m['notification']['body']) for m in sent]
+        self.assertEqual(text[0], ('Your comment reached 25 upvotes', 'nice'))
+        self.assertEqual(text[1], ('A moderator removed your comment', 'It broke the comment rules.'))
+        self.assertEqual(text[2][0], 'Commenting is turned off for you')
+        self.assertEqual([m['data']['kind'] for m in sent], ['votes', 'moderation', 'moderation'])
+        self.assertNotIn('user_key', str(sent))
+
+    def test_milestone_without_a_preview_says_tap_to_see_it(self):
+        sent = []
+        self.run_once([dict(row(1), kind='votes', detail='5', preview=None)], lambda m: sent.append(m) or 'ok')
+        self.assertEqual(sent[0]['notification']['body'], 'Tap to see it')
+
     def test_nothing_waiting_does_nothing(self):
         self.assertEqual(self.run_once([], lambda m: 'ok')[0], 0)
 

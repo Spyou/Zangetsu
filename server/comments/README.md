@@ -88,6 +88,16 @@ gone. It needs the Firebase service-account key as the systemd credential `fcm_s
 (`/etc/zangetsu-comments/fcm_service_account.json`, never in git) and the `cryptography` package.
 Going live: back up, apply 027, `useradd` + `alter role comments_push login`, copy the script and key, enable the unit.
 
+### Upvote milestones and moderation notices (sql/028)
+
+Two more triggers feed the same inbox and worker. A comment whose score goes **up** past 5, 10, 25, 50 or 100, then every
+100, tells its author once per milestone (downvotes never do; a score that wobbles around a milestone does not repeat it).
+Every moderator hide or delete, AI hide, ban, unban and "made a moderator" is read off `mod_log` and tells the account with
+a fixed sentence, never the moderator's name. Each has its own switch in `comments_notif_prefs_set` (`p_votes`,
+`p_moderation`), both on by default. Moderation notices ignore the hourly cap. A reply or milestone for a comment that is
+no longer visible shows no text and is not pushed. Auto-hides from reports are not logged, so they do not notify.
+Going live: back up, apply 028, copy the new `push_service.py`, restart the unit.
+
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
 Top sort is plain votes for now (time decay later).

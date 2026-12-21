@@ -1,4 +1,4 @@
-"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/027."""
+"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/028."""
 import unittest
 
 from test_comments_sql import Base, q
@@ -132,3 +132,79 @@ class NotificationsTest(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class VotesAndModerationTest(Base):
+    """Phase 2 (sql/028): upvote milestones and moderation notices."""
+    inbox = NotificationsTest.inbox
+    thread = NotificationsTest.thread
+
+    def mine(self, user, kind):
+        return [(i['detail'], i['preview']) for i in self.inbox(user)['items'] if i['kind'] == kind]
+
+    def upvote(self, comment, n, start=0):
+        for i in range(start, start + n):
+            self.call(self.user('v%d' % i), 'select sync_api.comments_vote(%d, 1)' % comment)
+
+    def test_a_milestone_fires_once_on_the_way_up_and_downvotes_never(self):
+        author, subject, top = self.thread()
+        self.upvote(top, 4)
+        self.assertEqual(self.mine(author, 'votes'), [])
+        self.upvote(top, 1, start=4)
+        self.assertEqual(self.mine(author, 'votes'), [('5', 'first')])
+        voter = self.user('v0')
+        self.call(voter, 'select sync_api.comments_vote(%d, -1)' % top)      # 5 -> 3
+        self.call(voter, 'select sync_api.comments_vote(%d, 1)' % top)       # back to 5: same milestone, no repeat
+        self.assertEqual(len(self.mine(author, 'votes')), 1)
+        self.upvote(top, 5, start=5)
+        self.assertEqual([d for d, _ in self.mine(author, 'votes')], ['10', '5'])
+
+    def test_milestones_after_a_hundred_come_every_hundred_even_if_a_jump_skips_some(self):
+        author, subject, top = self.thread()
+        self.admin("update comments_private.comments set vote_score = 99 where id = %d" % top)     # 5, 10, 25, 50
+        self.admin("update comments_private.comments set vote_score = 250 where id = %d" % top)    # 100 and 200 in one jump
+        self.admin("update comments_private.comments set vote_score = 240 where id = %d" % top)    # down: nothing
+        self.assertEqual(sorted(int(d) for d, _ in self.mine(author, 'votes')), [5, 10, 25, 50, 100, 200])
+
+    def test_milestone_text_follows_the_spoiler_and_previews_rules_and_the_votes_switch(self):
+        author, subject, top = self.thread()
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_previews => false)')
+        self.admin("update comments_private.comments set vote_score = 5 where id = %d" % top)
+        self.assertEqual(self.mine(author, 'votes'), [('5', None)])
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_votes => false)')
+        self.admin("update comments_private.comments set vote_score = 10 where id = %d" % top)
+        self.assertEqual(len(self.mine(author, 'votes')), 1)
+
+    def test_moderation_actions_tell_the_author_with_a_fixed_sentence_and_no_text(self):
+        author, subject, top = self.thread()
+        mod = self.user('mod1', role='mod')
+        self.call(mod, 'select sync_api.comments_mod_hide(%d)' % top)
+        self.admin("select comments_private.log_action('ai', 'hide', %d::text)" % top)
+        self.call(mod, 'select sync_api.comments_mod_delete(%d)' % top)
+        self.assertEqual(self.mine(author, 'moderation'), [('removed', None), ('ai_hidden', None), ('hidden', None)])
+        self.assertEqual(self.inbox(author)['items'][0]['subject_key'], subject)
+
+    def test_ban_unban_and_a_new_moderator_tell_the_account_and_a_self_action_tells_no_one(self):
+        author, subject, top = self.thread()
+        mod, admin = self.user('mod1', role='mod'), self.user('adm', role='admin')
+        self.call(mod, 'select sync_api.comments_mod_ban(%d, 3)' % top)
+        self.call(mod, 'select sync_api.comments_mod_unban(%s)' % q(author))
+        self.call(admin, "select sync_api.comments_admin_set_role(%s, 'mod')" % q(author))
+        self.assertEqual([d for d, _ in self.mine(author, 'moderation')], ['promoted', 'unbanned', 'banned'])
+        self.assertEqual(self.mine(mod, 'moderation'), [])
+        own = self.post(mod, subject, body='mine')['id']
+        self.call(mod, 'select sync_api.comments_mod_hide(%d)' % own)
+        self.assertEqual(self.mine(mod, 'moderation'), [])
+
+    def test_the_moderation_switch_silences_notices_and_a_notice_for_a_removed_comment_still_pushes(self):
+        author, subject, top = self.thread()
+        mod = self.user('mod1', role='mod')
+        self.call(mod, 'select sync_api.comments_mod_delete(%d)' % top)
+        self.admin("update comments_private.notifications set created_at = now() - interval '1 minute'")
+        pending = self.admin("select count(*) from comments_private.push_pending(500) where user_key = %s and kind = 'moderation'" % q(author))
+        self.assertEqual(pending, '1')
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_moderation => false)')
+        other = self.post(author, subject, body='again')['id']
+        self.call(mod, 'select sync_api.comments_mod_hide(%d)' % other)
+        self.assertEqual(len(self.mine(author, 'moderation')), 1)
+
