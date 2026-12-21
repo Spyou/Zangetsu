@@ -121,7 +121,7 @@ A reply that was hidden at once and restored later is still pushed (its notifica
 Going live: apply 031, copy `push_service.py`, restart the unit.
 
 ## Not built yet
-The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
+An admin push when a comment is reported (planned: batched, one per few minutes per episode).
 Top sort is plain votes for now (time decay later).
 
 ## Security notes
