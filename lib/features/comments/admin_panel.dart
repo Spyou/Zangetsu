@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
+import '../settings/settings_controls.dart';
 import 'comment_tile.dart' show CommentAvatar;
 import 'comments_api.dart';
 import 'comments_models.dart';
@@ -350,26 +351,28 @@ class _AdminPanelState extends State<AdminPanel> {
               ],
               if (cubit.isAdmin) ...[
                 _header('Comment controls (admin only)'),
-                SwitchListTile(
-                  value: s.allPaused,
-                  title: const Text('Pause all comments'),
-                  subtitle: const Text(
-                    'Nobody can post until you turn it off.',
+                SettingsControls(
+                  child: SwitchListTile(
+                    value: s.allPaused,
+                    title: const Text('Pause all comments'),
+                    subtitle: const Text(
+                      'Nobody can post until you turn it off.',
+                    ),
+                    onChanged: (on) async {
+                      if (on &&
+                          !await _confirm(
+                            'Pause all comments?',
+                            'Posting stops everywhere. Reading still works.',
+                            'Pause',
+                          )) {
+                        return;
+                      }
+                      await _run(
+                        () => cubit.setPaused('*', on),
+                        on ? 'Comments paused' : 'Comments are back on',
+                      );
+                    },
                   ),
-                  onChanged: (on) async {
-                    if (on &&
-                        !await _confirm(
-                          'Pause all comments?',
-                          'Posting stops everywhere. Reading still works.',
-                          'Pause',
-                        )) {
-                      return;
-                    }
-                    await _run(
-                      () => cubit.setPaused('*', on),
-                      on ? 'Comments paused' : 'Comments are back on',
-                    );
-                  },
                 ),
                 for (final p in s.paused.where((p) => p != '*'))
                   ListTile(

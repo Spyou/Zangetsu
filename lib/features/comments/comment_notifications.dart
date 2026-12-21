@@ -12,6 +12,7 @@ class CommentNotification {
     required this.at,
     required this.read,
     this.preview,
+    this.detail,
     this.subjectKey,
     this.threadId,
     this.commentId,
@@ -26,6 +27,7 @@ class CommentNotification {
     at: DateTime.tryParse(j['created_at'] as String? ?? '') ?? DateTime.now(),
     read: j['read'] == true,
     preview: j['preview'] as String?,
+    detail: j['detail'] as String?,
     subjectKey: j['subject_key'] as String?,
     threadId: (j['thread_id'] as num?)?.toInt(),
     commentId: (j['comment_id'] as num?)?.toInt(),
@@ -37,11 +39,29 @@ class CommentNotification {
   final DateTime at;
   final bool read;
   final String? preview;
+
+  /// Votes: the milestone ("10"). Moderation: what happened (removed, hidden,
+  /// ai_hidden, banned, unbanned, promoted).
+  final String? detail;
   final String? subjectKey;
   final int? threadId;
   final int? commentId;
 
-  String get title => '$actorName replied to your comment';
+  bool get isReply => kind == 'reply';
+
+  String get title => switch (kind) {
+    'votes' => 'Your comment reached $detail upvotes',
+    'moderation' => switch (detail) {
+      'removed' => 'A moderator removed your comment',
+      'hidden' => 'A moderator hid your comment',
+      'ai_hidden' => 'Your comment is hidden pending review',
+      'banned' => 'Commenting is turned off for you',
+      'unbanned' => 'You can comment again',
+      'promoted' => 'You are now a moderator',
+      _ => 'Update on your comments',
+    },
+    _ => '$actorName replied to your comment',
+  };
 
   /// "Episode 4", "Chapter 12", "S1 E2" from the thread key, or null for a movie / unknown.
   String? get where {
@@ -64,13 +84,34 @@ typedef CommentNotificationsPage = ({
 });
 
 class NotifPrefs {
-  const NotifPrefs({this.replies = true, this.previews = true});
+  const NotifPrefs({
+    this.replies = true,
+    this.votes = true,
+    this.moderation = true,
+    this.previews = true,
+  });
   factory NotifPrefs.fromJson(Map<String, dynamic> j) => NotifPrefs(
     replies: j['replies'] != false,
+    votes: j['votes'] != false,
+    moderation: j['moderation'] != false,
     previews: j['previews'] != false,
   );
   final bool replies;
+  final bool votes;
+  final bool moderation;
   final bool previews;
+
+  NotifPrefs copyWith({
+    bool? replies,
+    bool? votes,
+    bool? moderation,
+    bool? previews,
+  }) => NotifPrefs(
+    replies: replies ?? this.replies,
+    votes: votes ?? this.votes,
+    moderation: moderation ?? this.moderation,
+    previews: previews ?? this.previews,
+  );
 }
 
 abstract interface class CommentNotificationsApi {
@@ -79,7 +120,12 @@ abstract interface class CommentNotificationsApi {
   Future<CommentNotificationsPage> list({int? after});
   Future<void> markRead([List<int>? ids]);
   Future<NotifPrefs> prefs();
-  Future<void> setPrefs({bool? replies, bool? previews});
+  Future<void> setPrefs({
+    bool? replies,
+    bool? votes,
+    bool? moderation,
+    bool? previews,
+  });
 }
 
 class PostgrestCommentNotificationsApi implements CommentNotificationsApi {
@@ -132,10 +178,17 @@ class PostgrestCommentNotificationsApi implements CommentNotificationsApi {
   );
 
   @override
-  Future<void> setPrefs({bool? replies, bool? previews}) => _rpc(
-    'comments_notif_prefs_set',
-    {'p_replies': ?replies, 'p_previews': ?previews},
-  );
+  Future<void> setPrefs({
+    bool? replies,
+    bool? votes,
+    bool? moderation,
+    bool? previews,
+  }) => _rpc('comments_notif_prefs_set', {
+    'p_replies': ?replies,
+    'p_votes': ?votes,
+    'p_moderation': ?moderation,
+    'p_previews': ?previews,
+  });
 }
 
 /// How many comment notifications are unread, for the bell's dot. Updated whenever the list is loaded.

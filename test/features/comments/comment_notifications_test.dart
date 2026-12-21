@@ -47,11 +47,18 @@ class _Api implements CommentNotificationsApi {
   @override
   Future<NotifPrefs> prefs() async => saved;
   @override
-  Future<void> setPrefs({bool? replies, bool? previews}) async {
-    calls.add('prefs:$replies:$previews');
-    saved = NotifPrefs(
-      replies: replies ?? saved.replies,
-      previews: previews ?? saved.previews,
+  Future<void> setPrefs({
+    bool? replies,
+    bool? votes,
+    bool? moderation,
+    bool? previews,
+  }) async {
+    calls.add('prefs:$replies:$votes:$moderation:$previews');
+    saved = saved.copyWith(
+      replies: replies,
+      votes: votes,
+      moderation: moderation,
+      previews: previews,
     );
   }
 
@@ -67,9 +74,12 @@ CommentNotification note(
   String? preview = 'nice take',
   String? subject = 'mal:1:ep:4',
   bool read = false,
+  String kind = 'reply',
+  String? detail,
 }) => CommentNotification.fromJson({
   'id': id,
-  'kind': 'reply',
+  'kind': kind,
+  'detail': detail,
   'actor_name': who,
   'preview': preview,
   'subject_key': subject,
@@ -120,6 +130,32 @@ void main() {
       expect(note(1, subject: 'tmdb:movie:5').where, isNull);
       expect(note(1, subject: null).where, isNull);
     });
+
+    test(
+      'milestones and moderation notices have their own fixed sentences',
+      () {
+        expect(
+          note(1, kind: 'votes', detail: '25').title,
+          'Your comment reached 25 upvotes',
+        );
+        expect(
+          note(1, kind: 'moderation', detail: 'removed').title,
+          'A moderator removed your comment',
+        );
+        expect(
+          note(1, kind: 'moderation', detail: 'ai_hidden').title,
+          'Your comment is hidden pending review',
+        );
+        expect(
+          note(1, kind: 'moderation', detail: 'banned').title,
+          'Commenting is turned off for you',
+        );
+        expect(
+          note(1, kind: 'moderation', detail: 'whatever').title,
+          'Update on your comments',
+        );
+      },
+    );
 
     test('a push-less or odd row still parses', () {
       final n = CommentNotification.fromJson({'id': 3});
@@ -178,7 +214,27 @@ void main() {
       expect(commentUnread.value, 0, reason: 'the bell dot clears');
     });
 
-    testWidgets('the settings sheet changes the replies and text switches', (
+    testWidgets('milestone and moderation rows show their sentence', (
+      tester,
+    ) async {
+      api.items = [
+        note(1, kind: 'votes', detail: '10'),
+        note(
+          2,
+          kind: 'moderation',
+          detail: 'banned',
+          subject: null,
+          preview: null,
+        ),
+      ];
+      await open(tester);
+      expect(find.text('Your comment reached 10 upvotes'), findsOneWidget);
+      expect(find.text('Commenting is turned off for you'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.shield_outlined), findsOneWidget);
+    });
+
+    testWidgets('the settings sheet has a switch for each kind', (
       tester,
     ) async {
       await open(tester);
@@ -186,13 +242,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replies to my comments'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Upvote milestones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moderator actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Show the comment text'));
       await tester.pumpAndSettle();
       expect(
         api.calls,
-        containsAllInOrder(['prefs:false:null', 'prefs:null:false']),
+        containsAllInOrder([
+          'prefs:false:null:null:null',
+          'prefs:null:false:null:null',
+          'prefs:null:null:false:null',
+          'prefs:null:null:null:false',
+        ]),
       );
       expect(api.saved.replies, isFalse);
+      expect(api.saved.votes, isFalse);
+      expect(api.saved.moderation, isFalse);
       expect(api.saved.previews, isFalse);
     });
   });

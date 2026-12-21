@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../settings/settings_controls.dart';
 import '../settings/settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -95,37 +96,51 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, setSheet) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwitchListTile(
-                title: const Text('Replies to my comments'),
-                value: prefs.replies,
-                onChanged: (v) {
-                  setSheet(
-                    () => prefs = NotifPrefs(
-                      replies: v,
-                      previews: prefs.previews,
-                    ),
-                  );
-                  unawaited(api.setPrefs(replies: v));
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Show the comment text'),
-                subtitle: const Text('Off: only says who replied'),
-                value: prefs.previews,
-                onChanged: (v) {
-                  setSheet(
-                    () =>
-                        prefs = NotifPrefs(replies: prefs.replies, previews: v),
-                  );
-                  unawaited(api.setPrefs(previews: v));
-                },
-              ),
-            ],
+      builder: (sheet) => SettingsControls(
+        child: StatefulBuilder(
+          builder: (sheet, setSheet) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  title: const Text('Replies to my comments'),
+                  value: prefs.replies,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(replies: v));
+                    unawaited(api.setPrefs(replies: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Upvote milestones'),
+                  subtitle: const Text(
+                    'When a comment hits 5, 10, 25, 50, 100…',
+                  ),
+                  value: prefs.votes,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(votes: v));
+                    unawaited(api.setPrefs(votes: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Moderator actions'),
+                  subtitle: const Text('A comment hidden or removed, a ban'),
+                  value: prefs.moderation,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(moderation: v));
+                    unawaited(api.setPrefs(moderation: v));
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Show the comment text'),
+                  subtitle: const Text('Off: only says who replied'),
+                  value: prefs.previews,
+                  onChanged: (v) {
+                    setSheet(() => prefs = prefs.copyWith(previews: v));
+                    unawaited(api.setPrefs(previews: v));
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -337,11 +352,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         ? place
         : (place == null ? n.preview : '$place · ${n.preview}');
     return ListTile(
-      onTap: () => openCommentThread(n.subjectKey),
+      // a ban or a new role has no thread to go to
+      onTap: n.subjectKey == null
+          ? null
+          : () => openCommentThread(n.subjectKey),
       leading: CircleAvatar(
         radius: 20,
         backgroundColor: AppColors.accent.withValues(alpha: 0.14),
-        child: Icon(Icons.reply_rounded, color: AppColors.accent, size: 20),
+        child: Icon(
+          switch (n.kind) {
+            'votes' => Icons.arrow_upward_rounded,
+            'moderation' => Icons.shield_outlined,
+            _ => Icons.reply_rounded,
+          },
+          color: AppColors.accent,
+          size: 20,
+        ),
       ),
       title: Text(
         n.title,

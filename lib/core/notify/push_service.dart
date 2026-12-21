@@ -136,7 +136,8 @@ class PushService {
     } catch (_) {}
   }
 
-  static bool _isComment(RemoteMessage m) => m.data['kind'] == 'reply';
+  static bool _isComment(RemoteMessage m) =>
+      const {'reply', 'votes', 'moderation'}.contains(m.data['kind']);
 
   /// A tap on a notification: a comment one opens that title's Comments; the
   /// rest are recorded as announcements.
