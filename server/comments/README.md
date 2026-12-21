@@ -98,6 +98,13 @@ a fixed sentence, never the moderator's name. Each has its own switch in `commen
 no longer visible shows no text and is not pushed. Auto-hides from reports are not logged, so they do not notify.
 Going live: back up, apply 028, copy the new `push_service.py`, restart the unit.
 
+### Clean-up and opening the exact reply (sql/029)
+
+The worker calls `comments_private.prune_notifications(90)` once a day (and at start): inbox rows older than 90 days go
+(never less than 30, whatever is asked). `sync_api.comments_get(id)` gives one comment plus the top comment of its thread, so
+a tap on a notification can open the exact reply; it returns null when the comment is hidden, deleted or by someone you blocked.
+Going live: apply 029, copy `push_service.py`, restart the unit.
+
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
 Top sort is plain votes for now (time decay later).

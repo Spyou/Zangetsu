@@ -188,9 +188,18 @@ def main():
         sys.exit('no fcm_service_account')
     fcm = Fcm(json.loads(raw))
     print('push worker started', flush=True)
+    last_prune = 0
     while True:
         pause = 5
         try:
+            if time.time() - last_prune > 86400:      # once a day: drop inbox rows older than 90 days
+                last_prune = time.time()          # a failure waits for tomorrow and never holds up the pushes
+                try:
+                    gone = psql("select comments_private.prune_notifications(90)")
+                    if gone != '0':
+                        print('pruned %s old notifications' % gone, flush=True)
+                except Exception as e:
+                    print('prune failed: %s' % type(e).__name__, flush=True)
             pause = 1 if work_once(fcm.send, log=lambda m: print(m, flush=True)) >= BATCH else 5
         except HTTPError as e:
             print('fcm http %s' % e.code, flush=True)

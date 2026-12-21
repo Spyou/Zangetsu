@@ -1,4 +1,4 @@
-"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/028."""
+"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/029."""
 import unittest
 
 from test_comments_sql import Base, q
@@ -130,9 +130,6 @@ class NotificationsTest(Base):
         self.call(u, 'select * from comments_private.push_pending(10)', ok=False)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class VotesAndModerationTest(Base):
     """Phase 2 (sql/028): upvote milestones and moderation notices."""
@@ -208,3 +205,46 @@ class VotesAndModerationTest(Base):
         self.call(mod, 'select sync_api.comments_mod_hide(%d)' % other)
         self.assertEqual(len(self.mine(author, 'moderation')), 1)
 
+
+
+class PruneAndGetTest(Base):
+    def test_prune_drops_only_rows_older_than_the_limit_and_never_under_30_days(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='first')['id']
+        self.post(self.user('bo'), subject, body='old', parent=top)
+        self.post(self.user('cy'), subject, body='newer', parent=top)
+        self.admin("update comments_private.notifications set created_at = now() - interval '100 days' "
+                   "where preview = 'old'")
+        self.admin("update comments_private.notifications set created_at = now() - interval '20 days' "
+                   "where preview = 'newer'")
+        self.assertEqual(self.admin("select comments_private.prune_notifications(1)"), '1')   # 1 is raised to 30: only the 100 d one goes
+        self.assertEqual(self.admin("select count(*) from comments_private.notifications where user_key = %s" % q(author)), '1')
+        self.admin("update comments_private.notifications set created_at = now() - interval '40 days' "
+                   "where user_key = %s" % q(author))
+        mine = "select count(*) from comments_private.notifications where user_key = %s" % q(author)
+        self.admin("select comments_private.prune_notifications(90)")
+        self.assertEqual(self.admin(mine), '1')          # 40 days is inside 90
+        self.admin("select comments_private.prune_notifications(30)")
+        self.assertEqual(self.admin(mine), '0')
+
+    def test_get_gives_the_comment_and_the_top_of_its_thread_and_null_when_it_is_not_shown(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='first')['id']
+        bo = self.user('bo')
+        reply = self.post(bo, subject, body='mine', parent=top)['id']
+        got = self.call(author, 'select sync_api.comments_get(%d)' % reply)
+        self.assertEqual((got['comment']['id'], got['top']['id'], got['comment']['body']), (reply, top, 'mine'))
+        self.assertEqual(self.call(author, 'select sync_api.comments_get(%d)' % top)['top']['id'], top)
+        self.assertIsNone(self.call(author, 'select sync_api.comments_get(999999)'))
+        self.admin("insert into comments_private.blocks values (%s, %s)" % (q(author), q(bo)))
+        self.assertIsNone(self.call(author, 'select sync_api.comments_get(%d)' % reply))
+        self.admin("delete from comments_private.blocks")
+        self.admin("update comments_private.comments set status = 'hidden' where id = %d" % top)
+        self.assertIsNone(self.call(author, 'select sync_api.comments_get(%d)' % reply))
+
+    def test_the_app_cannot_run_the_prune(self):
+        self.call(self.user('ana'), 'select comments_private.prune_notifications(90)', ok=False)
+
+
+if __name__ == '__main__':
+    unittest.main()
