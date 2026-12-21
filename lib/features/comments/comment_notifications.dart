@@ -41,7 +41,7 @@ class CommentNotification {
   final String? preview;
 
   /// Votes: the milestone ("10"). Moderation: what happened (removed, hidden,
-  /// ai_hidden, banned, unbanned, promoted).
+  /// ai_hidden, reported, banned, unbanned, promoted).
   final String? detail;
   final String? subjectKey;
   final int? threadId;
@@ -49,12 +49,27 @@ class CommentNotification {
 
   bool get isReply => kind == 'reply';
 
+  /// The same row, shown as read (the server already did that).
+  CommentNotification asRead() => CommentNotification(
+    id: id,
+    kind: kind,
+    actorName: actorName,
+    at: at,
+    read: true,
+    preview: preview,
+    detail: detail,
+    subjectKey: subjectKey,
+    threadId: threadId,
+    commentId: commentId,
+  );
+
   String get title => switch (kind) {
     'votes' => 'Your comment reached $detail upvotes',
     'moderation' => switch (detail) {
       'removed' => 'A moderator removed your comment',
       'hidden' => 'A moderator hid your comment',
       'ai_hidden' => 'Your comment is hidden pending review',
+      'reported' => 'Your comment is hidden after reports',
       'banned' => 'Commenting is turned off for you',
       'unbanned' => 'You can comment again',
       'promoted' => 'You are now a moderator',

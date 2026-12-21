@@ -157,6 +157,10 @@ void main() {
           'Your comment is hidden pending review',
         );
         expect(
+          note(1, kind: 'moderation', detail: 'reported').title,
+          'Your comment is hidden after reports',
+        );
+        expect(
           note(1, kind: 'moderation', detail: 'banned').title,
           'Commenting is turned off for you',
         );
@@ -250,11 +254,16 @@ void main() {
       api.items = [note(1), note(2, kind: 'votes', detail: '5')];
       await open(tester);
       expect(find.byTooltip('More'), findsOneWidget);
+      expect(find.byIcon(Icons.circle), findsNWidgets(2)); // both rows unread
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mute this thread'));
       await tester.pumpAndSettle();
       expect(api.muted, [7]);
+      expect(
+        find.byIcon(Icons.circle),
+        findsOneWidget,
+      ); // the muted thread's dot is gone at once
       expect(find.textContaining('Thread muted'), findsOneWidget);
       await tester.pump(const Duration(seconds: 4));
     });

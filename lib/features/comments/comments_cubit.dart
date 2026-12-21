@@ -276,14 +276,14 @@ class CommentsThreadCubit extends Cubit<CommentsThreadState> {
   }
 
   /// Gets ready to show the comment [id] in its thread: fetches it with its top comment, loads that thread's replies
-  /// (a few pages at most, until [id] is among them). Null when the comment is not shown any more.
+  /// (a few pages at most, until [id] is among them). Null when the comment is not shown any more. A comment of
+  /// another episode comes back as it is, with nothing loaded.
   Future<({Comment comment, Comment top})?> focus(int id) async {
     try {
       final got = await _api.get(id);
-      // a comment of another episode is not in this thread (the tab can open on a different one)
-      if (got == null || isClosed || got.comment.subjectKey != subject) {
-        return null;
-      }
+      if (got == null || isClosed) return null;
+      // a comment of another episode is not in this thread: the caller sees that and can switch episode
+      if (got.comment.subjectKey != subject) return got;
       final top = got.top.id;
       await loadReplies(top);
       for (var i = 0; i < 6; i++) {

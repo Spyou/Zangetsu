@@ -19,10 +19,11 @@ Comment make(
   bool mine = false,
   ReplyTarget? replyTo,
   CommentBadge? badge,
+  String subject = 'mal:1:ep:1',
 }) => Comment(
   id: id,
   parentId: parent,
-  subjectKey: 'mal:1:ep:1',
+  subjectKey: subject,
   body: 'comment $id',
   author: const CommentAuthor(name: 'ren'),
   createdAt: DateTime(2026),
@@ -217,6 +218,44 @@ void main() {
     expect(find.text('comment 1'), findsWidgets);
     expect(find.text('comment 2'), findsOneWidget);
     expect(api.calls, containsAllInOrder(['get', 'list:top:1:false']));
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('a comment of another episode switches the tab to it first', (
+    tester,
+  ) async {
+    final reply = make(2, parent: 1, subject: 'mal:1:ep:2');
+    final api = FakeApi(page: CommentsPage(items: [make(1, replies: 1)]))
+      ..replies = [reply]
+      ..found = (
+        comment: reply,
+        top: make(1, replies: 1, subject: 'mal:1:ep:2'),
+      );
+    final account = CommentsAccountCubit(api);
+    sl.registerSingleton<CommentsApi>(api);
+    sl.registerSingleton<CommentsAccountCubit>(account);
+    addTearDown(() async {
+      await sl.unregister<CommentsApi>();
+      await sl.unregister<CommentsAccountCubit>();
+      await account.close();
+    });
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CommentsTab(
+            target: CommentTarget(type: ProviderType.anime, malId: 1),
+            episodes: [(number: 1, season: null), (number: 2, season: null)],
+            profileId: 'default',
+            isKids: false,
+            signedIn: true,
+            focusCommentId: 2,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("ren's thread"), findsOneWidget);
+    expect(find.text('comment 2'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 
@@ -415,24 +454,22 @@ void main() {
       expect(api.calls.where((x) => x.startsWith('list')), hasLength(7));
     });
 
-    test('focus ignores a comment of another episode', () async {
-      final api = FakeApi(page: CommentsPage(items: [make(1)]));
-      api.found = (
-        comment: Comment(
-          id: 7,
-          subjectKey: 'mal:1:ep:9',
-          body: 'x',
-          author: const CommentAuthor(name: 'ren'),
-          createdAt: DateTime(2026),
-        ),
-        top: make(7),
-      );
-      final c = CommentsThreadCubit(api, 'mal:1:ep:1');
-      await c.load();
-      api.calls.clear();
-      expect(await c.focus(7), isNull);
-      expect(api.calls, ['get']);
-    });
+    test(
+      'focus hands back a comment of another episode and loads nothing',
+      () async {
+        final api = FakeApi(page: CommentsPage(items: [make(1)]));
+        api.found = (
+          comment: make(7, subject: 'mal:1:ep:9'),
+          top: make(7, subject: 'mal:1:ep:9'),
+        );
+        final c = CommentsThreadCubit(api, 'mal:1:ep:1');
+        await c.load();
+        api.calls.clear();
+        final got = await c.focus(7);
+        expect(got!.comment.subjectKey, 'mal:1:ep:9');
+        expect(api.calls, ['get']);
+      },
+    );
 
     test('focus gives null for a comment that is not shown', () async {
       final api = FakeApi(page: CommentsPage(items: [make(1)]));

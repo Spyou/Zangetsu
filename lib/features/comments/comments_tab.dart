@@ -93,31 +93,55 @@ class _CommentsTabState extends State<CommentsTab> {
 
   /// Opens the comment a notification pointed at: its thread on its own screen, the comment lit up.
   Future<void> _focus(int id) async {
-    final cubit = _thread;
+    var cubit = _thread;
     await _loaded;
     if (cubit == null || !mounted || cubit != _thread) return;
-    final got = await cubit.focus(id);
+    var got = await cubit.focus(id);
     if (got == null || !mounted || cubit != _thread) return;
+    if (got.comment.subjectKey != cubit.subject) {
+      // the tab opened on another episode than the comment's: switch to it, then open the comment
+      final keys = [
+        for (final e in widget.episodes)
+          widget.target.subject(number: e.number, season: e.season),
+      ];
+      final at = keys.indexOf(got.comment.subjectKey);
+      if (_single || at < 0) return;
+      setState(() {
+        _index = at;
+        _replyTo.value = null;
+        _open();
+      });
+      cubit = _thread;
+      await _loaded;
+      if (cubit == null || !mounted || cubit != _thread) return;
+      got = await cubit.focus(id);
+      if (got == null || !mounted || cubit != _thread) return;
+      if (got.comment.subjectKey != cubit.subject) return;
+    }
     widget.onFocusOpened?.call();
-    final top = got.top;
-    final replies = cubit.state.replies[top.id] ?? const <Comment>[];
+    final thread = cubit;
+    final found = got;
+    final top = found.top;
+    final replies = thread.state.replies[top.id] ?? const <Comment>[];
     // Shown inline under the top comment when it fits; a reply that would sit behind "Continue thread"
     // starts its own screen from the reply it answers, so it is always on screen.
     var branch = top;
-    if (got.comment.id != top.id &&
-        !buildThreadNodes(replies).any((n) => n.comment.id == got.comment.id)) {
-      final to = got.comment.replyTo?.id;
+    if (found.comment.id != top.id &&
+        !buildThreadNodes(
+          replies,
+        ).any((n) => n.comment.id == found.comment.id)) {
+      final to = found.comment.replyTo?.id;
       branch = replies.where((r) => r.id == to).firstOrNull ?? top;
     }
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => BlocProvider.value(
-            value: cubit,
+            value: thread,
             child: _BranchPage(
               top: top,
               branch: branch,
-              focusId: got.comment.id,
+              focusId: found.comment.id,
               account: _account,
               profileId: widget.profileId,
               signedIn: widget.signedIn,

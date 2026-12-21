@@ -425,6 +425,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     try {
       await sl<CommentNotificationsApi>().muteThread(thread);
       if (!mounted) return;
+      // the server read that thread's notifications; show it here too, now
+      setState(() {
+        _comments = [
+          for (final c in _comments)
+            c.isReply && c.threadId == thread ? c.asRead() : c,
+        ];
+      });
       showAppToast(
         context,
         'Thread muted. Undo it in the notification settings.',
