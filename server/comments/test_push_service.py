@@ -71,6 +71,12 @@ class PushServiceTest(unittest.TestCase):
         self.assertEqual([m['data']['kind'] for m in sent], ['votes', 'moderation', 'moderation'])
         self.assertNotIn('user_key', str(sent))
 
+    def test_a_report_hide_notice_says_enough_people_reported_it(self):
+        sent = []
+        self.run_once([dict(row(1), kind='moderation', detail='reported', preview=None)], lambda m: sent.append(m) or 'ok')
+        self.assertEqual((sent[0]['notification']['title'], sent[0]['notification']['body']),
+                         ('Your comment is hidden', 'Enough people reported it. A moderator will review it.'))
+
     def test_milestone_without_a_preview_says_tap_to_see_it(self):
         sent = []
         self.run_once([dict(row(1), kind='votes', detail='5', preview=None)], lambda m: sent.append(m) or 'ok')

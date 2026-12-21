@@ -95,7 +95,7 @@ Two more triggers feed the same inbox and worker. A comment whose score goes **u
 Every moderator hide or delete, AI hide, ban, unban and "made a moderator" is read off `mod_log` and tells the account with
 a fixed sentence, never the moderator's name. Each has its own switch in `comments_notif_prefs_set` (`p_votes`,
 `p_moderation`), both on by default. Moderation notices ignore the hourly cap. A reply or milestone for a comment that is
-no longer visible shows no text and is not pushed. Auto-hides from reports are not logged, so they do not notify.
+no longer visible shows no text and is not pushed.
 Going live: back up, apply 028, copy the new `push_service.py`, restart the unit.
 
 ### Clean-up and opening the exact reply (sql/029)
@@ -112,6 +112,13 @@ the top one) and marks that thread's waiting notifications read; `comments_muted
 "Muted threads" screen. The reply trigger skips a muted thread. Milestones and moderator notices are not about a thread, so
 a mute never silences them. At most 200 mutes per account.
 Going live: back up, apply 030.
+
+### Report auto-hide notice (sql/031)
+
+A comment that enough reports hide automatically now tells its author too (`moderation`, detail `reported`, "Your comment
+is hidden after reports"), once per hide; a restored comment that is hidden again tells again. The moderation switch applies.
+A reply that was hidden at once and restored later is still pushed (its notification row is made when it is posted).
+Going live: apply 031, copy `push_service.py`, restart the unit.
 
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.

@@ -1,4 +1,4 @@
-"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/030."""
+"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/031."""
 import unittest
 
 from test_comments_sql import Base, q
@@ -311,6 +311,53 @@ class MuteThreadTest(Base):
         self.mute(author, top)
         self.admin("update comments_private.comments set vote_score = 5 where id = %d" % top)
         self.assertEqual([i['kind'] for i in self.inbox(author)['items']], ['votes'])
+
+
+
+class HeldAndReportedTest(Base):
+    def inbox(self, user):
+        return self.call(user, 'select sync_api.comments_notifications()')
+
+    def test_a_reply_hidden_at_once_and_restored_later_is_still_pushed(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='first')['id']
+        reply = self.post(self.user('bo'), subject, body='held for a moment', parent=top)['id']
+        self.admin("update comments_private.notifications set created_at = now() - interval '1 minute' where user_key = %s" % q(author))
+        self.admin("update comments_private.comments set status = 'hidden' where id = %d" % reply)
+        waiting = "select count(*) from comments_private.push_pending(500) where user_key = %s" % q(author)
+        self.assertEqual(self.admin(waiting), '0')                              # hidden: nothing goes out
+        self.assertIsNone(self.inbox(author)['items'][0]['preview'])            # and the inbox shows no text
+        self.admin("update comments_private.comments set status = 'visible' where id = %d" % reply)
+        self.assertEqual(self.admin(waiting), '1')                              # restored: it goes out
+        self.assertEqual(self.inbox(author)['items'][0]['preview'], 'held for a moment')
+        self.assertEqual(len(self.inbox(author)['items']), 1)                   # never a second row
+
+    def report_until_hidden(self, subject_comment, reporters):
+        for r in reporters:
+            self.call(r, 'select sync_api.comments_report(%d, %s)' % (subject_comment, q('spam')))
+
+    def test_reports_that_hide_a_comment_tell_its_author_once_and_a_restore_can_tell_again(self):
+        author, subject = self.user('ana'), self.subject()
+        cid = self.post(author, subject, body='reported one')['id']
+        need = int(self.admin("select comments_private.setting('report_hide_at')"))
+        self.report_until_hidden(cid, [self.user('r%d' % i) for i in range(need - 1)])
+        self.assertEqual(self.inbox(author)['items'], [])                       # not hidden yet: no notice
+        self.report_until_hidden(cid, [self.user('last')])
+        items = self.inbox(author)['items']
+        self.assertEqual([(i['kind'], i['detail'], i['preview']) for i in items], [('moderation', 'reported', None)])
+        self.assertEqual(items[0]['comment_id'], cid)
+        self.admin("update comments_private.comments set status = 'visible', restored_at = now() where id = %d" % cid)
+        self.report_until_hidden(cid, [self.user('s%d' % i) for i in range(need)])
+        self.assertEqual(len(self.inbox(author)['items']), 2)
+
+    def test_the_moderation_switch_silences_a_report_hide_notice_but_the_hide_still_happens(self):
+        author, subject = self.user('ana'), self.subject()
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_moderation => false)')
+        cid = self.post(author, subject, body='quiet one')['id']
+        need = int(self.admin("select comments_private.setting('report_hide_at')"))
+        self.report_until_hidden(cid, [self.user('q%d' % i) for i in range(need)])
+        self.assertEqual(self.admin("select status from comments_private.comments where id = %d" % cid), 'hidden')
+        self.assertEqual(self.inbox(author)['items'], [])
 
 
 if __name__ == '__main__':

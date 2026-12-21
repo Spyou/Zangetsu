@@ -115,6 +115,7 @@ MODERATION = {
     'removed': ('A moderator removed your comment', 'It broke the comment rules.'),
     'hidden': ('A moderator hid your comment', 'It is hidden for now.'),
     'ai_hidden': ('Your comment is hidden', 'It is waiting for a review.'),
+    'reported': ('Your comment is hidden', 'Enough people reported it. A moderator will review it.'),
     'banned': ('Commenting is turned off for you', 'Open Zangetsu for details.'),
     'unbanned': ('You can comment again', 'Your restriction was lifted.'),
     'promoted': ('You are now a moderator', 'Thanks for helping out.'),
