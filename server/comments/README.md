@@ -105,6 +105,14 @@ The worker calls `comments_private.prune_notifications(90)` once a day (and at s
 a tap on a notification can open the exact reply; it returns null when the comment is hidden, deleted or by someone you blocked.
 Going live: apply 029, copy `push_service.py`, restart the unit.
 
+### Mute a thread (sql/030)
+
+`comments_mute_thread(id, muted)` stops reply notifications from one thread (any comment of it will do; the server finds
+the top one) and marks that thread's waiting notifications read; `comments_muted_threads()` lists them for the
+"Muted threads" screen. The reply trigger skips a muted thread. Milestones and moderator notices are not about a thread, so
+a mute never silences them. At most 200 mutes per account.
+Going live: back up, apply 030.
+
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
 Top sort is plain votes for now (time decay later).

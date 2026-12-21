@@ -1,4 +1,4 @@
-"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/029."""
+"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/030."""
 import unittest
 
 from test_comments_sql import Base, q
@@ -244,6 +244,73 @@ class PruneAndGetTest(Base):
 
     def test_the_app_cannot_run_the_prune(self):
         self.call(self.user('ana'), 'select comments_private.prune_notifications(90)', ok=False)
+
+
+
+class MuteThreadTest(Base):
+    def inbox(self, user):
+        return self.call(user, 'select sync_api.comments_notifications()')
+
+    def mute(self, user, thread, on=True):
+        self.call(user, 'select sync_api.comments_mute_thread(%d, %s)' % (thread, 'true' if on else 'false'))
+
+    def test_a_muted_thread_makes_no_notification_until_it_is_unmuted_and_other_threads_still_do(self):
+        author, subject = self.user('ana'), self.subject()
+        a = self.post(author, subject, body='thread a')['id']
+        b = self.post(author, subject, body='thread b')['id']
+        bo = self.user('bo')
+        self.mute(author, a)
+        self.post(bo, subject, body='into a', parent=a)
+        self.assertEqual(self.inbox(author)['items'], [])
+        self.post(bo, subject, body='into b', parent=b)
+        self.assertEqual([i['preview'] for i in self.inbox(author)['items']], ['into b'])
+        self.mute(author, a, on=False)
+        self.post(bo, subject, body='into a again', parent=a)
+        self.assertEqual(len(self.inbox(author)['items']), 2)
+
+    def test_muting_by_a_reply_id_mutes_its_thread_and_reads_what_is_waiting(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='first')['id']
+        bo = self.user('bo')
+        reply = self.post(bo, subject, body='hi', parent=top)['id']
+        self.assertEqual(self.inbox(author)['unread'], 1)
+        self.mute(author, reply)
+        self.assertEqual(self.inbox(author)['unread'], 0)
+        self.post(bo, subject, body='again', parent=top)
+        self.assertEqual(len(self.inbox(author)['items']), 1)
+        listed = self.call(author, 'select sync_api.comments_muted_threads()')
+        self.assertEqual([(x['thread_id'], x['subject_key'], x['preview']) for x in listed], [(top, subject, 'first')])
+
+    def test_muting_drops_a_push_that_is_still_waiting(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='first')['id']
+        self.post(self.user('bo'), subject, body='hi', parent=top)
+        self.admin("update comments_private.notifications set created_at = now() - interval '1 minute' where user_key = %s" % q(author))
+        waiting = "select count(*) from comments_private.push_pending(500) where user_key = %s" % q(author)
+        self.assertEqual(self.admin(waiting), '1')
+        self.mute(author, top)
+        self.assertEqual(self.admin(waiting), '0')
+
+    def test_the_list_hides_the_text_of_a_comment_that_is_gone_and_mutes_are_private(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='secret-ish')['id']
+        other = self.user('cy')
+        self.mute(author, top)
+        self.assertEqual(self.call(other, 'select sync_api.comments_muted_threads()'), [])
+        self.admin("update comments_private.comments set status = 'hidden' where id = %d" % top)
+        self.assertIsNone(self.call(author, 'select sync_api.comments_muted_threads()')[0]['preview'])
+
+    def test_a_missing_comment_is_refused_and_the_app_cannot_read_the_table(self):
+        u = self.user('ana')
+        self.call(u, 'select sync_api.comments_mute_thread(999999)', ok=False)
+        self.call(u, 'select * from comments_private.notif_mutes', ok=False)
+
+    def test_a_mute_does_not_silence_milestones_or_moderation(self):
+        author, subject = self.user('ana'), self.subject()
+        top = self.post(author, subject, body='mine')['id']
+        self.mute(author, top)
+        self.admin("update comments_private.comments set vote_score = 5 where id = %d" % top)
+        self.assertEqual([i['kind'] for i in self.inbox(author)['items']], ['votes'])
 
 
 if __name__ == '__main__':
