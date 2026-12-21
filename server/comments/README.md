@@ -74,6 +74,20 @@ Needs sql/020, an OS user and database login `comments_ai` (same recipe as `comm
 and `COMMENTS_TEST_DB=... python3 -m unittest test_comments_ai_sql`. Costs nothing on the free tier (5,000 a day; the worker stops
 at 4,000), and the comment text does leave our server, so the privacy text must say so.
 
+## Notifications (sql/027, push_service.py)
+
+A reply lands in the inbox of the comment it answers (the reply it answers, else the top comment), through a trigger on
+`comments`, so `comments_post` is untouched and a failure there never blocks a post. Skipped: your own reply, someone you
+blocked, replies switched off. Spoiler comments and "Show the comment text: off" carry no preview. More than 20 pushes an
+hour go to the inbox only. App calls: `comments_register_push_token`, `comments_unregister_push_token`,
+`comments_notifications`, `comments_notifications_read`, `comments_notif_prefs_get/set`.
+
+`push_service.py` (run by `zangetsu-comments-push.service` as the limited role `comments_push`) sends the waiting pushes
+through Firebase Cloud Messaging, one push per person per thread per burst, and deletes device tokens Firebase says are
+gone. It needs the Firebase service-account key as the systemd credential `fcm_service_account`
+(`/etc/zangetsu-comments/fcm_service_account.json`, never in git) and the `cryptography` package.
+Going live: back up, apply 027, `useradd` + `alter role comments_push login`, copy the script and key, enable the unit.
+
 ## Not built yet
 The app side (comment screens, verify and username screens), the default-profile delete guard, and the admin push.
 Top sort is plain votes for now (time decay later).

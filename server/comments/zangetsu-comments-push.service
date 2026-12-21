@@ -1,0 +1,28 @@
+[Unit]
+Description=Zangetsu comments comment notifications (push)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Same idea as the verify service: an OS user named like the database role, so Postgres peer authentication lets it in.
+#   sudo useradd --system --no-create-home comments_push
+#   alter role comments_push login;
+User=comments_push
+Group=comments_push
+WorkingDirectory=/opt/zangetsu-comments
+Environment=PGHOST=/var/run/postgresql
+Environment=PGDATABASE=zangetsu_sync_stage
+Environment=PGUSER=comments_push
+LoadCredential=fcm_service_account:/etc/zangetsu-comments/fcm_service_account.json
+ExecStart=/usr/bin/python3 /opt/zangetsu-comments/push_service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

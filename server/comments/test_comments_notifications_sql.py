@@ -1,0 +1,134 @@
+"""Reply notifications' database side (sql/027). Same setup as the other tests, migrations through sql/027."""
+import unittest
+
+from test_comments_sql import Base, q
+
+
+class NotificationsTest(Base):
+    def inbox(self, user, **kw):
+        extra = ''.join(', p_%s => %s' % (k, v) for k, v in kw.items())
+        return self.call(user, 'select sync_api.comments_notifications(%s)' % extra.lstrip(', '))
+
+    def thread(self):
+        """An author with a top comment, plus the subject it is on."""
+        author, subject = self.user('ana'), self.subject()
+        return author, subject, self.post(author, subject, body='first')['id']
+
+    def test_a_reply_lands_in_the_inbox_of_the_comment_it_answers(self):
+        author, subject, top = self.thread()
+        replier = self.user('bo')
+        self.post(replier, subject, body='nice take', parent=top)
+        inbox = self.inbox(author)
+        self.assertEqual(inbox['unread'], 1)
+        item = inbox['items'][0]
+        self.assertEqual((item['kind'], item['preview'], item['actor_name'], item['subject_key'], item['thread_id'], item['read']),
+                         ('reply', 'nice take', self.names[replier], subject, top, False))
+        self.assertNotIn('user_key', item)
+        self.assertEqual(self.inbox(replier)['items'], [])
+
+    def test_a_reply_to_a_reply_goes_to_that_reply_not_the_top_comment(self):
+        author, subject, top = self.thread()
+        bo, cy = self.user('bo'), self.user('cy')
+        reply = self.post(bo, subject, body='mine', parent=top)['id']
+        self.post(cy, subject, body='to bo', parent=reply)
+        self.assertEqual([i['preview'] for i in self.inbox(bo)['items']], ['to bo'])
+        self.assertEqual([i['preview'] for i in self.inbox(author)['items']], ['mine'])
+
+    def test_nothing_for_your_own_reply_a_block_or_a_top_level_comment(self):
+        author, subject, top = self.thread()
+        self.post(author, subject, body='me again', parent=top)
+        self.post(self.user('bo'), subject, body='top level')
+        blocked = self.user('cy')
+        self.admin("insert into comments_private.blocks values (%s, %s)" % (q(author), q(blocked)))
+        self.post(blocked, subject, body='hi', parent=top)
+        self.assertEqual(self.inbox(author)['items'], [])
+
+    def test_spoilers_and_previews_off_hide_the_text_and_replies_off_sends_nothing(self):
+        author, subject, top = self.thread()
+        bo = self.user('bo')
+        self.post(bo, subject, body='big twist', parent=top, spoiler=True)
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_previews => false)')
+        self.post(bo, subject, body='another', parent=top)
+        self.assertEqual([i['preview'] for i in self.inbox(author)['items']], [None, None])
+        self.call(author, 'select sync_api.comments_notif_prefs_set(p_replies => false)')
+        self.post(bo, subject, body='third', parent=top)
+        self.assertEqual(len(self.inbox(author)['items']), 2)
+        self.assertEqual(self.call(author, 'select sync_api.comments_notif_prefs_get()'),
+                         {'replies': False, 'votes': True, 'moderation': True, 'previews': False})
+
+    def test_a_long_reply_keeps_300_characters_of_preview(self):
+        author, subject, top = self.thread()
+        self.post(self.user('bo'), subject, body='y' * 500, parent=top)
+        self.assertEqual(self.inbox(author)['items'][0]['preview'], 'y' * 300)
+
+    def test_a_deleted_reply_loses_its_text_and_is_not_pushed(self):
+        author, subject, top = self.thread()
+        bo = self.user('bo')
+        reply = self.post(bo, subject, body='oops', parent=top)['id']
+        self.admin("update comments_private.notifications set created_at = now() - interval '1 minute'")
+        self.admin("update comments_private.comments set status = 'deleted' where id = %d" % reply)
+        self.assertIsNone(self.inbox(author)['items'][0]['preview'])
+        self.assertEqual(self.admin("select count(*) from comments_private.push_pending(500) where user_key = %s" % q(author)), '0')
+
+    def test_read_marks_only_your_own_and_paging_works(self):
+        author, subject, top = self.thread()
+        bo = self.user('bo')
+        for i in range(3):
+            self.post(bo, subject, body='r%d' % i, parent=top)
+        page = self.inbox(author, limit=2)
+        self.assertEqual([i['preview'] for i in page['items']], ['r2', 'r1'])
+        rest = self.inbox(author, limit=2, after=page['next'])
+        self.assertEqual([i['preview'] for i in rest['items']], ['r0'])
+        self.assertIsNone(rest['next'])
+        self.call(bo, 'select sync_api.comments_notifications_read()')
+        self.assertEqual(self.inbox(author)['unread'], 3)
+        self.call(author, 'select sync_api.comments_notifications_read(%s)' % ("array[%d]::bigint[]" % page['items'][0]['id']))
+        self.assertEqual(self.inbox(author)['unread'], 2)
+        self.call(author, 'select sync_api.comments_notifications_read()')
+        self.assertEqual(self.inbox(author)['unread'], 0)
+
+    def test_tokens_move_between_accounts_and_only_the_owner_can_remove_one(self):
+        a, b = self.user('ana'), self.user('bo')
+        token = 'tok' + 'x' * 30
+        self.call(a, "select sync_api.comments_register_push_token(%s, 'android')" % q(token))
+        self.call(b, "select sync_api.comments_register_push_token(%s, 'android')" % q(token))
+        self.assertEqual(self.admin("select user_key from comments_private.push_tokens where token = %s" % q(token)), b)
+        self.call(a, "select sync_api.comments_unregister_push_token(%s)" % q(token))
+        self.assertEqual(self.admin("select count(*) from comments_private.push_tokens where token = %s" % q(token)), '1')
+        self.call(b, "select sync_api.comments_unregister_push_token(%s)" % q(token))
+        self.assertEqual(self.admin("select count(*) from comments_private.push_tokens where token = %s" % q(token)), '0')
+        self.call(a, "select sync_api.comments_register_push_token('short', 'android')", ok=False)
+        self.call(a, "select sync_api.comments_register_push_token(%s, 'web')" % q(token), ok=False)
+
+    def test_the_worker_sees_pushes_after_a_pause_with_tokens_and_marks_them_sent(self):
+        author, subject, top = self.thread()
+        token = 'tok' + 'y' * 30
+        self.call(author, "select sync_api.comments_register_push_token(%s, 'android')" % q(token))
+        self.post(self.user('bo'), subject, body='hey', parent=top)
+        mine = "where user_key = %s" % q(author)
+        self.assertEqual(self.admin("select count(*) from comments_private.push_pending(500) %s" % mine.replace('user_key', 'push_pending.user_key')), '0')
+        self.admin("update comments_private.notifications set created_at = now() - interval '1 minute' %s" % mine)
+        row = self.admin("select tokens::text || '|' || preview from comments_private.push_pending(500) where push_pending.user_key = %s" % q(author))
+        self.assertEqual(row, '{%s}|hey' % token)
+        self.admin("select comments_private.push_done(array(select id from comments_private.notifications %s))" % mine)
+        self.assertEqual(self.admin("select count(*) from comments_private.push_pending(500) where push_pending.user_key = %s" % q(author)), '0')
+        self.admin("select comments_private.push_drop_token(%s)" % q(token))
+        self.assertEqual(self.admin("select count(*) from comments_private.push_tokens where token = %s" % q(token)), '0')
+
+    def test_over_twenty_an_hour_stay_in_the_inbox_without_a_push(self):
+        author, subject, top = self.thread()
+        bo = self.user('bo')
+        self.admin("insert into comments_private.notifications (user_key, kind, dedupe_key) "
+                   "select %s, 'reply', 'fill:' || g || ':' || %s from generate_series(1, 20) g" % (q(author), q(author)))
+        self.admin("update comments_private.account_roles set created_at = now() - interval '30 days' where user_key = %s" % q(bo))
+        self.post(bo, subject, body='the 21st', parent=top)
+        self.assertEqual(self.admin("select push::text from comments_private.notifications where user_key = %s and preview = 'the 21st'" % q(author)), 'false')
+
+    def test_the_app_cannot_read_the_tables_or_the_worker_functions(self):
+        u = self.user('ana')
+        self.call(u, 'select * from comments_private.notifications', ok=False)
+        self.call(u, 'select * from comments_private.push_pending(10)', ok=False)
+
+
+if __name__ == '__main__':
+    unittest.main()
