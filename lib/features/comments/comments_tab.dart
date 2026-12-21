@@ -15,6 +15,7 @@ import 'comment_tile.dart';
 import 'comments_api.dart';
 import 'comments_cubit.dart';
 import 'comments_gate.dart';
+import 'comment_notifications.dart';
 import 'comments_models.dart';
 import 'comments_subject.dart';
 import 'moderation.dart';
@@ -897,6 +898,12 @@ class _ItemState extends State<_Item> {
               title: const Text('Copy'),
               onTap: () => Navigator.pop(context, 'copy'),
             ),
+            if (widget.signedIn && sl.isRegistered<CommentNotificationsApi>())
+              ListTile(
+                leading: const Icon(Icons.notifications_off_outlined),
+                title: const Text('Mute this thread'),
+                onTap: () => Navigator.pop(context, 'mute'),
+              ),
             if (c.mine)
               ListTile(
                 leading: const Icon(Icons.delete_outline_rounded),
@@ -937,6 +944,11 @@ class _ItemState extends State<_Item> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: c.body));
         toast('Copied');
+      case 'mute':
+        await run(
+          () => sl<CommentNotificationsApi>().muteThread(c.parentId ?? c.id),
+          'Thread muted. Undo it in the notification settings.',
+        );
       case 'delete':
         await run(() => cubit.delete(c), 'Deleted');
       case 'report':

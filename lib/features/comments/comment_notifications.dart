@@ -64,17 +64,34 @@ class CommentNotification {
   };
 
   /// "Episode 4", "Chapter 12", "S1 E2" from the thread key, or null for a movie / unknown.
-  String? get where {
-    final k = subjectKey;
-    if (k == null) return null;
-    final ep = RegExp(r':ep:(\d+)$').firstMatch(k);
-    if (ep != null) return 'Episode ${ep.group(1)}';
-    final ch = RegExp(r':ch:(\d+)$').firstMatch(k);
-    if (ch != null) return 'Chapter ${ch.group(1)}';
-    final tv = RegExp(r':s(\d+)e(\d+)$').firstMatch(k);
-    if (tv != null) return 'S${tv.group(1)} E${tv.group(2)}';
-    return null;
-  }
+  String? get where => commentPlace(subjectKey);
+}
+
+/// "Episode 4", "Chapter 12", "S1 E2" from a thread key, or null for a movie / unknown.
+String? commentPlace(String? k) {
+  if (k == null) return null;
+  final ep = RegExp(r':ep:(\d+)$').firstMatch(k);
+  if (ep != null) return 'Episode ${ep.group(1)}';
+  final ch = RegExp(r':ch:(\d+)$').firstMatch(k);
+  if (ch != null) return 'Chapter ${ch.group(1)}';
+  final tv = RegExp(r':s(\d+)e(\d+)$').firstMatch(k);
+  if (tv != null) return 'S${tv.group(1)} E${tv.group(2)}';
+  return null;
+}
+
+/// A thread whose reply notifications are switched off.
+class MutedThread {
+  const MutedThread({required this.threadId, this.subjectKey, this.preview});
+  factory MutedThread.fromJson(Map<String, dynamic> j) => MutedThread(
+    threadId: (j['thread_id'] as num).toInt(),
+    subjectKey: j['subject_key'] as String?,
+    preview: j['preview'] as String?,
+  );
+  final int threadId;
+  final String? subjectKey;
+
+  /// The first words of the top comment; null when it is gone or a spoiler.
+  final String? preview;
 }
 
 typedef CommentNotificationsPage = ({
@@ -120,6 +137,10 @@ abstract interface class CommentNotificationsApi {
   Future<CommentNotificationsPage> list({int? after});
   Future<void> markRead([List<int>? ids]);
   Future<NotifPrefs> prefs();
+
+  /// Stops (or, with [muted] false, resumes) reply notifications from one thread; any comment of it will do.
+  Future<void> muteThread(int commentId, {bool muted = true});
+  Future<List<MutedThread>> mutedThreads();
   Future<void> setPrefs({
     bool? replies,
     bool? votes,
@@ -169,6 +190,16 @@ class PostgrestCommentNotificationsApi implements CommentNotificationsApi {
   @override
   Future<void> markRead([List<int>? ids]) =>
       _rpc('comments_notifications_read', {'p_ids': ids});
+
+  @override
+  Future<void> muteThread(int commentId, {bool muted = true}) =>
+      _rpc('comments_mute_thread', {'p_thread': commentId, 'p_muted': muted});
+
+  @override
+  Future<List<MutedThread>> mutedThreads() async => [
+    for (final e in (await _rpc('comments_muted_threads') as List? ?? const []))
+      MutedThread.fromJson(Map<String, dynamic>.from(e as Map)),
+  ];
 
   @override
   Future<NotifPrefs> prefs() async => NotifPrefs.fromJson(

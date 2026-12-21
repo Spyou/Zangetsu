@@ -5,6 +5,7 @@ import '../settings/settings_scaffold.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/ui/app_dialog.dart';
+import '../../core/ui/app_toast.dart';
 
 import '../../core/announce/announcement.dart';
 import '../../core/app_mode.dart';
@@ -137,6 +138,15 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   onChanged: (v) {
                     setSheet(() => prefs = prefs.copyWith(previews: v));
                     unawaited(api.setPrefs(previews: v));
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.volume_off_outlined),
+                  title: const Text('Muted threads'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    unawaited(_mutedThreads());
                   },
                 ),
               ],
@@ -386,9 +396,93 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               overflow: TextOverflow.ellipsis,
               style: AppText.caption,
             ),
-      trailing: n.read
+      trailing: n.isReply && n.threadId != null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!n.read)
+                  Icon(Icons.circle, size: 10, color: AppColors.accent),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: (_) => _muteThread(n.threadId!),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'mute',
+                      child: Text('Mute this thread'),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : n.read
           ? null
           : Icon(Icons.circle, size: 10, color: AppColors.accent),
+    );
+  }
+
+  Future<void> _muteThread(int thread) async {
+    try {
+      await sl<CommentNotificationsApi>().muteThread(thread);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'Thread muted. Undo it in the notification settings.',
+      );
+    } on CommentsException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    }
+  }
+
+  /// The threads that are muted, each with an Unmute button.
+  Future<void> _mutedThreads() async {
+    final api = sl<CommentNotificationsApi>();
+    List<MutedThread> list;
+    try {
+      list = await api.mutedThreads();
+    } on CommentsException {
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: list.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No muted threads.'),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final t in list)
+                      ListTile(
+                        title: Text(
+                          t.preview ?? 'A comment',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: commentPlace(t.subjectKey) == null
+                            ? null
+                            : Text(commentPlace(t.subjectKey)!),
+                        trailing: TextButton(
+                          onPressed: () async {
+                            try {
+                              await api.muteThread(t.threadId, muted: false);
+                              setSheet(() => list = [...list]..remove(t));
+                            } on CommentsException catch (e) {
+                              if (sheet.mounted) showAppToast(sheet, e.message);
+                            }
+                          },
+                          child: const Text('Unmute'),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 

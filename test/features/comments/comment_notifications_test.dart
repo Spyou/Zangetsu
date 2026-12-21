@@ -46,6 +46,16 @@ class _Api implements CommentNotificationsApi {
   Future<void> markRead([List<int>? ids]) async => calls.add('read');
   @override
   Future<NotifPrefs> prefs() async => saved;
+  final muted = <int>[];
+  var mutedList = <MutedThread>[];
+  @override
+  Future<void> muteThread(int commentId, {bool muted = true}) async {
+    calls.add('mute:$commentId:$muted');
+    muted ? this.muted.add(commentId) : this.muted.remove(commentId);
+  }
+
+  @override
+  Future<List<MutedThread>> mutedThreads() async => mutedList;
   @override
   Future<void> setPrefs({
     bool? replies,
@@ -232,6 +242,38 @@ void main() {
       expect(find.text('Commenting is turned off for you'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
       expect(find.byIcon(Icons.shield_outlined), findsOneWidget);
+    });
+
+    testWidgets('a reply row can mute its thread, the other kinds cannot', (
+      tester,
+    ) async {
+      api.items = [note(1), note(2, kind: 'votes', detail: '5')];
+      await open(tester);
+      expect(find.byTooltip('More'), findsOneWidget);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute this thread'));
+      await tester.pumpAndSettle();
+      expect(api.muted, [7]);
+      expect(find.textContaining('Thread muted'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('muted threads are listed and can be unmuted', (tester) async {
+      api.mutedList = const [
+        MutedThread(threadId: 7, subjectKey: 'mal:1:ep:4', preview: 'big take'),
+      ];
+      await open(tester);
+      await tester.tap(find.byTooltip('Comment notifications'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Muted threads'));
+      await tester.pumpAndSettle();
+      expect(find.text('big take'), findsOneWidget);
+      expect(find.text('Episode 4'), findsWidgets);
+      await tester.tap(find.text('Unmute'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('mute:7:false'));
+      expect(find.text('No muted threads.'), findsOneWidget);
     });
 
     testWidgets('the settings sheet has a switch for each kind', (
