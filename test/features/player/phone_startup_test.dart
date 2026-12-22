@@ -141,6 +141,12 @@ void main() {
     expect(prefs.defaultQuality, 'auto');
   });
 
+  test('close, quality label and auto translate settings are sent', () {
+    expect(launchArgs!['closeConfirmation'], 'direct');
+    expect(launchArgs!['showQuality'], isFalse);
+    expect(launchArgs!['autoTranslateTo'], '');
+  });
+
   test('swipe settings are sent, and Next is left alone by default', () {
     expect(launchArgs!['gestureControls'], isTrue);
     expect(launchArgs!['swipeSeek'], isTrue);

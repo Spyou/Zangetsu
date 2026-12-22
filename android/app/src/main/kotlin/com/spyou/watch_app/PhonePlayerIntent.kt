@@ -49,6 +49,10 @@ object PhonePlayerIntent {
     const val EXTRA_GESTURE_CONTROLS = "gestureControls" // brightness / volume swipes
     const val EXTRA_SWIPE_SEEK = "swipeSeek"
     const val EXTRA_NEXT_EPISODES = "nextEpisodes" // per episode: the index Next opens
+    const val EXTRA_CLOSE_CONFIRMATION = "closeConfirmation" // direct, double_back, confirm
+    const val EXTRA_CLOSE_STRINGS = "closeStrings"
+    const val EXTRA_SHOW_QUALITY = "showQuality"
+    const val EXTRA_AUTO_TRANSLATE_TO = "autoTranslateTo" // language code, or empty for off
     const val EXTRA_SUB_SCALE = "subtitleScale"
     const val EXTRA_SUB_FG = "subtitleFgColor"
     const val EXTRA_SUB_BG_COLOR = "subtitleBgColor"

@@ -577,6 +577,13 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal var preferredQuality = QUALITY_AUTO
     internal var nextEpisodes: IntArray? = null
 
+    /** The episode's own line, without the quality that may be shown after it. */
+    internal var episodeLine = ""
+        set(value) { field = value; refreshEpisodeLine() }
+    private var autoTranslateTried = false
+    private var lastCloseRequest = 0L
+    private var closeDialog: android.app.AlertDialog? = null
+
     /** The episode Next and autoplay open: the one after this, or past the filler. */
     internal fun nextIndex(): Int = nextEpisodes?.getOrNull(currentIndex) ?: (currentIndex + 1)
     internal var qualityPreferenceApplied = false
@@ -784,8 +791,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         isMovie = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_IS_MOVIE, false)
 
         titleText.text = intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE) ?: ""
-        episodeText.text = if (isMovie) "" else (intent.getStringExtra(PhonePlayerIntent.EXTRA_EP_LABEL) ?: "")
-        episodeText.visibility = if (isMovie) View.GONE else View.VISIBLE
+        episodeLine = if (isMovie) "" else (intent.getStringExtra(PhonePlayerIntent.EXTRA_EP_LABEL) ?: "")
         currentIndex = intent.getIntExtra(PhonePlayerIntent.EXTRA_START_INDEX, 0)
         loadedEpisodeIndex = currentIndex
         episodeCount = intent.getIntExtra(PhonePlayerIntent.EXTRA_EP_COUNT, 1)
@@ -841,7 +847,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
         findViewById<View>(R.id.btn_back).setOnClickListener {
             if (pendingHostFront != null) return@setOnClickListener
-            if (!showWatchPage() && !minimizeWithMorph()) finish()
+            if (!showWatchPage() && !minimizeWithMorph()) requestClose()
         }
         btnPlay.setOnClickListener { togglePlay() }
         findViewById<View>(R.id.btn_previous).setOnClickListener {
@@ -1111,6 +1117,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     return
                 }
                 applySubtitlePreference(tracks)
+                maybeAutoTranslate(tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1158,6 +1165,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 updateDockPip()
                 pip.setState(player?.isPlaying == true, videoSize.width, videoSize.height)
+                refreshEpisodeLine()
             }
         })
 
@@ -1188,7 +1196,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         loadingSpeed?.visibility = View.INVISIBLE
         setLoadErrorHeading(false)
         loadingStatus.visibility = View.VISIBLE
-        loadingEpisode.text = episodeLabel ?: episodeText.text
+        loadingEpisode.text = episodeLabel ?: episodeLine
         setLoadingStatus(getString(R.string.phone_player_status_finding))
         setBuffering(false)
     }
@@ -1946,7 +1954,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 if (mini) View.GONE else View.VISIBLE
         }
         controls.findViewById<View>(R.id.episode_label)?.visibility =
-            if (mini || isMovie) View.GONE else View.VISIBLE
+            if (mini || (isMovie && qualityLabel().isEmpty())) View.GONE else View.VISIBLE
         if (!glassHudActive) {
             controls.findViewById<View>(R.id.fullscreen_top_actions)?.visibility =
                 if (mini) View.GONE else View.VISIBLE
@@ -2293,7 +2301,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             typeface = android.graphics.Typeface.DEFAULT
             setTextColor(0xEBFFFFFF.toInt())
             text = glassEpisodeCaption()
-            visibility = if (isMovie || text.isEmpty()) View.GONE else View.VISIBLE
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             titleArea.addView(this, glassRowParams().apply { topMargin = dp(4) })
         }
         header.addView(titleArea, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -2504,15 +2512,37 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         glassBackdrop.refresh()
     }
 
-    internal fun glassEpisodeCaption() =
+    internal fun glassEpisodeCaption() = withQuality(
         intent.getStringArrayExtra(PhonePlayerIntent.EXTRA_GLASS_EPISODE_LABELS)
             ?.getOrNull(currentIndex)?.takeIf(String::isNotBlank)
-            ?: episodeText.text.toString()
+            ?: episodeLine,
+    )
+
+    /** The size being played right now ("1080p"), when Show quality label is on. */
+    internal fun qualityLabel(): String {
+        if (!intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SHOW_QUALITY, false)) return ""
+        val size = player?.videoSize ?: return ""
+        val quality = VideoRung(size.width, size.height, 0).quality
+        return if (quality > 0) "${quality}p" else ""
+    }
+
+    private fun withQuality(line: String) =
+        listOf(if (isMovie) "" else line, qualityLabel()).filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** Redraws the line under the title. The quality is only known once the video has a size. */
+    internal fun refreshEpisodeLine() {
+        episodeText.text = withQuality(episodeLine)
+        episodeText.visibility = if ((isMovie && episodeText.text.isEmpty()) || isPortraitCard()) View.GONE else View.VISIBLE
+        glassEpisode?.apply {
+            text = glassEpisodeCaption()
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
 
     internal fun updateGlassMetadata(p: VideoEngine) {
         glassEpisode?.apply {
             text = glassEpisodeCaption()
-            visibility = if (isMovie || text.isEmpty()) View.GONE else View.VISIBLE
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
         val endsAt = glassEndsAt ?: return
         val rate = p.playbackParameters.speed
@@ -2936,7 +2966,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         val panel = watchPanel ?: return
         val row = panel.row(currentIndex)
         PhoneWatchMotion.text(panel.header.findViewById(R.id.watch_title), row?.title?.ifBlank { null } ?: titleText.text)
-        PhoneWatchMotion.text(panel.header.findViewById(R.id.watch_episode_label), row?.subtitle?.ifBlank { null } ?: episodeText.text)
+        PhoneWatchMotion.text(panel.header.findViewById(R.id.watch_episode_label), row?.subtitle?.ifBlank { null } ?: episodeLine)
         val description = row?.description?.ifBlank { null } ?: pendingDesc.orEmpty()
         panel.header.findViewById<View>(R.id.watch_description_card).visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
         PhoneWatchMotion.text(panel.header.findViewById(R.id.watch_description), description)
@@ -3237,6 +3267,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         updateSegmentButton(null)
         playbackStarted = false
         subtitlePreferenceApplied = false
+        autoTranslateTried = false
         qualityPreferenceApplied = false
         audioTried = null
         pendingAddonSubtitleId = null
@@ -3307,8 +3338,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             // retry/failover during the switch targets the new episode
             // (progress for the old one was already saved above).
             currentIndex = index
-            episodeText.text = episodeLabels.getOrNull(index) ?: ""
-            loadingEpisode.text = episodeText.text
+            episodeLine = episodeLabels.getOrNull(index) ?: ""
+            loadingEpisode.text = episodeLine
             updateEpisodeNavigation()
             refreshWatchInfo()
             bumpControls()
@@ -3359,8 +3390,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (url.isNullOrEmpty()) { failSwitch(); return }
         handler.removeCallbacks(resolveTimeout)
         currentIndex = index
-        episodeText.text = m["episodeLabel"] as? String ?: episodeLabels.getOrNull(index) ?: ""
-        loadingEpisode.text = episodeText.text
+        episodeLine = m["episodeLabel"] as? String ?: episodeLabels.getOrNull(index) ?: ""
+        loadingEpisode.text = episodeLine
         setLoadingStatus(getString(R.string.phone_player_status_starting))
         updateEpisodeNavigation()
         loadStream(
@@ -4051,7 +4082,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         p.playWhenReady = playing
     }
 
-    internal fun attachSubtitle(track: MediaItem.SubtitleConfiguration) {
+    /** [remember] saves its language as this show's choice; only for one the user picked. */
+    internal fun attachSubtitle(track: MediaItem.SubtitleConfiguration, remember: Boolean = true) {
         val p = player ?: return
         if (!canAttachSubtitle()) return
         val selected = track.buildUpon()
@@ -4065,7 +4097,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         subtitlePreferenceApplied = true
         pendingAddonSubtitleId = selected.id
         val choice = selected.language
-        if (!choice.isNullOrEmpty()) {
+        if (remember && !choice.isNullOrEmpty()) {
             PhonePlayerBridge.channel?.invokeMethod(
                 "rememberSubtitle",
                 mapOf("sessionId" to sessionId, "choice" to choice),
@@ -4172,13 +4204,44 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         }
         if (subtitleStyleDialog?.isShowing != true) {
             subtitleStyleDialog = PhonePlayerBridge.openFlutterSheet(
-                this, "openTranslateSubtitles", mapOf("url" to target.uri.toString()),
+                this, "openTranslateSubtitles",
+                mapOf("url" to target.uri.toString(), "index" to currentIndex),
             )
         }
     }
 
+    /**
+     * Auto translate subtitles: once per stream, unless subtitles are off or the
+     * stream already has the wanted language. Only separate subtitle files can
+     * be translated, like the Translate button.
+     */
+    internal fun maybeAutoTranslate(tracks: Tracks) {
+        val to = intent.getStringExtra(PhonePlayerIntent.EXTRA_AUTO_TRANSLATE_TO).orEmpty()
+        if (autoTranslateTried || to.isEmpty() || subtitlePreference == "off") return
+        val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        if (text.isEmpty()) return
+        val name = Locale.forLanguageTag(to).getDisplayLanguage(Locale.ENGLISH)
+        fun wanted(language: String?, label: String?) =
+            languageMatches(language, to) || label?.contains(name, ignoreCase = true) == true
+        val files = player?.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty()
+        if (files.any { wanted(it.language, it.label) } ||
+            text.any { g -> (0 until g.length).any { i -> g.getTrackFormat(i).let { wanted(it.language, it.label) } } }
+        ) return
+        // The preferred track may only just have been asked for, so look for it by language first.
+        val source = files.firstOrNull { subtitlePreference.isNotEmpty() && languageMatches(it.language) }
+            ?: activeExternalSubtitle() ?: return
+        autoTranslateTried = true
+        PhonePlayerBridge.channel?.invokeMethod("autoTranslateSubtitle", mapOf(
+            "sessionId" to sessionId, "index" to currentIndex, "url" to source.uri.toString(), "to" to to,
+        ))
+    }
+
+    /** False when a finished translation is for another episode, or subtitles were turned off meanwhile. */
+    internal fun acceptsSubtitleFor(index: Int, automatic: Boolean): Boolean = index == currentIndex && !switching &&
+        !(automatic && player?.trackSelectionParameters?.disabledTrackTypes?.contains(C.TRACK_TYPE_TEXT) == true)
+
     /** A subtitle file Dart downloaded (online search): attach it and show it. */
-    override fun addLocalSubtitle(path: String, label: String, language: String?) {
+    override fun addLocalSubtitle(path: String, label: String, language: String?, remember: Boolean) {
         val file = java.io.File(path)
         if (!file.isFile) return
         attachSubtitle(
@@ -4187,6 +4250,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 .setLanguage(language?.takeIf { it.isNotBlank() })
                 .setLabel(label)
                 .build(),
+            remember,
         )
     }
 
@@ -4683,7 +4747,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         }
         val message = listOf(
             titleText.text.toString(),
-            episodeText.text.toString(),
+            episodeLine,
             "${fmt(pos)} / ${fmt(dur)}",
             source,
             "${speed}x",
@@ -6259,6 +6323,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         episodePanel = null
         subtitleStyleDialog?.dismiss()
         subtitleStyleDialog = null
+        closeDialog?.dismiss()
+        closeDialog = null
         pip.unregister()
         watchDownloadSheet?.dismiss()
         watchDownloadSheet = null
@@ -6305,8 +6371,33 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (inAppMiniPlayerEnabled && (showWatchPage() || minimizeWithMorph())) return
         if (controls.visibility == View.VISIBLE) { hideControls(); return }
         if (showWatchPage()) return
-        @Suppress("DEPRECATION")
-        super.onBackPressed()
+        requestClose()
+    }
+
+    /** Leaves the player the way Settings > Close confirmation says. */
+    internal fun requestClose() {
+        // Nothing is playing yet, or it failed: nothing to confirm.
+        if (!playbackStarted || loadingActions.visibility == View.VISIBLE) { finish(); return }
+        val strings = intent.getBundleExtra(PhonePlayerIntent.EXTRA_CLOSE_STRINGS)
+        fun text(key: String, fallback: String) = strings?.getString(key) ?: fallback
+        when (intent.getStringExtra(PhonePlayerIntent.EXTRA_CLOSE_CONFIRMATION)) {
+            "confirm" -> {
+                if (closeDialog?.isShowing == true) return
+                closeDialog = android.app.AlertDialog.Builder(this, R.style.PhonePlayerDialog)
+                    .setTitle(text("title", "Close video?"))
+                    .setMessage(text("message", "Are you sure you want to close the video?"))
+                    .setPositiveButton(text("close", "Close")) { _, _ -> finish() }
+                    .setNegativeButton(text("cancel", "Cancel"), null)
+                    .showForPlayer()
+            }
+            "double_back" -> {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (lastCloseRequest > 0 && now - lastCloseRequest < 2_000L) { finish(); return }
+                lastCloseRequest = now
+                toast(text("again", "Press BACK again to exit"))
+            }
+            else -> finish()
+        }
     }
 
     internal fun showWatchPage(): Boolean {

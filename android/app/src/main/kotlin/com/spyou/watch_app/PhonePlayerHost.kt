@@ -14,7 +14,7 @@ interface PhonePlayerHost {
     fun onMetadataUpdate(description: String?)
     fun showToast(message: String)
     fun setStatus(text: String)
-    fun addLocalSubtitle(path: String, label: String, language: String?)
+    fun addLocalSubtitle(path: String, label: String, language: String?, remember: Boolean = true)
     fun updateSubtitlePreference(value: String)
     fun updateSubtitleStyle(
         scale: Float, position: Int, foreground: Int, background: Int,
