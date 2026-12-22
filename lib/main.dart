@@ -967,6 +967,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         await sl<WatchHistory>().pullFromCloud();
         await sl<ReadHistory>().pullFromCloud();
         await sl<CategoryStore>().pullFromCloud();
+        await sl<SeriesGroupStore>().pullFromCloud();
         unawaited(
           Future.wait([
             sl<MyListStore>().retryPending(),

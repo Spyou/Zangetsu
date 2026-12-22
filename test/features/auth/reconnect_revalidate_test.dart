@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:watch_app/core/models/media_item.dart';
+import 'package:watch_app/core/models/provider_info.dart';
 import 'package:watch_app/core/playback/my_list.dart';
 import 'package:watch_app/core/playback/watch_history.dart';
+import 'package:watch_app/core/reading/read_history.dart';
 import 'package:watch_app/core/supabase/auth_user.dart';
 import 'package:watch_app/features/auth/reconnect.dart';
 import 'package:watch_app/core/supabase/supabase_service.dart';
@@ -94,9 +96,43 @@ class _HistoryWithFailedUpload implements WatchHistory {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Reading implements ReadHistory {
+  _Reading({this.saved = false});
+
+  /// One chapter read on this phone whose upload fails.
+  final bool saved;
+
+  @override
+  List<ReadEntry> all() => [
+    if (saved)
+      ReadEntry(
+        sourceId: 'test',
+        showId: 'book',
+        title: 'Book',
+        chapterId: '1',
+        chapterUrl: 'test://book/1',
+        pos: 1,
+        total: 10,
+        updatedMs: 1,
+        type: ProviderType.novel,
+      ),
+  ];
+
+  @override
+  Future<({int pushed, int failed})> pushAllLocalToCloud() async =>
+      (pushed: 0, failed: saved ? 1 : 0);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _EmptyHistory implements WatchHistory {
   @override
   List<HistoryEntry> all() => const [];
+
+  @override
+  Future<({int pushed, int failed})> pushAllLocalToCloud() async =>
+      (pushed: 0, failed: 0);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -126,6 +162,7 @@ void main() {
     final sl = GetIt.instance
       ..registerSingleton<AuthCubit>(auth)
       ..registerSingleton<WatchHistory>(_HistoryWithFailedUpload())
+      ..registerSingleton<ReadHistory>(_Reading())
       ..registerSingleton<MyListStore>(_EmptyList());
     addTearDown(sl.reset);
     addTearDown(auth.close);
@@ -171,12 +208,14 @@ void main() {
 
   Future<_SignedInCubit> pumpLogout(
     WidgetTester tester,
-    WatchHistory history,
-  ) async {
+    WatchHistory history, {
+    bool unsavedReading = false,
+  }) async {
     final auth = _SignedInCubit();
     final sl = GetIt.instance
       ..registerSingleton<AuthCubit>(auth)
       ..registerSingleton<WatchHistory>(history)
+      ..registerSingleton<ReadHistory>(_Reading(saved: unsavedReading))
       ..registerSingleton<MyListStore>(_EmptyList());
     addTearDown(sl.reset);
     addTearDown(auth.close);
@@ -213,6 +252,23 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('reading progress that did not upload blocks logout', (
+    tester,
+  ) async {
+    final auth = await pumpLogout(
+      tester,
+      _EmptyHistory(),
+      unsavedReading: true,
+    );
+    await tester.tap(find.text('Tap me'));
+    await tester.pumpAndSettle();
+    expect(auth.logouts, 0);
+    expect(
+      find.text('Library backup incomplete. Please try again.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a stuck backup ends the wait and keeps the user signed in', (

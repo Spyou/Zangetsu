@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/di/injector.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/playback/watch_history.dart';
+import '../../core/reading/read_history.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/buttons.dart';
@@ -36,14 +37,15 @@ Future<bool?> showReconnectDialog(BuildContext context) => showDialog<bool>(
 );
 
 Future<({int history, int list, int failed})> _pushLibrary() async {
-  final (history, list) = await (
+  final (history, reading, list) = await (
     sl<WatchHistory>().pushAllLocalToCloud(),
+    sl<ReadHistory>().pushAllLocalToCloud(),
     sl<MyListStore>().pushAllLocalToCloud(),
   ).wait;
   return (
-    history: history.pushed,
+    history: history.pushed + reading.pushed,
     list: list.pushed,
-    failed: history.failed + list.failed,
+    failed: history.failed + reading.failed + list.failed,
   );
 }
 
@@ -129,7 +131,9 @@ Future<bool> safeLogout(BuildContext context) async {
   final cubit = sl<AuthCubit>();
   final userId = cubit.state.user?.id;
   final hasLocal =
-      sl<WatchHistory>().all().isNotEmpty || sl<MyListStore>().all().isNotEmpty;
+      sl<WatchHistory>().all().isNotEmpty ||
+      sl<ReadHistory>().all().isNotEmpty ||
+      sl<MyListStore>().all().isNotEmpty;
   // Back the library up before the logout wipes the local cache.
   var backUp = false;
   if (hasLocal) {
