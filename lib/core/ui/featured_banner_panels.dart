@@ -32,6 +32,7 @@ class FeaturedBannerPanels extends StatefulWidget {
     required this.onToggleList,
     this.meta,
     this.reading = false,
+    this.isActive = true,
   });
 
   final List<MediaItem> items;
@@ -41,6 +42,9 @@ class FeaturedBannerPanels extends StatefulWidget {
   final void Function(MediaItem) onToggleList;
   final Future<HeroMeta?> Function(MediaItem)? meta;
   final bool reading;
+
+  /// Whether the banner can be seen. It stops changing titles when it can't.
+  final bool isActive;
 
   @override
   State<FeaturedBannerPanels> createState() => _FeaturedBannerPanelsState();
@@ -54,6 +58,7 @@ class _FeaturedBannerPanelsState extends State<FeaturedBannerPanels> {
   late List<MediaItem> _pages;
   int _i = 0;
   Timer? _timer;
+  bool _routeIsCurrent = true;
   final _imagePreloader = BannerImagePreloader();
 
   /// TMDB backdrop per AniList anime item (by id), once resolved — AniList's
@@ -77,8 +82,16 @@ class _FeaturedBannerPanelsState extends State<FeaturedBannerPanels> {
   void initState() {
     super.initState();
     _pages = widget.items.take(6).toList();
-    _startTimer();
     _loadTmdbBanners();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (_timer != null && current == _routeIsCurrent) return;
+    _routeIsCurrent = current;
+    _startTimer();
   }
 
   @override
@@ -91,9 +104,9 @@ class _FeaturedBannerPanelsState extends State<FeaturedBannerPanels> {
         _pages = next;
         _i = 0;
       });
-      _startTimer();
       _loadTmdbBanners();
     }
+    if (changed || old.isActive != widget.isActive) _startTimer();
   }
 
   @override
@@ -105,7 +118,7 @@ class _FeaturedBannerPanelsState extends State<FeaturedBannerPanels> {
 
   void _startTimer() {
     _timer?.cancel();
-    if (_pages.length > 1) {
+    if (widget.isActive && _routeIsCurrent && _pages.length > 1) {
       _timer = Timer.periodic(const Duration(seconds: 5), (_) => _go(1));
     }
   }

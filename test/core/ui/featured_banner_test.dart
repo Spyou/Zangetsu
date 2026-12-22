@@ -48,6 +48,39 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('stops changing titles while it cannot be seen', (
+      tester,
+    ) async {
+      Widget banner(bool active) => _wrap(
+        FeaturedBannerPanels(
+          items: _three,
+          isActive: active,
+          inList: (_) => false,
+          onPlay: (_) {},
+          onInfo: (_) {},
+          onToggleList: (_) {},
+        ),
+      );
+      await tester.pumpWidget(banner(false));
+      await tester.pump(const Duration(seconds: 11));
+      expect(find.text('#1 TRENDING'), findsOneWidget);
+
+      await tester.pumpWidget(banner(true));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(find.text('#2 TRENDING'), findsOneWidget);
+
+      // Another screen on top hides it just the same.
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 11));
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('#2 TRENDING'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('tapping a side panel promotes that title', (tester) async {
       await tester.pumpWidget(
         _wrap(
