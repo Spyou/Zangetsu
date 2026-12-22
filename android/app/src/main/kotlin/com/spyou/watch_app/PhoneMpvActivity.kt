@@ -139,6 +139,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
 
             override fun onTracksChanged(tracks: Tracks) {
                 if ((player as? MpvEngine)?.qualitiesKnown == true) applyQualityPreference(tracks)
+                applyAudioPreference(tracks)
                 applySubtitlePreference(tracks)
             }
 

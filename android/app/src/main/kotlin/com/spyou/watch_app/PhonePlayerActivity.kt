@@ -576,6 +576,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal var subtitlePreferenceApplied = false
     internal var preferredQuality = QUALITY_AUTO
     internal var qualityPreferenceApplied = false
+    internal var audioPreference = ""
+    private var audioTried: TrackSelectionOverride? = null
     internal var pendingAddonSubtitleId: String? = null
     internal var currentSourceFactory: DefaultMediaSourceFactory? = null
     internal var playbackDiskCache: androidx.media3.datasource.cache.Cache? = null
@@ -816,6 +818,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
         subtitlePreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_SUB_PREFERENCE).orEmpty()
+        audioPreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_AUDIO_PREFERENCE).orEmpty()
         preferredQuality = intent.getIntExtra(PhonePlayerIntent.EXTRA_PREFERRED_QUALITY, QUALITY_AUTO)
         subtitleScale = intent.getFloatExtra(PhonePlayerIntent.EXTRA_SUB_SCALE, 1f)
         subtitlePosition = intent.getIntExtra(PhonePlayerIntent.EXTRA_SUB_POSITION, 95)
@@ -1088,6 +1091,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     glassBackdrop.refresh()
                 }
                 applyQualityPreference(tracks)
+                applyAudioPreference(tracks)
                 val pending = pendingAddonSubtitleId
                 if (pending != null) {
                     for (group in tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }) {
@@ -3229,6 +3233,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         playbackStarted = false
         subtitlePreferenceApplied = false
         qualityPreferenceApplied = false
+        audioTried = null
         pendingAddonSubtitleId = null
         currentUrl = url
         seekPreview.setSource(url, headers)
@@ -3654,11 +3659,29 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
     private fun selectVideoTrack(pick: TrackSelectionOverride?) {
         val p = player ?: return
+        audioTried = null // another quality can bring its own audio tracks
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
             .apply { if (pick != null) addOverride(pick) }
             .build()
+    }
+
+    /** Keeps the show's saved audio track playing. Each track is asked for once, so one
+     *  that cannot play is not retried forever. */
+    internal fun applyAudioPreference(tracks: Tracks) {
+        if (audioPreference.isEmpty()) return
+        val p = player ?: return
+        val choices = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g ->
+            (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it }
+        }
+        val names = choices.map { (g, i) -> g.getTrackFormat(i).let { AudioName(it.language, it.label) } }
+        val playing = choices.indexOfFirst { (g, i) -> g.isTrackSelected(i) }
+        val (group, index) = choices[pickAudio(names, playing, audioPreference) ?: return]
+        val pick = TrackSelectionOverride(group.mediaTrackGroup, index)
+        if (pick == audioTried) return
+        audioTried = pick
+        setAudioTrack(pick)
     }
 
     /** Built from the player's own tracks: by now it knows about embedded
@@ -3745,20 +3768,39 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             .setChips(labels, checked) { dialog, which ->
                 dialog.dismiss()
                 p.playbackParameters = PlaybackParameters(rates[which])
+                PhonePlayerBridge.channel?.invokeMethod(
+                    "rememberSpeed", mapOf("sessionId" to sessionId, "speed" to rates[which].toDouble()),
+                )
                 bumpControls()
             }
             .setOnDismissListener { bumpControls() }
             .showForPlayer()
     }
 
+    /** The user's pick, remembered for the show. Auto forgets it. */
     internal fun selectAudioTrack(pick: TrackSelectionOverride?) {
+        val key = pick?.let {
+            val f = it.mediaTrackGroup.getFormat(it.trackIndices.first())
+            AudioName(f.language, f.label).key
+        }.orEmpty()
+        audioPreference = key
+        // A track with no language or title has nothing to be remembered by.
+        if (pick == null || key.isNotEmpty()) {
+            PhonePlayerBridge.channel?.invokeMethod(
+                "rememberAudio", mapOf("sessionId" to sessionId, "choice" to key),
+            )
+        }
+        setAudioTrack(pick)
+        bumpControls()
+    }
+
+    private fun setAudioTrack(pick: TrackSelectionOverride?) {
         val p = player ?: return
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .apply { if (pick != null) addOverride(pick) }
             .build()
-        bumpControls()
     }
 
     internal fun selectTextTrack(pick: TrackSelectionOverride?) {

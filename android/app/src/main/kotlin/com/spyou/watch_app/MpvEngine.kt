@@ -160,7 +160,12 @@ class MpvEngine(
                 type in p.disabledTrackTypes -> mpv.setProperty(prop, "no")
                 pick != null -> {
                     mpv.setProperty(prop, pick.id.substring(1))
-                    if (prop == "sid") noteSelectedSub(pick.id.substring(1))
+                    if (prop == "sid") noteSelectedSub(pick.id.substring(1)) else audioPicked = true
+                }
+                // Back to Auto: mpv would otherwise stay on the last pick.
+                type == C.TRACK_TYPE_AUDIO && audioPicked && p.overrides.values.none { it.type == type } -> {
+                    audioPicked = false
+                    mpv.setProperty(prop, "auto")
                 }
             }
             if (prop == "sid" && type in p.disabledTrackTypes) noteSelectedSub(null)
@@ -191,12 +196,14 @@ class MpvEngine(
         pickedVideo = pick
         when {
             target == null -> mpv.setProperty("vid", "auto")
-            target.startsWith('e') -> { editionSet = true; mpv.setProperty("edition", target.substring(1)) }
+            target.startsWith('e') -> { editionSet = true; audioRescued = false; mpv.setProperty("edition", target.substring(1)) }
             else -> mpv.setProperty("vid", target.substring(1))
         }
     }
 
     private var editionSet = false
+    private var audioPicked = false
+    private var audioRescued = false
 
     /** What mpv plays by itself. */
     private fun topQuality(): String? = ladder.maxByOrNull { it.second.bitrate }?.first
@@ -318,11 +325,12 @@ class MpvEngine(
         currentTracks = Tracks(groups)
         subCodecs = codecs
         noteSelectedSub(selectedSub)
-        // A quality switch can leave mpv holding the old quality's audio id: no sound.
+        // mpv keeps the audio id across a quality switch and into the next file, which may
+        // not have it: no sound. Once each, so audio that cannot play is not retried forever.
         val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        if (editionSet && audio.isNotEmpty() && audio.none { it.isSelected } &&
+        if ((editionSet || (loaded && audioPicked)) && !audioRescued && audio.isNotEmpty() && audio.none { it.isSelected } &&
             C.TRACK_TYPE_AUDIO !in trackSelectionParameters.disabledTrackTypes
-        ) mpv.setProperty("aid", "auto")
+        ) { audioRescued = true; mpv.setProperty("aid", "auto") }
         listener?.onTracksChanged(currentTracks)
     }
 
@@ -353,6 +361,7 @@ class MpvEngine(
         loaded = false; ended = false; buffering = false; firstFrameSent = false
         positionSec = startMs / 1000.0; durationSec = -1.0
         ladder = emptyList(); qualitiesKnown = false; lastTracks = "[]"
+        audioRescued = false
         resetVideo()
         paused = !play
         // Always set, so a source with no headers doesn't inherit the last one's Referer/Cookie.

@@ -325,6 +325,7 @@ Map<String, dynamic> phonePlayerArgs({
   required int subtitleEdgeColor,
   required String subtitlePreference,
   int preferredQuality = 0,
+  String audioPreference = '',
   int subtitlePosition = 95,
   required bool autoResume,
   required bool keepScreenOn,
@@ -439,6 +440,7 @@ Map<String, dynamic> phonePlayerArgs({
     'subtitleEdgeColor': subtitleEdgeColor,
     'subtitlePreference': subtitlePreference,
     'preferredQuality': preferredQuality,
+    'audioPreference': audioPreference,
     'subtitlePosition': subtitlePosition.clamp(0, 100),
     'subtitleFontPath': ?subtitleFontPath,
     'cover': ?cover,
@@ -1063,7 +1065,9 @@ class PhoneNativePlayer {
       diskCacheGb: prefs.phoneDiskCacheGb,
       autoPip: prefs.autoPip,
       inAppMiniPlayer: prefs.inAppMiniPlayer,
-      defaultSpeed: prefs.defaultSpeed,
+      defaultSpeed:
+          _titlePref((t, show) => t.speed(_sourceId, show)) ??
+          prefs.defaultSpeed,
       holdSpeed: prefs.holdSpeed,
       bufferParams: prefs.exoBufferParams,
       subtitleScale: prefs.subtitleScale,
@@ -1082,6 +1086,8 @@ class PhoneNativePlayer {
       ).toARGB32(),
       subtitlePreference: _resolvedSubtitlePreference(),
       preferredQuality: phoneQualityHeight(_preferredQuality()),
+      audioPreference:
+          _titlePref((t, show) => t.audioTrack(_sourceId, show)) ?? '',
       subtitlePosition: prefs.subtitlePosition,
       autoResume: prefs.autoResume,
       keepScreenOn: prefs.keepScreenOn,
@@ -1705,6 +1711,25 @@ class PhoneNativePlayer {
           await sl<TitlePrefsStore>().setQuality(_sourceId, show, label);
         }
         await sl<PlaybackPrefs>().setDefaultQuality(label);
+        return null;
+      case 'rememberAudio':
+      case 'rememberSpeed':
+        final args = _callArgs(call);
+        if (_closed?.isCompleted != false ||
+            args?['sessionId'] != _sessionId ||
+            _peek ||
+            IncognitoMode.on) {
+          return null;
+        }
+        final audio = args?['choice'] as String?;
+        final speed = (args?['speed'] as num?)?.toDouble();
+        await _titlePref<Future<void>>(
+          (t, show) => call.method == 'rememberAudio'
+              ? (audio == null ? null : t.setAudioTrack(_sourceId, show, audio))
+              : (speed == null || speed <= 0
+                    ? null
+                    : t.setSpeed(_sourceId, show, speed)),
+        );
         return null;
       case 'rememberSubtitle':
         final args = _callArgs(call);
@@ -2572,13 +2597,17 @@ class PhoneNativePlayer {
     );
   }
 
-  static String _preferredQuality() {
-    final url = _showUrl;
-    return (url != null && url.isNotEmpty && sl.isRegistered<TitlePrefsStore>()
-            ? sl<TitlePrefsStore>().quality(_sourceId, url)
-            : null) ??
-        sl<PlaybackPrefs>().defaultQuality;
+  /// What this show has saved, or null when there is no show to look up.
+  static T? _titlePref<T>(T? Function(TitlePrefsStore t, String show) read) {
+    final show = _showUrl;
+    return show != null && show.isNotEmpty && sl.isRegistered<TitlePrefsStore>()
+        ? read(sl<TitlePrefsStore>(), show)
+        : null;
   }
+
+  static String _preferredQuality() =>
+      _titlePref((t, show) => t.quality(_sourceId, show)) ??
+      sl<PlaybackPrefs>().defaultQuality;
 
   static String _resolvedSubtitlePreference() {
     final show = _showUrl;

@@ -140,6 +140,31 @@ void main() {
     expect(prefs.defaultQuality, 'auto');
   });
 
+  test('sound and speed are remembered for the show only', () async {
+    final prefs = sl<PlaybackPrefs>();
+    final titles = sl<TitlePrefsStore>();
+    final session = launchArgs!['sessionId'];
+    const show = 'https://show/title';
+    final speedBefore = prefs.defaultSpeed;
+    expect(launchArgs!['audioPreference'], '');
+    expect(launchArgs!['defaultSpeed'], speedBefore);
+
+    await send('rememberAudio', {'sessionId': -1, 'choice': 'en|'});
+    await send('rememberSpeed', {'sessionId': -1, 'speed': 2.0});
+    expect(titles.audioTrack('source', show), isNull);
+    expect(titles.speed('source', show), isNull);
+
+    await send('rememberAudio', {'sessionId': session, 'choice': 'en|dub'});
+    await send('rememberSpeed', {'sessionId': session, 'speed': 1.5});
+    expect(titles.audioTrack('source', show), 'en|dub');
+    expect(titles.speed('source', show), 1.5);
+    expect(prefs.defaultSpeed, speedBefore);
+
+    // Auto forgets the pick.
+    await send('rememberAudio', {'sessionId': session, 'choice': ''});
+    expect(titles.audioTrack('source', show), isNull);
+  });
+
   test(
     'native segment lookup uses the active session and separate skip settings',
     () async {
