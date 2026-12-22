@@ -2417,7 +2417,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   // A user-initiated close (back button, system back, cast-panel back). Applies
   // the Settings → Playback → Close confirmation choice: 'direct' never reaches
   // here (PopScope lets it pop straight through); 'confirm' asks first;
-  // 'double_back' (default) needs a second back within 2s.
+  // 'double_back' needs a second back within 2s.
   Future<void> _handleCloseRequest() async {
     // Nothing playing yet — the "Finding…" spinner has no close to confirm.
     // Leaving must be instant, not gated behind double-back/confirm.

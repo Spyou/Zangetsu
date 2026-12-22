@@ -428,11 +428,11 @@ class PlaybackPrefs {
 
   /// How closing the player is guarded against accidental exits:
   ///  • 'double_back' = first back shows a "press back again" hint, second back
-  ///    within 2s exits. DEFAULT.
+  ///    within 2s exits.
   ///  • 'confirm'     = an "Are you sure?" dialog before leaving.
-  ///  • 'direct'      = leave immediately (legacy behaviour, no guard).
+  ///  • 'direct'      = leave immediately. DEFAULT.
   String get closeConfirmation =>
-      _box.get('closeConfirmation', defaultValue: 'double_back') as String;
+      _box.get('closeConfirmation', defaultValue: 'direct') as String;
   Future<void> setCloseConfirmation(String value) =>
       _box.put('closeConfirmation', value);
 
