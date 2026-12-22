@@ -716,6 +716,7 @@ class _LiquidNavDock extends StatelessWidget {
           glassColor: AppColors.settingsCard.withValues(alpha: 0.84),
           blur: 8,
         );
+    final menu = GlassMenuController();
     final glassTabs = [
       for (final tab in tabs)
         GlassTab(
@@ -738,34 +739,34 @@ class _LiquidNavDock extends StatelessWidget {
     final side = isTabletLayout(context)
         ? math.max(12.0, (MediaQuery.sizeOf(context).width - 520) / 2)
         : 12.0;
+    // The menu button sits at the end of the bar: on the left in Arabic. The
+    // bar pads itself by 4, so that side gives 4 back to reach the true edge.
+    final menuOnLeft = Directionality.of(context) == TextDirection.rtl;
+    final menuSide = modesEnabled ? side - 4 : side;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: 96 + bottomInset),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: EdgeInsets.only(
-            left: side,
-            right: side,
+            left: menuOnLeft ? menuSide : side,
+            right: menuOnLeft ? side : menuSide,
             bottom: bottomInset + 12,
           ),
-          child: Row(
+          child: Stack(
+            alignment: menuOnLeft
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
             children: [
-              Expanded(
-                child: _LiquidGlassTabBar(
-                  tabs: glassTabs,
-                  selectedIndex: tabs.indexOf(active).clamp(0, tabs.length - 1),
-                  collapsed: collapsed,
-                  modesEnabled: modesEnabled,
-                  quality: glassQuality,
-                  settings: glass,
-                  onTabSelected: (index) => onSelected(tabs[index]),
-                ),
-              ),
-              if (modesEnabled) ...[
-                const SizedBox(width: 8),
-                SizedBox(
+              // Only opens the menu: the button you see is the tab bar's own,
+              // so both are drawn as one piece of glass. Two pieces cost twice
+              // as much on every frame.
+              if (modesEnabled)
+                Container(
                   width: 56,
                   height: 56,
+                  // Lines up with the button, which the bar pads by 4.
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
                   child: GlassMenu(
                     menuAlignment: GlassMenuAlignment.bottomRight,
                     autoAdjustToScreen: true,
@@ -777,17 +778,9 @@ class _LiquidNavDock extends StatelessWidget {
                     settings: menuGlass,
                     selectionColor: AppColors.accent.withValues(alpha: 0.14),
                     enableInteractionGlow: false,
-                    semanticLabel: 'Change content mode',
-                    triggerBuilder: (context, toggleMenu) => GlassButton(
-                      icon: const Icon(Icons.menu_rounded),
-                      label: 'Change content mode',
-                      onTap: toggleMenu,
-                      width: 56,
-                      height: 56,
-                      quality: glassQuality,
-                      settings: glass,
-                      isStationary: true,
-                    ),
+                    controller: menu,
+                    triggerBuilder: (_, _) =>
+                        const SizedBox.square(dimension: 56),
                     items: [
                       for (final choice in modeChoices)
                         if (ZModePrefs.enabled ||
@@ -821,7 +814,15 @@ class _LiquidNavDock extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
+              _LiquidGlassTabBar(
+                tabs: glassTabs,
+                selectedIndex: tabs.indexOf(active).clamp(0, tabs.length - 1),
+                collapsed: collapsed,
+                onMenuTap: modesEnabled ? menu.open : null,
+                quality: glassQuality,
+                settings: glass,
+                onTabSelected: (index) => onSelected(tabs[index]),
+              ),
             ],
           ),
         ),
@@ -835,7 +836,7 @@ class _LiquidGlassTabBar extends StatelessWidget {
     required this.tabs,
     required this.selectedIndex,
     required this.collapsed,
-    required this.modesEnabled,
+    required this.onMenuTap,
     required this.quality,
     required this.settings,
     required this.onTabSelected,
@@ -844,17 +845,27 @@ class _LiquidGlassTabBar extends StatelessWidget {
   final List<GlassTab> tabs;
   final int selectedIndex;
   final bool collapsed;
-  final bool modesEnabled;
+
+  /// Opens the content mode menu. Null hides its button.
+  final VoidCallback? onMenuTap;
   final GlassQuality quality;
   final LiquidGlassSettings settings;
   final ValueChanged<int> onTabSelected;
 
+  static const _expandedHeight = 60.0;
+  static const _collapsedHeight = 50.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final modesEnabled = onMenuTap != null;
+      final menuOnLeft = Directionality.of(context) == TextDirection.rtl;
+      const menuGap = 12.0;
       final compactWidth = math.min(
         constraints.maxWidth,
-        tabs.length * 52.0 + 8,
+        tabs.length * 52.0 +
+            8 +
+            (modesEnabled ? menuGap + _collapsedHeight : 0),
       );
       // Keep the missing mode button's 56px plus 8px gap out of the open bar.
       final expandedWidth = modesEnabled
@@ -870,8 +881,12 @@ class _LiquidGlassTabBar extends StatelessWidget {
             : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         builder: (context, progress, _) {
+          final height =
+              _expandedHeight + (_collapsedHeight - _expandedHeight) * progress;
           return Align(
-            alignment: modesEnabled ? Alignment.centerRight : Alignment.center,
+            alignment: modesEnabled
+                ? (menuOnLeft ? Alignment.centerLeft : Alignment.centerRight)
+                : Alignment.center,
             child: SizedBox(
               width: expandedWidth + (compactWidth - expandedWidth) * progress,
               child: GlassTabBar.bottom(
@@ -880,7 +895,21 @@ class _LiquidGlassTabBar extends StatelessWidget {
                 onTabSelected: onTabSelected,
                 horizontalPadding: 4,
                 verticalPadding: 12 - 8 * progress,
-                barHeight: 60 - 10 * progress,
+                barHeight: height,
+                spacing: menuGap,
+                // As wide as the bar is tall, so it stays a circle.
+                extraButton: modesEnabled
+                    ? GlassTabBarExtraButton(
+                        icon: const Icon(Icons.menu_rounded),
+                        label: 'Change content mode',
+                        size: height,
+                        placement: menuOnLeft
+                            ? GlassExtraButtonPlacement.left
+                            : GlassExtraButtonPlacement.right,
+                        onTap: onMenuTap!,
+                      )
+                    : null,
+                blendAmount: 0,
                 barBorderRadius: 30,
                 tabPadding: const EdgeInsets.symmetric(horizontal: 2),
                 iconSize: 22,

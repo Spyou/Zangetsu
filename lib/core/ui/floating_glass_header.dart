@@ -82,6 +82,40 @@ Listenable _glassListenable() {
   ]);
 }
 
+/// Draws every glass piece under it in one pass. The costly part of glass is
+/// paid once per layer, so a bar's pieces belong in the same one.
+class _SharedGlassLayer extends InheritedWidget {
+  const _SharedGlassLayer({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SharedGlassLayer>() != null;
+
+  static Widget wrap({required double scrollProgress, required Widget child}) =>
+      ListenableBuilder(
+        listenable: _glassListenable(),
+        child: child,
+        builder: (context, child) {
+          if (PerformancePrefs.enabled || !GlassPrefs.glass) return child!;
+          final style = resolveFloatingGlassStyle(
+            context,
+            scrollProgress: scrollProgress,
+          );
+          return AdaptiveLiquidGlassLayer(
+            settings: style.settings,
+            quality: style.quality,
+            // Neighbours stay separate shapes instead of melting together.
+            blendAmount: 0,
+            // Room for the press stretch.
+            clipExpansion: const EdgeInsets.all(20),
+            child: _SharedGlassLayer(child: child!),
+          );
+        },
+      );
+
+  @override
+  bool updateShouldNotify(_SharedGlassLayer oldWidget) => false;
+}
+
 class _GlassClusterScope extends InheritedWidget {
   const _GlassClusterScope({
     required this.scrollProgress,
@@ -258,7 +292,7 @@ class FloatingGlassCircleButton extends StatelessWidget {
       // GlassButton gives the dock's jelly press + drag stretch.
       Widget button = GlassButton.custom(
         key: buttonKey,
-        useOwnLayer: true,
+        useOwnLayer: !_SharedGlassLayer.of(context),
         width: size,
         height: size,
         quality: style.quality,
@@ -388,7 +422,7 @@ class FloatingGlassActionGroup extends StatelessWidget {
         return _GlassClusterScope(
           scrollProgress: scrollProgress,
           child: GlassButton.custom(
-            useOwnLayer: true,
+            useOwnLayer: !_SharedGlassLayer.of(context),
             // One action: an exact circle, not a 44x44 capsule's near-oval.
             width: children.length == 1 ? height : null,
             height: height,
@@ -447,7 +481,7 @@ class FloatingGlassPill extends StatelessWidget {
         );
       }
       return GlassContainer(
-        useOwnLayer: true,
+        useOwnLayer: !_SharedGlassLayer.of(context),
         width: width,
         height: height,
         padding: padding,
@@ -506,36 +540,40 @@ class FloatingGlassHeaderBar extends StatelessWidget {
         padding: padding,
         child: FloatingGlassMotion(
           scrollProgress: scrollProgress,
-          child: Row(
-            children: [
-              ?leadingWidget,
-              if (leadingWidget != null && hasTitle) const SizedBox(width: 12),
-              if (hasTitle)
-                Expanded(
-                  child:
-                      titleContent ??
-                      Text(
-                        title!,
-                        style: AppText.barTitle.copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          color: Theme.of(context).colorScheme.onSurface,
+          child: _SharedGlassLayer.wrap(
+            scrollProgress: scrollProgress,
+            child: Row(
+              children: [
+                ?leadingWidget,
+                if (leadingWidget != null && hasTitle)
+                  const SizedBox(width: 12),
+                if (hasTitle)
+                  Expanded(
+                    child:
+                        titleContent ??
+                        Text(
+                          title!,
+                          style: AppText.barTitle.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                )
-              else
-                const Spacer(),
-              if (actions.isNotEmpty) ...[
-                if (hasTitle) const SizedBox(width: 12),
-                FloatingGlassActionGroup(
-                  scrollProgress: scrollProgress,
-                  children: actions,
-                ),
+                  )
+                else
+                  const Spacer(),
+                if (actions.isNotEmpty) ...[
+                  if (hasTitle) const SizedBox(width: 12),
+                  FloatingGlassActionGroup(
+                    scrollProgress: scrollProgress,
+                    children: actions,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
