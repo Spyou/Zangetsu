@@ -148,7 +148,11 @@ class MpvEngine(
             Triple(C.TRACK_TYPE_TEXT, "sid", 's'),
             Triple(C.TRACK_TYPE_AUDIO, "aid", 'a'),
         )) {
-            val pick = p.overrides.keys.firstOrNull { it.id.startsWith(prefix) && p.overrides[it]!!.type == type }
+            // Another quality brings its own tracks: skip a pick that belonged to the last one.
+            val pick = p.overrides.keys.firstOrNull { g ->
+                g.id.startsWith(prefix) && p.overrides[g]!!.type == type &&
+                    currentTracks.groups.any { it.mediaTrackGroup.id == g.id }
+            }
             when {
                 type in p.disabledTrackTypes -> mpv.setProperty(prop, "no")
                 pick != null -> {
@@ -158,6 +162,62 @@ class MpvEngine(
             }
             if (prop == "sid" && type in p.disabledTrackTypes) noteSelectedSub(null)
         }
+        applyVideo(p)
+    }
+
+    // mpv lists only the playing quality of an HLS link as a track; the full set is its
+    // "editions". They are shown to the screen as video tracks "e<id>".
+    private var ladder: List<Pair<String, VideoRung>> = emptyList()
+    private var lastTracks = "[]"
+
+    /** False until we know every quality in the link, a moment after it opens. */
+    var qualitiesKnown = false
+        private set
+
+    // The quality we asked for ("e1", or "v2" in a file with several videos); null = mpv chooses.
+    private var pickedVideo: String? = null
+
+    private fun applyVideo(p: TrackSelectionParameters) {
+        // Only one the playing file has: a leftover id could leave mpv with no picture.
+        val pick = p.overrides.keys.firstOrNull { g ->
+            p.overrides[g]!!.type == C.TRACK_TYPE_VIDEO && currentTracks.groups.any { it.mediaTrackGroup == g }
+        }?.id
+        if (pick == pickedVideo) return
+        // Auto on an HLS link means the top quality, by name: telling mpv "auto" restarts the file.
+        val target = pick ?: topQuality()
+        pickedVideo = pick
+        when {
+            target == null -> mpv.setProperty("vid", "auto")
+            target.startsWith('e') -> { editionSet = true; mpv.setProperty("edition", target.substring(1)) }
+            else -> mpv.setProperty("vid", target.substring(1))
+        }
+    }
+
+    private var editionSet = false
+
+    /** What mpv plays by itself. */
+    private fun topQuality(): String? = ladder.maxByOrNull { it.second.bitrate }?.first
+
+    /** mpv keeps both between files, and the next one may not have that track. */
+    private fun resetVideo() {
+        if (pickedVideo?.startsWith('v') == true) mpv.setProperty("vid", "auto")
+        if (editionSet) mpv.setProperty("edition", "auto")
+        pickedVideo = null
+        editionSet = false
+    }
+
+    /** Reads the qualities off the main thread, then reports the tracks again with them. */
+    private fun readQualities() {
+        val file = currentMediaItem
+        Thread {
+            val found = runCatching { hlsLadder(mpv.getProperty("edition-list") ?: "[]") }.getOrDefault(emptyList())
+            main.post {
+                if (listener == null || currentMediaItem?.localConfiguration?.uri != file?.localConfiguration?.uri) return@post
+                ladder = found
+                qualitiesKnown = true
+                runCatching { parseTracks(lastTracks) }
+            }
+        }.start()
     }
 
     fun setSubtitleDelay(ms: Int) = mpv.setProperty("sub-delay", "%.3f".format(java.util.Locale.US, ms / 1000.0))
@@ -213,12 +273,20 @@ class MpvEngine(
     })
 
     private fun parseTracks(json: String) {
+        lastTracks = json
         val groups = ArrayList<Tracks.Group>()
+        val playing = pickedVideo ?: topQuality()
+        for ((id, rung) in ladder) groups += Tracks.Group(
+            TrackGroup(id, Format.Builder().setId(id).setSampleMimeType("video/x-mpv")
+                .setWidth(rung.width).setHeight(rung.height).setAverageBitrate(rung.bitrate).build()),
+            false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(id == playing),
+        )
         val codecs = HashMap<String, String>()
         var selectedSub: String? = null
         val arr = JSONArray(json)
         for (i in 0 until arr.length()) {
             val t = arr.getJSONObject(i)
+            if (t.optBoolean("albumart") || t.optBoolean("image")) continue // a cover, not a quality
             val codec = t.optString("codec").ifEmpty { "x-mpv" }
             val (prefix, mime) = when (t.optString("type")) {
                 "audio" -> 'a' to "audio/$codec"
@@ -226,6 +294,7 @@ class MpvEngine(
                 "video" -> 'v' to "video/$codec"
                 else -> continue
             }
+            if (prefix == 'v' && ladder.isNotEmpty()) continue // already listed above
             val id = prefix + t.optInt("id").toString()
             if (prefix == 's') {
                 codecs[id] = t.optString("codec")
@@ -234,6 +303,7 @@ class MpvEngine(
             val format = Format.Builder().setId(id).setSampleMimeType(mime)
                 .setLanguage(t.optString("lang").ifEmpty { null })
                 .setLabel(t.optString("title").ifEmpty { null })
+                .setWidth(t.optInt("demux-w", Format.NO_VALUE))
                 .setHeight(t.optInt("demux-h", Format.NO_VALUE))
                 .setChannelCount(t.optInt("demux-channel-count", Format.NO_VALUE))
                 .build()
@@ -245,6 +315,11 @@ class MpvEngine(
         currentTracks = Tracks(groups)
         subCodecs = codecs
         noteSelectedSub(selectedSub)
+        // A quality switch can leave mpv holding the old quality's audio id: no sound.
+        val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (editionSet && audio.isNotEmpty() && audio.none { it.isSelected } &&
+            C.TRACK_TYPE_AUDIO !in trackSelectionParameters.disabledTrackTypes
+        ) mpv.setProperty("aid", "auto")
         listener?.onTracksChanged(currentTracks)
     }
 
@@ -274,6 +349,8 @@ class MpvEngine(
         currentTracks = Tracks.EMPTY
         loaded = false; ended = false; buffering = false; firstFrameSent = false
         positionSec = startMs / 1000.0; durationSec = -1.0
+        ladder = emptyList(); qualitiesKnown = false; lastTracks = "[]"
+        resetVideo()
         paused = !play
         // Always set, so a source with no headers doesn't inherit the last one's Referer/Cookie.
         mpv.setOption("http-header-fields", headers.entries.joinToString(",") { "${it.key}: ${it.value}".replace(",", "\\,") })
@@ -298,6 +375,7 @@ class MpvEngine(
         when (e["event"]) {
             "file-loaded" -> {
                 loaded = true; emitState()
+                readQualities()
                 // Subtitles that came with the stream; the first becomes active unless mpv already picked one.
                 pendingSubs.forEach { (u, t, l) -> subSource(u) { mpv.command(listOf("sub-add", it, "auto", t ?: "", l ?: "")) } }
                 rememberSubs(pendingSubs)

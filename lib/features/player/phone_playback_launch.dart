@@ -198,6 +198,11 @@ String phoneSubtitleMime(String? format, String url) {
   return 'text/vtt';
 }
 
+/// The saved quality as the phone player takes it: a height, 0 for auto (or
+/// anything unreadable), -1 for highest.
+int phoneQualityHeight(String quality) =>
+    quality == 'highest' ? -1 : resolutionPx(quality) ?? 0;
+
 /// The provider's own name, else the quality, else a number — never blank.
 String phoneMirrorLabel(VideoSource src, int i) {
   final l = src.label?.trim();
@@ -319,6 +324,7 @@ Map<String, dynamic> phonePlayerArgs({
   double subtitleOutlineWidth = 2.0,
   required int subtitleEdgeColor,
   required String subtitlePreference,
+  int preferredQuality = 0,
   int subtitlePosition = 95,
   required bool autoResume,
   required bool keepScreenOn,
@@ -432,6 +438,7 @@ Map<String, dynamic> phonePlayerArgs({
     'subtitleOutlineWidth': subtitleOutlineWidth,
     'subtitleEdgeColor': subtitleEdgeColor,
     'subtitlePreference': subtitlePreference,
+    'preferredQuality': preferredQuality,
     'subtitlePosition': subtitlePosition.clamp(0, 100),
     'subtitleFontPath': ?subtitleFontPath,
     'cover': ?cover,
@@ -1074,6 +1081,7 @@ class PhoneNativePlayer {
         prefs.subtitleOutlineColorHex,
       ).toARGB32(),
       subtitlePreference: _resolvedSubtitlePreference(),
+      preferredQuality: phoneQualityHeight(_preferredQuality()),
       subtitlePosition: prefs.subtitlePosition,
       autoResume: prefs.autoResume,
       keepScreenOn: prefs.keepScreenOn,
@@ -1676,6 +1684,27 @@ class PhoneNativePlayer {
             styledArgs!['value'] as bool,
           );
         }
+        return null;
+      case 'rememberQuality':
+        final args = _callArgs(call);
+        final height = (args?['quality'] as num?)?.toInt();
+        if (_closed?.isCompleted != false ||
+            args?['sessionId'] != _sessionId ||
+            _peek ||
+            IncognitoMode.on ||
+            height == null ||
+            height < 0) {
+          return null;
+        }
+        // Per title, and as the default for new ones, like the built-in player.
+        final label = height == 0 ? 'auto' : '${height}p';
+        final show = _showUrl;
+        if (show != null &&
+            show.isNotEmpty &&
+            sl.isRegistered<TitlePrefsStore>()) {
+          await sl<TitlePrefsStore>().setQuality(_sourceId, show, label);
+        }
+        await sl<PlaybackPrefs>().setDefaultQuality(label);
         return null;
       case 'rememberSubtitle':
         final args = _callArgs(call);

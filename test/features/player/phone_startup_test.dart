@@ -115,6 +115,31 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('the saved quality is sent to the player as a height', () {
+    expect(launchArgs!['preferredQuality'], 1080);
+    expect(phoneQualityHeight('auto'), 0);
+    expect(phoneQualityHeight('highest'), -1);
+    expect(phoneQualityHeight('4K'), 2160);
+    expect(phoneQualityHeight('nonsense'), 0);
+  });
+
+  test('a quality picked in the player is remembered', () async {
+    final prefs = sl<PlaybackPrefs>();
+    final titles = sl<TitlePrefsStore>();
+    final session = launchArgs!['sessionId'];
+
+    await send('rememberQuality', {'sessionId': -1, 'quality': 480});
+    expect(prefs.defaultQuality, '1080p');
+
+    await send('rememberQuality', {'sessionId': session, 'quality': 720});
+    expect(titles.quality('source', 'https://show/title'), '720p');
+    expect(prefs.defaultQuality, '720p');
+
+    await send('rememberQuality', {'sessionId': session, 'quality': 0});
+    expect(titles.quality('source', 'https://show/title'), 'auto');
+    expect(prefs.defaultQuality, 'auto');
+  });
+
   test(
     'native segment lookup uses the active session and separate skip settings',
     () async {

@@ -53,6 +53,7 @@ object PhonePlayerIntent {
     const val EXTRA_SUB_OUTLINE_WIDTH = "subtitleOutlineWidth"
     const val EXTRA_SUB_EDGE_COLOR = "subtitleEdgeColor"
     const val EXTRA_SUB_PREFERENCE = "subtitlePreference"
+    const val EXTRA_PREFERRED_QUALITY = "preferredQuality" // height, or QUALITY_AUTO / QUALITY_HIGHEST
     const val EXTRA_SUB_POSITION = "subtitlePosition"
     const val EXTRA_SUB_FONT = "subtitleFontPath"
     const val EXTRA_AUTO_RESUME = "autoResume"

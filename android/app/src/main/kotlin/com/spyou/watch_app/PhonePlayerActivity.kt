@@ -574,6 +574,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal var subtitleTypeface: android.graphics.Typeface? = null
     internal var subtitleStyleDialog: android.app.Dialog? = null
     internal var subtitlePreferenceApplied = false
+    internal var preferredQuality = QUALITY_AUTO
+    internal var qualityPreferenceApplied = false
     internal var pendingAddonSubtitleId: String? = null
     internal var currentSourceFactory: DefaultMediaSourceFactory? = null
     internal var playbackDiskCache: androidx.media3.datasource.cache.Cache? = null
@@ -814,6 +816,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
         subtitlePreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_SUB_PREFERENCE).orEmpty()
+        preferredQuality = intent.getIntExtra(PhonePlayerIntent.EXTRA_PREFERRED_QUALITY, QUALITY_AUTO)
         subtitleScale = intent.getFloatExtra(PhonePlayerIntent.EXTRA_SUB_SCALE, 1f)
         subtitlePosition = intent.getIntExtra(PhonePlayerIntent.EXTRA_SUB_POSITION, 95)
         subtitleBackground = intent.getIntExtra(
@@ -1084,6 +1087,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                         }
                     glassBackdrop.refresh()
                 }
+                applyQualityPreference(tracks)
                 val pending = pendingAddonSubtitleId
                 if (pending != null) {
                     for (group in tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }) {
@@ -3224,6 +3228,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         updateSegmentButton(null)
         playbackStarted = false
         subtitlePreferenceApplied = false
+        qualityPreferenceApplied = false
         pendingAddonSubtitleId = null
         currentUrl = url
         seekPreview.setSource(url, headers)
@@ -3626,6 +3631,34 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (loadingOverlay.visibility == View.VISIBLE) {
             setLoadingStatus(getString(R.string.phone_player_status_starting))
         }
+    }
+
+    /** The qualities inside the playing stream that this phone can decode. */
+    private fun videoChoices(tracks: Tracks): List<Pair<TrackSelectionOverride, VideoRung>> =
+        tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g ->
+            (0 until g.length).filter { g.isTrackSupported(it) }.map { i ->
+                val f = g.getTrackFormat(i)
+                TrackSelectionOverride(g.mediaTrackGroup, i) to VideoRung(f.width, f.height, f.bitrate)
+            }
+        }
+
+    /** Starts each stream on the saved quality, once. Only picks between the qualities
+     *  inside the stream that is already playing, so the server and link never change. */
+    internal fun applyQualityPreference(tracks: Tracks) {
+        if (qualityPreferenceApplied || tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }) return
+        qualityPreferenceApplied = true
+        val choices = videoChoices(tracks)
+        val index = pickVideoRung(choices.map { it.second }, preferredQuality) ?: return
+        selectVideoTrack(choices[index].first)
+    }
+
+    private fun selectVideoTrack(pick: TrackSelectionOverride?) {
+        val p = player ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .apply { if (pick != null) addOverride(pick) }
+            .build()
     }
 
     /** Built from the player's own tracks: by now it knows about embedded
@@ -4258,11 +4291,19 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             .setTitle(getString(R.string.phone_player_title_quality))
             .setItems(labels.toTypedArray()) { _, which ->
                 val pick = picks[which]
-                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                    .apply { if (pick != null) addOverride(pick) }
-                    .build()
+                selectVideoTrack(pick)
+                qualityPreferenceApplied = true
+                val quality = pick?.let {
+                    val f = it.mediaTrackGroup.getFormat(it.trackIndices.first())
+                    VideoRung(f.width, f.height, f.bitrate).quality
+                } ?: QUALITY_AUTO
+                // Unknown size: play it, but there is nothing to remember it by.
+                if (pick == null || quality > 0) {
+                    preferredQuality = quality
+                    PhonePlayerBridge.channel?.invokeMethod(
+                        "rememberQuality", mapOf("sessionId" to sessionId, "quality" to quality),
+                    )
+                }
                 bumpControls()
             }
             .setOnDismissListener { bumpControls() }

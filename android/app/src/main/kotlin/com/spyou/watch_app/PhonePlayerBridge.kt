@@ -497,6 +497,10 @@ object PhonePlayerBridge {
                 call.argument<String>("subtitlePreference") ?: "",
             )
             i.putExtra(
+                PhonePlayerIntent.EXTRA_PREFERRED_QUALITY,
+                (call.argument<Number>("preferredQuality") ?: QUALITY_AUTO).toInt(),
+            )
+            i.putExtra(
                 PhonePlayerIntent.EXTRA_SUB_POSITION,
                 (call.argument<Number>("subtitlePosition") ?: 95).toInt(),
             )
