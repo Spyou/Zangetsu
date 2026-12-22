@@ -1001,6 +1001,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       await sl<MyListStore>().clearLocal();
       await sl<WatchHistory>().clearLocal();
       await sl<ReadHistory>().clearLocal();
+      await sl<SeriesGroupStore>().forgetUser();
     }
   }
 

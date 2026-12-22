@@ -131,21 +131,159 @@ void main() {
     await store.pullFromCloudIfStale(maxAge: Duration.zero);
     expect(remote.listCalls, 2);
   });
+
+  group('cloud sync', () {
+    late _FakeSeriesGroupRemote remote;
+    String? uid;
+    SeriesGroupStore newStore() =>
+        SeriesGroupStore(remote: remote, currentUserId: () => uid);
+
+    setUp(() {
+      remote = _FakeSeriesGroupRemote();
+      uid = null;
+    });
+
+    test('an empty account gets the phone\'s groups, none are lost', () async {
+      final old = SeriesGroupStore();
+      final g = (await old.create('Fate'))!;
+      await old.addMember(g.id, 'a::1');
+
+      uid = 'user-1';
+      final store = newStore();
+      await store.pullFromCloud();
+
+      expect(store.all().single.memberKeys, ['a::1']);
+      expect(remote.rows.single['title'], 'Fate');
+    });
+
+    test('a group made before signing in is sent after it', () async {
+      final store = newStore();
+      await store.create('Guest');
+      uid = 'user-1';
+      await store.pullFromCloud();
+      expect(remote.rows.single['title'], 'Guest');
+      expect(store.all().single.title, 'Guest');
+    });
+
+    test('two phones end up with both sets of groups', () async {
+      uid = 'user-1';
+      remote.rows = [_row('other', 'From phone B')];
+      final store = newStore();
+      await store.create('From phone A');
+      await store.pullFromCloud();
+
+      expect(store.all().map((g) => g.title), {'From phone A', 'From phone B'});
+      expect(remote.rows, hasLength(2));
+    });
+
+    test('changes made offline survive a pull and are sent later', () async {
+      uid = 'user-1';
+      remote.rows = [_row('gone', 'Deleted here'), _row('kept', 'Old name')];
+      final store = newStore();
+      await store.pullFromCloud();
+
+      remote.failWrites = true;
+      await store.delete('gone');
+      await store.rename('kept', 'New name');
+      await store.create('Made offline');
+      await store.pullFromCloud();
+      expect(store.all().map((g) => g.title), {'New name', 'Made offline'});
+
+      remote.failWrites = false;
+      await store.pullFromCloudIfStale(); // fresh, but still retries
+      expect(remote.rows.map((r) => r['title']), {'New name', 'Made offline'});
+    });
+
+    test('a failed read changes nothing', () async {
+      uid = 'user-1';
+      final store = newStore();
+      await store.create('A');
+      remote.failReads = true;
+      await store.pullFromCloud();
+      expect(store.all().single.title, 'A');
+    });
+
+    test('a change made during a pull is not overwritten', () async {
+      uid = 'user-1';
+      remote.rows = [_row('g', 'Old')];
+      final store = newStore();
+      await store.pullFromCloud();
+      remote.duringRead = () async {
+        await store.rename('g', 'New');
+        await pumpEventQueue();
+      };
+      await store.pullFromCloud();
+      expect(store.all().single.title, 'New');
+    });
+
+    test('another account never receives these groups', () async {
+      uid = 'user-1';
+      final store = newStore();
+      remote.failWrites = true;
+      await store.create('Private');
+      await store.pullFromCloud();
+
+      uid = 'user-2';
+      remote.failWrites = false;
+      await store.pullFromCloud();
+      expect(remote.rows, isEmpty);
+      expect(store.all(), isEmpty);
+    });
+
+    test('signing out clears groups only once the account has them', () async {
+      uid = 'user-1';
+      final store = newStore();
+      remote.failWrites = true;
+      await store.create('A');
+      await store.pullFromCloud();
+      await store.forgetUser();
+      expect(store.all(), hasLength(1));
+
+      remote.failWrites = false;
+      await store.pullFromCloud();
+      await store.forgetUser();
+      expect(store.all(), isEmpty);
+
+      await store.pullFromCloud();
+      expect(store.all().single.title, 'A');
+    });
+  });
 }
+
+Map<String, dynamic> _row(String id, String title) => {
+  'id': id,
+  'title': title,
+  'position': 0,
+  'member_keys': <String>[],
+  'cover_mode': 'auto',
+  'cover_member_key': null,
+};
 
 class _FakeSeriesGroupRemote implements SeriesGroupRemote {
   List<Map<String, dynamic>> rows = [];
   int listCalls = 0;
+  bool failWrites = false;
+  bool failReads = false;
+  Future<void> Function()? duringRead;
 
   @override
   Future<List<Map<String, dynamic>>> groupsFor(String uid) async {
     listCalls++;
-    return rows;
+    if (failReads) throw StateError('offline');
+    final answer = [...rows];
+    await duringRead?.call();
+    return answer;
   }
 
   @override
-  Future<void> upsertGroup(Map<String, dynamic> row) async {}
+  Future<void> upsertGroup(Map<String, dynamic> row) async {
+    if (failWrites) throw StateError('offline');
+    rows = [...rows.where((r) => r['id'] != row['id']), row];
+  }
 
   @override
-  Future<void> deleteGroup(String uid, String id) async {}
+  Future<void> deleteGroup(String uid, String id) async {
+    if (failWrites) throw StateError('offline');
+    rows = rows.where((r) => r['id'] != id).toList();
+  }
 }

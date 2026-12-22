@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -92,6 +93,11 @@ String _uuidV4() {
 /// Reads and writes the cloud table that backs series groups. Thin on
 /// purpose — the store owns the logic, this owns the wire.
 class SeriesGroupRemote {
+  /// Not `series_groups`: versions up to 2.3.9-beta.2 ask for that name and
+  /// replace the phone's groups with whatever comes back, so an empty table
+  /// under it would delete them all. The server must keep answering 404 there.
+  static const String _table = 'mylist_series_groups';
+
   SeriesGroupRemote(
     SupabaseService service, {
     PostgrestClient? vpsClient,
@@ -105,20 +111,20 @@ class SeriesGroupRemote {
   final CloudPostgrest _cloud;
 
   Future<List<Map<String, dynamic>>> groupsFor(String uid) async {
-    final res = await _cloud.from('series_groups').select().eq('user_key', uid);
+    final res = await _cloud.from(_table).select().eq('user_key', uid);
     return (res as List).cast<Map<String, dynamic>>();
   }
 
   Future<void> upsertGroup(Map<String, dynamic> row) =>
-      _cloud.from('series_groups').upsert(row);
+      _cloud.from(_table).upsert(row);
 
   Future<void> deleteGroup(String uid, String id) =>
-      _cloud.from('series_groups').delete().match({'user_key': uid, 'id': id});
+      _cloud.from(_table).delete().match({'user_key': uid, 'id': id});
 }
 
 /// The user's series groups for My List. The local box is the read source and
-/// every write bumps [revision]; cloud sync is best-effort on top. Mirrors
-/// every write persists locally first, cloud sync is best-effort on top.
+/// every write bumps [revision]. Changes are saved here first, then sent to the
+/// account and retried until they get there.
 class SeriesGroupStore {
   SeriesGroupStore({
     SeriesGroupRemote? remote,
@@ -131,20 +137,97 @@ class SeriesGroupStore {
 
   String? get _uid => _currentUserId?.call();
 
-  void _push(Future<void> Function(SeriesGroupRemote r, String uid) op) {
-    final r = _remote, uid = _uid;
-    if (r == null || uid == null) return;
-    () async {
-      try {
-        await op(r, uid);
-      } catch (e) {
-        debugPrint('[series_groups] cloud push failed: $e');
-      }
-    }();
+  /// Records that the group [id] changed here (edited or deleted) and sends it.
+  /// The mark stays until the account has the change, so one made offline is
+  /// neither lost nor undone by the next pull.
+  Future<void> _changed(String id) async {
+    await _box.put(_pendingKey, {
+      ..._pending,
+      id: DateTime.now().microsecondsSinceEpoch,
+    });
+    unawaited(_flush());
   }
 
-  void _pushGroup(SeriesGroup g) =>
-      _push((r, uid) => r.upsertGroup(_rowFor(uid, g)));
+  /// Changes the account doesn't have yet: group id to when it was made.
+  Map<String, int> get _pending {
+    final raw = _box.get(_pendingKey);
+    return raw is Map ? raw.cast<String, int>() : const {};
+  }
+
+  /// Bumped on every local change, so a pull can tell its answer is outdated.
+  int _edits = 0;
+  Future<void>? _flushing;
+
+  /// Sends pending changes one at a time, so quick edits can't arrive out of
+  /// order. A group that no longer exists here is deleted from the account.
+  Future<void> _flush() async {
+    final r = _remote, uid = _uid;
+    if (r == null || uid == null) return;
+    await (_flushing ??= _runFlush(r, uid));
+  }
+
+  Future<void> _runFlush(SeriesGroupRemote r, String uid) async {
+    try {
+      await _adopt(uid);
+      final tried = <String>{};
+      while (_uid == uid) {
+        final next = _pending.entries.where((e) => !tried.contains(e.key));
+        if (next.isEmpty) return;
+        final MapEntry(key: id, value: stamp) = next.first;
+        final group = _byId(all(), id);
+        try {
+          await (group == null
+              ? r.deleteGroup(uid, id)
+              : r.upsertGroup(_rowFor(uid, group)));
+        } catch (e) {
+          debugPrint('[series_groups] cloud push failed: $e');
+          tried.add(id);
+          continue;
+        }
+        // Changed again while it was being sent: send the newer one too.
+        final now = _pending;
+        if (now[id] == stamp) {
+          await _box.put(_pendingKey, {...now}..remove(id));
+        }
+      }
+    } finally {
+      _flushing = null;
+    }
+  }
+
+  /// Ties the groups on this phone to the signed-in account. Groups made before
+  /// that are uploaded; another account's are dropped, never uploaded into
+  /// this one.
+  Future<void> _adopt(String uid) async {
+    final owner = _box.get(_ownerKey);
+    if (owner == uid) return;
+    if (owner == null) {
+      final now = DateTime.now().microsecondsSinceEpoch;
+      await _box.put(_pendingKey, {
+        for (final g in all()) g.id: now,
+        ..._pending,
+      });
+    } else {
+      await _clear();
+    }
+    await _box.put(_ownerKey, uid);
+  }
+
+  /// Signing out: the groups leave with the account, like My List does. Kept
+  /// when the account doesn't have them all yet, as this is the only copy.
+  Future<void> forgetUser() async {
+    if (_box.get(_ownerKey) == null || _pending.isNotEmpty) return;
+    await _clear();
+  }
+
+  Future<void> _clear() async {
+    _edits++;
+    await _box.clear();
+    if (Hive.isBoxOpen(syncMetaBox)) {
+      await Hive.box(syncMetaBox).delete(_lastPullKey);
+    }
+    revision.value++;
+  }
 
   static Map<String, dynamic> _rowFor(String uid, SeriesGroup g) => {
     'id': g.id,
@@ -158,6 +241,8 @@ class SeriesGroupStore {
 
   static const String boxName = 'my_list_series_groups';
   static const String _groupsKey = '__series_groups__';
+  static const String _pendingKey = '__pending__';
+  static const String _ownerKey = '__owner__';
 
   static Future<void> init() async {
     if (!Hive.isBoxOpen(boxName)) await openBoxSafely(boxName);
@@ -181,6 +266,7 @@ class SeriesGroupStore {
   }
 
   Future<void> _writeAll(List<SeriesGroup> groups) async {
+    _edits++;
     await _box.put(_groupsKey, [for (final g in groups) g.toMap()]);
     revision.value++;
   }
@@ -210,7 +296,7 @@ class SeriesGroupStore {
       position: groups.isEmpty ? 0 : groups.last.position + 1,
     );
     await _writeAll([...groups, group]);
-    _pushGroup(group);
+    await _changed(group.id);
     return group;
   }
 
@@ -232,7 +318,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == id) renamed else g,
     ]);
-    _pushGroup(renamed);
+    await _changed(renamed.id);
     return true;
   }
 
@@ -242,7 +328,7 @@ class SeriesGroupStore {
     final groups = all();
     if (_byId(groups, id) == null) return;
     await _writeAll(groups.where((g) => g.id != id).toList());
-    _push((r, uid) => r.deleteGroup(uid, id));
+    await _changed(id);
   }
 
   /// Adds [key] to [groupId], first removing it from whichever other group
@@ -276,9 +362,9 @@ class SeriesGroupStore {
         if (g.id == groupId) withMember else g,
     ];
     await _writeAll(result);
-    _pushGroup(withMember);
+    await _changed(withMember.id);
     for (final g in stripped) {
-      _pushGroup(g);
+      await _changed(g.id);
     }
   }
 
@@ -315,7 +401,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == groupId) updated else g,
     ]);
-    _pushGroup(updated);
+    await _changed(updated.id);
   }
 
   Future<void> moveMember(String groupId, String key, int toIndex) async {
@@ -336,7 +422,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == groupId) updated else g,
     ]);
-    _pushGroup(updated);
+    await _changed(updated.id);
   }
 
   Future<void> setCoverAuto(String groupId) async {
@@ -354,7 +440,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == groupId) updated else g,
     ]);
-    _pushGroup(updated);
+    await _changed(updated.id);
   }
 
   Future<void> setCoverEntry(String groupId, String key) async {
@@ -373,7 +459,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == groupId) updated else g,
     ]);
-    _pushGroup(updated);
+    await _changed(updated.id);
   }
 
   /// Drops [key] from whichever group holds it. A group left at 0 members is
@@ -401,7 +487,7 @@ class SeriesGroupStore {
       for (final g in groups)
         if (g.id == group.id) updated else g,
     ]);
-    _pushGroup(updated);
+    await _changed(updated.id);
   }
 
   // ── cloud ───────────────────────────────────────────────────────────────
@@ -409,21 +495,13 @@ class SeriesGroupStore {
   static const String syncMetaBox = 'library_sync_meta';
   static const String _lastPullKey = 'series_groups_last_pull';
 
-  Future<void> pushAll() async {
-    final r = _remote, uid = _uid;
-    if (r == null || uid == null) return;
-    for (final g in all()) {
-      try {
-        await r.upsertGroup(_rowFor(uid, g));
-      } catch (e) {
-        debugPrint('[series_groups] cloud push failed: $e');
-      }
-    }
-  }
-
+  /// Sends what the account is missing, then takes its copy. Changes that
+  /// could not be sent keep their local version.
   Future<void> pullFromCloud() async {
     final r = _remote, uid = _uid;
     if (r == null || uid == null) return;
+    await _flush();
+    final edits = _edits;
     final List<Map<String, dynamic>> rows;
     try {
       rows = await r.groupsFor(uid);
@@ -431,12 +509,19 @@ class SeriesGroupStore {
       debugPrint('[series_groups] cloud pull failed: $e');
       return;
     }
-    final groups = <SeriesGroup>[];
-    for (final row in rows) {
-      final g = SeriesGroup.fromMap(row);
-      if (g != null) groups.add(g);
-    }
-    await _writeAll(groups);
+    // Something changed while waiting, so this answer is already old. The next
+    // sync asks again.
+    if (_uid != uid || _box.get(_ownerKey) != uid || _edits != edits) return;
+    final pending = _pending;
+    final local = all();
+    await _writeAll([
+      for (final row in rows)
+        if (SeriesGroup.fromMap(row) case final g?
+            when !pending.containsKey(g.id))
+          g,
+      for (final g in local)
+        if (pending.containsKey(g.id)) g,
+    ]);
     if (Hive.isBoxOpen(syncMetaBox)) {
       await Hive.box(
         syncMetaBox,
@@ -452,7 +537,9 @@ class SeriesGroupStore {
       final last = Hive.box(syncMetaBox).get(_lastPullKey) as int?;
       if (last != null) {
         final age = DateTime.now().millisecondsSinceEpoch - last;
-        if (age >= 0 && age < maxAge.inMilliseconds) return;
+        if (age >= 0 && age < maxAge.inMilliseconds) {
+          return _flush(); // still fresh; only retry what didn't get through
+        }
       }
     }
     await pullFromCloud();
