@@ -58,7 +58,10 @@ class PhonePlayerEngineFallbackTest {
     }
 
     private fun fail(activity: PhonePlayerActivity) {
-        PhonePlayerActivity::class.java.declaredMethods.first { it.name == "failover" || it.name.startsWith("failover$") }.apply {
+        PhonePlayerActivity::class.java.declaredMethods.first {
+            // Not the compiler's failover$default twin, which takes more arguments.
+            it.parameterCount == 1 && (it.name == "failover" || it.name.startsWith("failover$"))
+        }.apply {
             isAccessible = true
         }.invoke(activity, false)
     }
