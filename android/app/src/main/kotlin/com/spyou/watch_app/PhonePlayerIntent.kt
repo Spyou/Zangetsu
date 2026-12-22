@@ -46,6 +46,9 @@ object PhonePlayerIntent {
     const val EXTRA_DISK_CACHE_GB = "diskCacheGb"
     const val EXTRA_SPEED = "defaultSpeed"
     const val EXTRA_HOLD_SPEED = "holdSpeed"
+    const val EXTRA_GESTURE_CONTROLS = "gestureControls" // brightness / volume swipes
+    const val EXTRA_SWIPE_SEEK = "swipeSeek"
+    const val EXTRA_NEXT_EPISODES = "nextEpisodes" // per episode: the index Next opens
     const val EXTRA_SUB_SCALE = "subtitleScale"
     const val EXTRA_SUB_FG = "subtitleFgColor"
     const val EXTRA_SUB_BG_COLOR = "subtitleBgColor"

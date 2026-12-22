@@ -9,6 +9,7 @@ import 'package:hive/hive.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/models/episode.dart';
 import 'package:watch_app/core/models/video_source.dart';
+import 'package:watch_app/core/playback/filler_service.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
 import 'package:watch_app/core/playback/skip_service.dart';
@@ -64,7 +65,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'launch') {
         launchArgs = Map<String, dynamic>.from(call.arguments as Map);
-        launched.complete();
+        if (!launched.isCompleted) launched.complete();
       }
       return true;
     });
@@ -139,6 +140,68 @@ void main() {
     expect(titles.quality('source', 'https://show/title'), 'auto');
     expect(prefs.defaultQuality, 'auto');
   });
+
+  test('swipe settings are sent, and Next is left alone by default', () {
+    expect(launchArgs!['gestureControls'], isTrue);
+    expect(launchArgs!['swipeSeek'], isTrue);
+    expect(launchArgs!.containsKey('nextEpisodes'), isFalse);
+  });
+
+  test('Next jumps past filler, but never past everything that is left', () {
+    Episode ep(double n, {bool filler = false}) =>
+        Episode(id: '$n', title: '', url: 'u$n', number: n, filler: filler);
+    final episodes = [ep(1), ep(2), ep(3, filler: true), ep(4), ep(5)];
+    expect(phoneNextEpisodes(episodes, {2}, skipFiller: false), isNull);
+    expect(phoneNextEpisodes(episodes, {2, 5}, skipFiller: true), [
+      3,
+      3,
+      3,
+      4,
+      5,
+    ]);
+  });
+
+  test(
+    'with filler skip on, the player and the preload agree on Next',
+    () async {
+      await send('playerClosed', {
+        'index': 0,
+        'positionMs': 0,
+        'durationMs': 0,
+      });
+      await playback;
+      await sl<PlaybackPrefs>().setAutoSkipFiller(true);
+      FillerService.instance.debugSeedCache(21, {2});
+      addTearDown(FillerService.instance.debugClearCache);
+      launchArgs = null;
+      resolved.clear();
+      playback = PhoneNativePlayer.play(
+        sourceId: 'source',
+        episodes: const [
+          Episode(id: '1', title: '', url: 'https://site/sub/1', number: 1),
+          Episode(id: '2', title: '', url: 'https://site/sub/2', number: 2),
+          Episode(id: '3', title: '', url: 'https://site/sub/3', number: 3),
+        ],
+        startIndex: 0,
+        resume: ResumeStore(),
+        resolveSources: (url) async {
+          resolved.add(url);
+          return const [];
+        },
+        showTitle: 'Title',
+        malId: 21,
+      );
+      for (var i = 0; launchArgs == null && i < 400; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(launchArgs!['nextEpisodes'], [2, 2, 3]);
+
+      await send('preheatNext', {'index': 0});
+      await Future<void>.delayed(Duration.zero);
+      expect(resolved, contains(endsWith('/3')));
+      expect(resolved, isNot(contains(endsWith('/2'))));
+    },
+  );
 
   test('sound and speed are remembered for the show only', () async {
     final prefs = sl<PlaybackPrefs>();

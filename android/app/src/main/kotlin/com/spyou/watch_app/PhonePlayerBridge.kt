@@ -140,6 +140,15 @@ object PhonePlayerBridge {
                         result.success(false)
                     }
                 }
+                // The filler list can arrive after the player is already open.
+                "setNextEpisodes" -> {
+                    val target = PhonePlayers.active() as? PhonePlayerActivity
+                    val next = call.argument<List<Number>>("nextEpisodes")
+                    val session = call.argument<Number>("sessionId")?.toLong()
+                    val live = target != null && next != null && target.sessionId == session
+                    if (live) target!!.nextEpisodes = IntArray(next!!.size) { next[it].toInt() }
+                    result.success(live)
+                }
                 "showToast" -> {
                     val target = PhonePlayers.active()
                     val session = call.argument<Number>("sessionId")?.toLong()
@@ -393,6 +402,10 @@ object PhonePlayerBridge {
                 (call.argument<Number>("defaultSpeed") ?: 1.0).toFloat(),
             )
             i.putExtra(PhonePlayerIntent.EXTRA_HOLD_SPEED, call.argument<Boolean>("holdSpeed") ?: true)
+            i.putExtra(PhonePlayerIntent.EXTRA_GESTURE_CONTROLS, call.argument<Boolean>("gestureControls") ?: true)
+            i.putExtra(PhonePlayerIntent.EXTRA_SWIPE_SEEK, call.argument<Boolean>("swipeSeek") ?: true)
+            call.argument<List<Number>>("nextEpisodes")
+                ?.let { i.putExtra(PhonePlayerIntent.EXTRA_NEXT_EPISODES, IntArray(it.size) { n -> it[n].toInt() }) }
             i.putExtra(
                 PhonePlayerIntent.EXTRA_AUTO_RESUME,
                 call.argument<Boolean>("autoResume") ?: true,

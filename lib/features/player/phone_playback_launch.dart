@@ -33,6 +33,7 @@ import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart' show episodeNumberInt;
 import '../../core/models/video_source.dart';
 import '../../core/playback/mpv_renderer.dart';
+import '../../core/playback/filler_service.dart';
 import '../../core/playback/playback_prefs.dart';
 import 'player_controller.dart' show PlayerCubit;
 import '../../core/torrent/torrent_prefs.dart';
@@ -203,6 +204,25 @@ String phoneSubtitleMime(String? format, String url) {
 int phoneQualityHeight(String quality) =>
     quality == 'highest' ? -1 : resolutionPx(quality) ?? 0;
 
+/// For each episode, the index Next opens when filler is skipped. Null when
+/// skipping is off: Next is then simply the following episode.
+List<int>? phoneNextEpisodes(
+  List<Episode> episodes,
+  Set<int> fillerEps, {
+  required bool skipFiller,
+}) => !skipFiller
+    ? null
+    : [
+        for (var i = 0; i < episodes.length; i++)
+          nextAutoplayIndex(
+                currentIndex: i,
+                episodes: episodes,
+                fillerEps: fillerEps,
+                autoSkipFiller: true,
+              ) ??
+              i + 1,
+      ];
+
 /// The provider's own name, else the quality, else a number — never blank.
 String phoneMirrorLabel(VideoSource src, int i) {
   final l = src.label?.trim();
@@ -316,6 +336,9 @@ Map<String, dynamic> phonePlayerArgs({
   bool inAppMiniPlayer = true,
   required double defaultSpeed,
   bool holdSpeed = true,
+  bool gestureControls = true,
+  bool swipeSeek = true,
+  List<int>? nextEpisodes,
   required Map<String, dynamic> bufferParams,
   required double subtitleScale,
   required int subtitleFgColor,
@@ -415,6 +438,9 @@ Map<String, dynamic> phonePlayerArgs({
     'diskCacheGb': diskCacheGb.clamp(1, 20),
     'defaultSpeed': defaultSpeed,
     'holdSpeed': holdSpeed,
+    'gestureControls': gestureControls,
+    'swipeSeek': swipeSeek,
+    'nextEpisodes': ?nextEpisodes,
     ...bufferParams,
     'autoResume': autoResume,
     'keepScreenOn': keepScreenOn,
@@ -1069,6 +1095,9 @@ class PhoneNativePlayer {
           _titlePref((t, show) => t.speed(_sourceId, show)) ??
           prefs.defaultSpeed,
       holdSpeed: prefs.holdSpeed,
+      gestureControls: prefs.gestureControls,
+      swipeSeek: prefs.swipeSeek,
+      nextEpisodes: _nextEpisodes(),
       bufferParams: prefs.exoBufferParams,
       subtitleScale: prefs.subtitleScale,
       subtitleFgColor: parseSubtitleHex(
@@ -1187,8 +1216,39 @@ class PhoneNativePlayer {
     // Entries without a snapshot (anything but Details) enrich once, lazily:
     // the show page is already up, and a changed show or a local file skips.
     unawaited(_pushShowDescription(_sessionId));
+    unawaited(_pushFiller(_sessionId));
     await _closed!.future;
     return true;
+  }
+
+  static List<int>? _nextEpisodes() {
+    final id = _malId;
+    return phoneNextEpisodes(
+      _episodes,
+      (id == null ? null : FillerService.instance.peekCache(id)) ?? const {},
+      skipFiller: !_isMovie && sl<PlaybackPrefs>().autoSkipFiller,
+    );
+  }
+
+  /// The filler list may still be loading at launch: send it once it is in.
+  static Future<void> _pushFiller(int session) async {
+    final id = _malId;
+    if (id == null ||
+        _isMovie ||
+        !sl<PlaybackPrefs>().autoSkipFiller ||
+        FillerService.instance.peekCache(id) != null) {
+      return;
+    }
+    try {
+      final fillers = await FillerService.instance.fillerEpisodes(id);
+      if (fillers.isEmpty || session != _sessionId) return;
+      await _ch.invokeMethod('setNextEpisodes', {
+        'sessionId': session,
+        'nextEpisodes': phoneNextEpisodes(_episodes, fillers, skipFiller: true),
+      });
+    } catch (_) {
+      // Without the list, Next opens the following episode as usual.
+    }
   }
 
   /// One lazy synopsis fetch per session, pushed to the live player only if
@@ -2644,7 +2704,7 @@ class PhoneNativePlayer {
       return;
     }
     if (!_prefetchedEpisodes.add((index, _category))) return;
-    final next = _episodes[index + 1];
+    final next = _episodes[_nextEpisodes()?[index] ?? index + 1];
     final session = _sessionId;
     unawaited(
       _resolveSources(next)

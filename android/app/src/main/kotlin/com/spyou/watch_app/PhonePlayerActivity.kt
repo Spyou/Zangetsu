@@ -208,7 +208,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     // (accumulating, with a transient label); horizontal swipe scrubs with a
     // time bubble; vertical swipe left/right adjusts brightness/volume with a
     // Netflix-style HUD; pinch zooms the TextureView (1–4x, pans when zoomed).
-    internal var gestureMode = 0 // 0 idle, 1 horizontal scrub, 2 vertical slide, 3 rotate
+    internal var gestureMode = 0 // 0 idle, 1 horizontal scrub, 2 vertical slide, 3 rotate, 4 turned off
     internal var singleFingerRotation = false
     internal var rotationDownX = 0f
     internal var rotationDownY = 0f
@@ -575,6 +575,10 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal var subtitleStyleDialog: android.app.Dialog? = null
     internal var subtitlePreferenceApplied = false
     internal var preferredQuality = QUALITY_AUTO
+    internal var nextEpisodes: IntArray? = null
+
+    /** The episode Next and autoplay open: the one after this, or past the filler. */
+    internal fun nextIndex(): Int = nextEpisodes?.getOrNull(currentIndex) ?: (currentIndex + 1)
     internal var qualityPreferenceApplied = false
     internal var audioPreference = ""
     private var audioTried: TrackSelectionOverride? = null
@@ -818,6 +822,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         seekMs = (intent.getIntExtra(PhonePlayerIntent.EXTRA_SEEK_SECONDS, 10) * 1000L)
             .coerceAtLeast(1_000L)
         subtitlePreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_SUB_PREFERENCE).orEmpty()
+        nextEpisodes = intent.getIntArrayExtra(PhonePlayerIntent.EXTRA_NEXT_EPISODES)
         audioPreference = intent.getStringExtra(PhonePlayerIntent.EXTRA_AUDIO_PREFERENCE).orEmpty()
         preferredQuality = intent.getIntExtra(PhonePlayerIntent.EXTRA_PREFERRED_QUALITY, QUALITY_AUTO)
         subtitleScale = intent.getFloatExtra(PhonePlayerIntent.EXTRA_SUB_SCALE, 1f)
@@ -1064,7 +1069,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     !switching &&
                     currentIndex + 1 < episodeCount
                 ) {
-                    loadEpisode(currentIndex + 1)
+                    loadEpisode(nextIndex())
                 }
             }
 
@@ -1678,7 +1683,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         ) {
             return
         }
-        if (triggerMs != null && posMs >= triggerMs) startNextUpCountdown(currentIndex + 1)
+        if (triggerMs != null && posMs >= triggerMs) startNextUpCountdown(nextIndex())
     }
 
     /**
@@ -1687,7 +1692,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
      * already counting does nothing; a card the credits opened plays at once.
      */
     internal fun onNextTapped() {
-        val target = currentIndex + 1
+        val target = nextIndex()
         if (nextUpVisible) {
             if (!nextUpManual) loadEpisode(target)
             return
@@ -1761,7 +1766,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     /** Same switch as the end-of-episode autoplay: ask for the episode and play it. */
     internal fun advanceFromNextUp(target: Int) {
         hideNextUpCard()
-        if (target == currentIndex + 1) loadEpisode(target)
+        if (target > currentIndex) loadEpisode(target)
     }
 
     internal fun dismissNextUp(keepDismissed: Boolean = true) {
@@ -5036,13 +5041,14 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                     val vertical = ady > kotlin.math.max(slop, vHeight() * PhoneGestureMath.VERTICAL_START_FRACTION) &&
                         ady > adx * PhoneGestureMath.DOMINANCE_RATIO
                     if (horizontal || vertical) {
-                        gestureMode = when {
-                            horizontal -> 1
-                            singleFingerRotation &&
+                        gestureMode = PhoneGestureMath.swipeMode(
+                            horizontal = horizontal,
+                            rotates = singleFingerRotation &&
                                 resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-                                downX >= v.width / 3f && downX <= v.width * 2 / 3f -> 3
-                            else -> 2
-                        }
+                                downX >= v.width / 3f && downX <= v.width * 2 / 3f,
+                            seekOn = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_SWIPE_SEEK, true),
+                            slideOn = intent.getBooleanExtra(PhonePlayerIntent.EXTRA_GESTURE_CONTROLS, true),
+                        )
                         if (gestureMode == 1 || gestureMode == 2) {
                             // Count from where the swipe was recognised, not from the
                             // touch-down: the slop travelled to get here would otherwise

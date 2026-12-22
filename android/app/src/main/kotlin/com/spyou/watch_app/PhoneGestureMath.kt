@@ -46,4 +46,11 @@ internal object PhoneGestureMath {
         if (heightPx <= 0f || heights <= 0f) return start
         return (start + dragUpPx / (heightPx * heights)).coerceIn(0f, 1f)
     }
+
+    /** What a swipe does: 1 seek, 2 brightness / volume, 3 rotate, 4 nothing (turned off in Settings). */
+    fun swipeMode(horizontal: Boolean, rotates: Boolean, seekOn: Boolean, slideOn: Boolean): Int = when {
+        horizontal -> if (seekOn) 1 else 4
+        rotates -> 3
+        else -> if (slideOn) 2 else 4
+    }
 }

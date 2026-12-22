@@ -170,7 +170,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
                     !switching &&
                     currentIndex + 1 < episodeCount
                 ) {
-                    loadEpisode(currentIndex + 1)
+                    loadEpisode(nextIndex())
                 }
             }
 
