@@ -74,6 +74,26 @@ void main() {
     expect(find.text('body:watching'), findsOneWidget);
   });
 
+  testWidgets('only the open tab is filled', (tester) async {
+    final filled = <String>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LibraryTabs(
+            tabs: [_tab('all'), _tab('watching'), _tab('completed')],
+            selectedId: 'all',
+            onSelected: (_) {},
+            bodyFor: (t) {
+              filled.add(t.id);
+              return Center(child: Text('body:${t.id}'));
+            },
+          ),
+        ),
+      ),
+    );
+    expect(filled, {'all'});
+  });
+
   testWidgets('a tab disappearing rebuilds the controller', (tester) async {
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(

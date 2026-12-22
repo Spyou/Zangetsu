@@ -138,12 +138,17 @@ class MyListCubit extends Cubit<List<MyListEntry>> {
     final groups = _series.all();
     if (groups.isEmpty) return flat;
     final byKey = {for (final e in flat) '${e.item.sourceId}::${e.item.id}': e};
+    // Looked up once: asking the store per title re-reads every group.
+    final groupByKey = {
+      for (final g in groups.reversed)
+        for (final k in g.memberKeys) k: g,
+    };
     final consumed = <String>{};
     final out = <MyListEntry>[];
     for (final e in flat) {
       final key = '${e.item.sourceId}::${e.item.id}';
       if (consumed.contains(key)) continue;
-      final group = _series.groupOf(key);
+      final group = groupByKey[key];
       if (group == null) {
         out.add(e);
         continue;

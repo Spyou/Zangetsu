@@ -20,6 +20,8 @@ import 'package:crypto/crypto.dart';
 /// already have. Only the oversized ones change, and those cannot be read back
 /// today anyway.
 String hiveKey(String raw, {int maxBytes = 255}) {
+  // A character is at most 3 bytes here, so short keys need no encoding.
+  if (raw.length * 3 <= maxBytes) return raw;
   final bytes = utf8.encode(raw);
   if (bytes.length <= maxBytes) return raw;
   return 'h:${md5.convert(bytes)}';

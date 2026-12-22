@@ -162,7 +162,12 @@ class LibraryTabsState extends State<LibraryTabs>
         Expanded(
           child: TabBarView(
             controller: _c,
-            children: [for (final t in widget.tabs) widget.bodyFor(t)],
+            // Built when its page shows: filtering and sorting every tab up
+            // front froze the first open of a big list.
+            children: [
+              for (final t in widget.tabs)
+                Builder(key: ValueKey(t.id), builder: (_) => widget.bodyFor(t)),
+            ],
           ),
         ),
       ],
