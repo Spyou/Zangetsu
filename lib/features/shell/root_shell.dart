@@ -26,6 +26,7 @@ import '../../core/mode/content_mode.dart';
 import '../../core/mode/content_mode_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/ui/ink_slash.dart';
 import '../../core/ui/liquid_nav_glass.dart';
 import '../../core/ui/performance_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
@@ -247,6 +248,29 @@ class _RootShellState extends State<RootShell>
 
   /// The toggle changed: close the mode bar and, as a safety net, bounce off
   /// any tab that somehow stopped being visible.
+  /// Switches the content mode behind an ink slash. Picking the mode that is
+  /// already on just reloads it, with no slash.
+  Future<void> _pickMode(ContentMode mode, StreamKind kind) async {
+    Future<void> change() async {
+      await ZModePrefs.setStreamKind(kind);
+      await sl<ContentModeCubit>().setMode(mode);
+      if (mode != ContentMode.anime) sl<HomeCubit>().load(reset: true);
+    }
+
+    bool isOn(ContentMode m, StreamKind k) =>
+        m == mode && (m != ContentMode.anime || k == kind);
+    if (isOn(sl<ContentModeCubit>().state, ZModePrefs.streamKind)) {
+      return change();
+    }
+    await playInkSlash(
+      context,
+      label: modeChoices
+          .firstWhere((c) => isOn(c.mode, c.kind))
+          .label(context),
+      onCovered: change,
+    );
+  }
+
   void _onZMode() {
     if (!mounted) return;
     // TV returns [RootShellTv] from [build], but this State is still the
@@ -512,13 +536,9 @@ class _RootShellState extends State<RootShell>
                         builder: (_, mode) => ModeBar(
                           open: _modeBarOpen,
                           current: (mode, ZModePrefs.streamKind),
-                          onPicked: (m, k) async {
+                          onPicked: (m, k) {
                             setState(() => _modeBarOpen = false);
-                            await ZModePrefs.setStreamKind(k);
-                            await sl<ContentModeCubit>().setMode(m);
-                            if (m != ContentMode.anime) {
-                              sl<HomeCubit>().load(reset: true);
-                            }
+                            unawaited(_pickMode(m, k));
                           },
                         ),
                       ),
@@ -586,13 +606,8 @@ class _RootShellState extends State<RootShell>
                                 glassBlurEnabled: _navPrefs.glassBlurEnabled,
                                 onSelected: _onTabSelected,
                                 modesEnabled: modesEnabled,
-                                onModeSelected: (mode, kind) async {
-                                  await ZModePrefs.setStreamKind(kind);
-                                  await sl<ContentModeCubit>().setMode(mode);
-                                  if (mode != ContentMode.anime) {
-                                    sl<HomeCubit>().load(reset: true);
-                                  }
-                                },
+                                onModeSelected: (mode, kind) =>
+                                    unawaited(_pickMode(mode, kind)),
                               );
                             }
                             return _FloatingDock(
