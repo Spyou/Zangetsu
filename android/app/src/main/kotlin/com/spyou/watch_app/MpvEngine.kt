@@ -64,6 +64,9 @@ class MpvEngine(
     private var pendingSubs: List<Triple<String, String?, String?>> = emptyList()
 
     init {
+        // No picture until the surface is there; attaching it turns the real output on. A stored
+        // file can open first, and mpv drops the video track when it has nowhere to draw.
+        mpv.setOption("vo", "null")
         // Plain mode: the screen draws subtitles itself (so its size/outline settings apply); mpv only supplies the text.
         mpv.setOption("sub-visibility", if (styled) "yes" else "no")
         // Lighter software (libavcodec) decoding: spread over cores, skip the loop filter on
