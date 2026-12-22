@@ -447,7 +447,8 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> logout() async {
     await PushService.instance.unregisterAccount();
     try {
-      await _sb.client.auth.signOut();
+      // The local session goes first; only the server call can be slow.
+      await _sb.client.auth.signOut().timeout(const Duration(seconds: 5));
     } catch (_) {
       /* ignore — clear locally regardless */
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
@@ -48,7 +50,12 @@ Future<({int history, int list, int failed})> _pushLibrary() async {
 Future<bool> _backupForLogout(BuildContext context, String? userId) async {
   final auth = sl<AuthCubit>();
   if (!auth.hasLiveSession || auth.state.user?.id != userId) return false;
-  final backup = await _pushLibrary();
+  // The user is looking at a spinner they can't dismiss, so a dead network
+  // must end it. What was uploaded stays uploaded; a retry sends the rest.
+  final backup = await _pushLibrary().timeout(
+    const Duration(seconds: 60),
+    onTimeout: () => (history: 0, list: 0, failed: 1),
+  );
   if (backup.failed == 0) return true;
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -60,6 +67,60 @@ Future<bool> _backupForLogout(BuildContext context, String? userId) async {
   return false;
 }
 
+/// Covers the screen while [work] runs, so the wait is visible and a second tap
+/// can't start another logout.
+Future<bool> _withLogoutProgress(
+  BuildContext context, {
+  required bool saving,
+  required Future<bool> Function() work,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: AppColors.surface,
+        content: Row(
+          children: [
+            SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: AppColors.accent,
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.l10n.logOut, style: AppText.button),
+                  if (saving) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      context.l10n.syncingLibraryToCloud,
+                      style: AppText.caption,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  unawaited(navigator.push(route));
+  try {
+    return await work();
+  } finally {
+    if (route.isActive) navigator.removeRoute(route);
+  }
+}
+
 /// Log out WITHOUT losing an un-backed-up library. If there's local data and a
 /// live session, push it to the cloud first; if there's local data and no live
 /// session, warn (the logout-time [MyListStore.clearLocal] wipes local, and an
@@ -69,10 +130,11 @@ Future<bool> safeLogout(BuildContext context) async {
   final userId = cubit.state.user?.id;
   final hasLocal =
       sl<WatchHistory>().all().isNotEmpty || sl<MyListStore>().all().isNotEmpty;
+  // Back the library up before the logout wipes the local cache.
+  var backUp = false;
   if (hasLocal) {
     if (cubit.hasLiveSession) {
-      // Back the library up before the logout wipes the local cache.
-      if (!await _backupForLogout(context, userId)) return false;
+      backUp = true;
     } else {
       final choice = await showDialog<String>(
         context: context,
@@ -114,16 +176,22 @@ Future<bool> safeLogout(BuildContext context) async {
         if (!context.mounted) return false;
         final ok = await ensureLiveSession(context);
         if (!ok) return false; // couldn't reconnect → don't risk the wipe
-        if (!context.mounted || !await _backupForLogout(context, userId)) {
-          return false;
-        }
+        backUp = true;
       }
       // 'anyway' → fall through: the user accepted losing the local copy.
     }
   }
   if (!context.mounted || cubit.state.user?.id != userId) return false;
-  await cubit.logout();
-  return true;
+  return _withLogoutProgress(
+    context,
+    saving: backUp,
+    work: () async {
+      if (backUp && !await _backupForLogout(context, userId)) return false;
+      if (!context.mounted || cubit.state.user?.id != userId) return false;
+      await cubit.logout();
+      return true;
+    },
+  );
 }
 
 class _ReconnectDialog extends StatefulWidget {

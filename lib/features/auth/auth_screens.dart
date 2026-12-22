@@ -670,9 +670,9 @@ class _ProfileAccountSectionState extends State<ProfileAccountSection> {
       final name = Text(state.displayName, style: AppText.title);
       final logout = isTv
           ? TvFocusable(
-              onTap: () {
-                context.read<AuthCubit>().logout();
-                Navigator.of(context).pop();
+              onTap: () async {
+                final done = await safeLogout(context);
+                if (done && context.mounted) Navigator.of(context).pop();
               },
               child: SizedBox(
                 height: 56,

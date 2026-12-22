@@ -8,6 +8,7 @@ import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import 'auth_cubit.dart';
+import 'reconnect.dart';
 import 'tv_pair_screen.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
@@ -520,9 +521,9 @@ class ProfileScreenTv extends StatelessWidget {
                   // Logout
                   TvFocusable(
                     autofocus: true,
-                    onTap: () {
-                      context.read<AuthCubit>().logout();
-                      Navigator.of(context).pop();
+                    onTap: () async {
+                      final done = await safeLogout(context);
+                      if (done && context.mounted) Navigator.of(context).pop();
                     },
                     child: SizedBox(
                       height: 56,
