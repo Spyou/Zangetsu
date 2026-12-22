@@ -150,9 +150,14 @@ internal class EpisodeCardView(context: Context) : View(context) {
         typeface = font ?: Typeface.DEFAULT_BOLD
         if (font != null && Build.VERSION.SDK_INT >= 26) fontVariationSettings = "'wght' $weight"
     }
-    private val numberPaint = paint(INK, 1000).apply { letterSpacing = -0.05f }
+    /** The number and the name: one fixed weight, so it is the same on every Android. */
+    private fun titlePaint() = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = INK
+        typeface = rubik(context) ?: Typeface.DEFAULT_BOLD
+    }
+    private val numberPaint = titlePaint().apply { letterSpacing = -0.02f }
     private val showPaint = paint(SOFT, 700)
-    private val namePaint = paint(INK, 850)
+    private val namePaint = titlePaint()
     private val metaPaint = paint(SOFT, 500)
     private val statusPaint = paint(DIM, 500)
     private val speedPaint = paint(INK, 700)
@@ -412,6 +417,11 @@ internal class EpisodeCardView(context: Context) : View(context) {
         private fun nunito(context: Context): Typeface? = loaded ?: runCatching {
             Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/Nunito-Regular.ttf")
         }.getOrNull()?.also { loaded = it }
+
+        private var titleLoaded: Typeface? = null
+        private fun rubik(context: Context): Typeface? = titleLoaded ?: runCatching {
+            Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/Rubik-SemiBold.ttf")
+        }.getOrNull()?.also { titleLoaded = it }
 
         private fun part(t: Long, start: Long, end: Long) = ((t - start).toFloat() / (end - start)).coerceIn(0f, 1f)
         private fun ease(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)

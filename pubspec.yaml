@@ -288,6 +288,12 @@ flutter:
       fonts:
         - asset: assets/fonts/Nunito-Regular.ttf
 
+    # The episode card's number and name (EpisodeCardView reads the file). Its
+    # own family, so it can't clash with the downloadable Rubik.
+    - family: EpisodeCard
+      fonts:
+        - asset: assets/fonts/Rubik-SemiBold.ttf
+
     # Noto Sans stays bundled — the libass Android fallback + an offline-safe
     # default subtitle font. The other subtitle fonts are download-on-demand
     # (SubtitleFontService), so they don't add ~6MB to the APK.

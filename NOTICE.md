@@ -40,6 +40,11 @@ Novel read-aloud
     Sam (Accenture non-binary voice), Apache-2.0
   espeak-ng data shipped with each voice, GPL-3.0
 
+Rubik (The Rubik Project Authors), SIL Open Font License 1.1
+  https://github.com/googlefonts/rubik
+  Bundled at one fixed weight (assets/fonts/Rubik-SemiBold.ttf) for the
+  episode card. License: https://openfontlicense.org
+
 Android video engine
   spyou_mpv (Krishna Vishwakarma), GPL-3.0
   https://github.com/Spyou/Spyou-MPV
