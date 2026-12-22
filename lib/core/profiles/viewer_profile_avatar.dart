@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../cache/app_image_cache.dart';
 import '../ui/image_fade.dart';
+import '../ui/steady_gif.dart';
 import 'klipy_gif_service.dart';
 import 'profile_avatar_reference.dart';
 import 'viewer_profile.dart';
@@ -99,7 +100,7 @@ class ProfileAvatarFace extends StatelessWidget {
         (photoDiameter * (MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1))
             .round();
     final image = Image(
-      image: ResizeImage(
+      image: SteadyGifImage(
         AppImageCache.imageProvider(url),
         width: decodeSize,
         height: decodeSize,
