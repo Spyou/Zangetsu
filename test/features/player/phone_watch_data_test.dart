@@ -44,4 +44,17 @@ void main() {
   test('empty episode lists need no special native data', () {
     expect(phoneWatchPageData(episodes: const [])['episodes'], isEmpty);
   });
+  test('the loading card gets the real name, never a generic one', () {
+    Episode ep(String title, double? n) =>
+        Episode(id: 'e', title: title, number: n, url: '/e');
+    expect(episodeCardName(ep('Episode 7', 7)), isNull);
+    expect(episodeCardName(ep('Episode 12.5', 12.5)), isNull);
+    expect(episodeCardName(ep('Episode 7 - The River', 7)), 'The River');
+    expect(episodeCardName(ep('Pilot', null)), 'Pilot');
+    final row =
+        (phoneWatchPageData(episodes: [ep('Recap', 12.5)])['episodes'] as List)
+            .single;
+    expect(row['cardNumber'], 12.5);
+    expect(row['cardName'], 'Recap');
+  });
 }

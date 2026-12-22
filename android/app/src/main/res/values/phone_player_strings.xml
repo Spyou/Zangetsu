@@ -135,4 +135,7 @@
     <string name="phone_player_comment_preview_spoiler">Spoiler hidden</string>
     <string name="phone_player_comment_preview_empty">No comments yet</string>
     <string name="phone_player_comments_view_all">View all</string>
+    <string name="phone_player_card_season">Season %1$d</string>
+    <string name="phone_player_card_episode">Episode %1$s</string>
+    <string name="phone_player_card_resuming">Resuming from %1$s</string>
 </resources>

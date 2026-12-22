@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">Cette source est bloquée ou a expiré. Essai : %1$s</string>
     <string name="phone_player_another_server">un autre serveur</string>
     <string name="phone_player_all_sources_failed">Toutes les sources ont échoué</string>
+    <string name="phone_player_card_season">Saison %1$d</string>
+    <string name="phone_player_card_episode">Épisode %1$s</string>
+    <string name="phone_player_card_resuming">Reprise à %1$s</string>
 </resources>

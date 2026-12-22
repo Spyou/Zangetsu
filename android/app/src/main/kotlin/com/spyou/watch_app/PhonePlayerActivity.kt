@@ -98,6 +98,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
     internal lateinit var loadingOverlay: View
     internal lateinit var loadingBackdrop: android.widget.ImageView
+    internal lateinit var episodeCard: EpisodeCardView
     internal lateinit var loadingEpisode: android.widget.TextView
     internal lateinit var loadingStatus: android.widget.TextView
     internal var loadingSpeed: android.widget.TextView? = null
@@ -111,7 +112,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal val speedTick = object : Runnable {
         override fun run() {
             val view = loadingSpeed
-            if (view != null && loadingOverlay.visibility == View.VISIBLE) {
+            if (view != null && loadingUp()) {
                 val rx = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (rx != android.net.TrafficStats.UNSUPPORTED.toLong() && lastRxBytes >= 0 && now > lastRxAt) {
@@ -120,11 +121,13 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                         view.text = if (perSec >= 1024 * 1024) "%.1f MB/s".format(perSec / (1024 * 1024))
                         else "${(perSec / 1024).toInt()} KB/s"
                         view.visibility = View.VISIBLE
+                        episodeCard.speed = view.text.toString()
                         speedSeenAt = now
                     } else if (now - speedSeenAt > SPEED_HOLD_MS) {
                         // Invisible, not gone: the slot stays so nothing shifts. A short
                         // dip keeps the last value rather than blinking.
                         view.visibility = View.INVISIBLE
+                        episodeCard.speed = ""
                     }
                 }
                 lastRxBytes = rx
@@ -761,15 +764,32 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE) ?: ""
         loadingEpisode.text = intent.getStringExtra(PhonePlayerIntent.EXTRA_EP_LABEL) ?: ""
         loadingTitlePulse = findViewById(R.id.loading_title_pulse)
-        fitLoadingMark(loadingOverlay)
-        loadingTitlePulse.startPulse()
+        // The episode card covers the loader here; the loader itself is only seen
+        // when a video fails, for its message and buttons.
+        loadingTitlePulse.visibility = View.GONE
+        episodeCard = EpisodeCardView(this).apply {
+            still = PhonePlayerBridge.watchDataFor(intent.getLongExtra(PhonePlayerIntent.EXTRA_SESSION, 0L))["still"] == true
+            behindControls = { controls.visibility == View.VISIBLE && !controlsHiding }
+            onRevealed = {
+                if (everPlayed) {
+                    handler.removeCallbacks(hideRunnable)
+                    controlsHiding = false
+                    controls.animate().cancel()
+                    controls.visibility = View.GONE
+                    loading.visibility = View.GONE
+                }
+            }
+        }
+        stage.addView(episodeCard, stage.indexOfChild(findViewById(R.id.controls)), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
         val artworkHeaders = PhonePlayerIntent.headersFromArray(
             intent.getStringArrayExtra("loadingArtworkHeaders"),
         ).orEmpty()
         loadingBackdrop.loadPlaybackArtwork(
             intent.getStringExtra("loadingArtwork"),
             artworkHeaders,
-        )
+        ) { episodeCard.setArtwork(loadingBackdrop.drawable) }
         controls = findViewById(R.id.controls)
         // No horizontal cutout inset on the controls, same as the mpv player.
         // The camera sits mid-edge, well clear of the top and bottom bars, and
@@ -989,7 +1009,8 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             // first resolve happens over the channel, like an episode switch.
             loadEpisode(currentIndex)
         } else {
-            setLoadingStatus(getString(R.string.phone_player_status_starting))
+            episodeCard.start(cardInfo(currentIndex), solid = true)
+            setLoadingStatus(startingStatus(intent.getLongExtra(PhonePlayerIntent.EXTRA_POSITION, 0L)))
             loadStream(
                 url = url,
                 headers = PhonePlayerIntent.headersFromArray(
@@ -1174,9 +1195,32 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
     internal fun setLoadingStatus(text: String) {
         loadingStatus.text = text
+        episodeCard.status = text
     }
 
-    internal fun showLoading(episodeLabel: String?) {
+    /** The loader or the episode card is up. */
+    internal fun loadingUp() = loadingOverlay.visibility == View.VISIBLE || episodeCard.isActive
+
+    internal fun startingStatus(positionMs: Long): String =
+        if (positionMs >= 10_000L) getString(R.string.phone_player_card_resuming, fmt(positionMs))
+        else getString(R.string.phone_player_status_starting)
+
+    internal fun cardInfo(index: Int): EpisodeCardView.Info {
+        val show = intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE).orEmpty()
+        if (isMovie) return EpisodeCardView.Info(null, show, show, "")
+        val row = (PhonePlayerBridge.watchDataFor(intent.getLongExtra(PhonePlayerIntent.EXTRA_SESSION, 0L))["episodes"] as? List<*>)
+            ?.firstOrNull { (it as? Map<*, *>)?.get("index") == index } as? Map<*, *>
+        val number = EpisodeCardView.numberText((row?.get("cardNumber") as? Number)?.toDouble())
+        val name = (row?.get("cardName") as? String).orEmpty()
+            .ifBlank { if (number == null) episodeLabels.getOrNull(index).orEmpty() else "" }.ifBlank { show }
+        val meta = listOfNotNull(
+            (row?.get("season") as? Number)?.let { getString(R.string.phone_player_card_season, it.toInt()) },
+            number?.let { getString(R.string.phone_player_card_episode, it) },
+        ).joinToString(" · ")
+        return EpisodeCardView.Info(number, show, name, meta)
+    }
+
+    internal fun showLoading(index: Int) {
         if (glassStyle) glassBackdrop.stop()
         handler.removeCallbacks(resolveTimeout)
         // The control chrome duplicates the loading title and reads through the
@@ -1186,17 +1230,14 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         controls.animate().cancel()
         controls.visibility = View.GONE
         loadingOverlay.visibility = View.VISIBLE
-        // Every time the loader shows (first episode, a switch, a retry) the mark
-        // plays from the start; hideLoading() stops it wherever it was.
-        loadingTitlePulse.visibility = View.VISIBLE
-        loadingTitlePulse.startPulse()
+        episodeCard.start(cardInfo(index), solid = true)
         loadingActions.visibility = View.GONE
         // An error hides the speed line outright; give its slot back so the first
         // reading after a retry doesn't make the layout jump.
         loadingSpeed?.visibility = View.INVISIBLE
         setLoadErrorHeading(false)
         loadingStatus.visibility = View.VISIBLE
-        loadingEpisode.text = episodeLabel ?: episodeLine
+        loadingEpisode.text = episodeLabels.getOrNull(index) ?: episodeLine
         setLoadingStatus(getString(R.string.phone_player_status_finding))
         setBuffering(false)
     }
@@ -1206,7 +1247,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     internal fun setBuffering(visible: Boolean) {
         val busy = visible || (isPortraitCard() && !playbackStarted && loadingActions.visibility != View.VISIBLE)
         loading.visibility =
-            if (busy && loadingOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+            if (busy && loadingOverlay.visibility != View.VISIBLE && !episodeCard.isUp) View.VISIBLE else View.GONE
         btnPlay.visibility = if (busy) View.INVISIBLE else View.VISIBLE
     }
 
@@ -1215,7 +1256,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         handler.removeCallbacks(startTimeout)
         loadingOverlay.visibility = View.GONE
         loadingSpeed?.visibility = View.GONE
-        loadingTitlePulse.stopPulse()
+        episodeCard.leave()
         setBuffering(false)
         everPlayed = true
     }
@@ -1230,8 +1271,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         loadingActions.visibility = View.VISIBLE
         setLoadErrorHeading(true)
         loadingSpeed?.visibility = View.GONE
-        loadingTitlePulse.stopPulse()
-        loadingTitlePulse.visibility = View.GONE
+        episodeCard.dismiss()
         setBuffering(false)
     }
 
@@ -3330,16 +3370,24 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         handler.removeCallbacks(startTimeout)
         switching = true
         if (!everPlayed) {
-            showLoading(episodeLabels.getOrNull(index))
+            showLoading(index)
         } else {
             // Miniplayer-contained switch (MPV watch-page parity): the page and
             // chrome stay up with the new episode's header while the source
             // resolves — no fullscreen backdrop. The index moves first so a
             // retry/failover during the switch targets the new episode
             // (progress for the old one was already saved above).
+            val previous = cardInfo(currentIndex).number
             currentIndex = index
             episodeLine = episodeLabels.getOrNull(index) ?: ""
             loadingEpisode.text = episodeLine
+            // Retrying after a failed switch: its message and buttons go away.
+            loadingOverlay.visibility = View.GONE
+            loadingActions.visibility = View.GONE
+            if (!docked && !isInPictureInPictureMode) {
+                setLoadingStatus(getString(R.string.phone_player_status_finding))
+                episodeCard.start(cardInfo(index), from = previous, solid = false)
+            }
             updateEpisodeNavigation()
             refreshWatchInfo()
             bumpControls()
@@ -3392,7 +3440,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         currentIndex = index
         episodeLine = m["episodeLabel"] as? String ?: episodeLabels.getOrNull(index) ?: ""
         loadingEpisode.text = episodeLine
-        setLoadingStatus(getString(R.string.phone_player_status_starting))
+        setLoadingStatus(startingStatus((m["positionMs"] as? Number)?.toLong() ?: 0L))
         updateEpisodeNavigation()
         loadStream(
             url = url,
@@ -3522,7 +3570,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (failoverInFlight) return
         val ch = PhonePlayerBridge.channel ?: run { finish(); return }
         failoverInFlight = true
-        if (loadingOverlay.visibility == View.VISIBLE) {
+        if (loadingUp()) {
             setLoadingStatus(getString(R.string.phone_player_status_retrying))
         } else {
             setBuffering(true)
@@ -3605,7 +3653,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
 
     /** Dart reporting progress (translation) on the player's own screen. */
     override fun setStatus(text: String) = runOnUiThread {
-        if (uiAlive() && loadingOverlay.visibility == View.VISIBLE) setLoadingStatus(text)
+        if (uiAlive() && loadingUp()) setLoadingStatus(text)
     }
 
     override fun showToast(message: String) = runOnUiThread { toast(message) }
@@ -3669,7 +3717,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             drmKid = m["drmKid"] as? String,
             drmKey = m["drmKey"] as? String,
         )
-        if (loadingOverlay.visibility == View.VISIBLE) {
+        if (loadingUp()) {
             setLoadingStatus(getString(R.string.phone_player_status_starting))
         }
     }

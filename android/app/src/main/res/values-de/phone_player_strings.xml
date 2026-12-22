@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">Diese Quelle wurde blockiert oder ist abgelaufen. Versuche %1$s</string>
     <string name="phone_player_another_server">einen anderen Server</string>
     <string name="phone_player_all_sources_failed">Alle Quellen sind fehlgeschlagen</string>
+    <string name="phone_player_card_season">Staffel %1$d</string>
+    <string name="phone_player_card_episode">Folge %1$s</string>
+    <string name="phone_player_card_resuming">Weiter ab %1$s</string>
 </resources>

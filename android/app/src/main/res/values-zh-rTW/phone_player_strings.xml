@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">該來源已被封鎖或已過期。正在嘗試 %1$s</string>
     <string name="phone_player_another_server">其他伺服器</string>
     <string name="phone_player_all_sources_failed">所有來源都失敗了</string>
+    <string name="phone_player_card_season">第 %1$d 季</string>
+    <string name="phone_player_card_episode">第 %1$s 集</string>
+    <string name="phone_player_card_resuming">從 %1$s 繼續播放</string>
 </resources>

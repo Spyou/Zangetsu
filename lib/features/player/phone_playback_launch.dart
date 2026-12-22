@@ -30,7 +30,8 @@ import '../../core/discord/discord_presence.dart';
 import '../../core/share/share_link.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
-import '../../core/models/episode_title.dart' show episodeNumberInt;
+import '../../core/models/episode_title.dart'
+    show episodeDisplayTitle, episodeNumberInt;
 import '../../core/models/video_source.dart';
 import '../../core/playback/mpv_renderer.dart';
 import '../../core/playback/filler_service.dart';
@@ -73,6 +74,7 @@ import 'watch_page_info.dart';
 import 'in_app_mini_player.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../l10n/l10n.dart';
+import '../../core/ui/performance_prefs.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf;
 
 /// True once the native player has put its first frame on screen. The loading
@@ -102,6 +104,16 @@ PlayerControlsConfig? phoneControlLayoutForSave(
   final right = read('right');
   if (top == null || left == null || right == null) return null;
   return PlayerControlsConfig(top: top, left: left, right: right).sanitised();
+}
+
+/// The episode's real name for the loading card, or null when the source only
+/// has a generic "Episode 12" (the card shows the number big already).
+String? episodeCardName(Episode ep) {
+  final name = episodeDisplayTitle(ep);
+  final generic = RegExp(r'^(episode|ep\.?|e)?\s*[\d.]+$', caseSensitive: false);
+  return name == null || (ep.number != null && generic.hasMatch(name))
+      ? null
+      : name;
 }
 
 /// Display-only rows retain the original index used by native episode taps.
@@ -141,6 +153,8 @@ Map<String, dynamic> phoneWatchPageData({
         'synopsis': row.synopsis,
         'number': row.number,
         'season': seasonOf(ep),
+        'cardNumber': isMovie ? null : ep.number,
+        'cardName': episodeCardName(ep),
         'unavailable': row.unavailableReason,
         'title': header.title,
         'subtitle': header.subtitle,
@@ -1175,6 +1189,7 @@ class PhoneNativePlayer {
               _resume?.get(_sourceId, _showId, ep.id)?.finished ?? false,
           isMovie: _isMovie,
         ),
+        'still': PerformancePrefs.enabled,
         'coverHeaders': _coverHeaders ?? const <String, String>{},
         'canDownload':
             _allowDownloads &&

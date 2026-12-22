@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">Sumber itu diblokir atau kedaluwarsa. Mencoba %1$s</string>
     <string name="phone_player_another_server">server lain</string>
     <string name="phone_player_all_sources_failed">Semua sumber gagal</string>
+    <string name="phone_player_card_season">Musim %1$d</string>
+    <string name="phone_player_card_episode">Episode %1$s</string>
+    <string name="phone_player_card_resuming">Melanjutkan dari %1$s</string>
 </resources>

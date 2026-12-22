@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">このソースはブロックされたか期限切れです。%1$s を試しています</string>
     <string name="phone_player_another_server">別のサーバー</string>
     <string name="phone_player_all_sources_failed">すべてのソースが失敗しました</string>
+    <string name="phone_player_card_season">シーズン%1$d</string>
+    <string name="phone_player_card_episode">第%1$s話</string>
+    <string name="phone_player_card_resuming">%1$s から再開</string>
 </resources>

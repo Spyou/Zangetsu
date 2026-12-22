@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">هذا المصدر محظور أو منتهي الصلاحية. جارٍ تجربة %1$s</string>
     <string name="phone_player_another_server">خادم آخر</string>
     <string name="phone_player_all_sources_failed">فشلت جميع المصادر</string>
+    <string name="phone_player_card_season">الموسم %1$d</string>
+    <string name="phone_player_card_episode">الحلقة %1$s</string>
+    <string name="phone_player_card_resuming">الاستئناف من %1$s</string>
 </resources>

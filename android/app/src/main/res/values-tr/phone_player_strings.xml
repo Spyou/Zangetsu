@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">Bu kaynak engellendi veya süresi doldu. Deneniyor: %1$s</string>
     <string name="phone_player_another_server">başka bir sunucu</string>
     <string name="phone_player_all_sources_failed">Tüm kaynaklar başarısız oldu</string>
+    <string name="phone_player_card_season">Sezon %1$d</string>
+    <string name="phone_player_card_episode">Bölüm %1$s</string>
+    <string name="phone_player_card_resuming">%1$s konumundan devam ediliyor</string>
 </resources>

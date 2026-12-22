@@ -17,4 +17,7 @@
     <string name="phone_player_source_blocked_next">Quella sorgente è bloccata o scaduta. Provo %1$s</string>
     <string name="phone_player_another_server">un altro server</string>
     <string name="phone_player_all_sources_failed">Tutte le sorgenti sono fallite</string>
+    <string name="phone_player_card_season">Stagione %1$d</string>
+    <string name="phone_player_card_episode">Episodio %1$s</string>
+    <string name="phone_player_card_resuming">Ripresa da %1$s</string>
 </resources>
