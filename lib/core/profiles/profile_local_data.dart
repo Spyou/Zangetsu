@@ -14,6 +14,7 @@ const _profileDataBoxes = [
   'watch_history',
   'my_list',
   'read_history',
+  'stats_activity',
 ];
 
 /// Whether this phone still holds data that belongs to [profileId].

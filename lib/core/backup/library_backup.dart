@@ -1,8 +1,9 @@
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/hive_key.dart';
 
-/// Backs up the user's library — My List, watch history, and manga/novel
-/// reading progress — and merges it back in on restore. Never deletes:
+/// Backs up the user's library — My List, watch history, manga/novel reading
+/// progress, episode positions, tracker match fixes, per-title reader settings
+/// and the daily stats — and merges it back in on restore. Never deletes:
 /// My List and the reading boxes merge by union (existing entries win),
 /// watch history keeps whichever side was updated more recently.
 class LibraryBackup {
@@ -14,6 +15,10 @@ class LibraryBackup {
   static const _readHistoryBox = 'read_history';
   static const _readPositionsBox = 'read_positions';
   static const _listStatusBox = 'list_status';
+  static const _resumeBox = 'resume_positions';
+  static const _trackerBindingsBox = 'tracker_bindings';
+  static const _readerOverridesBox = 'reader_overrides';
+  static const _statsBox = 'stats_activity';
 
   Map<String, dynamic> build() => {
     'myList': _dump(_myListBox),
@@ -23,6 +28,10 @@ class LibraryBackup {
     'readHistory': _dumpKeyed(_readHistoryBox, asMap: true),
     'readPositions': _dumpKeyed(_readPositionsBox, asMap: true),
     'listStatus': _dumpKeyed(_listStatusBox, asMap: false),
+    'resumePositions': _dumpKeyed(_resumeBox, asMap: true),
+    'trackerBindings': _dumpKeyed(_trackerBindingsBox, asMap: false),
+    'readerOverrides': _dumpKeyed(_readerOverridesBox, asMap: false),
+    'statsActivity': _dumpKeyed(_statsBox, asMap: false),
   };
 
   List<Map<String, dynamic>> _dump(String box) {
@@ -101,6 +110,35 @@ class LibraryBackup {
     await _mergeKeyed(_readHistoryBox, data['readHistory'], asMap: true);
     await _mergeKeyed(_readPositionsBox, data['readPositions'], asMap: true);
     await _mergeKeyed(_listStatusBox, data['listStatus'], asMap: false);
+    await _mergeKeyed(_resumeBox, data['resumePositions'], asMap: true);
+    await _mergeKeyed(
+      _trackerBindingsBox,
+      data['trackerBindings'],
+      asMap: false,
+    );
+    await _mergeKeyed(
+      _readerOverridesBox,
+      data['readerOverrides'],
+      asMap: false,
+    );
+    await _mergeStats(data['statsActivity']);
+  }
+
+  /// Daily tallies: when both sides have the same day, the fuller one wins. A
+  /// new phone may already have a thin row for it, and adding the two together
+  /// would count the same episodes twice.
+  Future<void> _mergeStats(Object? raw) async {
+    if (!Hive.isBoxOpen(_statsBox) || raw is! Map) return;
+    final box = Hive.box(_statsBox);
+    num finished(Object? row) =>
+        row is Map ? (row['e'] as num? ?? 0) + (row['c'] as num? ?? 0) : -1;
+    for (final e in raw.entries) {
+      final key = hiveKey(e.key.toString());
+      if (box.containsKey(key) && finished(e.value) <= finished(box.get(key))) {
+        continue;
+      }
+      await box.put(key, e.value);
+    }
   }
 
   Future<void> _mergeProfileRows(

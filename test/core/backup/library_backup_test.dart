@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:hive/hive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -242,6 +243,50 @@ void main() {
       1,
       reason: 'no duplicate under a raw key',
     );
+  });
+
+  test('positions, tracker fixes, reader settings and stats survive', () async {
+    final resume = await Hive.openBox<Map>('resume_positions');
+    final fixes = await Hive.openBox('tracker_bindings');
+    final reader = await Hive.openBox('reader_overrides');
+    final stats = await Hive.openBox('stats_activity');
+    Map day(int episodes) => {'day': 20261201, 'e': episodes, 'c': 0};
+
+    await resume.put('p:kid::src::1::e1', {
+      'positionMs': 5,
+      'durationMs': 9,
+      'markedWatched': true,
+    });
+    await fixes.put('src|u1', {'AniList': '42'});
+    await fixes.put('src|u2', {'AniList': '7'});
+    await reader.put('src:1', {'mode': 'rtl'});
+    await stats.put('d:1', day(5));
+    await stats.put('d:2', day(1));
+    await stats.put('backfilled', true);
+
+    // Through JSON, the way a real backup travels.
+    final data =
+        jsonDecode(jsonEncode(LibraryBackup().build())) as Map<String, dynamic>;
+    for (final box in [resume, fixes, reader, stats]) {
+      await box.clear();
+    }
+    await fixes.put('src|u2', {'AniList': '8'});
+    await stats.put('d:1', day(2));
+    await stats.put('d:2', day(3));
+    await LibraryBackup().merge(data);
+    await LibraryBackup().merge(data); // restoring twice changes nothing
+
+    expect(resume.get('p:kid::src::1::e1'), {
+      'positionMs': 5,
+      'durationMs': 9,
+      'markedWatched': true,
+    });
+    expect(fixes.get('src|u1'), {'AniList': '42'});
+    expect(fixes.get('src|u2'), {'AniList': '8'}, reason: 'this phone wins');
+    expect(reader.get('src:1'), {'mode': 'rtl'});
+    expect(stats.get('d:1')['e'], 5, reason: 'the fuller day wins');
+    expect(stats.get('d:2')['e'], 3);
+    expect(stats.get('backfilled'), true);
   });
 
   test('merge is a no-op when a box is closed', () async {

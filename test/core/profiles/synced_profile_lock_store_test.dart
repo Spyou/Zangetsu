@@ -524,16 +524,19 @@ void main() {
   );
 
   test(
-    'switching accounts cannot export another account stale unlocked profile data',
+    'an old account without a PIN does not block the next account\'s backup',
     () async {
       remote.locked = false;
-      final locks = create();
-      await locks.isLocked('private');
-      owner = 'account-b';
-      await expectLater(
-        locks.requireBackupAccess(),
-        throwsA(isA<ProfileLockException>()),
+      final locks = SyncedProfileLockStore(
+        remote: remote,
+        currentUserId: () => owner,
+        storage: storage,
+        biometrics: _Biometrics(),
+        hasLocalData: (_) async => true,
       );
+      await locks.isLocked('default');
+      owner = 'account-b';
+      await locks.requireBackupAccess();
     },
   );
 
@@ -551,12 +554,13 @@ void main() {
       await Hive.openBox<Map>('watch_history');
       await Hive.openBox<Map>('my_list');
       await Hive.openBox<Map>('read_history');
+      await Hive.openBox('stats_activity');
       final profiles = await Hive.openBox('viewer_profiles');
       await profiles.put('profiles:account-a', ['A secret profile']);
       await profiles.put('profiles:account-b', ['B profile']);
       await profiles.put('ask_on_launch', true);
+      await create().isLocked('private'); // account A leaves a PIN lock note
       remote.locked = false;
-      await create().isLocked('private'); // account A leaves a lock note
       owner = 'account-b';
     });
 
@@ -644,7 +648,7 @@ void main() {
           (k, _) => k.startsWith('synced_profile_status_'),
         );
         storage.values['synced_profile_status_account-a_default'] = jsonEncode({
-          'locked': false,
+          'locked': true,
         });
         await Hive.box<Map>('watch_history').put('legacy-key', {'title': 'x'});
         await expectLater(
@@ -672,8 +676,8 @@ void main() {
         );
 
     Future<void> cacheNoteForAccountA() async {
-      remote.locked = false;
       await create().isLocked('private');
+      remote.locked = false;
       owner = 'account-b';
     }
 
@@ -700,7 +704,7 @@ void main() {
       'checks every way the key can split, so an underscore cannot hide data',
       () async {
         storage.values['synced_profile_status_acc_x_my_profile'] = jsonEncode({
-          'locked': false,
+          'locked': true,
         });
         owner = 'account-b';
         final asked = <String>[];

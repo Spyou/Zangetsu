@@ -130,6 +130,7 @@ void _driftGuard() {
       'list_categories': 'library backup',
       'tracker_bindings': 'library backup',
       'my_list_series_groups': 'library backup',
+      'stats_activity': 'library backup',
       'reader_overrides': 'per-title, library-shaped',
       'chapter_downloads': 'downloads, not settings',
       'downloads': 'downloads, not settings',

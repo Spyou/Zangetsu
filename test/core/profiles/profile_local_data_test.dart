@@ -14,6 +14,7 @@ Future<void> openProductionBoxes() async {
   await Hive.openBox<Map>('watch_history');
   await Hive.openBox<Map>('my_list');
   await Hive.openBox<Map>('read_history');
+  await Hive.openBox('stats_activity');
 }
 
 void main() {
@@ -47,6 +48,11 @@ void main() {
         'list_status',
       ).put(profileScopedKey('p2', 'show'), 'watching');
       expect(await profileHasLocalData('p2'), isTrue);
+
+      await Hive.box(
+        'stats_activity',
+      ).put(profileScopedKey('p3', 'd:20261201'), {'e': 1});
+      expect(await profileHasLocalData('p3'), isTrue);
     },
   );
 

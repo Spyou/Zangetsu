@@ -699,7 +699,12 @@ class SyncedProfileLockStore extends ProfileLockStore {
         throw const ProfileLockException('invalid_response');
       }
       if (prefix == null || !entry.key.startsWith(prefix)) {
-        // Another account's note. With none of that profile's data on the
+        // Another account's note. It had no PIN when this phone last checked,
+        // so there is no lock to respect; blocking here left anyone who ever
+        // switched accounts unable to back up. A PIN added later on another
+        // device can't be seen from here. Signed out stays blocked.
+        if (owner != null && value['locked'] == false) continue;
+        // It had a PIN. With none of that profile's data on the
         // phone there is nothing to protect right now, so this check skips it.
         // The note itself stays: an older backup can bring the profile's data
         // back, and the next export needs the note to protect it.
