@@ -770,6 +770,11 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                 ch.setMethodCallHandler { call, result ->
                     when (call.method) {
                         "launch" -> launchTvPlayer(call, result)
+                        // Real episode names that arrived after the player opened.
+                        "setCardData" -> {
+                            TvPlayerActivity.cardData = call.arguments<Map<String, Any?>>().orEmpty()
+                            result.success(null)
+                        }
                         "setFillerInfo" -> {
                             val flags = call.argument<List<*>>("fillerFlags")
                                 ?.map { it == true }?.toBooleanArray()
@@ -1893,6 +1898,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             }
             val intent = Intent(this, TvPlayerActivity::class.java)
             intent.putExtra(TvPlayerActivity.EXTRA_RESOLVE_ON_OPEN, resolveOnOpen)
+            TvPlayerActivity.cardData = call.argument<Map<String, Any?>>("cardData").orEmpty()
             intent.putExtra(TvPlayerActivity.EXTRA_URL, url)
             for (key in listOf("loadingArtwork", "loadingLogo")) {
                 call.argument<String>(key)?.let { intent.putExtra(key, it) }

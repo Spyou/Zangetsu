@@ -1205,20 +1205,11 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (positionMs >= 10_000L) getString(R.string.phone_player_card_resuming, fmt(positionMs))
         else getString(R.string.phone_player_status_starting)
 
-    internal fun cardInfo(index: Int): EpisodeCardView.Info {
-        val show = intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE).orEmpty()
-        if (isMovie) return EpisodeCardView.Info(null, show, show, "")
-        val row = (PhonePlayerBridge.watchDataFor(intent.getLongExtra(PhonePlayerIntent.EXTRA_SESSION, 0L))["episodes"] as? List<*>)
-            ?.firstOrNull { (it as? Map<*, *>)?.get("index") == index } as? Map<*, *>
-        val number = EpisodeCardView.numberText((row?.get("cardNumber") as? Number)?.toDouble())
-        val name = (row?.get("cardName") as? String).orEmpty()
-            .ifBlank { if (number == null) episodeLabels.getOrNull(index).orEmpty() else "" }.ifBlank { show }
-        val meta = listOfNotNull(
-            (row?.get("season") as? Number)?.let { getString(R.string.phone_player_card_season, it.toInt()) },
-            number?.let { getString(R.string.phone_player_card_episode, it) },
-        ).joinToString(" · ")
-        return EpisodeCardView.Info(number, show, name, meta)
-    }
+    internal fun cardInfo(index: Int) = EpisodeCardView.info(
+        this, intent.getStringExtra(PhonePlayerIntent.EXTRA_TITLE).orEmpty(), isMovie,
+        PhonePlayerBridge.watchDataFor(intent.getLongExtra(PhonePlayerIntent.EXTRA_SESSION, 0L))["episodes"],
+        index, episodeLabels.getOrNull(index),
+    )
 
     internal fun showLoading(index: Int) {
         if (glassStyle) glassBackdrop.stop()

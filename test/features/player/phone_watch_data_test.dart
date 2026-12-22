@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/core/models/episode.dart';
+import 'package:watch_app/core/models/episode_title.dart';
 import 'package:watch_app/features/player/phone_playback_launch.dart';
+import 'package:watch_app/features/player/tv_native_player.dart';
 
 void main() {
   test(
@@ -56,5 +58,13 @@ void main() {
             .single;
     expect(row['cardNumber'], 12.5);
     expect(row['cardName'], 'Recap');
+    final tv = tvEpisodeCardData([ep('Recap', 12.5)], isMovie: false);
+    expect(tv['isMovie'], false);
+    expect((tv['episodes'] as List).single, {
+      'index': 0,
+      'cardNumber': 12.5,
+      'cardName': 'Recap',
+      'season': null,
+    });
   });
 }

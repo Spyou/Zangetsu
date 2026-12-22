@@ -41,6 +41,16 @@ String? episodeDisplayTitle(Episode ep, {String? sourceTitle, int? number}) {
   return meta.isEmpty ? null : meta;
 }
 
+/// The episode's real name for the loading card, or null when the source only
+/// has a generic "Episode 12" (the card shows the number big already).
+String? episodeCardName(Episode ep) {
+  final name = episodeDisplayTitle(ep);
+  final generic = RegExp(r'^(episode|ep\.?|e)?\s*[\d.]+$', caseSensitive: false);
+  return name == null || (ep.number != null && generic.hasMatch(name))
+      ? null
+      : name;
+}
+
 /// Player / Discord details line: `Episode 47 · The Title`, or `Episode 47`
 /// when no real name is known.
 String? episodePresenceDetails(Episode ep, {int? fallbackNumber}) {

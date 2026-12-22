@@ -536,6 +536,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       scrobbleTitle: detail.type == ProviderType.anime ? detail.title : null,
       tmdbId: detail.tmdbId ?? widget.item.tmdbId,
       tmdbIsTv: detail.tmdbIsTv,
+      isMovie: detail.isFilm,
       imdbId: detail.imdbId ?? widget.item.imdbId,
       listItem: widget.item,
       synopsis: detail.description,

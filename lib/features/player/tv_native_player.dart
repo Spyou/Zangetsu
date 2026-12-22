@@ -10,6 +10,7 @@ import '../../core/metadata/episode_metadata_service.dart';
 import '../../core/metadata/synopsis.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/episode_title.dart';
+import '../../core/models/film.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/video_source.dart';
 import '../../core/playback/filler_service.dart';
@@ -35,9 +36,29 @@ import '../../core/theme/app_colors.dart';
 import '../../core/torrent/torrent_prefs.dart';
 import '../../core/torrent/torrent_service.dart';
 import '../../core/torrent/torrent_util.dart';
+import '../../core/ui/performance_prefs.dart';
+import '../detail/cubit/detail_cubit.dart' show seasonOf;
 import 'playback_loading_title.dart' show playbackArtworkHeaders;
 import 'subtitle_font_service.dart';
 import 'tv_progressive_sources.dart';
+
+/// What the native TV player's loading card says about each episode.
+Map<String, dynamic> tvEpisodeCardData(
+  List<Episode> episodes, {
+  required bool isMovie,
+}) => {
+  'isMovie': isMovie,
+  'still': PerformancePrefs.enabled,
+  'episodes': [
+    for (final (i, ep) in episodes.indexed)
+      {
+        'index': i,
+        'cardNumber': ep.number,
+        'cardName': episodeCardName(ep),
+        'season': seasonOf(ep),
+      },
+  ],
+};
 
 /// Launches and services the fully-native TV player (TvPlayerActivity —
 /// real-window ExoPlayer/SurfaceView) instead of the Flutter platform-view
@@ -129,6 +150,7 @@ class TvNativePlayer {
     String? scrobbleTitle,
     int? tmdbId,
     bool tmdbIsTv = false,
+    bool isMovie = false,
     String? imdbId,
     String? synopsis,
     String? year,
@@ -223,8 +245,21 @@ class TvNativePlayer {
       loadingArtwork,
       cover,
     ].whereType<String>().where((url) => url.trim().isNotEmpty).firstOrNull;
+    // Home doesn't say, so there the app's own film check decides. It also
+    // catches live channels: one entry named after the channel.
+    final film =
+        isMovie ||
+        episodes.length == 1 &&
+            isFilmContent(
+              episodes: episodes,
+              showTitle: showTitle,
+              tmdbId: tmdbId,
+              tmdbIsTv: tmdbIsTv,
+              zmUrl: showUrl,
+            );
     final launch = _ch.invokeMapMethod<String, dynamic>('launch', {
       'resolveOnOpen': true,
+      'cardData': tvEpisodeCardData(episodes, isMovie: film),
       'title': _showTitle,
       // Pause-sheet metadata (shown after a few seconds paused).
       'synopsis': ?cleanSynopsis(synopsis),
@@ -287,6 +322,14 @@ class TvNativePlayer {
       ).then((enriched) {
         if (_session == session && identical(_episodes, episodes)) {
           _episodes = enriched;
+          unawaited(
+            _ch
+                .invokeMethod<void>(
+                  'setCardData',
+                  tvEpisodeCardData(enriched, isMovie: film),
+                )
+                .catchError((_) {}),
+          );
         }
       }),
     );
@@ -760,9 +803,7 @@ class TvNativePlayer {
     }
   }
 
-  static Future<List<VideoSource>> _prepareSources(
-    List<VideoSource> sources,
-  ) =>
+  static Future<List<VideoSource>> _prepareSources(List<VideoSource> sources) =>
       // In parallel: the native mirror walk waits at most 30 s on this list,
       // and each skewed mirror may download several subtitle files.
       Future.wait([for (final source in sources) _withSkewedSubtitles(source)]);

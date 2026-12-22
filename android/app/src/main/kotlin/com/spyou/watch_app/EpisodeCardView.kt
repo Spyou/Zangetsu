@@ -33,6 +33,12 @@ internal class EpisodeCardView(context: Context) : View(context) {
     /** No motion: Performance mode, or animations are off on the phone. */
     var still = false
 
+    /**
+     * Sits under the controls even the first time, with larger small print: a TV
+     * is driven by a remote and read from across the room.
+     */
+    var tv = false
+
     /** The card is about to cover the screen, after the short hold. */
     var onRevealed: () -> Unit = {}
 
@@ -84,7 +90,7 @@ internal class EpisodeCardView(context: Context) : View(context) {
         visibility = VISIBLE
         // The first card sits above the loading screen; later ones stay under the
         // controls, so a tap still brings up Back and Server.
-        translationZ = if (solid) 1f else 0f
+        translationZ = if (solid && !tv) 1f else 0f
         built = false
         back = 0f
         if (already) reveal.run() else {
@@ -196,10 +202,10 @@ internal class EpisodeCardView(context: Context) : View(context) {
         rule.quadTo(half * 1.6f, ruleH * 0.45f, 0f, ruleH)
         rule.quadTo(-half * 1.6f, ruleH * 0.45f, 0f, 0f)
 
-        showPaint.textSize = k * (if (small) 12 else 16)
+        showPaint.textSize = k * (if (small) 12 else if (tv) 18 else 16)
         namePaint.textSize = k * (if (small) 19 else 38)
-        metaPaint.textSize = k * (if (small) 12 else 16)
-        statusPaint.textSize = k * (if (small) 11 else 13)
+        metaPaint.textSize = k * (if (small) 12 else if (tv) 18 else 16)
+        statusPaint.textSize = k * (if (small) 11 else if (tv) 15 else 13)
         speedPaint.textSize = statusPaint.textSize
 
         // On the watch page the show's name is already right below the box.
@@ -411,6 +417,23 @@ internal class EpisodeCardView(context: Context) : View(context) {
         private fun ease(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
         private fun alpha(color: Int, a: Float) =
             (color and 0xFFFFFF) or (((color ushr 24) * a.coerceIn(0f, 1f)).toInt() shl 24)
+
+        /**
+         * What the card says about episode [index]. [rows] is what Dart sent per
+         * episode; [label] is the plain episode line for one it knows nothing about.
+         */
+        fun info(context: Context, show: String, isMovie: Boolean, rows: Any?, index: Int, label: String?): Info {
+            if (isMovie) return Info(null, show, show, "")
+            val row = (rows as? List<*>)?.firstOrNull { (it as? Map<*, *>)?.get("index") == index } as? Map<*, *>
+            val number = numberText((row?.get("cardNumber") as? Number)?.toDouble())
+            val name = (row?.get("cardName") as? String).orEmpty()
+                .ifBlank { if (number == null) label.orEmpty() else "" }.ifBlank { show }
+            val meta = listOfNotNull(
+                (row?.get("season") as? Number)?.let { context.getString(R.string.phone_player_card_season, it.toInt()) },
+                number?.let { context.getString(R.string.phone_player_card_episode, it) },
+            ).joinToString(" · ")
+            return Info(number, show, name, meta)
+        }
 
         /** 7.0 is "7", 12.5 stays "12.5". */
         fun numberText(value: Double?): String? = when {

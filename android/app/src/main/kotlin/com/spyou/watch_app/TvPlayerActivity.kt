@@ -67,6 +67,9 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 class TvPlayerActivity : Activity() {
 
     companion object {
+        /** Episode names and numbers for the loading card. In-process: long lists must not fill an Intent. */
+        internal var cardData: Map<String, Any?> = emptyMap()
+
         const val EXTRA_RESOLVE_ON_OPEN = "resolveOnOpen"
         const val EXTRA_URL = "url"
         const val EXTRA_HEADERS = "headers"        // flat String[]: k,v,k,v
@@ -439,7 +442,7 @@ class TvPlayerActivity : Activity() {
     private lateinit var root: View
     private lateinit var playerView: PlayerView
     private lateinit var loading: View
-    private lateinit var startupArtwork: View
+    internal lateinit var episodeCard: EpisodeCardView
     private lateinit var controls: View
     private lateinit var timeBar: RoundedTimeBar
     private lateinit var positionText: TextView
@@ -650,7 +653,7 @@ class TvPlayerActivity : Activity() {
 
         setContentView(R.layout.tv_player)
         bindViews()
-        installStartupArtwork()
+        installEpisodeCard()
         styleControls()
         active = this
         // Android 13+ (the tester's Bravia) routes Back through the predictive-back
@@ -687,6 +690,8 @@ class TvPlayerActivity : Activity() {
         if (url.isNullOrEmpty()) {
             loadEpisode(currentIndex, opening = true)
         } else {
+            startCard(currentIndex, opening = true)
+            episodeCard.status = startingStatus(intent.getLongExtra(EXTRA_POSITION, 0L))
             loadStream(
                 url,
                 headersFromIntent(),
@@ -700,7 +705,7 @@ class TvPlayerActivity : Activity() {
         }
 
         handler.post(ticker)
-        bumpControls()
+        if (!episodeCard.isActive) bumpControls()
     }
 
     private fun startDecoderMode(): Int =
@@ -732,7 +737,7 @@ class TvPlayerActivity : Activity() {
             override fun onRenderedFirstFrame() {
                 if (player !== exo) return
                 handler.removeCallbacks(startupTimeout)
-                dismissStartupArtwork()
+                episodeCard.leave()
                 Log.i(TAG, "onRenderedFirstFrame — native surface is showing video")
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -774,11 +779,11 @@ class TvPlayerActivity : Activity() {
                     exo.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
                 ) {
                     handler.removeCallbacks(startupTimeout)
-                    dismissStartupArtwork()
+                    episodeCard.leave()
                 }
                 if (!switching) {
                     loading.visibility =
-                        if (state == Player.STATE_BUFFERING && startupArtwork.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+                        if (state == Player.STATE_BUFFERING && !episodeCard.isActive) View.VISIBLE else View.GONE
                 }
                 // Duration is known once ready → fetch AniSkip for this episode.
                 if (state == Player.STATE_READY && skipsFetchedFor != currentIndex) fetchSkips()
@@ -851,61 +856,83 @@ class TvPlayerActivity : Activity() {
     private var speedSeenAt = 0L
     private val speedTick = object : Runnable {
         override fun run() {
-            val view = startupArtwork.findViewById<TextView>(R.id.loading_speed)
-            if (startupArtwork.visibility == View.VISIBLE) {
-                val rx = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (rx != android.net.TrafficStats.UNSUPPORTED.toLong() && lastRxBytes >= 0 && now > lastRxAt) {
-                    val perSec = (rx - lastRxBytes) * 1000.0 / (now - lastRxAt)
-                    if (perSec >= 1024) {
-                        view.text = if (perSec >= 1024 * 1024) "%.1f MB/s".format(perSec / (1024 * 1024))
-                        else "${(perSec / 1024).toInt()} KB/s"
-                        view.visibility = View.VISIBLE
-                        speedSeenAt = now
-                    } else if (now - speedSeenAt > SPEED_HOLD_MS) {
-                        // Invisible, not gone: the slot stays so nothing shifts. A short
-                        // dip keeps the last value rather than blinking.
-                        view.visibility = View.INVISIBLE
-                    }
+            if (!episodeCard.isActive) return
+            val rx = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (rx != android.net.TrafficStats.UNSUPPORTED.toLong() && lastRxBytes >= 0 && now > lastRxAt) {
+                val perSec = (rx - lastRxBytes) * 1000.0 / (now - lastRxAt)
+                if (perSec >= 1024) {
+                    episodeCard.speed = if (perSec >= 1024 * 1024) "%.1f MB/s".format(perSec / (1024 * 1024))
+                    else "${(perSec / 1024).toInt()} KB/s"
+                    speedSeenAt = now
+                } else if (now - speedSeenAt > SPEED_HOLD_MS) {
+                    // A short dip keeps the last value rather than blinking.
+                    episodeCard.speed = ""
                 }
-                lastRxBytes = rx
-                lastRxAt = now
-                handler.postDelayed(this, 1000)
-            } else {
-                view.visibility = View.INVISIBLE
+            }
+            lastRxBytes = rx
+            lastRxAt = now
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun installEpisodeCard() {
+        episodeCard = EpisodeCardView(this).apply {
+            tv = true
+            still = cardData["still"] == true
+            behindControls = { controls.visibility == View.VISIBLE }
+            // The buttons make way for the card; any key brings them back over it.
+            onRevealed = {
+                loading.visibility = View.GONE
+                if (pauseSheet.visibility == View.VISIBLE) hidePauseSheet()
+                if (!menuOpen) hideControlsNow()
             }
         }
+        // Under the pause sheet and the controls, over the video.
+        val stack = findViewById<android.widget.FrameLayout>(R.id.player_root)
+        stack.addView(episodeCard, stack.indexOfChild(loading), android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+        episodeCard.loadArtwork(
+            intent.getStringExtra("loadingArtwork"),
+            PhonePlayerIntent.headersFromArray(intent.getStringArrayExtra("loadingArtworkHeaders")).orEmpty(),
+        )
     }
 
-    private fun dismissStartupArtwork() {
-        if (startupArtwork.visibility != View.VISIBLE) return
-        startupArtwork.visibility = View.GONE
-        startupArtwork.findViewById<PlaybackTitlePulse>(R.id.loading_title_pulse).stopPulse()
-        startupArtwork.findViewById<android.widget.ImageView>(R.id.loading_backdrop).apply {
-            tag = null
-            setImageDrawable(null)
+    internal fun cardInfo(index: Int) = EpisodeCardView.info(
+        this, intent.getStringExtra(EXTRA_TITLE).orEmpty(), cardData["isMovie"] == true,
+        cardData["episodes"], index, episodeLabels.getOrNull(index),
+    )
+
+    private fun startCard(index: Int, opening: Boolean) {
+        if (!opening) {
+            // Its own picture, never the last episode's. A show banner may stay.
+            val thumb = episodeThumbs.getOrNull(index).orEmpty()
+            if (thumb.isNotBlank() || !episodeThumbs.getOrNull(currentIndex).isNullOrBlank()) {
+                episodeCard.setArtwork(null)
+                episodeCard.loadArtwork(thumb, emptyMap())
+            }
         }
+        episodeCard.start(cardInfo(index), from = if (opening) null else cardInfo(currentIndex).number, solid = opening)
+        episodeCard.status = getString(R.string.phone_player_status_finding)
+        lastRxBytes = -1L
+        handler.removeCallbacks(speedTick)
+        handler.postDelayed(speedTick, 1000)
     }
 
-    private fun installStartupArtwork() {
-        val root = findViewById<android.widget.FrameLayout>(R.id.player_root)
-        startupArtwork = layoutInflater.inflate(R.layout.phone_player_loading_overlay, root, false)
-        root.addView(startupArtwork, root.indexOfChild(loading))
-        startupArtwork.findViewById<View>(R.id.loading_mark).contentDescription =
-            intent.getStringExtra(EXTRA_TITLE)
-        fitLoadingMark(startupArtwork)
-        // Logo / show name + status only; the episode line stays off the loader.
-        startupArtwork.findViewById<TextView>(R.id.loading_episode).visibility = View.GONE
-        startupArtwork.findViewById<TextView>(R.id.loading_status)
-            .setText(R.string.phone_player_status_starting)
-        val headers = PhonePlayerIntent.headersFromArray(
-            intent.getStringArrayExtra("loadingArtworkHeaders"),
-        ).orEmpty()
-        startupArtwork.findViewById<android.widget.ImageView>(R.id.loading_backdrop)
-            .loadPlaybackArtwork(intent.getStringExtra("loadingArtwork"), headers)
-        val pulse = startupArtwork.findViewById<PlaybackTitlePulse>(R.id.loading_title_pulse)
-        pulse.startPulse()
-        handler.postDelayed(speedTick, 1000)
+    /** The next episode could not be opened: back to the old one with its buttons. */
+    private fun dropCard() {
+        if (!episodeCard.isActive) return
+        episodeCard.dismiss()
+        showControls()
+    }
+
+    private fun startingStatus(positionMs: Long): String =
+        if (positionMs >= 10_000L) getString(R.string.phone_player_card_resuming, fmt(positionMs))
+        else getString(R.string.phone_player_status_starting)
+
+    private fun showSpinner() {
+        if (!episodeCard.isActive) loading.visibility = View.VISIBLE
     }
 
     private fun loadStream(
@@ -986,12 +1013,7 @@ class TvPlayerActivity : Activity() {
         }
         p?.pause() // don't keep the old episode running under the spinner
         switching = true
-        if (opening) {
-            startupArtwork.findViewById<TextView>(R.id.loading_status)
-                .setText(R.string.phone_player_status_finding)
-        } else {
-            loading.visibility = View.VISIBLE
-        }
+        startCard(index, opening)
 
         handler.removeCallbacks(startupTimeout)
         requestEpisode(index, category, opening)
@@ -1001,6 +1023,7 @@ class TvPlayerActivity : Activity() {
         fun fail(timedOut: Boolean) {
             switching = false
             loading.visibility = View.GONE
+            if (!opening) dropCard()
             when {
                 opening -> reportAndFinish(sourceLookupFailed = true)
                 timedOut -> android.widget.Toast.makeText(
@@ -1041,10 +1064,6 @@ class TvPlayerActivity : Activity() {
                     if (resolved == null || (resolved["url"] as? String).isNullOrEmpty()) {
                         fail(false)
                         return
-                    }
-                    if (opening) {
-                        startupArtwork.findViewById<TextView>(R.id.loading_status)
-                            .setText(R.string.phone_player_status_starting)
                     }
                     applyResolved(index, resolved)
                 }
@@ -1088,12 +1107,13 @@ class TvPlayerActivity : Activity() {
 
     private fun applyResolved(index: Int, m: Map<String, Any?>) {
         val url = m["url"] as? String
-        if (url.isNullOrEmpty()) { switching = false; loading.visibility = View.GONE; toastFail(); return }
+        if (url.isNullOrEmpty()) { switching = false; loading.visibility = View.GONE; dropCard(); toastFail(); return }
         @Suppress("UNCHECKED_CAST")
         val headers = m["headers"] as? Map<String, String>
         val mime = m["mimeType"] as? String
         val positionMs = (m["positionMs"] as? Number)?.toLong() ?: 0L
         currentIndex = index
+        episodeCard.status = startingStatus(positionMs)
         currentSourceInfo = m
         currentSourceUrl = url
         providerName = (m["providerName"] as? String).orEmpty()
@@ -1120,7 +1140,7 @@ class TvPlayerActivity : Activity() {
         )
         updateEpisodeUi()
         fetchSources() // refresh the Server picker for the new episode/category
-        bumpControls()
+        if (!episodeCard.isActive) bumpControls()
         switching = false // new media's buffering now drives the spinner
         // Refresh Audio/Subs checkmarks for the newly loaded cut.
         if (avMenuActive) rebuildAvMenuDeferred()
@@ -1395,7 +1415,8 @@ class TvPlayerActivity : Activity() {
         if (forbidden) forbiddenSeen = true
         val index = currentIndex
         switching = true
-        loading.visibility = View.VISIBLE
+        episodeCard.status = getString(R.string.phone_player_status_retrying)
+        showSpinner()
         var completed = false
         val timeout = Runnable {
             completed = true
@@ -1472,7 +1493,7 @@ class TvPlayerActivity : Activity() {
             loadStream(url, headers, subs, mime, pos, kid, key)
             return
         }
-        loading.visibility = View.VISIBLE
+        showSpinner()
         MainActivity.tvBridge?.invokeMethod(
             "resolveTorrent",
             mapOf("url" to url),
@@ -3054,6 +3075,14 @@ class TvPlayerActivity : Activity() {
         controlsVisible = false
     }
 
+    private fun hideControlsNow() {
+        cancelAutoHide()
+        focusZone = 0
+        root.requestFocus()
+        controls.visibility = View.GONE
+        controlsVisible = false
+    }
+
     /** Show controls and (re)arm the auto-hide — but only while actually playing
      *  and not navigating the button row, so a paused player keeps its controls
      *  (and the pause glyph) on screen. */
@@ -3713,13 +3742,7 @@ class TvPlayerActivity : Activity() {
             switching && currentUrl == null -> reportAndFinish()
             menuPanel.visibility == View.VISIBLE && avMenuActive && avStack.isNotEmpty() -> popAvOrClose()
             menuPanel.visibility == View.VISIBLE -> closeMenu()
-            controls.visibility == View.VISIBLE -> {
-                cancelAutoHide()
-                focusZone = 0
-                root.requestFocus()
-                controls.visibility = View.GONE
-                controlsVisible = false
-            }
+            controls.visibility == View.VISIBLE -> hideControlsNow()
             else -> reportAndFinish()
         }
     }
