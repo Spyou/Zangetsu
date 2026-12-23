@@ -12,7 +12,8 @@ import '../../core/prefs/source_lang_prefs.dart';
 import '../../core/profiles/profile_sources.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../l10n/l10n.dart';
-import 'apk_sources_view.dart';
+import '../../core/hive/source_icon_store.dart';
+import 'repo_sources_view.dart';
 import 'mihon_repo_tab.dart' show kMihonReposBoxName, MihonAddRepoDialog;
 
 /// The Mihon (manga) sources screen. Phone only: the hub shows no Mihon row on
@@ -118,7 +119,7 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ApkSourcesView(
+    return RepoSourcesView(
       kind: _kind,
       repoUrls: _mihonRepoUrls,
       onAddRepo: () => _showAddMihonRepoDialog(context),
@@ -127,7 +128,7 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
   }
 }
 
-class _MihonKind extends ApkSourcesKind {
+class _MihonKind extends RepoSourcesKind {
   _MihonKind(this._fetch);
 
   final Future<List<AniyomiRepoEntry>> Function(String url) _fetch;
@@ -147,42 +148,45 @@ class _MihonKind extends ApkSourcesKind {
   @override
   Listenable get changes => _manager;
   @override
-  LangPrefs? get langPrefs =>
-      sl.isRegistered<MangaLangPrefs>() ? sl<MangaLangPrefs>() : null;
+  LanguageChoice? get languages => apkLanguages(
+    sl.isRegistered<MangaLangPrefs>() ? sl<MangaLangPrefs>() : null,
+  );
   @override
   String get installedBox => MihonExtensionService.installedBoxName;
   @override
   bool get groupLanguages => true;
 
-  static List<ApkSource> _sourcesOf(List<MihonProvider> providers) => [
+  static List<InstalledSource> _sourcesOf(List<MihonProvider> providers) => [
     for (final p in providers)
-      ApkSource(
+      InstalledSource(
         sourceId: p.sourceId,
-        id: p.info.id,
         name: p.displayName,
         lang: p.info.lang,
         pkg: p.pkg,
         version: p.version,
         versionCode: p.versionCode,
         nsfw: p.info.nsfw,
+        icon: SourceIconStore.urlFor(p.pkg),
       ),
   ];
 
   @override
-  List<ApkSource> get sources => _sourcesOf(_manager.all);
+  List<InstalledSource> get sources => _sourcesOf(_manager.all);
   @override
-  List<ApkSource> get onDevice => _sourcesOf(_manager.allInstalled);
+  List<InstalledSource> get onDevice => _sourcesOf(_manager.allInstalled);
   @override
   bool owns(String pkg) => _manager.owns(pkg);
 
   @override
-  Future<List<AniyomiRepoEntry>> fetchIndex(String url) => _fetch(url);
+  Future<List<RepoEntry>> fetchIndex(String url) async => [
+    for (final e in await _fetch(url)) apkRepoEntry(e),
+  ];
 
   // installFromRepo returns an empty list instead of throwing.
   @override
-  Future<bool> install(AniyomiRepoEntry entry, {required bool claim}) async =>
+  Future<bool> install(RepoEntry entry, {required bool claim}) async =>
       (await MihonExtensionService().installFromRepo(
-        entry,
+        entry.raw as AniyomiRepoEntry,
         manager: _manager,
         claim: claim,
       )).isNotEmpty;
@@ -200,6 +204,6 @@ class _MihonKind extends ApkSourcesKind {
   }
 
   @override
-  Future<bool> hasSettings(int id) =>
-      MihonExtensionService().hasSourceSettings(id);
+  Future<bool> hasSettings(InstalledSource source) => MihonExtensionService()
+      .hasSourceSettings(int.parse(source.sourceId.split(':').last));
 }

@@ -27,7 +27,7 @@ import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/states.dart';
-import 'apk_sources_view.dart';
+import 'repo_sources_view.dart';
 import 'aniyomi_repo_tab.dart'
     show kAniyomiReposBoxName, AniyomiAddRepoDialog;
 import 'source_language_sheet.dart';
@@ -172,7 +172,7 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
             onAddRepo: _showAddAniyomiRepoDialogTv,
             onRemoveRepo: _removeAniyomiRepo,
           )
-        : ApkSourcesView(
+        : RepoSourcesView(
             kind: _kind,
             repoUrls: _aniyomiRepoUrls,
             onAddRepo: () => _showAddAniyomiRepoDialog(context),
@@ -181,7 +181,7 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
   }
 }
 
-class _AniyomiKind extends ApkSourcesKind {
+class _AniyomiKind extends RepoSourcesKind {
   _AniyomiKind(this._fetch);
 
   final Future<List<AniyomiRepoEntry>> Function(String url) _fetch;
@@ -201,40 +201,43 @@ class _AniyomiKind extends ApkSourcesKind {
   @override
   Listenable get changes => _manager;
   @override
-  LangPrefs? get langPrefs =>
-      sl.isRegistered<AnimeLangPrefs>() ? sl<AnimeLangPrefs>() : null;
+  LanguageChoice? get languages => apkLanguages(
+    sl.isRegistered<AnimeLangPrefs>() ? sl<AnimeLangPrefs>() : null,
+  );
   @override
   String get installedBox => AniyomiExtensionService.installedBoxName;
 
-  static List<ApkSource> _sourcesOf(List<BaseProvider> providers) => [
+  static List<InstalledSource> _sourcesOf(List<BaseProvider> providers) => [
     for (final p in providers.whereType<AniyomiProvider>())
-      ApkSource(
+      InstalledSource(
         sourceId: p.sourceId,
-        id: p.info.id,
         name: p.displayName,
         lang: p.info.lang,
         pkg: p.info.pkg,
         version: p.info.version,
         versionCode: p.info.versionCode,
         nsfw: p.info.nsfw,
+        icon: SourceIconStore.urlFor(p.info.pkg),
       ),
   ];
 
   @override
-  List<ApkSource> get sources => _sourcesOf(_manager.all);
+  List<InstalledSource> get sources => _sourcesOf(_manager.all);
   @override
-  List<ApkSource> get onDevice => _sourcesOf(_manager.allInstalled);
+  List<InstalledSource> get onDevice => _sourcesOf(_manager.allInstalled);
   @override
   bool owns(String pkg) => _manager.owns(pkg);
 
   @override
-  Future<List<AniyomiRepoEntry>> fetchIndex(String url) => _fetch(url);
+  Future<List<RepoEntry>> fetchIndex(String url) async => [
+    for (final e in await _fetch(url)) apkRepoEntry(e),
+  ];
 
   // installFromRepo returns an empty list instead of throwing.
   @override
-  Future<bool> install(AniyomiRepoEntry entry, {required bool claim}) async =>
+  Future<bool> install(RepoEntry entry, {required bool claim}) async =>
       (await AniyomiExtensionService().installFromRepo(
-        entry,
+        entry.raw as AniyomiRepoEntry,
         manager: _manager,
         claim: claim,
       )).isNotEmpty;
@@ -261,6 +264,6 @@ class _AniyomiKind extends ApkSourcesKind {
   }
 
   @override
-  Future<bool> hasSettings(int id) =>
-      AniyomiExtensionService().hasSourceSettings(id);
+  Future<bool> hasSettings(InstalledSource source) => AniyomiExtensionService()
+      .hasSourceSettings(int.parse(source.sourceId.split(':').last));
 }

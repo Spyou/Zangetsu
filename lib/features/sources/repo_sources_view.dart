@@ -3,8 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
 
 import '../../core/aniyomi/aniyomi_repo.dart';
-import '../../core/aniyomi/aniyomi_update.dart';
-import '../../core/hive/source_icon_store.dart';
 import '../../core/hive/source_origin_store.dart';
 import '../../core/i18n/source_languages.dart';
 import '../../core/prefs/source_lang_prefs.dart';
@@ -21,23 +19,8 @@ import 'locked_sources_banner.dart';
 import 'sources_search_field.dart';
 import 'sources_ui.dart';
 
-/// The languages an extension offers. A multi-language one lists them on its
-/// sources, not on itself.
-Set<String> _apkLangsOf(AniyomiRepoEntry e) => e.sources.isEmpty
-    ? {sourceLangBase(e.lang)}
-    : {for (final s in e.sources) sourceLangBase(s.lang)};
-
-/// Shown when any of its languages is on; '' is a source for every language.
-bool _apkLangShown(AniyomiRepoEntry e, Set<String> enabled) =>
-    _apkLangsOf(e).any((l) => l.isEmpty || enabled.contains(l));
-
-String _apkLangName(String lang) {
-  final base = sourceLangBase(lang);
-  return base.isEmpty ? 'Multi-language' : sourceLangLabel(base);
-}
-
 /// Owner and name of a repo kept on GitHub, or null.
-(String, String)? _apkGitHubRepo(String url) {
+(String, String)? _gitHubRepo(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null) return null;
   var parts = uri.pathSegments;
@@ -51,33 +34,48 @@ String _apkLangName(String lang) {
 }
 
 /// [url] null is the group of extensions no added repo lists.
-String _apkRepoName(String? url) {
+String _repoName(String? url) {
   if (url == null) return 'Other';
-  final repo = _apkGitHubRepo(url);
+  final repo = _gitHubRepo(url);
   if (repo != null) return '${repo.$1}/${repo.$2}';
   final host = Uri.tryParse(url)?.host ?? '';
   return host.isEmpty ? url : host;
 }
 
-String? _apkRepoAvatar(String? url) {
-  final repo = url == null ? null : _apkGitHubRepo(url);
+String? _repoAvatar(String? url) {
+  final repo = url == null ? null : _gitHubRepo(url);
   return repo == null ? null : 'https://github.com/${repo.$1}.png?size=120';
 }
 
-/// What every added repo offers, fetched once while the screen is open.
-class _ApkCatalogs extends ChangeNotifier {
-  _ApkCatalogs(this._fetch);
+/// Shown when any of its languages is on; '' is a source for every language.
+bool _langShown(RepoEntry e, Set<String> enabled) =>
+    e.langs.any((l) => l.isEmpty || enabled.contains(l));
 
-  final Future<List<AniyomiRepoEntry>> Function(String url) _fetch;
-  final _entries = <String, List<AniyomiRepoEntry>>{};
+/// Which languages the lists show, wherever a provider keeps that.
+typedef LanguageChoice = ({
+  Listenable changes,
+  Set<String>? enabled,
+  Future<void> Function(Set<String> langs) setEnabled,
+});
+
+/// What every added repo offers, fetched once while the screen is open.
+class _Catalogs extends ChangeNotifier {
+  _Catalogs(this._fetch);
+
+  final Future<List<RepoEntry>> Function(String url) _fetch;
+  final _entries = <String, List<RepoEntry>>{};
   final _pkgs = <String, Set<String>>{};
+  final _langs = <String, Set<String>>{};
   final _errors = <String, String>{};
   final _loading = <String, Future<void>>{};
   bool _disposed = false;
 
-  List<AniyomiRepoEntry>? of(String url) => _entries[url];
+  List<RepoEntry>? of(String url) => _entries[url];
   String? errorOf(String url) => _errors[url];
   bool get loading => _loading.isNotEmpty;
+
+  /// Every language the loaded repos have.
+  Set<String> get langs => {for (final l in _langs.values) ...l};
 
   /// Every one of [urls] answered, so "in none of them" can be trusted.
   bool complete(List<String> urls) => urls.every(_entries.containsKey);
@@ -93,6 +91,7 @@ class _ApkCatalogs extends ChangeNotifier {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _entries[url] = list;
       _pkgs[url] = {for (final e in list) e.pkg};
+      _langs[url] = {for (final e in list) ...e.langs}..remove('');
     } catch (e) {
       _errors[url] = '$e';
     }
@@ -132,61 +131,112 @@ class _ApkCatalogs extends ChangeNotifier {
   }
 }
 
+/// Something a repo offers, as this screen shows it.
+class RepoEntry {
+  const RepoEntry({
+    required this.pkg,
+    required this.name,
+    required this.lang,
+    required this.langs,
+    required this.version,
+    required this.icon,
+    required this.raw,
+    this.code = 0,
+    this.nsfw = false,
+  });
+
+  /// Unique across providers: it is also the key its repo is remembered by.
+  final String pkg;
+  final String name;
+
+  /// As the repo writes it.
+  final String lang;
+
+  /// The [RepoSourcesKind.langKey]s of all its sources.
+  final Set<String> langs;
+  final String version;
+
+  /// Where a provider numbers its versions.
+  final int code;
+  final bool nsfw;
+  final String icon;
+
+  /// What the provider's own installer takes.
+  final Object raw;
+}
+
 /// An installed source, as this screen shows it.
-class ApkSource {
-  const ApkSource({
+class InstalledSource {
+  const InstalledSource({
     required this.sourceId,
-    required this.id,
     required this.name,
     required this.lang,
     required this.pkg,
     required this.version,
-    required this.versionCode,
-    required this.nsfw,
+    required this.icon,
+    this.versionCode = 0,
+    this.nsfw = false,
   });
 
-  /// The app's id for it (`ani:1`), and the extension's own.
+  /// The app's id for it (`ani:1`).
   final String sourceId;
-  final int id;
   final String name;
   final String lang;
   final String pkg;
   final String version;
   final int versionCode;
   final bool nsfw;
+  final String? icon;
 }
 
-/// What differs between the providers whose extensions are APKs from a repo.
-abstract class ApkSourcesKind {
+/// What differs between the providers whose sources come from added repos.
+abstract class RepoSourcesKind {
   String title(AppLocalizations l10n);
   String addRepo(AppLocalizations l10n);
   String noneInstalled(AppLocalizations l10n);
   String noRepos(AppLocalizations l10n);
+  String searchHint(AppLocalizations l10n) => 'Search extensions';
 
   /// Its manager: tells when anything installed changes.
   Listenable get changes;
-  LangPrefs? get langPrefs;
 
-  /// Hive box with the installed packages.
-  String get installedBox;
+  /// The viewer's languages. Null hides the picker.
+  LanguageChoice? get languages;
+
+  /// What a source's language is filtered by. '' always shows.
+  String langKey(String lang) => sourceLangBase(lang);
+  String langName(String lang) {
+    final key = langKey(lang);
+    return key.isEmpty ? 'Multi-language' : sourceLangLabel(key);
+  }
+
+  /// Before the viewer has chosen any. [offered] is what the repos have.
+  Set<String> defaultLangs(Set<String> offered) => defaultSourceLangs();
+
+  /// Hive box with the installed packages, where one can be in there without
+  /// having loaded.
+  String? get installedBox => null;
 
   /// One source per language is common here (one extension can hold sixty), so
   /// they share a row that opens, with the languages the viewer picked.
   bool get groupLanguages => false;
 
   /// What the active profile has.
-  List<ApkSource> get sources;
+  List<InstalledSource> get sources;
 
   /// Everything installed, whoever has it.
-  List<ApkSource> get onDevice;
+  List<InstalledSource> get onDevice;
   bool owns(String pkg);
 
-  Future<List<AniyomiRepoEntry>> fetchIndex(String url);
+  Future<List<RepoEntry>> fetchIndex(String url);
+
+  bool isNewer(RepoEntry entry, InstalledSource than) =>
+      entry.code > than.versionCode;
 
   /// False when it could not be installed. Without [claim] the active profile
   /// doesn't get it.
-  Future<bool> install(AniyomiRepoEntry entry, {required bool claim});
-  void updated(String pkg);
+  Future<bool> install(RepoEntry entry, {required bool claim});
+  void updated(String pkg) {}
 
   /// Takes [pkg] off the active profile. False when it has to stay on the
   /// device.
@@ -194,34 +244,35 @@ abstract class ApkSourcesKind {
 
   /// Deletes [pkg] from the device. The reason when that failed.
   Future<String?> delete(String pkg);
-  Future<bool> hasSettings(int id);
+  Future<bool> hasSettings(InstalledSource source) async => false;
 
-  Set<String> get _enabledLangs => langPrefs?.enabled ?? defaultSourceLangs();
+  Set<String> _enabledLangs(_Catalogs catalogs) =>
+      languages?.enabled ?? defaultLangs(catalogs.langs);
 
   /// Installed for the active profile. The box is asked too: an extension that
   /// failed to load still has to be removable.
   Set<String> get _installed => {
-    if (Hive.isBoxOpen(installedBox))
-      for (final pkg in Hive.box<dynamic>(installedBox).keys)
+    if (installedBox case final box? when Hive.isBoxOpen(box))
+      for (final pkg in Hive.box<dynamic>(box).keys)
         if (owns('$pkg')) '$pkg',
     for (final s in sources) s.pkg,
   };
 
   /// Installed sources by the repo they came from, in the order of [urls].
   /// Sources in no repo are last, under null.
-  Map<String?, List<ApkSource>> _groups(
-    _ApkCatalogs catalogs,
+  Map<String?, List<InstalledSource>> _groups(
+    _Catalogs catalogs,
     List<String> urls,
   ) {
     final shown = groupLanguages
         ? visibleInstalledSources(
             sources,
-            _enabledLangs,
+            _enabledLangs(catalogs),
             pkgOf: (s) => s.pkg,
             langOf: (s) => s.lang,
           )
         : sources;
-    final byRepo = <String?, List<ApkSource>>{};
+    final byRepo = <String?, List<InstalledSource>>{};
     for (final s in shown) {
       (byRepo[catalogs.repoOf(s.pkg, urls)] ??= []).add(s);
     }
@@ -233,13 +284,13 @@ abstract class ApkSourcesKind {
 
   /// [sources] as rows: one each, or one for all languages of a site. An
   /// extension can also hold several sites; those stay apart by name.
-  List<List<ApkSource>> _rows(Iterable<ApkSource> sources) {
+  List<List<InstalledSource>> _rows(Iterable<InstalledSource> sources) {
     if (!groupLanguages) {
       return [
         for (final s in sources) [s],
       ];
     }
-    final bySite = <(String, String), List<ApkSource>>{};
+    final bySite = <(String, String), List<InstalledSource>>{};
     for (final s in sources) {
       (bySite[(s.pkg, s.name)] ??= []).add(s);
     }
@@ -250,36 +301,26 @@ abstract class ApkSourcesKind {
   /// this profile still has: updating a removed one would install it again.
   /// When two repos have one, the repo it was installed from wins. Read off the
   /// loaded repo lists, so it needs no check of its own.
-  Map<String, (String, AniyomiUpdate)> _updates(
-    _ApkCatalogs catalogs,
+  Map<String, (String, RepoEntry)> _updates(
+    _Catalogs catalogs,
     List<String> urls,
   ) {
-    final codes = {for (final s in sources) s.pkg: s.versionCode};
-    final out = <String, (String, AniyomiUpdate)>{};
+    final installed = {for (final s in sources) s.pkg: s};
+    final out = <String, (String, RepoEntry)>{};
     for (final url in urls) {
-      for (final e in catalogs.of(url) ?? const <AniyomiRepoEntry>[]) {
-        final code = codes[e.pkg];
-        if (code == null || code >= e.code) continue;
+      for (final e in catalogs.of(url) ?? const <RepoEntry>[]) {
+        final source = installed[e.pkg];
+        if (source == null || !isNewer(e, source)) continue;
         if (!out.containsKey(e.pkg) || catalogs.repoOf(e.pkg, urls) == url) {
-          out[e.pkg] = (
-            url,
-            AniyomiUpdate(
-              pkg: e.pkg,
-              name: e.name,
-              installedCode: code,
-              availableCode: e.code,
-              availableVersion: e.version,
-              entry: e,
-            ),
-          );
+          out[e.pkg] = (url, e);
         }
       }
     }
     return out;
   }
 
-  Future<void> _applyUpdate(AniyomiUpdate update) async {
-    if (!await install(update.entry, claim: false)) {
+  Future<void> _applyUpdate(RepoEntry update) async {
+    if (!await install(update, claim: false)) {
       throw Exception('the new version could not be installed');
     }
     updated(update.pkg);
@@ -317,15 +358,35 @@ abstract class ApkSourcesKind {
   }
 }
 
+/// An entry of an Aniyomi or Mihon repo; both use the same list.
+RepoEntry apkRepoEntry(AniyomiRepoEntry e) => RepoEntry(
+  pkg: e.pkg,
+  name: e.name,
+  lang: e.lang,
+  // An extension can say "all" while each of its sources has one language.
+  langs: e.sources.isEmpty
+      ? {sourceLangBase(e.lang)}
+      : {for (final s in e.sources) sourceLangBase(s.lang)},
+  version: e.version,
+  code: e.code,
+  nsfw: e.nsfw,
+  icon: e.iconUrl,
+  raw: e,
+);
+
+LanguageChoice? apkLanguages(LangPrefs? prefs) => prefs == null
+    ? null
+    : (changes: prefs, enabled: prefs.enabled, setEnabled: prefs.setEnabled);
+
 // ---------------------------------------------------------------------------
 // Main screen: repos, and search across all of them
 // ---------------------------------------------------------------------------
 
-/// The phone screen of a provider whose extensions are APKs from a repo
-/// (Aniyomi, Mihon). Same shape as the CloudStream screen: repos first, then
+/// The phone screen of a provider whose sources come from added repos (Aniyomi,
+/// Mihon, novels). Same shape as the CloudStream screen: repos first, then
 /// one repo's sources.
-class ApkSourcesView extends StatefulWidget {
-  const ApkSourcesView({
+class RepoSourcesView extends StatefulWidget {
+  const RepoSourcesView({
     super.key,
     required this.kind,
     required this.repoUrls,
@@ -333,20 +394,20 @@ class ApkSourcesView extends StatefulWidget {
     required this.onRemoveRepo,
   });
 
-  final ApkSourcesKind kind;
+  final RepoSourcesKind kind;
   final List<String> repoUrls;
   final VoidCallback onAddRepo;
   final void Function(String url) onRemoveRepo;
 
   @override
-  State<ApkSourcesView> createState() => _ApkSourcesViewState();
+  State<RepoSourcesView> createState() => _RepoSourcesViewState();
 }
 
-class _ApkSourcesViewState extends State<ApkSourcesView>
+class _RepoSourcesViewState extends State<RepoSourcesView>
     with SingleTickerProviderStateMixin {
   late final _tabs = TabController(length: 3, vsync: this);
-  ApkSourcesKind get _kind => widget.kind;
-  late final _catalogs = _ApkCatalogs(_kind.fetchIndex);
+  RepoSourcesKind get _kind => widget.kind;
+  late final _catalogs = _Catalogs(_kind.fetchIndex);
   final _searchCtrl = TextEditingController();
   String _query = '';
 
@@ -357,7 +418,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
   }
 
   @override
-  void didUpdateWidget(ApkSourcesView old) {
+  void didUpdateWidget(RepoSourcesView old) {
     super.didUpdateWidget(old);
     for (final url in widget.repoUrls) {
       if (!old.repoUrls.contains(url)) _catalogs.load(url);
@@ -378,7 +439,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
       SettingsContainerExpandRoute<void>(
         builder: (_) => BlocProvider.value(
           value: active,
-          child: _ApkRepoPage(
+          child: _RepoPage(
             kind: _kind,
             url: url,
             catalog: catalog,
@@ -397,7 +458,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
       listenable: Listenable.merge([
         _kind.changes,
         _catalogs,
-        ?_kind.langPrefs,
+        ?_kind.languages?.changes,
       ]),
       builder: (context, _) {
         final updates = _kind._updates(_catalogs, widget.repoUrls);
@@ -411,7 +472,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
                 action: SourcesTabReveal(
                   controller: _tabs,
                   tabs: const {1},
-                  child: _ApkLanguageAction(
+                  child: _LanguageAction(
                     kind: _kind,
                     catalogs: _catalogs,
                     repoUrls: widget.repoUrls,
@@ -447,6 +508,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
                   child: SourcesSearchField(
                     controller: _searchCtrl,
                     onChanged: (q) => setState(() => _query = q),
+                    hint: _kind.searchHint(context.l10n),
                   ),
                 ),
               ),
@@ -471,10 +533,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
   static const _padding = EdgeInsets.only(top: 8, bottom: 96);
 
   /// The repos you have sources from. With just one, its sources straight away.
-  Widget _installed(
-    Map<String, (String, AniyomiUpdate)> updates,
-    String query,
-  ) {
+  Widget _installed(Map<String, (String, RepoEntry)> updates, String query) {
     final groups = _kind._groups(_catalogs, widget.repoUrls);
     if (groups.isEmpty) {
       return EmptyState(
@@ -501,12 +560,12 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
       return ListView.builder(
         padding: _padding,
         itemCount: rows.length,
-        itemBuilder: (_, i) => _apkInstalledRow(
+        itemBuilder: (_, i) => _installedRow(
           _kind,
           rows[i].$2,
           updates: updates,
           obsolete: _catalogs.isObsolete(rows[i].$2.first.pkg, widget.repoUrls),
-          repoName: groups.length > 1 ? _apkRepoName(rows[i].$1) : null,
+          repoName: groups.length > 1 ? _repoName(rows[i].$1) : null,
         ),
       );
     }
@@ -522,7 +581,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
         padding: _padding,
         children: [
           for (final g in shown)
-            _ApkRepoRow(
+            _RepoRow(
               url: g.key,
               detail: [
                 switch (_kind._rows(g.value).length) {
@@ -541,7 +600,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
   }
 
   /// Every added repo. Tapping one shows what it offers.
-  Widget _repos(Map<String, (String, AniyomiUpdate)> updates, String query) {
+  Widget _repos(Map<String, (String, RepoEntry)> updates, String query) {
     final urls = widget.repoUrls;
     if (urls.isEmpty) {
       return EmptyState(
@@ -557,7 +616,7 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
         itemBuilder: (context, i) {
           final url = urls[i];
           final list = _catalogs.of(url);
-          return _ApkRepoRow(
+          return _RepoRow(
             url: url,
             detail: list != null
                 ? '${list.where((e) => installed.contains(e.pkg)).length} of '
@@ -571,12 +630,12 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
         },
       );
     }
-    final enabled = _kind._enabledLangs;
+    final enabled = _kind._enabledLangs(_catalogs);
     final installed = _kind._installed;
     final rows = [
       for (final url in urls)
-        for (final e in _catalogs.of(url) ?? const <AniyomiRepoEntry>[])
-          if (_apkLangShown(e, enabled) &&
+        for (final e in _catalogs.of(url) ?? const <RepoEntry>[])
+          if (_langShown(e, enabled) &&
               sourceSearchMatches(query, e.name, e.lang))
             (url, e),
     ];
@@ -589,18 +648,18 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
     return ListView.builder(
       padding: _padding,
       itemCount: rows.length,
-      itemBuilder: (_, i) => _ApkEntryRow(
+      itemBuilder: (_, i) => _EntryRow(
         kind: _kind,
         installed: installed.contains(rows[i].$2.pkg),
         key: ValueKey('${rows[i].$1}|${rows[i].$2.pkg}'),
         entry: rows[i].$2,
         update: updates[rows[i].$2.pkg]?.$2,
-        repoName: _apkRepoName(rows[i].$1),
+        repoName: _repoName(rows[i].$1),
       ),
     );
   }
 
-  Widget _updatesTab(Map<String, (String, AniyomiUpdate)> updates) {
+  Widget _updatesTab(Map<String, (String, RepoEntry)> updates) {
     // Not "up to date" before every repo has answered.
     if (updates.isEmpty && _catalogs.loading) {
       return Center(child: CircularProgressIndicator(color: AppColors.accent));
@@ -623,9 +682,9 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
           SourceUpdateItem(
             id: u.pkg,
             name: u.name,
-            detail: 'v${versions[u.pkg] ?? ''} → v${u.availableVersion}',
-            group: _apkRepoName(url),
-            icon: u.entry.iconUrl,
+            detail: 'v${versions[u.pkg] ?? ''} → v${u.version}',
+            group: _repoName(url),
+            icon: u.icon,
             apply: () => _kind._applyUpdate(u),
           ),
       ],
@@ -633,8 +692,8 @@ class _ApkSourcesViewState extends State<ApkSourcesView>
   }
 }
 
-class _ApkRepoRow extends StatelessWidget {
-  const _ApkRepoRow({
+class _RepoRow extends StatelessWidget {
+  const _RepoRow({
     required this.url,
     required this.detail,
     required this.updates,
@@ -648,9 +707,9 @@ class _ApkRepoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SourceRow(
-    name: _apkRepoName(url),
+    name: _repoName(url),
     detail: detail,
-    icon: _apkRepoAvatar(url),
+    icon: _repoAvatar(url),
     logoSize: 46,
     onTap: onTap,
     trailing: [
@@ -672,29 +731,29 @@ class _ApkRepoRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// The globe in the top bar: which languages the repo lists show.
-class _ApkLanguageAction extends StatelessWidget {
-  const _ApkLanguageAction({
+class _LanguageAction extends StatelessWidget {
+  const _LanguageAction({
     required this.kind,
     required this.catalogs,
     required this.repoUrls,
   });
 
-  final ApkSourcesKind kind;
-  final _ApkCatalogs catalogs;
+  final RepoSourcesKind kind;
+  final _Catalogs catalogs;
   final List<String> repoUrls;
 
   @override
   Widget build(BuildContext context) {
-    final prefs = kind.langPrefs;
-    if (prefs == null) return const SizedBox.shrink();
+    final choice = kind.languages;
+    if (choice == null) return const SizedBox.shrink();
     return FloatingGlassClusterAction(
       icon: Icons.language_rounded,
       tooltip: context.l10n.languages,
-      onPressed: () => _show(context, prefs),
+      onPressed: () => _show(context, choice),
     );
   }
 
-  void _show(BuildContext context, LangPrefs prefs) {
+  void _show(BuildContext context, LanguageChoice choice) {
     final counts = <String, int>{};
     void count(Iterable<String> langs) {
       for (final l in langs) {
@@ -703,26 +762,26 @@ class _ApkLanguageAction extends StatelessWidget {
     }
 
     for (final url in repoUrls) {
-      for (final e in catalogs.of(url) ?? const <AniyomiRepoEntry>[]) {
-        count(_apkLangsOf(e));
+      for (final e in catalogs.of(url) ?? const <RepoEntry>[]) {
+        count(e.langs);
       }
     }
     // The choice also applies to the source picker, so a language only your
     // installed sources have needs a row too.
-    final installed = presentLangCodes(kind.sources, (s) => s.lang);
+    final installed = {for (final s in kind.sources) kind.langKey(s.lang)};
     count(installed.where((l) => !counts.containsKey(l)).toList());
     showSourceLanguages(
       context,
-      listenable: prefs,
+      listenable: choice.changes,
       counts: counts,
-      label: _apkLangName,
-      isOn: (code) => kind._enabledLangs.contains(code),
+      label: kind.langName,
+      isOn: (code) => kind._enabledLangs(catalogs).contains(code),
       onChanged: (code, on) {
-        final langs = {...kind._enabledLangs};
-        prefs.setEnabled(on ? (langs..add(code)) : (langs..remove(code)));
+        final langs = {...kind._enabledLangs(catalogs)};
+        choice.setEnabled(on ? (langs..add(code)) : (langs..remove(code)));
       },
       onShowAll: () =>
-          prefs.setEnabled({...kind._enabledLangs, ...counts.keys}),
+          choice.setEnabled({...kind._enabledLangs(catalogs), ...counts.keys}),
     );
   }
 }
@@ -733,8 +792,8 @@ class _ApkLanguageAction extends StatelessWidget {
 
 /// A single repo's page: what you installed from it, or with [catalog] all it
 /// offers. [url] null is the group of sources no added repo lists.
-class _ApkRepoPage extends StatefulWidget {
-  const _ApkRepoPage({
+class _RepoPage extends StatefulWidget {
+  const _RepoPage({
     required this.kind,
     required this.url,
     required this.catalog,
@@ -743,18 +802,18 @@ class _ApkRepoPage extends StatefulWidget {
     required this.onRemove,
   });
 
-  final ApkSourcesKind kind;
+  final RepoSourcesKind kind;
   final String? url;
   final bool catalog;
   final List<String> repoUrls;
-  final _ApkCatalogs catalogs;
+  final _Catalogs catalogs;
   final void Function(String url) onRemove;
 
   @override
-  State<_ApkRepoPage> createState() => _ApkRepoPageState();
+  State<_RepoPage> createState() => _RepoPageState();
 }
 
-class _ApkRepoPageState extends State<_ApkRepoPage> {
+class _RepoPageState extends State<_RepoPage> {
   final _searchCtrl = TextEditingController();
   String _query = '';
 
@@ -793,7 +852,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
       );
   }
 
-  Future<void> _updateAll(List<AniyomiUpdate> updates) async {
+  Future<void> _updateAll(List<RepoEntry> updates) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context)
       ..clearSnackBars()
@@ -831,11 +890,11 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
     widget.onRemove(url);
   }
 
-  void _showMenu(String url, List<AniyomiUpdate> updates) => showSourceMenu(
+  void _showMenu(String url, List<RepoEntry> updates) => showSourceMenu(
     context,
-    name: _apkRepoName(url),
+    name: _repoName(url),
     detail: Uri.tryParse(url)?.host ?? url,
-    icon: _apkRepoAvatar(url),
+    icon: _repoAvatar(url),
     items: [
       SourceMenuItem(
         icon: Icons.refresh_rounded,
@@ -864,7 +923,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
       listenable: Listenable.merge([
         widget.kind.changes,
         widget.catalogs,
-        ?widget.kind.langPrefs,
+        ?widget.kind.languages?.changes,
       ]),
       builder: (context, _) {
         final updates = widget.kind._updates(widget.catalogs, widget.repoUrls);
@@ -876,10 +935,10 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
           backgroundColor: AppColors.bg,
           appBar: floatingGlassPageAppBar(
             AppBar(
-              title: Text(_apkRepoName(url), style: AppText.barTitle),
+              title: Text(_repoName(url), style: AppText.barTitle),
               actions: [
                 if (widget.catalog)
-                  _ApkLanguageAction(
+                  _LanguageAction(
                     kind: widget.kind,
                     catalogs: widget.catalogs,
                     repoUrls: widget.repoUrls,
@@ -901,6 +960,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
                   child: SourcesSearchField(
                     controller: _searchCtrl,
                     onChanged: (q) => setState(() => _query = q.trim()),
+                    hint: widget.kind.searchHint(context.l10n),
                   ),
                 ),
               ),
@@ -928,7 +988,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
         ),
       );
 
-  Widget _installed(Map<String, (String, AniyomiUpdate)> updates) {
+  Widget _installed(Map<String, (String, RepoEntry)> updates) {
     final rows = widget.kind._rows(
       (widget.kind._groups(widget.catalogs, widget.repoUrls)[widget.url] ??
               const [])
@@ -943,7 +1003,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
     }
     return SliverList.builder(
       itemCount: rows.length,
-      itemBuilder: (_, i) => _apkInstalledRow(
+      itemBuilder: (_, i) => _installedRow(
         widget.kind,
         rows[i],
         updates: updates,
@@ -955,7 +1015,7 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
     );
   }
 
-  Widget _catalog(String url, Map<String, (String, AniyomiUpdate)> updates) {
+  Widget _catalog(String url, Map<String, (String, RepoEntry)> updates) {
     final all = widget.catalogs.of(url);
     if (all == null) {
       return widget.catalogs.errorOf(url) != null
@@ -972,18 +1032,18 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
             );
     }
     if (all.isEmpty) return _empty(context.l10n.noExtensionsFoundInThisRepo);
-    final enabled = widget.kind._enabledLangs;
+    final enabled = widget.kind._enabledLangs(widget.catalogs);
     final installed = widget.kind._installed;
     final rows = [
       for (final e in all)
-        if (_apkLangShown(e, enabled) &&
+        if (_langShown(e, enabled) &&
             sourceSearchMatches(_query, e.name, e.lang))
           e,
     ];
     if (rows.isEmpty) return _empty(context.l10n.noResults);
     return SliverList.builder(
       itemCount: rows.length,
-      itemBuilder: (_, i) => _ApkEntryRow(
+      itemBuilder: (_, i) => _EntryRow(
         kind: widget.kind,
         installed: installed.contains(rows[i].pkg),
         key: ValueKey(rows[i].pkg),
@@ -1000,8 +1060,8 @@ class _ApkRepoPageState extends State<_ApkRepoPage> {
 
 /// Shared by both rows: runs one install or update with a spinner and says how
 /// it went.
-mixin _ApkBusy<T extends StatefulWidget> on State<T> {
-  ApkSourcesKind get kind;
+mixin _Busy<T extends StatefulWidget> on State<T> {
+  RepoSourcesKind get kind;
   bool busy = false;
 
   Future<void> run(
@@ -1024,7 +1084,7 @@ mixin _ApkBusy<T extends StatefulWidget> on State<T> {
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> runUpdate(AniyomiUpdate update) {
+  Future<void> runUpdate(RepoEntry update) {
     final l10n = context.l10n;
     return run(
       () => kind._applyUpdate(update),
@@ -1036,16 +1096,16 @@ mixin _ApkBusy<T extends StatefulWidget> on State<T> {
 
 /// One row of the installed list. [sources] has more than one when the
 /// languages of an extension share it.
-Widget _apkInstalledRow(
-  ApkSourcesKind kind,
-  List<ApkSource> sources, {
-  required Map<String, (String, AniyomiUpdate)> updates,
+Widget _installedRow(
+  RepoSourcesKind kind,
+  List<InstalledSource> sources, {
+  required Map<String, (String, RepoEntry)> updates,
   required bool obsolete,
   String? repoName,
 }) {
   final update = updates[sources.first.pkg]?.$2;
   return sources.length == 1
-      ? _ApkSourceRow(
+      ? _SourceRow(
           key: ValueKey(sources.first.sourceId),
           kind: kind,
           source: sources.first,
@@ -1053,7 +1113,7 @@ Widget _apkInstalledRow(
           obsolete: obsolete,
           repoName: repoName,
         )
-      : _ApkLanguagesRow(
+      : _LanguagesRow(
           key: ValueKey((sources.first.pkg, sources.first.name)),
           kind: kind,
           sources: sources,
@@ -1064,8 +1124,8 @@ Widget _apkInstalledRow(
 }
 
 /// An extension with a source per language. Opens to show them.
-class _ApkLanguagesRow extends StatefulWidget {
-  const _ApkLanguagesRow({
+class _LanguagesRow extends StatefulWidget {
+  const _LanguagesRow({
     super.key,
     required this.kind,
     required this.sources,
@@ -1074,28 +1134,28 @@ class _ApkLanguagesRow extends StatefulWidget {
     this.repoName,
   });
 
-  final ApkSourcesKind kind;
-  final List<ApkSource> sources;
-  final AniyomiUpdate? update;
+  final RepoSourcesKind kind;
+  final List<InstalledSource> sources;
+  final RepoEntry? update;
   final bool obsolete;
   final String? repoName;
 
   @override
-  State<_ApkLanguagesRow> createState() => _ApkLanguagesRowState();
+  State<_LanguagesRow> createState() => _LanguagesRowState();
 }
 
-class _ApkLanguagesRowState extends State<_ApkLanguagesRow> with _ApkBusy {
+class _LanguagesRowState extends State<_LanguagesRow> with _Busy {
   bool _open = false;
 
   @override
-  ApkSourcesKind get kind => widget.kind;
+  RepoSourcesKind get kind => widget.kind;
 
   @override
   Widget build(BuildContext context) {
     final first = widget.sources.first;
     final update = widget.update;
     final sources = [...widget.sources]
-      ..sort((a, b) => _apkLangName(a.lang).compareTo(_apkLangName(b.lang)));
+      ..sort((a, b) => kind.langName(a.lang).compareTo(kind.langName(b.lang)));
     return Column(
       children: [
         BlocBuilder<ActiveSourceCubit, String>(
@@ -1106,7 +1166,7 @@ class _ApkLanguagesRowState extends State<_ApkLanguagesRow> with _ApkBusy {
               if (first.version.isNotEmpty) 'v${first.version}',
               ?widget.repoName,
             ].join(' • '),
-            icon: SourceIconStore.urlFor(first.pkg),
+            icon: first.icon,
             labels: [if (widget.obsolete) 'Obsolete', if (first.nsfw) '18+'],
             active: sources.any((s) => s.sourceId == activeId),
             onTap: () => setState(() => _open = !_open),
@@ -1143,7 +1203,7 @@ class _ApkLanguagesRowState extends State<_ApkLanguagesRow> with _ApkBusy {
                   child: Column(
                     children: [
                       for (final s in sources)
-                        _ApkSourceRow(
+                        _SourceRow(
                           key: ValueKey(s.sourceId),
                           kind: kind,
                           source: s,
@@ -1162,8 +1222,8 @@ class _ApkLanguagesRowState extends State<_ApkLanguagesRow> with _ApkBusy {
 
 /// An installed source. Tapping it makes it the active one. There is no switch:
 /// these sources are always on.
-class _ApkSourceRow extends StatefulWidget {
-  const _ApkSourceRow({
+class _SourceRow extends StatefulWidget {
+  const _SourceRow({
     super.key,
     required this.kind,
     required this.source,
@@ -1173,24 +1233,24 @@ class _ApkSourceRow extends StatefulWidget {
     this.language = false,
   });
 
-  final ApkSourcesKind kind;
-  final ApkSource source;
+  final RepoSourcesKind kind;
+  final InstalledSource source;
 
   /// Under its extension's row, where only the language tells it apart.
   final bool language;
-  final AniyomiUpdate? update;
+  final RepoEntry? update;
   final bool obsolete;
   final String? repoName;
 
   @override
-  State<_ApkSourceRow> createState() => _ApkSourceRowState();
+  State<_SourceRow> createState() => _SourceRowState();
 }
 
-class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
+class _SourceRowState extends State<_SourceRow> with _Busy {
   bool _hasSettings = false;
 
   @override
-  ApkSourcesKind get kind => widget.kind;
+  RepoSourcesKind get kind => widget.kind;
 
   @override
   void initState() {
@@ -1199,7 +1259,7 @@ class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
   }
 
   Future<void> _checkSettings() async {
-    final has = await kind.hasSettings(widget.source.id);
+    final has = await kind.hasSettings(widget.source);
     if (mounted) setState(() => _hasSettings = has);
   }
 
@@ -1208,7 +1268,7 @@ class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
     // The code tells variants of a language apart.
     if (widget.language) return source.lang;
     return [
-      _apkLangName(source.lang),
+      kind.langName(source.lang),
       if (source.version.isNotEmpty) 'v${source.version}',
       ?widget.repoName,
     ].join(' • ');
@@ -1222,7 +1282,7 @@ class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
       context,
       name: source.name,
       detail: _detail,
-      icon: SourceIconStore.urlFor(source.pkg),
+      icon: source.icon,
       items: [
         if (_hasSettings)
           SourceMenuItem(
@@ -1259,9 +1319,9 @@ class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
     final update = widget.update;
     return BlocBuilder<ActiveSourceCubit, String>(
       builder: (context, activeId) => SourceRow(
-        name: widget.language ? _apkLangName(source.lang) : source.name,
+        name: widget.language ? kind.langName(source.lang) : source.name,
         detail: _detail,
-        icon: SourceIconStore.urlFor(source.pkg),
+        icon: source.icon,
         logoSize: widget.language ? 32 : 42,
         labels: [
           if (widget.obsolete) 'Obsolete',
@@ -1299,8 +1359,8 @@ class _ApkSourceRowState extends State<_ApkSourceRow> with _ApkBusy {
 
 /// An extension a repo offers, with Install, Update or Installed (tap to
 /// remove).
-class _ApkEntryRow extends StatefulWidget {
-  const _ApkEntryRow({
+class _EntryRow extends StatefulWidget {
+  const _EntryRow({
     super.key,
     required this.kind,
     required this.installed,
@@ -1309,21 +1369,21 @@ class _ApkEntryRow extends StatefulWidget {
     this.repoName,
   });
 
-  final ApkSourcesKind kind;
+  final RepoSourcesKind kind;
   final bool installed;
-  final AniyomiRepoEntry entry;
-  final AniyomiUpdate? update;
+  final RepoEntry entry;
+  final RepoEntry? update;
 
   /// Shown in search results, where rows from every repo mix.
   final String? repoName;
 
   @override
-  State<_ApkEntryRow> createState() => _ApkEntryRowState();
+  State<_EntryRow> createState() => _EntryRowState();
 }
 
-class _ApkEntryRowState extends State<_ApkEntryRow> with _ApkBusy {
+class _EntryRowState extends State<_EntryRow> with _Busy {
   @override
-  ApkSourcesKind get kind => widget.kind;
+  RepoSourcesKind get kind => widget.kind;
 
   Future<void> _install() {
     final l10n = context.l10n;
@@ -1356,10 +1416,10 @@ class _ApkEntryRowState extends State<_ApkEntryRow> with _ApkBusy {
     final onDevice = !installed && kind.onDevice.any((s) => s.pkg == entry.pkg);
     return SourceRow(
       name: entry.name,
-      icon: entry.iconUrl,
+      icon: entry.icon,
       labels: [if (entry.nsfw) '18+'],
       detail: [
-        _apkLangName(entry.lang),
+        kind.langName(entry.lang),
         if (entry.version.isNotEmpty) 'v${entry.version}',
         ?widget.repoName,
         if (onDevice) kOnDeviceTag,
