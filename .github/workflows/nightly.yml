@@ -1,4 +1,4 @@
-name: Nightly debug build
+name: Nightly build
 
 on:
   schedule:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly-debug
+  group: nightly
   cancel-in-progress: true
 
 permissions:
@@ -36,18 +36,18 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build debug APK
+      - name: Build release APK
         # The proprietary Discord SDK is gitignored, so CI builds without it.
         # ZANGETSU_NIGHTLY gives it its own package (.nightly) + launcher name
         # so it installs alongside release instead of "updating" it.
         env:
           ZANGETSU_NO_DISCORD: "1"
           ZANGETSU_NIGHTLY: "1"
-        run: flutter build apk --debug
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: zangetsu-nightly
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
