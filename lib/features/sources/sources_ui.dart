@@ -61,6 +61,75 @@ TabBar sourcesTabBar(
   ],
 );
 
+/// Shows [child] on some tabs only, moving with the tabs: it follows the finger
+/// on a swipe and the slide on a tap. Buttons grow; with [slide] it also opens
+/// and closes its height, so what is below doesn't jump.
+class SourcesTabReveal extends StatelessWidget {
+  const SourcesTabReveal({
+    super.key,
+    required this.controller,
+    required this.tabs,
+    required this.child,
+    this.slide = false,
+  });
+
+  final TabController controller;
+  final Set<int> tabs;
+  final Widget child;
+  final bool slide;
+
+  double get _amount {
+    final value = controller.animation!.value;
+    // A tap can pass over a tab in between, which must not flash its button.
+    final (from, to) = controller.indexIsChanging
+        ? (controller.previousIndex, controller.index)
+        : (value.floor(), value.ceil());
+    final start = tabs.contains(from) ? 1.0 : 0.0;
+    final end = tabs.contains(to) ? 1.0 : 0.0;
+    if (start == end) return end;
+    return start +
+        (end - start) * ((value - from) / (to - from)).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller.animation!,
+    child: child,
+    builder: (context, child) {
+      final amount = _amount;
+      if (amount == 0) return const SizedBox.shrink();
+      return IgnorePointer(
+        ignoring: amount < 1,
+        child: slide
+            ? ClipRect(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: amount,
+                  child: Opacity(opacity: amount, child: child),
+                ),
+              )
+            : Transform.scale(scale: amount, child: child),
+      );
+    },
+  );
+}
+
+/// The title of a tabbed provider screen, with a header button that comes and
+/// goes with the tabs.
+Widget sourcesTabTitle(String title, {required Widget action}) => Row(
+  children: [
+    Expanded(
+      child: Text(
+        title,
+        style: AppText.barTitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+    action,
+  ],
+);
+
 /// The Add-repo button, in the Material 3 tonal style.
 FloatingActionButton sourcesFab({
   required VoidCallback? onPressed,

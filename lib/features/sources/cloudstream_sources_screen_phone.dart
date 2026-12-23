@@ -96,14 +96,9 @@ class _CsPhoneView extends StatefulWidget {
 
 class _CsPhoneViewState extends State<_CsPhoneView>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 3, vsync: this)..addListener(_onTab);
+  late final _tabs = TabController(length: 3, vsync: this);
   final _searchCtrl = TextEditingController();
   String _query = '';
-  int _tab = 0;
-
-  void _onTab() {
-    if (_tabs.index != _tab) setState(() => _tab = _tabs.index);
-  }
 
   @override
   void initState() {
@@ -135,8 +130,14 @@ class _CsPhoneViewState extends State<_CsPhoneView>
       backgroundColor: AppColors.bg,
       appBar: floatingGlassPageAppBar(
         AppBar(
-          title: Text(context.l10n.cloudStream, style: AppText.barTitle),
-          actions: [if (_tab == 1) const _CsLanguageAction()],
+          title: sourcesTabTitle(
+            context.l10n.cloudStream,
+            action: SourcesTabReveal(
+              controller: _tabs,
+              tabs: const {1},
+              child: const _CsLanguageAction(),
+            ),
+          ),
           bottom: sourcesTabBar(
             [context.l10n.installed, context.l10n.repositories, 'Updates'],
             controller: _tabs,
@@ -145,24 +146,32 @@ class _CsPhoneViewState extends State<_CsPhoneView>
         ),
       ),
       // Not while searching: it would sit on the results' Install buttons.
-      floatingActionButton: _tab == 1 && _query.trim().isEmpty
-          ? sourcesFab(
-              onPressed: () => _showAddCsRepoDialog(context),
-              label: context.l10n.addCSRepo,
+      floatingActionButton: _query.trim().isEmpty
+          ? SourcesTabReveal(
+              controller: _tabs,
+              tabs: const {1},
+              child: sourcesFab(
+                onPressed: () => _showAddCsRepoDialog(context),
+                label: context.l10n.addCSRepo,
+              ),
             )
           : null,
       // NOT const: the outer ListenableBuilder rebuilds this view when the
       // manager changes, and a const child would be skipped.
       body: Column(
         children: [
-          if (_tab != 2)
-            Padding(
+          SourcesTabReveal(
+            controller: _tabs,
+            tabs: const {0, 1},
+            slide: true,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: SourcesSearchField(
                 controller: _searchCtrl,
                 onChanged: (q) => setState(() => _query = q),
               ),
             ),
+          ),
           const LockedSourcesBanner(),
           Expanded(
             child: TabBarView(

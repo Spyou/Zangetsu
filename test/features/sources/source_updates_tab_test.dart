@@ -5,6 +5,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/features/sources/sources_ui.dart';
 
 void main() {
+  testWidgets('a tab button grows with the tab and is not flashed in passing', (
+    tester,
+  ) async {
+    final tabs = TabController(length: 3, vsync: tester);
+    addTearDown(tabs.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourcesTabReveal(
+          controller: tabs,
+          tabs: const {1},
+          child: const Text('button'),
+        ),
+      ),
+    );
+    double scale() => tester
+        .widget<Transform>(
+          find.ancestor(
+            of: find.text('button'),
+            matching: find.byType(Transform),
+          ),
+        )
+        .transform
+        .storage[0];
+
+    expect(find.text('button'), findsNothing);
+    tabs.animateTo(2);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.text('button'), findsNothing);
+    }
+    tabs.animateTo(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(scale(), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+  });
+
   Widget host(List<SourceUpdateItem> items) => MaterialApp(
     home: Scaffold(body: SourceUpdatesTab(items: items)),
   );
