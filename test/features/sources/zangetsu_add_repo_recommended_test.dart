@@ -131,9 +131,11 @@ void main() {
   // timeout. A couple of pumps is plenty for the AlertDialog's enter
   // transition.
   Future<void> openAddRepoDialog(WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: ZangetsuSourcesScreen()));
+    await tester.pumpWidget(
+      const MaterialApp(home: ZangetsuSourcesScreen(openToRepos: true)),
+    );
     await tester.pump();
-    await tester.tap(find.byTooltip('Add Zangetsu repo'));
+    await tester.tap(find.text('Add Zangetsu repo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }

@@ -47,10 +47,6 @@ String? _repoAvatar(String? url) {
   return repo == null ? null : 'https://github.com/${repo.$1}.png?size=120';
 }
 
-/// Shown when any of its languages is on; '' is a source for every language.
-bool _langShown(RepoEntry e, Set<String> enabled) =>
-    e.langs.any((l) => l.isEmpty || enabled.contains(l));
-
 /// Which languages the lists show, wherever a provider keeps that.
 typedef LanguageChoice = ({
   Listenable changes,
@@ -60,9 +56,9 @@ typedef LanguageChoice = ({
 
 /// What every added repo offers, fetched once while the screen is open.
 class _Catalogs extends ChangeNotifier {
-  _Catalogs(this._fetch);
+  _Catalogs(this._kind);
 
-  final Future<List<RepoEntry>> Function(String url) _fetch;
+  final RepoSourcesKind _kind;
   final _entries = <String, List<RepoEntry>>{};
   final _pkgs = <String, Set<String>>{};
   final _langs = <String, Set<String>>{};
@@ -86,17 +82,24 @@ class _Catalogs extends ChangeNotifier {
 
   Future<void> _load(String url) async {
     _errors.remove(url);
+    if (_entries[url] == null) {
+      if (_kind.savedIndex(url) case final saved?) _set(url, saved);
+    }
     try {
-      final list = [...await _fetch(url)]
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      _entries[url] = list;
-      _pkgs[url] = {for (final e in list) e.pkg};
-      _langs[url] = {for (final e in list) ...e.langs}..remove('');
+      _set(url, await _kind.fetchIndex(url));
     } catch (e) {
       _errors[url] = '$e';
     }
     _loading.remove(url);
     if (!_disposed) notifyListeners();
+  }
+
+  void _set(String url, List<RepoEntry> entries) {
+    final list = [...entries]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    _entries[url] = list;
+    _pkgs[url] = {for (final e in list) e.pkg};
+    _langs[url] = {for (final e in list) ...e.langs}..remove('');
   }
 
   /// The repo [pkg] came from: the one it was installed from, else the first
@@ -176,6 +179,7 @@ class InstalledSource {
     required this.icon,
     this.versionCode = 0,
     this.nsfw = false,
+    this.enabled,
   });
 
   /// The app's id for it (`ani:1`).
@@ -187,6 +191,9 @@ class InstalledSource {
   final int versionCode;
   final bool nsfw;
   final String? icon;
+
+  /// Null for a provider whose sources can't be switched off.
+  final bool? enabled;
 }
 
 /// What differs between the providers whose sources come from added repos.
@@ -245,6 +252,26 @@ abstract class RepoSourcesKind {
   /// Deletes [pkg] from the device. The reason when that failed.
   Future<String?> delete(String pkg);
   Future<bool> hasSettings(InstalledSource source) async => false;
+
+  /// A repo's own name, where it has one. Else it goes by its address.
+  String? repoName(String url) => null;
+  String _nameOf(String? url) =>
+      (url == null ? null : repoName(url)) ?? _repoName(url);
+
+  /// What was saved of [url]'s list last time, to show while it loads.
+  List<RepoEntry>? savedIndex(String url) => null;
+
+  /// Whether repos show their 18+ sources.
+  bool get showsNsfw => true;
+
+  /// Shown when any of its languages is on; '' is a source for every language.
+  bool _shown(RepoEntry e, Set<String> enabled) =>
+      (showsNsfw || !e.nsfw) &&
+      e.langs.any((l) => l.isEmpty || enabled.contains(l));
+
+  Future<void> setEnabled(InstalledSource source, bool enabled) async {}
+  Future<void> openSettings(BuildContext context, InstalledSource source) =>
+      source_actions.openSourceSettings(context, source.sourceId, source.name);
 
   Set<String> _enabledLangs(_Catalogs catalogs) =>
       languages?.enabled ?? defaultLangs(catalogs.langs);
@@ -392,12 +419,14 @@ class RepoSourcesView extends StatefulWidget {
     required this.repoUrls,
     required this.onAddRepo,
     required this.onRemoveRepo,
+    this.openToRepos = false,
   });
 
   final RepoSourcesKind kind;
   final List<String> repoUrls;
   final VoidCallback onAddRepo;
   final void Function(String url) onRemoveRepo;
+  final bool openToRepos;
 
   @override
   State<RepoSourcesView> createState() => _RepoSourcesViewState();
@@ -405,9 +434,13 @@ class RepoSourcesView extends StatefulWidget {
 
 class _RepoSourcesViewState extends State<RepoSourcesView>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 3, vsync: this);
+  late final _tabs = TabController(
+    length: 3,
+    vsync: this,
+    initialIndex: widget.openToRepos ? 1 : 0,
+  );
   RepoSourcesKind get _kind => widget.kind;
-  late final _catalogs = _Catalogs(_kind.fetchIndex);
+  late final _catalogs = _Catalogs(_kind);
   final _searchCtrl = TextEditingController();
   String _query = '';
 
@@ -565,7 +598,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
           rows[i].$2,
           updates: updates,
           obsolete: _catalogs.isObsolete(rows[i].$2.first.pkg, widget.repoUrls),
-          repoName: groups.length > 1 ? _repoName(rows[i].$1) : null,
+          repoName: groups.length > 1 ? _kind._nameOf(rows[i].$1) : null,
         ),
       );
     }
@@ -582,6 +615,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
         children: [
           for (final g in shown)
             _RepoRow(
+              name: _kind._nameOf(g.key),
               url: g.key,
               detail: [
                 switch (_kind._rows(g.value).length) {
@@ -617,6 +651,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
           final url = urls[i];
           final list = _catalogs.of(url);
           return _RepoRow(
+            name: _kind._nameOf(url),
             url: url,
             detail: list != null
                 ? '${list.where((e) => installed.contains(e.pkg)).length} of '
@@ -635,7 +670,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
     final rows = [
       for (final url in urls)
         for (final e in _catalogs.of(url) ?? const <RepoEntry>[])
-          if (_langShown(e, enabled) &&
+          if (_kind._shown(e, enabled) &&
               sourceSearchMatches(query, e.name, e.lang))
             (url, e),
     ];
@@ -654,7 +689,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
         key: ValueKey('${rows[i].$1}|${rows[i].$2.pkg}'),
         entry: rows[i].$2,
         update: updates[rows[i].$2.pkg]?.$2,
-        repoName: _repoName(rows[i].$1),
+        repoName: _kind._nameOf(rows[i].$1),
       ),
     );
   }
@@ -683,7 +718,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
             id: u.pkg,
             name: u.name,
             detail: 'v${versions[u.pkg] ?? ''} → v${u.version}',
-            group: _repoName(url),
+            group: _kind._nameOf(url),
             icon: u.icon,
             apply: () => _kind._applyUpdate(u),
           ),
@@ -694,12 +729,14 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
 
 class _RepoRow extends StatelessWidget {
   const _RepoRow({
+    required this.name,
     required this.url,
     required this.detail,
     required this.updates,
     required this.onTap,
   });
 
+  final String name;
   final String? url;
   final String detail;
   final int updates;
@@ -707,7 +744,7 @@ class _RepoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SourceRow(
-    name: _repoName(url),
+    name: name,
     detail: detail,
     icon: _repoAvatar(url),
     logoSize: 46,
@@ -892,7 +929,7 @@ class _RepoPageState extends State<_RepoPage> {
 
   void _showMenu(String url, List<RepoEntry> updates) => showSourceMenu(
     context,
-    name: _repoName(url),
+    name: widget.kind._nameOf(url),
     detail: Uri.tryParse(url)?.host ?? url,
     icon: _repoAvatar(url),
     items: [
@@ -935,7 +972,7 @@ class _RepoPageState extends State<_RepoPage> {
           backgroundColor: AppColors.bg,
           appBar: floatingGlassPageAppBar(
             AppBar(
-              title: Text(_repoName(url), style: AppText.barTitle),
+              title: Text(widget.kind._nameOf(url), style: AppText.barTitle),
               actions: [
                 if (widget.catalog)
                   _LanguageAction(
@@ -1036,7 +1073,7 @@ class _RepoPageState extends State<_RepoPage> {
     final installed = widget.kind._installed;
     final rows = [
       for (final e in all)
-        if (_langShown(e, enabled) &&
+        if (widget.kind._shown(e, enabled) &&
             sourceSearchMatches(_query, e.name, e.lang))
           e,
     ];
@@ -1220,8 +1257,7 @@ class _LanguagesRowState extends State<_LanguagesRow> with _Busy {
   }
 }
 
-/// An installed source. Tapping it makes it the active one. There is no switch:
-/// these sources are always on.
+/// An installed source. Tapping it makes it the active one.
 class _SourceRow extends StatefulWidget {
   const _SourceRow({
     super.key,
@@ -1271,7 +1307,7 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
       kind.langName(source.lang),
       if (source.version.isNotEmpty) 'v${source.version}',
       ?widget.repoName,
-    ].join(' • ');
+    ].where((part) => part.isNotEmpty).join(' • ');
   }
 
   void _showMenu() {
@@ -1284,15 +1320,18 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
       detail: _detail,
       icon: source.icon,
       items: [
+        // An update takes the switch's place in the row.
+        if (source.enabled case final on? when widget.update != null)
+          SourceMenuItem(
+            icon: Icons.power_settings_new_rounded,
+            label: on ? 'Turn off' : 'Turn on',
+            onTap: () => kind.setEnabled(source, !on),
+          ),
         if (_hasSettings)
           SourceMenuItem(
             icon: Icons.tune_rounded,
             label: context.l10n.sourceSettings,
-            onTap: () => source_actions.openSourceSettings(
-              context,
-              source.sourceId,
-              source.name,
-            ),
+            onTap: () => kind.openSettings(context, source),
           ),
         if (source_actions.webViewUrlFor(source.sourceId) != null)
           SourceMenuItem(
@@ -1327,7 +1366,8 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
           if (widget.obsolete) 'Obsolete',
           if (source.nsfw && !widget.language) '18+',
         ],
-        active: source.sourceId == activeId,
+        active: source.sourceId == activeId && source.enabled != false,
+        dimmed: source.enabled == false,
         onTap: () {
           context.read<ActiveSourceCubit>().setSource(source.sourceId);
           ScaffoldMessenger.of(context)
@@ -1344,6 +1384,12 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
               label: context.l10n.update,
               busy: busy,
               onPressed: update == null ? null : () => runUpdate(update),
+            )
+          else if (source.enabled case final on?)
+            Switch.adaptive(
+              value: on,
+              activeThumbColor: AppColors.accent,
+              onChanged: (v) => kind.setEnabled(source, v),
             ),
           IconButton(
             tooltip: context.l10n.more,

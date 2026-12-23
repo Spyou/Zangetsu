@@ -1219,3 +1219,29 @@ class _ZTvAddRepoDialogState extends State<_ZTvAddRepoDialog> {
     );
   }
 }
+
+/// Small context.l10n.nsfw chip shown next to a source flagged 18+ in its manifest.
+class _ZNsfwBadge extends StatelessWidget {
+  const _ZNsfwBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        context.l10n.nsfw,
+        style: AppText.overline.copyWith(
+          color: AppColors.accent,
+          fontWeight: FontWeight.w700,
+          fontSize: 9,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
