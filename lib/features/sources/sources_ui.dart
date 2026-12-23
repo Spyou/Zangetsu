@@ -2,35 +2,64 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/states.dart';
+import '../../l10n/l10n.dart';
 
 /// The Installed / Repositories / Updates tab bar every provider screen shares,
 /// so the pill highlight and spacing are defined once.
-TabBar sourcesTabBar(List<String> labels, {TabController? controller}) =>
-    TabBar(
-      controller: controller,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      indicator: BoxDecoration(
-        color: AppColors.accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      indicatorSize: TabBarIndicatorSize.tab,
-      indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      labelColor: AppColors.accent,
-      unselectedLabelColor: AppColors.textSecondary,
-      labelStyle: AppText.headline.copyWith(
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
-      unselectedLabelStyle: AppText.headline.copyWith(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-      ),
-      dividerHeight: 0,
-      splashBorderRadius: BorderRadius.circular(22),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      tabs: [for (final l in labels) Tab(height: 44, text: l)],
-    );
+/// [updates] puts a count beside the last label (Updates).
+TabBar sourcesTabBar(
+  List<String> labels, {
+  TabController? controller,
+  int updates = 0,
+}) => TabBar(
+  controller: controller,
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  indicator: BoxDecoration(
+    color: AppColors.accent.withValues(alpha: 0.16),
+    borderRadius: BorderRadius.circular(22),
+  ),
+  indicatorSize: TabBarIndicatorSize.tab,
+  indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+  labelColor: AppColors.accent,
+  unselectedLabelColor: AppColors.textSecondary,
+  labelStyle: AppText.headline.copyWith(
+    fontSize: 14,
+    fontWeight: FontWeight.w700,
+  ),
+  unselectedLabelStyle: AppText.headline.copyWith(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+  ),
+  dividerHeight: 0,
+  splashBorderRadius: BorderRadius.circular(22),
+  overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+  tabs: [
+    for (final l in labels)
+      if (updates > 0 && l == labels.last)
+        Tab(
+          height: 44,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  l,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                ),
+              ),
+              const SizedBox(width: 6),
+              SourceCountBadge(updates),
+            ],
+          ),
+        )
+      else
+        Tab(height: 44, text: l),
+  ],
+);
 
 /// The Add-repo button, in the Material 3 tonal style.
 FloatingActionButton sourcesFab({
@@ -58,6 +87,7 @@ class SourceUpdateItem {
     required this.detail,
     required this.apply,
     this.group,
+    this.icon,
   });
 
   /// Unique within the list (a repo can repeat a name).
@@ -70,65 +100,427 @@ class SourceUpdateItem {
   /// Where it comes from (repo name), shown under the name.
   final String? group;
 
+  /// Logo url, for the flat style.
+  final String? icon;
+
   /// Installs the newer version. Throws on failure.
   final Future<void> Function() apply;
 }
 
+/// Small filled count, for "this many updates".
+class SourceCountBadge extends StatelessWidget {
+  const SourceCountBadge(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 20),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: AppColors.accent,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      '$count',
+      textAlign: TextAlign.center,
+      style: AppText.caption.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+        color: _onAccent,
+      ),
+    ),
+  );
+}
+
+Color get _onAccent =>
+    ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
+    ? Colors.white
+    : Colors.black;
+
+/// One line of a provider screen: a round logo, a name, a quiet detail line and
+/// whatever the row can do. Sits straight on the page, with no card behind it.
+/// Repos and sources both use it.
+class SourceRow extends StatelessWidget {
+  const SourceRow({
+    super.key,
+    required this.name,
+    required this.detail,
+    this.icon,
+    this.logoSize = 42,
+    this.labels = const [],
+    this.warning,
+    this.active = false,
+    this.dimmed = false,
+    this.onTap,
+    this.trailing = const [],
+  });
+
+  final String name;
+  final String detail;
+  final String? icon;
+  final double logoSize;
+
+  /// Short tags in front of [detail] ("Beta", "18+").
+  final List<String> labels;
+
+  /// A tag drawn in red before the others ("Down").
+  final String? warning;
+  final bool active;
+  final bool dimmed;
+  final VoidCallback? onTap;
+  final List<Widget> trailing;
+
+  Widget _tag(String text, {bool warn = false}) => Container(
+    margin: const EdgeInsetsDirectional.only(end: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: warn ? const Color(0xFF4A211D) : AppColors.surface2,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text,
+      style: AppText.caption.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: warn ? const Color(0xFFFFB0A8) : AppColors.textPrimary,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 10, 10),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: dimmed ? 0.45 : 1,
+            child: SourceIconTile(
+              name: name,
+              icon: icon,
+              size: logoSize,
+              round: true,
+            ),
+          ),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: AppText.headline.copyWith(
+                    fontSize: 15.5,
+                    color: active
+                        ? AppColors.accent
+                        : dimmed
+                        ? AppColors.textSecondary
+                        : AppColors.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                // One text, so the tags give way too when space is short.
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (warning != null)
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: _tag(warning!, warn: true),
+                        ),
+                      for (final l in labels)
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: _tag(l),
+                        ),
+                      TextSpan(text: detail),
+                    ],
+                  ),
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ...trailing,
+        ],
+      ),
+    ),
+  );
+}
+
+/// The tonal pill the provider rows use for Install and Update; a spinner of
+/// the same size while [busy].
+class SourcePillButton extends StatelessWidget {
+  const SourcePillButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => busy
+      ? SizedBox(
+          width: 76,
+          height: 36,
+          child: Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.accent,
+              ),
+            ),
+          ),
+        )
+      : FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.accent.withValues(alpha: 0.16),
+            foregroundColor: AppColors.accent,
+            elevation: 0,
+            minimumSize: const Size(76, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(label),
+        );
+}
+
+/// One line of [showSourceMenu].
+class SourceMenuItem {
+  const SourceMenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool destructive;
+}
+
+/// The bottom sheet behind a row's ⋮ button.
+Future<void> showSourceMenu(
+  BuildContext context, {
+  required String name,
+  String detail = '',
+  String? icon,
+  required List<SourceMenuItem> items,
+}) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: AppColors.surface,
+  showDragHandle: true,
+  isScrollControlled: true,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  ),
+  builder: (sheet) => SafeArea(
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SourceRow(name: name, detail: detail, icon: icon, logoSize: 46),
+          const SizedBox(height: 4),
+          for (final item in items)
+            ListTile(
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: 29,
+                end: 20,
+              ),
+              horizontalTitleGap: 26,
+              leading: Icon(
+                item.icon,
+                size: 22,
+                color: item.destructive
+                    ? Theme.of(sheet).colorScheme.error
+                    : AppColors.textSecondary,
+              ),
+              title: Text(
+                item.label,
+                style: AppText.headline.copyWith(
+                  fontSize: 15.5,
+                  color: item.destructive
+                      ? Theme.of(sheet).colorScheme.error
+                      : null,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                item.onTap();
+              },
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  ),
+);
+
 /// The Updates tab: what has a newer version, with an Update button on each
 /// row. It only reuses each provider's own update call.
-class SourceUpdatesTab extends StatelessWidget {
-  const SourceUpdatesTab({super.key, required this.items});
+///
+/// [flat] is the newer look: rows straight on the page, with a count and an
+/// Update all button on top.
+class SourceUpdatesTab extends StatefulWidget {
+  const SourceUpdatesTab({super.key, required this.items, this.flat = false});
   final List<SourceUpdateItem> items;
+  final bool flat;
+
+  @override
+  State<SourceUpdatesTab> createState() => _SourceUpdatesTabState();
+}
+
+class _SourceUpdatesTabState extends State<SourceUpdatesTab>
+    with AutomaticKeepAliveClientMixin {
+  final _busy = <String>{};
+  bool _all = false;
+
+  /// Swiping to another tab mid-update must not lose the progress.
+  @override
+  bool get wantKeepAlive => _all || _busy.isNotEmpty;
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {});
+    updateKeepAlive();
+  }
+
+  Future<void> _run(
+    SourceUpdateItem item,
+    ScaffoldMessengerState messenger,
+  ) async {
+    if (!_busy.add(item.id)) return;
+    _changed();
+    try {
+      await item.apply();
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('Updated ${item.name}')));
+    } catch (e) {
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text("Couldn't update ${item.name}: $e")),
+        );
+    } finally {
+      _busy.remove(item.id);
+      _changed();
+    }
+  }
+
+  /// One after the other: each update reloads the source list. Carries on if
+  /// the viewer leaves the screen.
+  Future<void> _runAll() async {
+    final messenger = ScaffoldMessenger.of(context);
+    _all = true;
+    _changed();
+    for (final item in [...widget.items]) {
+      // Already done from its own button meanwhile.
+      if (mounted && !widget.items.any((i) => i.id == item.id)) continue;
+      await _run(item, messenger);
+    }
+    _all = false;
+    _changed();
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final items = widget.items;
     if (items.isEmpty) {
       return const EmptyState(
         icon: Icons.check_circle_outline_rounded,
         message: 'Everything is up to date',
       );
     }
+    if (!widget.flat) {
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        itemCount: items.length,
+        itemBuilder: (_, i) => _UpdateRow(
+          key: ValueKey(items[i].id),
+          item: items[i],
+          busy: _busy.contains(items[i].id),
+          onUpdate: () => _run(items[i], ScaffoldMessenger.of(context)),
+        ),
+      );
+    }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-      itemCount: items.length,
-      itemBuilder: (_, i) =>
-          _UpdateRow(key: ValueKey(items[i].id), item: items[i]),
+      padding: const EdgeInsets.only(top: 8, bottom: 96),
+      itemCount: items.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(18, 4, 10, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    items.length == 1
+                        ? context.l10n.oneUpdate
+                        : '${items.length} updates',
+                    style: AppText.headline,
+                  ),
+                ),
+                if (items.length > 1)
+                  SourcePillButton(
+                    label: 'Update all',
+                    onPressed: _all ? null : _runAll,
+                  ),
+              ],
+            ),
+          );
+        }
+        final item = items[i - 1];
+        return SourceRow(
+          key: ValueKey(item.id),
+          name: item.name,
+          icon: item.icon,
+          detail: item.group == null
+              ? item.detail
+              : '${item.detail} • ${item.group}',
+          trailing: [
+            SourcePillButton(
+              label: context.l10n.update,
+              busy: _busy.contains(item.id),
+              onPressed: _all
+                  ? null
+                  : () => _run(item, ScaffoldMessenger.of(context)),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-class _UpdateRow extends StatefulWidget {
-  const _UpdateRow({super.key, required this.item});
+class _UpdateRow extends StatelessWidget {
+  const _UpdateRow({
+    super.key,
+    required this.item,
+    required this.busy,
+    required this.onUpdate,
+  });
   final SourceUpdateItem item;
-
-  @override
-  State<_UpdateRow> createState() => _UpdateRowState();
-}
-
-class _UpdateRowState extends State<_UpdateRow> {
-  bool _busy = false;
-
-  Future<void> _update() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final name = widget.item.name;
-    setState(() => _busy = true);
-    try {
-      await widget.item.apply();
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('Updated $name')));
-    } catch (e) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text("Couldn't update $name: $e")));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  final bool busy;
+  final VoidCallback onUpdate;
 
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
@@ -161,7 +553,7 @@ class _UpdateRowState extends State<_UpdateRow> {
             ),
           ),
           const SizedBox(width: 8),
-          if (_busy)
+          if (busy)
             const SizedBox(
               width: 96,
               height: 36,
@@ -175,7 +567,7 @@ class _UpdateRowState extends State<_UpdateRow> {
             )
           else
             FilledButton(
-              onPressed: _update,
+              onPressed: onUpdate,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.accent,
                 foregroundColor: Colors.white,

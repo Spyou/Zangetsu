@@ -800,6 +800,7 @@ class CsPluginMeta {
     this.language,
     this.tvTypes = const [],
     this.iconUrl,
+    this.status = 1,
   });
 
   final String internalName;
@@ -809,6 +810,9 @@ class CsPluginMeta {
   final String? language;
   final List<String> tvTypes;
   final String? iconUrl;
+
+  /// What the repo says about the plugin: 0 down, 1 ok, 2 slow, 3 beta.
+  final int status;
 
   String get id => '$internalName@$version';
 
@@ -826,6 +830,7 @@ class CsPluginMeta {
     iconUrl: (m['iconUrl'] as String?)?.isNotEmpty == true
         ? m['iconUrl'] as String
         : null,
+    status: (m['status'] is num) ? (m['status'] as num).toInt() : 1,
   );
 
   Map<String, dynamic> toJson() => {
@@ -836,6 +841,7 @@ class CsPluginMeta {
     'language': language,
     'tvTypes': tvTypes,
     'iconUrl': iconUrl,
+    'status': status,
   };
 }
 
@@ -974,16 +980,20 @@ class CloudStreamManager extends ChangeNotifier {
   Box? get _box => Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null;
 
   /// Total installed plugins (across all repos) with an available update.
-  int get updateCount => _updates.entries
-      .where((e) => _repoVisible(e.key))
-      .fold(0, (sum, e) => sum + e.value.length);
+  int get updateCount => _updates.keys
+      .where(_repoVisible)
+      .fold(0, (sum, url) => sum + updatesFor(url).length);
 
   /// Whether any installed plugin has an available update.
   bool get hasUpdates => updateCount > 0;
 
   /// The known available updates for a repo (empty when none / unchecked).
-  List<CsUpdate> updatesFor(String repoUrl) =>
-      List.unmodifiable(_updates[repoUrl] ?? const []);
+  /// Only for plugins this profile still has: updating one that was removed
+  /// after the check would install it again.
+  List<CsUpdate> updatesFor(String repoUrl) => List.unmodifiable([
+    for (final u in _updates[repoUrl] ?? const <CsUpdate>[])
+      if (isPluginInstalled(u.internalName, repoUrl: repoUrl)) u,
+  ]);
 
   /// The available update for a specific installed plugin, or null.
   CsUpdate? updateFor(String internalName, String repoUrl) {
@@ -1168,8 +1178,8 @@ class CloudStreamManager extends ChangeNotifier {
   }
 
   /// READ-ONLY: re-fetch [url]'s catalog natively and record which installed
-  /// plugins have a newer version online — WITHOUT downloading anything (no disk
-  /// or plugin-state mutation). Updates [_updates] for this repo + notifies.
+  /// plugins have a newer version online — WITHOUT downloading any plugin.
+  /// Updates [_updates] and the saved catalog for this repo + notifies.
   /// Returns the outdated list (empty off Android or on any error — never throws).
   Future<List<CsUpdate>> checkRepoUpdates(String url) async {
     if (!Platform.isAndroid || url.isEmpty) return const [];
@@ -1188,6 +1198,15 @@ class CloudStreamManager extends ChangeNotifier {
         _updates.remove(url);
       } else {
         _updates[url] = list;
+      }
+      // The check already downloaded the repo's whole list, so keep it: this is
+      // how plugins added to a repo later show up. Skipped if the repo was
+      // removed while the check ran.
+      final plugins = res?['plugins'];
+      if (plugins is List &&
+          plugins.isNotEmpty &&
+          _repos.any((r) => (r['url'] ?? '').toString() == url)) {
+        _upsertRepo(res, fallbackUrl: url);
       }
       notifyListeners();
       return list;
@@ -1591,8 +1610,13 @@ class CloudStreamManager extends ChangeNotifier {
           ? catalog
           : (existing['catalog'] ?? const []),
     };
-    _repos.removeWhere((r) => (r['url'] ?? '').toString() == repoUrl);
-    _repos.add(entry);
+    // Replace in place, so a refresh doesn't move the repo to the end.
+    final at = _repos.indexWhere((r) => (r['url'] ?? '').toString() == repoUrl);
+    if (at < 0) {
+      _repos.add(entry);
+    } else {
+      _repos[at] = entry;
+    }
     _persistRepos();
   }
 

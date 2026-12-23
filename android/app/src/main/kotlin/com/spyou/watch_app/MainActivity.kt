@@ -987,16 +987,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                 // Surface a genuine load failure instead of a
                                 // false "installed": some sources need a newer
                                 // CloudStream API than this build provides.
-                                var ok = host.loadPlugin(file)
-                                // Plugins that cast the load context to an
-                                // AppCompatActivity hard-fail above (we're a
-                                // FlutterActivity). Retry them against a real
-                                // AppCompatActivity, then re-check registration.
-                                if (!ok) {
-                                    loadPluginsViaActivity(host.pendingActivityLoads())
-                                    ok = host.isLoaded(file)
-                                }
-                                if (ok) {
+                                if (loadCsPlugin(file)) {
                                     runOnUiThread { result.success(host.installedApis()) }
                                 } else {
                                     runOnUiThread {
@@ -1164,9 +1155,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                     val newId = "${plugin.internalName}@${plugin.version}@$tag"
                                     if (installed.contains(newId)) continue // already current
                                     try {
-                                        host.deleteByRepoPlugin(tag, plugin.internalName)
-                                        host.loadPlugin(repo.download(plugin))
-                                        updated++
+                                        val file = repo.download(plugin)
+                                        if (host.replacePlugin(tag, plugin.internalName, file, ::loadCsPlugin)) {
+                                            updated++
+                                        }
                                     } catch (_: Exception) { /* skip a bad plugin */ }
                                 }
                                 val info = mapOf(
@@ -1191,7 +1183,8 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         val url = call.argument<String>("url")
                         csReadPool.execute {
                             try {
-                                val (_, plugins) = repo.loadRepo(url ?: "")
+                                var complete = true
+                                val (_, plugins) = repo.loadRepo(url ?: "") { complete = false }
                                 val installed = host.installedFileIds() // "name@ver[@tag]"
                                 val tag = com.spyou.watch_app.cloudstream.RepoManager
                                     .repoTag(url ?: "")
@@ -1222,7 +1215,13 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                                         )
                                     }
                                 }
-                                val info = mapOf("url" to (url ?: ""), "outdated" to outdated)
+                                val info = mapOf(
+                                    "url" to (url ?: ""),
+                                    "outdated" to outdated,
+                                    // The full list too, so newly added plugins show up.
+                                    // Left out when part of it failed to load.
+                                    "plugins" to if (complete) plugins.map { it.toMap() } else null,
+                                )
                                 runOnUiThread { result.success(info) }
                             } catch (e: Exception) {
                                 runOnUiThread { result.error("cs_error", e.message, null) }
@@ -1242,12 +1241,21 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             try {
                                 val tag = com.spyou.watch_app.cloudstream.RepoManager
                                     .repoTag(repoUrl)
-                                host.deleteByRepoPlugin(tag, internalName)
-                                host.loadPlugin(
-                                    repo.download(cs3Url, internalName, version, repoUrl),
-                                )
-                                val apis = host.installedApis()
-                                runOnUiThread { result.success(apis) }
+                                // Download first: if it fails, the installed
+                                // version is still there.
+                                val file = repo.download(cs3Url, internalName, version, repoUrl)
+                                if (host.replacePlugin(tag, internalName, file, ::loadCsPlugin)) {
+                                    val apis = host.installedApis()
+                                    runOnUiThread { result.success(apis) }
+                                } else {
+                                    runOnUiThread {
+                                        result.error(
+                                            "cs_load_failed",
+                                            "The new version didn't load, so the old one was kept.",
+                                            null,
+                                        )
+                                    }
+                                }
                             } catch (e: Exception) {
                                 runOnUiThread { result.error("cs_error", e.message, null) }
                             }
@@ -1862,6 +1870,14 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             pendingPlayerResult = null
             result.success(mapOf("launched" to false))
         }
+    }
+
+    // Load one CloudStream plugin. Some cast the load context to an
+    // AppCompatActivity and fail; those are retried against a real one.
+    private fun loadCsPlugin(file: java.io.File): Boolean {
+        if (host.loadPlugin(file)) return true
+        loadPluginsViaActivity(host.pendingActivityLoads())
+        return host.isLoaded(file)
     }
 
     // Load CloudStream plugins that cast the load context to an AppCompatActivity

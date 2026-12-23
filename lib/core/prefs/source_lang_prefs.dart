@@ -58,6 +58,16 @@ class AnimeLangPrefs extends LangPrefs {
   AnimeLangPrefs() : super('aniyomi_lang_prefs');
 }
 
+/// Language filter for the CloudStream catalogs. It keeps what is switched OFF:
+/// nothing is hidden until the viewer hides it, and a language a repo adds
+/// later shows up by itself.
+class CloudStreamLangPrefs extends LangPrefs {
+  CloudStreamLangPrefs() : super('cloudstream_lang_prefs');
+
+  Set<String> get hidden => enabled ?? const {};
+  Future<void> setHidden(Set<String> langs) => setEnabled(langs);
+}
+
 /// Language filter for the Mangayomi catalog (streaming, manga and novels).
 class MangayomiLangPrefs extends LangPrefs {
   MangayomiLangPrefs() : super('mangayomi_lang_prefs');

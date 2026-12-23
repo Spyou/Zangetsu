@@ -16,6 +16,8 @@ data class CsPlugin(
     val tvTypes: List<String>,
     val iconUrl: String?,
     val repoUrl: String,
+    /** The repo's own word on the plugin: 0 down, 1 ok, 2 slow, 3 beta. */
+    val status: Int = 1,
 ) {
     /** JSON-able view for the Flutter bridge (the repo catalog). */
     fun toMap(): Map<String, Any?> = mapOf(
@@ -26,6 +28,7 @@ data class CsPlugin(
         "language" to language,
         "tvTypes" to tvTypes,
         "iconUrl" to iconUrl,
+        "status" to status,
     )
 }
 
@@ -53,7 +56,7 @@ class RepoManager(private val context: Context) {
      * URL host) paired with the full advertised plugin list. Combined so callers
      * that need both don't re-fetch repo.json.
      */
-    fun loadRepo(repoUrl: String): Pair<String, List<CsPlugin>> {
+    fun loadRepo(repoUrl: String, onListFailed: () -> Unit = {}): Pair<String, List<CsPlugin>> {
         val out = mutableListOf<CsPlugin>()
         val repo = JSONObject(fetch(repoUrl))
         val name = repo.optString("name").ifEmpty { hostOf(repoUrl) }
@@ -78,10 +81,11 @@ class RepoManager(private val context: Context) {
                             } ?: emptyList(),
                             iconUrl = p.optString("iconUrl").ifEmpty { null },
                             repoUrl = repoUrl,
+                            status = p.optInt("status", 1),
                         ),
                     )
                 }
-            } catch (_: Exception) { /* skip a bad list */ }
+            } catch (_: Exception) { onListFailed() /* skip a bad list */ }
         }
         return name to out
     }
@@ -107,7 +111,15 @@ class RepoManager(private val context: Context) {
         conn.connectTimeout = 15000
         conn.readTimeout = 30000
         conn.setRequestProperty("User-Agent", UA)
-        conn.getInputStream().use { input -> f.outputStream().use { input.copyTo(it) } }
+        // Written under another name until it is whole: a download that broke off
+        // halfway would otherwise be taken for the plugin from then on.
+        val part = File(cs3Dir, "${f.name}.part")
+        try {
+            conn.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (!part.renameTo(f)) throw java.io.IOException("Couldn't save ${f.name}")
+        } finally {
+            part.delete()
+        }
         return f
     }
 

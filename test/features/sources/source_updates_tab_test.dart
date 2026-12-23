@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/features/sources/sources_ui.dart';
@@ -51,5 +53,87 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining("Couldn't update Alpha"), findsOneWidget);
+  });
+
+  testWidgets('Update all runs every update, past one that fails', (
+    tester,
+  ) async {
+    final ran = <String>[];
+    SourceUpdateItem item(String id, {bool fail = false}) => SourceUpdateItem(
+      id: id,
+      name: id,
+      detail: 'v1 → v2',
+      apply: () async {
+        ran.add(id);
+        if (fail) throw Exception('boom');
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SourceUpdatesTab(
+            flat: true,
+            items: [item('a'), item('b', fail: true), item('c')],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Update all'));
+    await tester.pumpAndSettle();
+    expect(ran, ['a', 'b', 'c']);
+  });
+
+  testWidgets('Update all carries on after leaving the tab', (tester) async {
+    final first = Completer<void>();
+    final ran = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DefaultTabController(
+          length: 3,
+          child: Scaffold(
+            appBar: AppBar(bottom: sourcesTabBar(const ['One', 'Two', 'Ups'])),
+            body: TabBarView(
+              children: [
+                const Text('page one'),
+                const Text('page two'),
+                SourceUpdatesTab(
+                  flat: true,
+                  items: [
+                    SourceUpdateItem(
+                      id: 'a',
+                      name: 'a',
+                      detail: '',
+                      apply: () {
+                        ran.add('a');
+                        return first.future;
+                      },
+                    ),
+                    SourceUpdateItem(
+                      id: 'b',
+                      name: 'b',
+                      detail: '',
+                      apply: () async => ran.add('b'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ups'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update all'));
+    await tester.pump();
+    await tester.tap(find.text('One'));
+    // Not pumpAndSettle: the spinner never settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('page one'), findsOneWidget);
+    first.complete();
+    await tester.pumpAndSettle();
+    expect(ran, ['a', 'b']);
+    expect(tester.takeException(), isNull);
   });
 }

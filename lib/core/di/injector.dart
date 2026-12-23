@@ -589,6 +589,9 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   final mangayomiLangPrefs = MangayomiLangPrefs();
   await mangayomiLangPrefs.init();
   sl.registerSingleton<MangayomiLangPrefs>(mangayomiLangPrefs);
+  final cloudStreamLangPrefs = CloudStreamLangPrefs();
+  await cloudStreamLangPrefs.init();
+  sl.registerSingleton<CloudStreamLangPrefs>(cloudStreamLangPrefs);
   await SearchPrefs.init();
   sl.registerSingleton<SearchPrefs>(SearchPrefs());
   await NavPrefs.init();

@@ -18,6 +18,7 @@ class SourceIconTile extends StatelessWidget {
     required this.name,
     this.icon,
     this.size = 30,
+    this.round = false,
   });
 
   /// Display name. Only its first letter is used, for the fallback.
@@ -28,9 +29,12 @@ class SourceIconTile extends StatelessWidget {
 
   final double size;
 
+  /// Draw it as a circle.
+  final bool round;
+
   bool get _hasIcon => icon != null && icon!.isNotEmpty;
 
-  double get _radius => size * 0.3;
+  double get _radius => round ? size / 2 : size * 0.3;
 
   String get _initial {
     final n = name.trim();
@@ -65,7 +69,8 @@ class SourceIconTile extends StatelessWidget {
         // No plate under a real icon. Extension logos ship with a pixel or two
         // of transparent margin, so the plate showed through as a grey frame
         // around every one of them; the letter carries its own plate instead.
-        color: _hasIcon ? Colors.transparent : AppColors.surface2,
+        // A round one keeps it: a logo that isn't square needs the circle.
+        color: _hasIcon && !round ? Colors.transparent : AppColors.surface2,
         borderRadius: BorderRadius.circular(_radius),
       ),
       alignment: Alignment.center,

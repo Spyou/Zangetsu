@@ -66,6 +66,7 @@ class SettingsBackup {
     'tracker_switch_prefs', // last-selected list view
     'privacy_prefs', // incognito
     'novel_lang_prefs', // novel language filter
+    'cloudstream_lang_prefs', // CloudStream language filter
     'torrent_prefs', // torrent settings
     'locale_prefs', // app language override
     'zmode_prefs', // Zangetsu Mode toggle + stream kind
