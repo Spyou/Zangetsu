@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,5 +106,30 @@ void main() {
   testWidgets('an empty name still draws something', (t) async {
     await pump(t, const SourceIconTile(name: '   '));
     expect(find.text('?'), findsOneWidget);
+  });
+
+  group('logoZoom', () {
+    // An opaque box from (l, t) up to (r, b) in an empty picture.
+    double zoom(int w, int h, int l, int t, int r, int b) {
+      final px = ByteData(w * h * 4);
+      for (var y = t; y < b; y++) {
+        for (var x = l; x < r; x++) {
+          px.setUint8((y * w + x) * 4 + 3, 255);
+        }
+      }
+      return logoZoom(px, w, h);
+    }
+
+    test('takes off the border of an app icon', () {
+      expect(zoom(96, 96, 10, 10, 86, 86), closeTo(96 / 76, 0.001));
+    });
+    test('leaves a logo that reaches an edge alone', () {
+      expect(zoom(96, 96, 0, 20, 96, 76), 1);
+      expect(zoom(200, 50, 0, 0, 200, 50), 1);
+    });
+    test('an empty picture, or a tiny mark, does not blow up', () {
+      expect(zoom(96, 96, 0, 0, 0, 0), 1);
+      expect(zoom(96, 96, 47, 47, 49, 49), 1.6);
+    });
   });
 }
