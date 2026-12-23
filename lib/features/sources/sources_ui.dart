@@ -370,6 +370,88 @@ Future<void> showSourceMenu(
   ),
 );
 
+/// Which languages a provider's repo lists show. [counts] is language code →
+/// number of sources, so only languages the repos have are listed, most sources
+/// first.
+Future<void> showSourceLanguages(
+  BuildContext context, {
+  required Listenable listenable,
+  required Map<String, int> counts,
+  required String Function(String code) label,
+  required bool Function(String code) isOn,
+  required void Function(String code, bool on) onChanged,
+  required VoidCallback onShowAll,
+}) {
+  final codes = counts.keys.toList()
+    ..sort((a, b) {
+      final byCount = counts[b]!.compareTo(counts[a]!);
+      return byCount != 0 ? byCount : label(a).compareTo(label(b));
+    });
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    showDragHandle: true,
+    // Tall: at the default half height most languages were out of sight.
+    isScrollControlled: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    ),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (_) => SafeArea(
+      child: ListenableBuilder(
+        listenable: listenable,
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.l10n.languages,
+                      style: AppText.headline,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: codes.every(isOn) ? null : onShowAll,
+                    child: Text(context.l10n.showAllProviders),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: codes.length,
+                itemBuilder: (context, i) => CheckboxListTile(
+                  value: isOn(codes[i]),
+                  activeColor: AppColors.accent,
+                  visualDensity: const VisualDensity(vertical: -3),
+                  title: Text.rich(
+                    TextSpan(
+                      text: label(codes[i]),
+                      children: [
+                        TextSpan(
+                          text: '  ${counts[codes[i]]}',
+                          style: AppText.caption,
+                        ),
+                      ],
+                    ),
+                  ),
+                  onChanged: (on) => onChanged(codes[i], on ?? false),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// The Updates tab: what has a newer version, with an Update button on each
 /// row. It only reuses each provider's own update call.
 ///

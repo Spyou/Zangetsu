@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/aniyomi/aniyomi_extension_service.dart';
+import 'package:watch_app/core/aniyomi/aniyomi_provider.dart';
 import 'package:watch_app/core/aniyomi/aniyomi_repo.dart';
+import 'package:watch_app/core/hive/source_origin_store.dart';
 import 'package:watch_app/core/provider/provider_manager.dart';
 
 void main() {
@@ -136,5 +138,106 @@ void main() {
 
     // Manager must remain empty after a failed install.
     expect(manager.all, isEmpty);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Updates: whatever goes wrong, the version that worked stays.
+  // ---------------------------------------------------------------------------
+  group('a failed update keeps the installed version', () {
+    late File apk;
+
+    setUp(() async {
+      apk = File('${tempDir.path}/com.test.anime.apk');
+      await apk.writeAsString('old');
+      await Hive.box<dynamic>(
+        AniyomiExtensionService.installedBoxName,
+      ).put('com.test.anime', apk.path);
+    });
+
+    AniyomiRepoEntry entry() => AniyomiRepoEntry(
+          name: 'TestAnime',
+          pkg: 'com.test.anime',
+          apk: 'test-v2.0.apk',
+          lang: 'en',
+          version: '2.0',
+          code: 2,
+          nsfw: false,
+          sources: [],
+          repoBaseUrl: 'https://repo.example.com/index.min.json',
+        );
+
+    Future<List<Object?>> update(
+      Future<void> Function(String url, String path) downloader,
+    ) =>
+        AniyomiExtensionService().installFromRepo(
+          entry(),
+          downloader: downloader,
+          apkDirectory: tempDir,
+          manager: manager,
+          claim: false,
+        );
+
+    test('when the download breaks off', () async {
+      final result = await update((_, path) async {
+        await File(path).writeAsString('half');
+        throw const SocketException('connection lost');
+      });
+      expect(result, isEmpty);
+      expect(await apk.readAsString(), 'old');
+      expect(File('${apk.path}.part').existsSync(), isFalse);
+    });
+
+    test('when the new version will not load', () async {
+      final loaded = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'installExtension') return null;
+        loaded.add(await apk.readAsString());
+        if (loaded.last == 'new') throw PlatformException(code: 'LOAD');
+        return null;
+      });
+      final result = await update((_, path) => File(path).writeAsString('new'));
+      expect(result, isEmpty);
+      expect(loaded, ['new', 'old']);
+      expect(await apk.readAsString(), 'old');
+    });
+
+    test('two at once share one download, and dropped sources go', () async {
+      manager.register(AniyomiProvider(
+        info: const AniyomiSourceInfo(
+          id: 7,
+          name: 'Dropped',
+          lang: 'en',
+          baseUrl: '',
+          pkg: 'com.test.anime',
+          nsfw: false,
+          version: '1.0',
+          versionCode: 1,
+        ),
+      ));
+      var downloads = 0;
+      Future<void> download(String _, String path) async {
+        downloads++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await File(path).writeAsString('new');
+      }
+
+      final both = await Future.wait([update(download), update(download)]);
+      expect(both, everyElement(isNotEmpty));
+      expect(downloads, 1);
+      expect(manager.all.map((p) => p.sourceId), ['ani:42']);
+    });
+
+    test('and a good one replaces it and remembers its repo', () async {
+      await Hive.openBox<String>(SourceOriginStore.boxName);
+      final result = await update((_, path) => File(path).writeAsString('new'));
+      expect(result, isNotEmpty);
+      expect(await apk.readAsString(), 'new');
+      expect(File('${apk.path}.old').existsSync(), isFalse);
+      expect(
+        SourceOriginStore.repoFor('com.test.anime'),
+        'https://repo.example.com',
+      );
+    });
   });
 }

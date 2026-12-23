@@ -1,4 +1,3 @@
-import '../../core/ui/floating_glass_header.dart';
 import 'locked_sources_banner.dart';
 import '../../core/profiles/profile_sources.dart';
 import '../../core/ui/floating_glass_header.dart';
@@ -9,9 +8,11 @@ import 'package:watch_app/core/hive/safe_box.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/features/settings/settings_route.dart';
 
 import '../../core/aniyomi/aniyomi_extension_service.dart';
 import '../../core/hive/source_icon_store.dart';
+import '../../core/hive/source_origin_store.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/aniyomi/aniyomi_provider.dart';
 import '../../core/aniyomi/aniyomi_repo.dart';
@@ -32,7 +33,7 @@ import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/states.dart';
 import 'aniyomi_repo_tab.dart'
-    show kAniyomiReposBoxName, AniyomiAddRepoDialog, AniyomiRepoTab;
+    show kAniyomiReposBoxName, AniyomiAddRepoDialog;
 import 'source_language_sheet.dart';
 import 'sources_search_field.dart';
 import 'sources_ui.dart';
@@ -56,7 +57,11 @@ part 'aniyomi_sources_screen_tv.dart';
 /// guard around this whole section); the phone view has no such guard,
 /// matching the original phone tab.
 class AniyomiSourcesScreen extends StatefulWidget {
-  const AniyomiSourcesScreen({super.key});
+  const AniyomiSourcesScreen({super.key, this.fetchIndex});
+
+  /// Replaces the network fetch of a repo's list in tests.
+  @visibleForTesting
+  final Future<List<AniyomiRepoEntry>> Function(String url)? fetchIndex;
 
   @override
   State<AniyomiSourcesScreen> createState() => _AniyomiSourcesScreenState();
@@ -174,6 +179,7 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
           )
         : _AniScreenPhoneView(
             repoUrls: _aniyomiRepoUrls,
+            fetchIndex: widget.fetchIndex ?? AniyomiRepo.fetchIndex,
             onAddRepo: () => _showAddAniyomiRepoDialog(context),
             onRemoveRepo: _removeAniyomiRepo,
           );

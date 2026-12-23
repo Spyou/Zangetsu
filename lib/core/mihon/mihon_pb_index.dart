@@ -63,7 +63,8 @@ List<Map<String, dynamic>> decodeMihonPbIndex(List<int> input) {
 }
 
 /// Extension { name=1 pkg=2 resources=3 extensionLib=4 versionCode=5
-/// versionName=6 contentWarning=7 sources=8 }
+/// versionName=6 contentWarning=7 sources=8 }, or in Aniyomi's variant
+/// { … torrent=8 sources=9 }
 Map<String, dynamic> _decodeExtension(Uint8List bytes) {
   final r = _PbReader(bytes);
   String name = '';
@@ -123,7 +124,9 @@ Map<String, dynamic> _decodeExtension(Uint8List bytes) {
           r.skip(wire);
         }
         break;
+      // Aniyomi repos put a torrent flag in 8 and the sources in 9.
       case 8:
+      case 9:
         if (wire == 2) {
           sources.add(_decodeSource(r.readLengthDelimited()));
         } else {

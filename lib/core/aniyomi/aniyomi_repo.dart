@@ -48,7 +48,7 @@ class AniyomiRepoEntry {
     required this.code,
     required this.nsfw,
     required this.sources,
-    required String repoBaseUrl,
+    required this.repoBaseUrl,
     String absoluteApkUrl = '',
     String absoluteIconUrl = '',
   })  : apkUrl = absoluteApkUrl.startsWith('http')
@@ -68,6 +68,9 @@ class AniyomiRepoEntry {
   /// [nsfw] is stored as 0/1 int in `index.min.json`; mapped to bool here.
   final bool nsfw;
   final List<AniyomiRepoSource> sources;
+
+  /// The repo this entry was listed in.
+  final String repoBaseUrl;
 
   /// Full URL to download the extension APK.
   ///

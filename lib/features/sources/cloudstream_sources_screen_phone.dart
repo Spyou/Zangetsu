@@ -234,7 +234,9 @@ class _CsInstalledTab extends StatelessWidget {
           final active = g.sources
               .where((s) => s.sourceId == activeId)
               .firstOrNull;
-          final count = context.l10n.sourcesCount(g.sources.length);
+          final count = g.sources.length == 1
+              ? '1 source'
+              : context.l10n.sourcesCount(g.sources.length);
           return _CsRepoRow(
             group: g,
             detail: active == null ? count : '$count • ${active.displayName}',
@@ -423,84 +425,16 @@ Future<void> _showCsLanguages(BuildContext context) {
       if (code.isNotEmpty) counts[code] = (counts[code] ?? 0) + 1;
     }
   }
-  final codes = counts.keys.toList()
-    ..sort((a, b) {
-      final byCount = counts[b]!.compareTo(counts[a]!);
-      return byCount != 0 ? byCount : a.compareTo(b);
-    });
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: AppColors.surface,
-    showDragHandle: true,
-    // Tall: at the default half height most languages were out of sight.
-    isScrollControlled: true,
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+  return showSourceLanguages(
+    context,
+    listenable: prefs,
+    counts: counts,
+    label: _csLangName,
+    isOn: (code) => !prefs.hidden.contains(code),
+    onChanged: (code, on) => prefs.setHidden(
+      on ? ({...prefs.hidden}..remove(code)) : {...prefs.hidden, code},
     ),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (_) => SafeArea(
-      child: ListenableBuilder(
-        listenable: prefs,
-        builder: (context, _) {
-          final hidden = prefs.hidden;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        context.l10n.languages,
-                        style: AppText.headline,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: hidden.isEmpty
-                          ? null
-                          : () => prefs.setHidden(const {}),
-                      child: Text(context.l10n.showAllProviders),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final code in codes)
-                      CheckboxListTile(
-                        value: !hidden.contains(code),
-                        activeColor: AppColors.accent,
-                        visualDensity: const VisualDensity(vertical: -3),
-                        title: Text.rich(
-                          TextSpan(
-                            text: _csLangName(code),
-                            children: [
-                              TextSpan(
-                                text: '  ${counts[code]}',
-                                style: AppText.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                        onChanged: (on) => prefs.setHidden(
-                          on ?? false
-                              ? ({...hidden}..remove(code))
-                              : {...hidden, code},
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
+    onShowAll: () => prefs.setHidden(const {}),
   );
 }
 

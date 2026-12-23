@@ -97,6 +97,16 @@ void main() {
     expect(b['sources'], isEmpty);
   });
 
+  test('reads the sources of an Aniyomi index, which are in field 9', () {
+    final ext = <int>[
+      ..._strField(2, 'eu.kanade.tachiyomi.animeextension.en.test'),
+      ..._varintField(8, 1), // torrent
+      ..._lenField(9, [..._varintField(1, 7), ..._strField(3, 'en')]),
+    ];
+    final out = decodeMihonPbIndex(_lenField(101, _lenField(1, ext)));
+    expect((out.single['sources'] as List).single['language'], 'en');
+  });
+
   test('empty / no-extensionList store decodes to an empty list', () {
     expect(decodeMihonPbIndex(const []), isEmpty);
     expect(decodeMihonPbIndex(_strField(1, 'JustAName')), isEmpty);

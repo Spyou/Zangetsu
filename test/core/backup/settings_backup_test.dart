@@ -142,6 +142,7 @@ void _driftGuard() {
       'genre_catalog': 'cache',
       // Icon URLs picked back up the next time a repo index is read.
       'source_icons': 'cache',
+      'source_origins': 'cache',
       'source_health': 'transient',
       'zmode_source_score': 'derived play counts, rebuilt from use',
       'updates': 'transient',

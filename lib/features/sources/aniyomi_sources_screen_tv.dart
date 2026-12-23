@@ -1211,21 +1211,6 @@ class _AniScreenTvAddRepoDialogState extends State<_AniScreenTvAddRepoDialog> {
   }
 }
 
-/// Test-only handle to the private installed Aniyomi row (mirrors
-/// `sources_screen.dart`'s `debugAniSourceRow`).
-@visibleForTesting
-Widget debugAniSourceRow({
-  required BaseProvider source,
-  required String activeId,
-  AniyomiUpdate? Function(String pkg)? updateLookupFn,
-  Future<void> Function(AniyomiUpdate update)? applyUpdateFn,
-}) => _AniSourceRow(
-  source: source,
-  activeId: activeId,
-  updateLookupFn: updateLookupFn,
-  applyUpdateFn: applyUpdateFn,
-);
-
 /// Test-only handle to the private TV installed-source row. Kept from main.
 @visibleForTesting
 Widget debugAniTvSourceRow({

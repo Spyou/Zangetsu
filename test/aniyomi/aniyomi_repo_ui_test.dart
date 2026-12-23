@@ -3,24 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:watch_app/core/aniyomi/aniyomi_repo.dart';
 import 'package:watch_app/features/sources/aniyomi_repo_tab.dart';
 
 /// Wraps [child] in a minimal MaterialApp+Scaffold suitable for widget tests.
 Widget _wrap(Widget child) => MaterialApp(
       home: Scaffold(body: child),
-    );
-
-AniyomiRepoEntry _fakeEntry(String name, String pkg) => AniyomiRepoEntry(
-      name: name,
-      pkg: pkg,
-      apk: '$pkg-v1.apk',
-      lang: 'en',
-      version: '1.0',
-      code: 1,
-      nsfw: false,
-      sources: [],
-      repoBaseUrl: 'https://repo.example.com',
     );
 
 void main() {
@@ -102,115 +89,6 @@ void main() {
 
       expect(find.text('Add Aniyomi repo'), findsOneWidget);
       expect(find.text('RECOMMENDED'), findsNothing);
-    });
-  });
-
-  // ── AniyomiRepoTab ────────────────────────────────────────────────────────
-
-  group('AniyomiRepoTab', () {
-    testWidgets('shows EmptyState icon when no repos added', (tester) async {
-      await tester.pumpWidget(_wrap(
-        AniyomiRepoTab(
-          repoUrls: const [],
-          onRemoveRepo: (_) {},
-        ),
-      ));
-      // One pump settles the static EmptyState widget tree without waiting
-      // for any potentially long-running animation.
-      await tester.pump();
-
-      expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
-    });
-
-    testWidgets('calls installFn when Install button is tapped', (tester) async {
-      const repoUrl = 'https://repo.example.com';
-      bool installCalled = false;
-      AniyomiRepoEntry? installedEntry;
-
-      final fakeEntry = _fakeEntry('Fake Anime', 'com.fake.anime');
-
-      Future<List<AniyomiRepoEntry>> fakeFetch(String url) async => [fakeEntry];
-      Future<void> fakeInstall(AniyomiRepoEntry entry) async {
-        installCalled = true;
-        installedEntry = entry;
-      }
-      bool fakeInstalled(String pkg) => false;
-
-      await tester.pumpWidget(_wrap(
-        AniyomiRepoTab(
-          repoUrls: const [repoUrl],
-          onRemoveRepo: (_) {},
-          fetchIndexFn: fakeFetch,
-          installFn: fakeInstall,
-          installedPkgsFn: fakeInstalled,
-        ),
-      ));
-
-      // Wait for the async fetchIndexFn to complete and the list to render.
-      await tester.pump();          // trigger initState → _fetchCatalog starts
-      await tester.pump();          // fakeFetch completes (returns immediately)
-      await tester.pump();          // setState rebuilds UI
-
-      // The extension name should be visible after fetch completes.
-      expect(find.text('Fake Anime'), findsOneWidget);
-
-      // The Install button should be visible.
-      expect(find.text('Install'), findsOneWidget);
-
-      // Tap it.
-      await tester.tap(find.text('Install'));
-      await tester.pump();  // kick off install
-      await tester.pump();  // fakeInstall completes
-      await tester.pump();  // setState rebuilds
-
-      // installFn was invoked with the correct entry.
-      expect(installCalled, isTrue);
-      expect(installedEntry?.name, 'Fake Anime');
-      expect(installedEntry?.pkg, 'com.fake.anime');
-    });
-
-    testWidgets(
-        'calls uninstallFn when Installed button is tapped and confirmed',
-        (tester) async {
-      const repoUrl = 'https://repo.example.com';
-      bool uninstallCalled = false;
-
-      final fakeEntry = _fakeEntry('Fake Anime', 'com.fake.anime');
-
-      Future<List<AniyomiRepoEntry>> fakeFetch(String url) async => [fakeEntry];
-      Future<void> fakeUninstall(String pkg) async {
-        uninstallCalled = true;
-      }
-      bool fakeInstalled(String pkg) => pkg == 'com.fake.anime';
-
-      await tester.pumpWidget(_wrap(
-        AniyomiRepoTab(
-          repoUrls: const [repoUrl],
-          onRemoveRepo: (_) {},
-          fetchIndexFn: fakeFetch,
-          uninstallFn: fakeUninstall,
-          installedPkgsFn: fakeInstalled,
-        ),
-      ));
-
-      await tester.pump();
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text('Installed'), findsOneWidget);
-
-      // Tap "Installed" to trigger uninstall confirm dialog.
-      await tester.tap(find.text('Installed'));
-      await tester.pumpAndSettle();
-
-      // Dialog appears.
-      expect(find.text('Uninstall'), findsWidgets);
-
-      // Confirm — tap the last "Uninstall" text (dialog action button).
-      await tester.tap(find.text('Uninstall').last);
-      await tester.pumpAndSettle();
-
-      expect(uninstallCalled, isTrue);
     });
   });
 }
