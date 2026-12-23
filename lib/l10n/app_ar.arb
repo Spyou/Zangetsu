@@ -3235,5 +3235,9 @@
 	"serverNotStartedTrying": "تعذّر تشغيل هذا المصدر. جارٍ تجربة {name}",
 	"serverNoReplyTrying": "لم يستجب هذا الخادم. جارٍ تجربة {name}",
 	"serverFailedTryingAnother": "فشل هذا المصدر. جارٍ تجربة مصدر آخر",
-	"anotherServer": "خادم آخر"
+	"anotherServer": "خادم آخر",
+	"playerCardFinding": "جارٍ البحث عن المصادر…",
+	"playerCardStarting": "جارٍ بدء البث…",
+	"playerCardResuming": "الاستئناف من {time}",
+	"playerCardEpisode": "الحلقة {number}"
 }

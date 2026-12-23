@@ -3722,5 +3722,11 @@
 		}
 	},
 	"serverFailedTryingAnother": "That source failed. Trying another one",
-	"anotherServer": "another server"
+	"anotherServer": "another server",
+	"playerCardFinding": "Finding sources…",
+	"playerCardStarting": "Starting stream…",
+	"playerCardResuming": "Resuming from {time}",
+	"@playerCardResuming": {"placeholders": {"time": {"type": "String"}}},
+	"playerCardEpisode": "Episode {number}",
+	"@playerCardEpisode": {"placeholders": {"number": {"type": "String"}}}
 }

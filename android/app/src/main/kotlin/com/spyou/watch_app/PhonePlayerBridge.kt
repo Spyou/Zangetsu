@@ -607,7 +607,10 @@ object PhonePlayerBridge {
             // No FLAG_ACTIVITY_NEW_TASK: we hold the real Activity, so the
             // player opens inside the app's own task rather than showing up
             // as a second card in recents.
-            activity.startActivity(i)
+            // The app's own card is already where the player's appears: no slide in.
+            val carriesOn = watchData?.second?.get("cardShownMs") is Number
+            activity.startActivity(i, if (!carriesOn) null else
+                android.app.ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
             result.success(true)
         } catch (e: Exception) {
             clearWatchData((call.argument<Number>("sessionId") ?: 0).toLong())

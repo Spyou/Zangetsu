@@ -6767,4 +6767,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get anotherServer => '別のサーバー';
+
+  @override
+  String get playerCardFinding => 'ソースを検索中…';
+
+  @override
+  String get playerCardStarting => 'ストリームを開始中…';
+
+  @override
+  String playerCardResuming(String time) {
+    return '$time から再開';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return '第$number話';
+  }
 }

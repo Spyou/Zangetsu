@@ -789,7 +789,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         loadingBackdrop.loadPlaybackArtwork(
             intent.getStringExtra("loadingArtwork"),
             artworkHeaders,
-        ) { episodeCard.setArtwork(loadingBackdrop.drawable) }
+        ) { if (!artworkHandedOver) episodeCard.setArtwork(loadingBackdrop.drawable) }
         controls = findViewById(R.id.controls)
         // No horizontal cutout inset on the controls, same as the mpv player.
         // The camera sits mid-edge, well clear of the top and bottom bars, and
@@ -1009,7 +1009,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             // first resolve happens over the channel, like an episode switch.
             loadEpisode(currentIndex)
         } else {
-            episodeCard.start(cardInfo(currentIndex), solid = true)
+            startFirstCard(currentIndex)
             setLoadingStatus(startingStatus(intent.getLongExtra(PhonePlayerIntent.EXTRA_POSITION, 0L)))
             loadStream(
                 url = url,
@@ -1201,6 +1201,26 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
     /** The loader or the episode card is up. */
     internal fun loadingUp() = loadingOverlay.visibility == View.VISIBLE || episodeCard.isActive
 
+    private var handoffUsed = false
+    private var artworkHandedOver = false
+
+    /** What the app's own card (Continue Watching) had reached, when there was one. */
+    private fun cardHandoff(): Map<String, Any?>? =
+        PhonePlayerBridge.watchDataFor(intent.getLongExtra(PhonePlayerIntent.EXTRA_SESSION, 0L))
+            .takeIf { it["cardShownMs"] is Number }
+
+    /** The card before anything has played. It carries on from the app's card once. */
+    private fun startFirstCard(index: Int) {
+        val handoff = if (handoffUsed) null else cardHandoff()
+        handoffUsed = true
+        episodeCard.progress = (handoff?.get("cardProgress") as? Number)?.toFloat() ?: 0f
+        episodeCard.start(cardInfo(index), solid = true, shownMs = (handoff?.get("cardShownMs") as? Number)?.toLong() ?: -1L)
+        (handoff?.get("cardArtwork") as? String)?.let(::readPlaybackArtworkFile)?.let {
+            artworkHandedOver = true
+            episodeCard.setArtwork(android.graphics.drawable.BitmapDrawable(resources, it), fade = false)
+        }
+    }
+
     internal fun startingStatus(positionMs: Long): String =
         if (positionMs >= 10_000L) getString(R.string.phone_player_card_resuming, fmt(positionMs))
         else getString(R.string.phone_player_status_starting)
@@ -1221,7 +1241,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         controls.animate().cancel()
         controls.visibility = View.GONE
         loadingOverlay.visibility = View.VISIBLE
-        episodeCard.start(cardInfo(index), solid = true)
+        startFirstCard(index)
         loadingActions.visibility = View.GONE
         // An error hides the speed line outright; give its slot back so the first
         // reading after a retry doesn't make the layout jump.
@@ -2932,11 +2952,23 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         ambientAnimator = null
     }
 
+    /** Below the app's card there was nothing yet: the page comes up instead of popping in. */
+    private fun riseUnderCard(page: View) {
+        val handoff = cardHandoff() ?: return
+        if (handoff["still"] == true || !rotationMotionEnabled()) return
+        page.alpha = 0f
+        page.translationY = 28 * resources.displayMetrics.density
+        // The first frames of the player are slow; starting after them shows all of it.
+        page.animate().alpha(1f).translationY(0f).setStartDelay(130).setDuration(280)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
+    }
+
     internal fun ensureWatchInfo(): ViewGroup? {
         watchInfo?.let { return it }
         val stub = findViewById<ViewStub>(R.id.watch_info_stub) ?: return null
         val inflated = stub.inflate() as? androidx.recyclerview.widget.RecyclerView ?: return null
         watchInfo = inflated
+        if (!everPlayed) riseUnderCard(inflated)
         installAmbientScrollFade(inflated)
         val panel = PhoneWatchPage(inflated, PhonePlayerBridge.watchDataFor(sessionId), episodeLabels,
             intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT, getColor(R.color.phone_player_accent)),
@@ -3377,6 +3409,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             loadingActions.visibility = View.GONE
             if (!docked && !isInPictureInPictureMode) {
                 setLoadingStatus(getString(R.string.phone_player_status_finding))
+                episodeCard.progress = 0f
                 episodeCard.start(cardInfo(index), from = previous, solid = false)
             }
             updateEpisodeNavigation()
@@ -5364,6 +5397,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         video.invalidateOutline()
         page.setBackgroundColor(android.graphics.Color.argb(((1f - p) * 255).toInt(), 0, 0, 0))
         watchInfo?.let {
+            it.animate().cancel()
             it.alpha = (1f - p * 3f).coerceIn(0f, 1f)
             it.translationY = p * dp(80)
         }

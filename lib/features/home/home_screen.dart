@@ -63,6 +63,7 @@ import '../sources/providers_hub_screen.dart';
 import '../sources/source_picker_row_actions.dart';
 import '../sources/zangetsu_sources_screen.dart';
 import '../update/update_dialog.dart';
+import 'continue_opening.dart';
 import 'continue_section.dart';
 import '../../core/ui/placement_slide.dart';
 import 'my_list_screen.dart';
@@ -341,6 +342,7 @@ class _HomeViewState extends State<_HomeView>
     _pullBack.dispose();
     _pull.dispose();
     _widgetLinkSub?.cancel();
+    _openingContinue.dispose();
     _sourceCatalogueModeSubscription?.cancel();
     _sourceCatalogueSelection.removeListener(
       _onSourceCatalogueSelectionChanged,
@@ -871,21 +873,101 @@ class _HomeViewState extends State<_HomeView>
     if (entry != null) unawaited(_resume(entry));
   }
 
-  /// Resume from Continue Watching. Navigates to the player INSTANTLY; the
-  /// player resolves the episode list behind its own branded loader (no blocking
-  /// pre-navigation spinner).
-  Future<void> _resume(HistoryEntry e) async {
+  /// The Continue Watching card that has grown into the opening popup.
+  final _openingContinue = ValueNotifier<String?>(null);
+
+  /// A tap on a Continue Watching card: it grows into the episode card, which
+  /// stays up until the player covers it.
+  Future<void> _resumeFromCard(HistoryEntry e, ContinueTap tap) async {
+    if (_openingContinue.value != null) return;
+    final prefs = sl<PlaybackPrefs>();
+    final navigator = Navigator.of(context);
+    late final ContinueOpeningRoute route;
+    route = ContinueOpeningRoute(
+      entry: e,
+      tap: tap,
+      upright:
+          prefs.playerOrientation == 'portrait' ||
+          (prefs.playerOrientation == 'system' &&
+              MediaQuery.orientationOf(context) == Orientation.portrait),
+      edgeToEdge: _nativePlayerHandoff && prefs.portraitVideoEdgeToEdge,
+      load: () => _repo.episodes(
+        e.showUrl,
+        category: e.category,
+        sourceId: e.sourceId,
+      ),
+      onEmpty: () => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.noEpisodesAvailableFromThisSource)),
+      ),
+      onReady: (episodes, run) async {
+        final artwork = _nativePlayerHandoff
+            ? await continuePosterFile(tap)
+            : null;
+        if (!mounted) return;
+        final player = _resume(
+          e,
+          episodes: episodes,
+          cardHandoff: () => {
+            'cardShownMs': run.shownMs ?? 0,
+            'cardProgress': e.progress,
+            'cardArtwork': ?artwork,
+          },
+        );
+        await Future.any([player, _playerCoversHome()]);
+        if (route.isActive) navigator.removeRoute(route);
+      },
+    );
+    final poster = continuePoster(e, tap);
+    if (poster != null) {
+      await Future.any([
+        precacheImage(poster, context, onError: (_, _) {}),
+        Future<void>.delayed(const Duration(milliseconds: 120)),
+      ]);
+      if (!mounted || _openingContinue.value != null) return;
+    }
+    _openingContinue.value = watchGhostKey(e);
+    unawaited(navigator.push(route));
+    await route.completed;
+    if (mounted) _openingContinue.value = null;
+  }
+
+  /// The Android players are a screen of their own that opens over this one; ours
+  /// slides in.
+  Future<void> _playerCoversHome() async {
+    if (_nativePlayerHandoff) {
+      for (var i = 0; i < 60; i++) {
+        final state = WidgetsBinding.instance.lifecycleState;
+        if (state != null && state != AppLifecycleState.resumed) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+  }
+
+  /// Resumes [e]. Without [episodes] (the banner sheet, the home-screen widget)
+  /// the player opens at once and fetches the list behind its own loader.
+  Future<void> _resume(
+    HistoryEntry e, {
+    List<Episode> episodes = const [],
+    Map<String, Object> Function()? cardHandoff,
+  }) async {
+    final index = continueEpisodeIndex(e, episodes);
     await Navigator.push(
       context,
       episodePlayerRoute(
         nativeHandoff: _nativePlayerHandoff,
         builder: (_) => PlayerScreen(
           sourceId: e.sourceId,
-          episodesResolver: () => _repo.episodes(
-            e.showUrl,
-            category: e.category,
-            sourceId: e.sourceId,
-          ),
+          episodes: episodes,
+          startIndex: index < 0 ? 0 : index,
+          episodesResolver: episodes.isNotEmpty
+              ? null
+              : () => _repo.episodes(
+                  e.showUrl,
+                  category: e.category,
+                  sourceId: e.sourceId,
+                ),
+          cardHandoff: cardHandoff,
           resumeEpisodeId: e.episodeId,
           resumeEpisodeNumber: e.episodeNumber,
           resumePosition: e.position,
@@ -1297,7 +1379,8 @@ class _HomeViewState extends State<_HomeView>
   /// Hive/mode behaviour is identical wherever the user drags it.
   Widget _homeRowSliver(HomeRow row) => row is LocalContinueHomeRow
       ? ContinueSection(
-          onResume: _resume,
+          onResume: _resumeFromCard,
+          opening: _openingContinue,
           onLongPress: _showContinueInfo,
           onSeeAll: _openHistory,
           onResumeReading: _resumeReading,
@@ -1758,7 +1841,8 @@ class _HomeViewState extends State<_HomeView>
                               )
                           else ...[
                             ContinueSection(
-                              onResume: _resume,
+                              onResume: _resumeFromCard,
+                              opening: _openingContinue,
                               onLongPress: _showContinueInfo,
                               onSeeAll: _openHistory,
                               onResumeReading: _resumeReading,

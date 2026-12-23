@@ -3235,5 +3235,9 @@
 	"serverNotStartedTrying": "Bu kaynak başlamadı. Deneniyor: {name}",
 	"serverNoReplyTrying": "Bu sunucu yanıt vermedi. Deneniyor: {name}",
 	"serverFailedTryingAnother": "Bu kaynak başarısız oldu. Başkası deneniyor",
-	"anotherServer": "başka bir sunucu"
+	"anotherServer": "başka bir sunucu",
+	"playerCardFinding": "Kaynaklar aranıyor…",
+	"playerCardStarting": "Yayın başlatılıyor…",
+	"playerCardResuming": "{time} konumundan devam ediliyor",
+	"playerCardEpisode": "Bölüm {number}"
 }

@@ -3084,5 +3084,9 @@
 	"serverNotStartedTrying": "Quella sorgente non è partita. Provo {name}",
 	"serverNoReplyTrying": "Quel server non ha risposto. Provo {name}",
 	"serverFailedTryingAnother": "Quella sorgente è fallita. Ne provo un'altra",
-	"anotherServer": "un altro server"
+	"anotherServer": "un altro server",
+	"playerCardFinding": "Ricerca delle fonti…",
+	"playerCardStarting": "Avvio dello streaming…",
+	"playerCardResuming": "Ripresa da {time}",
+	"playerCardEpisode": "Episodio {number}"
 }

@@ -6957,4 +6957,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get anotherServer => 'خادم آخر';
+
+  @override
+  String get playerCardFinding => 'جارٍ البحث عن المصادر…';
+
+  @override
+  String get playerCardStarting => 'جارٍ بدء البث…';
+
+  @override
+  String playerCardResuming(String time) {
+    return 'الاستئناف من $time';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'الحلقة $number';
+  }
 }

@@ -3084,5 +3084,9 @@
 	"serverNotStartedTrying": "Cette source n'a pas démarré. Essai : {name}",
 	"serverNoReplyTrying": "Ce serveur n'a pas répondu. Essai : {name}",
 	"serverFailedTryingAnother": "Cette source a échoué. Essai d'une autre",
-	"anotherServer": "un autre serveur"
+	"anotherServer": "un autre serveur",
+	"playerCardFinding": "Recherche de sources…",
+	"playerCardStarting": "Démarrage du flux…",
+	"playerCardResuming": "Reprise à {time}",
+	"playerCardEpisode": "Épisode {number}"
 }

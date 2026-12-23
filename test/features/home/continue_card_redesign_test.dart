@@ -411,7 +411,7 @@ void main() {
                       ContinueWatchingRow(
                         history: [entry],
                         onSeeAll: () {},
-                        onResume: (e) => tapped = e,
+                        onResume: (e, _) => tapped = e,
                         onLongPress: (e) => longPressed = e,
                       ),
                     ],

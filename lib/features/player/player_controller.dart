@@ -514,6 +514,12 @@ class PlayerCubit extends Cubit<PlayerState> {
   /// video keeps playing while the new one's sources load, and its position
   /// events must not be saved under (or drive the prefetch of) the new episode.
   bool _oldFileStillPlaying = false;
+
+  /// False from an episode switch until its own file is open.
+  bool get newFileLoaded => !_oldFileStillPlaying;
+
+  /// Where the file being opened starts, for "Resuming from 12:40".
+  final ValueNotifier<Duration> startingAt = ValueNotifier(Duration.zero);
   int _userSeekMs = 0;
   int _lastResumeSeekMs = 0; // throttle for the resume re-seek (anti-thrash)
   int _lastHistoryMs = 0; // throttle: last wall-clock ms we wrote progress
@@ -2268,6 +2274,7 @@ class PlayerCubit extends Cubit<PlayerState> {
       // positions still arriving belong to the old one: without this the new
       // episode got the old position as its resume mark and started there.
       _oldFileStillPlaying = true;
+      startingAt.value = Duration.zero;
       _lastPos = Duration.zero;
       _goodPos = Duration.zero;
       _goodPosMs = 0;
@@ -3069,6 +3076,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     // resume until we've actually reached it; otherwise honor seekTo / the mark.
     final base = (seekTo != null && seekTo > Duration.zero) ? seekTo : resumeAt;
     final start = _pendingResume > base ? _pendingResume : base;
+    startingAt.value = start;
     // Where a video starts has been reported wrong more than once; this is the one line that
     // says why (mark = what was saved for this episode, card = the Continue Watching fallback).
     AppLogger.instance.log(

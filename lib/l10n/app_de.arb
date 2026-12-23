@@ -3084,5 +3084,9 @@
 	"serverNotStartedTrying": "Diese Quelle ließ sich nicht starten. Versuche {name}",
 	"serverNoReplyTrying": "Dieser Server antwortet nicht. Versuche {name}",
 	"serverFailedTryingAnother": "Diese Quelle ist fehlgeschlagen. Versuche eine andere",
-	"anotherServer": "einen anderen Server"
+	"anotherServer": "einen anderen Server",
+	"playerCardFinding": "Quellen werden gesucht…",
+	"playerCardStarting": "Stream wird gestartet…",
+	"playerCardResuming": "Weiter ab {time}",
+	"playerCardEpisode": "Folge {number}"
 }

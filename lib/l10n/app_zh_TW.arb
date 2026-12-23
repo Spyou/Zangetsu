@@ -3084,5 +3084,9 @@
 	"serverNotStartedTrying": "該來源無法啟動。正在嘗試 {name}",
 	"serverNoReplyTrying": "該伺服器沒有回應。正在嘗試 {name}",
 	"serverFailedTryingAnother": "該來源失敗。正在嘗試其他來源",
-	"anotherServer": "其他伺服器"
+	"anotherServer": "其他伺服器",
+	"playerCardFinding": "正在尋找來源…",
+	"playerCardStarting": "正在啟動播放…",
+	"playerCardResuming": "從 {time} 繼續播放",
+	"playerCardEpisode": "第 {number} 集"
 }

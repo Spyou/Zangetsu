@@ -58,6 +58,9 @@ internal class EpisodeCardView(context: Context) : View(context) {
     private var state = OFF
     private var info = Info(null, "", "", "")
     private var from: String? = null
+
+    /** How much is already watched (0..1), as a red part of the loading line. */
+    var progress = 0f
     private var solid = false
     private var enterAt = 0L
     private var leaveAt = 0L
@@ -78,8 +81,9 @@ internal class EpisodeCardView(context: Context) : View(context) {
     /**
      * Covers the screen at once when [solid] (nothing has played yet). Otherwise
      * the old picture stays until the hold is over, and [from] rolls to the new number.
+     * [shownMs] is how long the app has already shown the same card: this one carries on.
      */
-    fun start(info: Info, from: String? = null, solid: Boolean) {
+    fun start(info: Info, from: String? = null, solid: Boolean, shownMs: Long = -1L) {
         removeCallbacks(reveal)
         val already = state == UP
         this.info = info
@@ -93,7 +97,10 @@ internal class EpisodeCardView(context: Context) : View(context) {
         translationZ = if (solid && !tv) 1f else 0f
         built = false
         back = 0f
-        if (already) reveal.run() else {
+        if (already || shownMs >= 0) {
+            reveal.run()
+            enterAt -= maxOf(shownMs, 0L)
+        } else {
             state = HOLD
             postDelayed(reveal, HOLD_MS)
         }
@@ -115,9 +122,10 @@ internal class EpisodeCardView(context: Context) : View(context) {
         visibility = GONE
     }
 
-    fun setArtwork(value: Drawable?) {
+    /** Fades in, unless the app's card already showed it ([fade] false). */
+    fun setArtwork(value: Drawable?, fade: Boolean = true) {
         art = value?.constantState?.newDrawable()?.mutate() ?: value
-        artAt = SystemClock.uptimeMillis()
+        artAt = if (fade) SystemClock.uptimeMillis() else 0L
         invalidate()
     }
 
@@ -134,6 +142,7 @@ internal class EpisodeCardView(context: Context) : View(context) {
     private var colX = 0f
     private var colW = 0f
     private var ruleX = 0f
+    private var ruleY = 0f
     private var numberX = 0f
     private var numberY = 0f
     private var numberH = 0f
@@ -200,7 +209,9 @@ internal class EpisodeCardView(context: Context) : View(context) {
             buildInk(numberPaint.measureText(number) * 1.1f)
         }
 
-        val ruleH = h * 0.78f
+        // On a tall screen the cut stays as long as the card, not the screen.
+        val ruleH = minOf(h * 0.78f, k * (if (small) 160 else 317))
+        ruleY = (h - ruleH) / 2f
         val half = k * (if (small) 1.5f else 2.5f)
         rule.rewind()
         rule.moveTo(0f, 0f)
@@ -286,25 +297,25 @@ internal class EpisodeCardView(context: Context) : View(context) {
 
         val w = width.toFloat()
         val h = height.toFloat()
-        val cover = (if (solid) 1f else part(t, 0, 160)) * (1f - part(gone, 140, LEAVE_MS))
+        val cover = (if (solid) 1f else part(t, 0, 160)) * (1f - part(gone, 50, LEAVE_MS))
         canvas.drawColor(alpha(BLACK, cover))
         art?.let {
             val shown = if (moving) part(now - maxOf(artAt, enterAt), 0, 600) else 1f
-            drawArt(canvas, it, ART * shown * cover * (1f - part(gone, 0, 260)))
+            drawArt(canvas, it, ART * shown * cover * (1f - part(gone, 0, 100)))
         }
         shadePaint.alpha = (255 * cover).toInt()
         canvas.drawRect(0f, 0f, w, h, shadePaint)
 
         val step = if (moving) 0.12f else 1f
         back = (back + if (translationZ == 0f && behindControls()) step else -step).coerceIn(0f, 1f)
-        val content = cover * (1f - part(gone, 0, 220)) * (1f - 0.85f * back)
+        val content = cover * (1f - part(gone, 0, 90)) * (1f - 0.85f * back)
         val rolled = from != null
         drawNumber(canvas, t, content, rolled)
 
-        val cut = (if (rolled) 1f else ease(part(t, 100, 520))) * (1f - part(gone, 0, 300))
+        val cut = (if (rolled) 1f else ease(part(t, 100, 520))) * (1f - part(gone, 0, 120))
         rulePaint.alpha = (255 * cover * (1f - 0.85f * back)).toInt()
         canvas.save()
-        canvas.translate(side(ruleX), h * 0.11f)
+        canvas.translate(side(ruleX), ruleY)
         canvas.scale(1f, cut)
         canvas.drawPath(rule, rulePaint)
         canvas.restore()
@@ -373,6 +384,11 @@ internal class EpisodeCardView(context: Context) : View(context) {
         val r = 1.5f * k
         linePaint.color = alpha(0xFFFFFFFF.toInt(), 0.16f * opacity)
         canvas.drawRoundRect(x, lineY, x + lineW, lineY + 2 * r, r, r, linePaint)
+        if (progress > 0f) {
+            val done = lineW * progress.coerceIn(0f, 1f)
+            linePaint.color = alpha(RED, opacity)
+            canvas.drawRoundRect(if (rtl) x + lineW - done else x, lineY, if (rtl) x + lineW else x + done, lineY + 2 * r, r, r, linePaint)
+        }
         if (moving) {
             val loop = (now % 1150L) / 1150f
             val at = (0.5f - 0.5f * kotlin.math.cos(loop * PI.toFloat())) * 1.4f - 0.4f
@@ -398,7 +414,7 @@ internal class EpisodeCardView(context: Context) : View(context) {
     companion object {
         /** A video ready sooner than this goes straight on screen, with no card. */
         const val HOLD_MS = 400L
-        const val LEAVE_MS = 500L
+        const val LEAVE_MS = 200L
         private const val OFF = 0
         private const val HOLD = 1
         private const val UP = 2

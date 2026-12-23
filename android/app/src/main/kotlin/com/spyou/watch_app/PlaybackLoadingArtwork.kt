@@ -63,19 +63,27 @@ private fun readPlaybackArtwork(url: String, headers: Map<String, String>): Bitm
             }
             output.toByteArray()
         }
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0) return@runCatching null
-        options.inJustDecodeBounds = false
-        options.inSampleSize = 1
-        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1080) {
-            options.inSampleSize *= 2
-        }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        decodePlaybackArtwork(bytes)
     } finally {
         connection.disconnect()
     }
 }.getOrNull()
+
+/** The picture the app already has on disk, so there is nothing to wait for. */
+internal fun readPlaybackArtworkFile(path: String): Bitmap? =
+    runCatching { decodePlaybackArtwork(java.io.File(path).readBytes()) }.getOrNull()
+
+private fun decodePlaybackArtwork(bytes: ByteArray): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    if (options.outWidth <= 0 || options.outHeight <= 0) return null
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1080) {
+        options.inSampleSize *= 2
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
 
 class PlaybackTitlePulse @JvmOverloads constructor(
     context: Context,

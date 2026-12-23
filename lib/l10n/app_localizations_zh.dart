@@ -6717,6 +6717,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get anotherServer => '其他服务器';
+
+  @override
+  String get playerCardFinding => '正在查找来源…';
+
+  @override
+  String get playerCardStarting => '正在启动播放…';
+
+  @override
+  String playerCardResuming(String time) {
+    return '从 $time 继续播放';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return '第 $number 集';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -12177,4 +12193,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get anotherServer => '其他伺服器';
+
+  @override
+  String get playerCardFinding => '正在尋找來源…';
+
+  @override
+  String get playerCardStarting => '正在啟動播放…';
+
+  @override
+  String playerCardResuming(String time) {
+    return '從 $time 繼續播放';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return '第 $number 集';
+  }
 }

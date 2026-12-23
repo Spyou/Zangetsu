@@ -199,7 +199,7 @@ void main() {
                   ContinueWatchingRow(
                     history: [entry],
                     onSeeAll: () {},
-                    onResume: (e) => resumed = e,
+                    onResume: (e, _) => resumed = e,
                     onLongPress: (e) => longPressed = e,
                   ),
                 ],
@@ -258,7 +258,7 @@ void main() {
                   ContinueWatchingRow(
                     history: [entry],
                     onSeeAll: () {},
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                   ),
                 ],
@@ -285,7 +285,7 @@ void main() {
                   ContinueWatchingRow(
                     history: const [],
                     onSeeAll: () {},
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                   ),
                 ],
@@ -376,7 +376,7 @@ void main() {
             body: CustomScrollView(
               slivers: [
                 ContinueSection(
-                  onResume: (_) {},
+                  onResume: (_, _) {},
                   onLongPress: (_) {},
                   onSeeAll: () {},
                   onResumeReading: (_) {},
@@ -475,7 +475,7 @@ void main() {
             body: CustomScrollView(
               slivers: [
                 ContinueSection(
-                  onResume: (_) {},
+                  onResume: (_, _) {},
                   onLongPress: (_) {},
                   onSeeAll: () {},
                   onResumeReading: (_) {},
@@ -554,7 +554,7 @@ void main() {
               body: CustomScrollView(
                 slivers: [
                   ContinueSection(
-                    onResume: (_) {},
+                    onResume: (_, _) {},
                     onLongPress: (_) {},
                     onSeeAll: () {},
                     onResumeReading: (_) {},

@@ -67,6 +67,13 @@ class EpisodeCardViewTest {
     }
 
     @Test
+    fun `a card the app already shows carries on without the hold`() {
+        val card = shownCard()
+        card.start(info("7"), solid = true, shownMs = 1_200)
+        assertTrue(card.isUp)
+    }
+
+    @Test
     fun `episode numbers read naturally`() {
         assertEquals("7", EpisodeCardView.numberText(7.0))
         assertEquals("12.5", EpisodeCardView.numberText(12.5))

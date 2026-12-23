@@ -3235,5 +3235,9 @@
 	"serverNotStartedTrying": "Essa fonte não iniciou. Tentando {name}",
 	"serverNoReplyTrying": "Esse servidor não respondeu. Tentando {name}",
 	"serverFailedTryingAnother": "Essa fonte falhou. Tentando outra",
-	"anotherServer": "outro servidor"
+	"anotherServer": "outro servidor",
+	"playerCardFinding": "Procurando fontes…",
+	"playerCardStarting": "Iniciando a transmissão…",
+	"playerCardResuming": "Retomando de {time}",
+	"playerCardEpisode": "Episódio {number}"
 }

@@ -293,6 +293,7 @@ flutter:
     - family: EpisodeCard
       fonts:
         - asset: assets/fonts/Rubik-SemiBold.ttf
+          weight: 600
 
     # Noto Sans stays bundled — the libass Android fallback + an offline-safe
     # default subtitle font. The other subtitle fonts are download-on-demand

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/features/player/episode_loading_card.dart';
 import 'package:watch_app/features/player/player_watch_page.dart';
 import 'package:watch_app/core/theme/app_colors.dart';
 import 'package:watch_app/core/ui/frosted_surface.dart';
@@ -14,6 +15,7 @@ PlayerWatchPage _page({
   bool edgeToEdge = false,
   bool isMovie = false,
   bool loading = false,
+  EpisodeCardRun? loadingCard,
   String? loadingStatus,
   String? serverName,
   Stream<bool>? bufferingStream,
@@ -49,6 +51,7 @@ PlayerWatchPage _page({
     edgeToEdge: edgeToEdge,
     isMovie: isMovie,
     loading: loading,
+    loadingCard: loadingCard,
     loadingStatus: loadingStatus,
     serverName: serverName,
     video: const ColoredBox(color: Colors.black),
@@ -105,6 +108,23 @@ Future<void> _pump(WidgetTester tester, PlayerWatchPage page) {
 }
 
 void main() {
+  testWidgets('the middle buttons wait while the episode card is up', (
+    tester,
+  ) async {
+    final run = EpisodeCardRun();
+    await _pump(tester, _page(loadingCard: run, loading: true));
+    final previous = find.byIcon(Icons.skip_previous_rounded);
+    expect(previous, findsOneWidget);
+    run.begin(solid: false);
+    run.advance(EpisodeCardRun.holdMs);
+    await tester.pump();
+    expect(previous, findsNothing);
+    run.dismiss();
+    await tester.pump();
+    expect(previous, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('startup hides the spinner and rebuffering shows it', (
     tester,
   ) async {

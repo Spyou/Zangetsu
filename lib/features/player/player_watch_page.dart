@@ -16,6 +16,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/frosted_surface.dart';
 import '../detail/episode_filter.dart';
 import '../../l10n/l10n.dart';
+import 'episode_loading_card.dart';
 import 'episode_player_route.dart';
 import 'in_app_mini_player.dart';
 import 'seek_preview.dart';
@@ -66,6 +67,7 @@ class PlayerWatchPage extends StatefulWidget {
     required this.onTogglePlay,
     required this.onSeek,
     this.loadingOverlay,
+    this.loadingCard,
     this.previewSource,
     this.onSeekBy,
     this.doubleTapSeconds = 10,
@@ -160,6 +162,9 @@ class PlayerWatchPage extends StatefulWidget {
   /// Startup loader (backdrop, logo, status) drawn over the video until its
   /// first frame lands.
   final Widget? loadingOverlay;
+
+  /// While this covers the video, the buttons in the middle stay out of its way.
+  final EpisodeCardRun? loadingCard;
 
   /// Where scrub-preview frames come from; null when this source can't be
   /// previewed (TV, iOS, no url).
@@ -298,6 +303,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
   @override
   void initState() {
     super.initState();
+    widget.loadingCard?.addListener(_cardChanged);
     _settle = AnimationController.unbounded(vsync: this)
       ..addListener(() => _minimize.value = _settle.value.clamp(0.0, 1.0));
     widget.minimizeRequests?.addListener(_minimizeByTap);
@@ -344,6 +350,7 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
 
   @override
   void dispose() {
+    widget.loadingCard?.removeListener(_cardChanged);
     _cancelVideoGestures();
     _hideTimer?.cancel();
     _playingSub?.cancel();
@@ -483,6 +490,10 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
     final cur = _ordered.where((e) => e.current);
     if (cur.isEmpty) return;
     _revealEp(cur.first.index);
+  }
+
+  void _cardChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -1063,7 +1074,9 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                   stream: widget.bufferingStream,
                   initialData: widget.initialBuffering,
                   builder: (context, snapshot) {
-                    if (!_frameUp) return const SizedBox.shrink();
+                    if (!_frameUp || (widget.loadingCard?.up ?? false)) {
+                      return const SizedBox.shrink();
+                    }
                     final busy = widget.loading || snapshot.data == true;
                     return AnimatedOpacity(
                       opacity: _controlsVisible || busy ? 1 : 0,

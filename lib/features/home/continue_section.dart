@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -21,6 +22,7 @@ import '../../core/ui/disintegrating_poster.dart';
 import '../../core/ui/placement_slide.dart';
 import '../../core/ui/poster_card.dart';
 import '../../l10n/l10n.dart';
+import 'continue_opening.dart';
 
 /// Identity for an exiting continue card. Plain `sourceId::showId` — the set
 /// only lives for the animation inside this row, so it needs a stable string,
@@ -59,9 +61,10 @@ class ContinueSection extends StatelessWidget {
     this.hiddenIds = const {},
     this.pendingIds = const {},
     this.onExited,
+    this.opening,
   });
 
-  final void Function(HistoryEntry) onResume;
+  final void Function(HistoryEntry, ContinueTap) onResume;
   final void Function(HistoryEntry) onLongPress;
   final VoidCallback onSeeAll;
   final void Function(ReadEntry) onResumeReading;
@@ -84,6 +87,9 @@ class ContinueSection extends StatelessWidget {
   /// with no commit in flight was re-added — show it again at once.
   final Set<String> pendingIds;
   final void Function(String key)? onExited;
+
+  /// [watchGhostKey] of the card that has grown into the opening popup, if any.
+  final ValueListenable<String?>? opening;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +161,7 @@ class ContinueSection extends StatelessWidget {
           onLongPress: onLongPress,
           exitingIds: exitingIds,
           onExited: onExited,
+          opening: opening,
         );
       },
     );
@@ -225,14 +232,16 @@ class ContinueWatchingRow extends StatelessWidget {
     required this.onLongPress,
     this.exitingIds = const {},
     this.onExited,
+    this.opening,
   });
 
   final List<HistoryEntry> history;
   final VoidCallback onSeeAll;
-  final void Function(HistoryEntry) onResume;
+  final void Function(HistoryEntry, ContinueTap) onResume;
   final void Function(HistoryEntry) onLongPress;
   final Set<String> exitingIds;
   final void Function(String key)? onExited;
+  final ValueListenable<String?>? opening;
 
   @override
   Widget build(BuildContext context) {
@@ -286,11 +295,26 @@ class ContinueWatchingRow extends StatelessWidget {
                     duration: e.duration,
                     episodeNumber: e.episodeNumber,
                     cellWidth: itemWidth,
-                    onTap: () => onResume(e),
+                    onTap: () {
+                      final box = context.findRenderObject()! as RenderBox;
+                      onResume(e, (
+                        from: box.localToGlobal(Offset.zero) & box.size,
+                        imageUrl: customImage ?? originalImage,
+                      ));
+                    },
                     onLongPress: () => onLongPress(e),
                   );
                 },
               );
+              if (opening case final opening?) {
+                // It has grown into the popup: leave its place empty.
+                card = ValueListenableBuilder<String?>(
+                  valueListenable: opening,
+                  builder: (context, value, child) =>
+                      Opacity(opacity: value == key ? 0 : 1, child: child),
+                  child: card,
+                );
+              }
               if (exiting) {
                 card = DisintegratingPoster(
                   disintegrating: true,

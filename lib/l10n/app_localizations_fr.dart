@@ -6927,4 +6927,20 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get anotherServer => 'un autre serveur';
+
+  @override
+  String get playerCardFinding => 'Recherche de sources…';
+
+  @override
+  String get playerCardStarting => 'Démarrage du flux…';
+
+  @override
+  String playerCardResuming(String time) {
+    return 'Reprise à $time';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Épisode $number';
+  }
 }

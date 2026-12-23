@@ -3084,5 +3084,9 @@
 	"serverNotStartedTrying": "このソースは開始しませんでした。{name} を試しています",
 	"serverNoReplyTrying": "このサーバーは応答しませんでした。{name} を試しています",
 	"serverFailedTryingAnother": "このソースは失敗しました。別のソースを試しています",
-	"anotherServer": "別のサーバー"
+	"anotherServer": "別のサーバー",
+	"playerCardFinding": "ソースを検索中…",
+	"playerCardStarting": "ストリームを開始中…",
+	"playerCardResuming": "{time} から再開",
+	"playerCardEpisode": "第{number}話"
 }

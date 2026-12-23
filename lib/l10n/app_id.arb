@@ -3235,5 +3235,9 @@
 	"serverNotStartedTrying": "Sumber itu tidak mau mulai. Mencoba {name}",
 	"serverNoReplyTrying": "Server itu tidak merespons. Mencoba {name}",
 	"serverFailedTryingAnother": "Sumber itu gagal. Mencoba yang lain",
-	"anotherServer": "server lain"
+	"anotherServer": "server lain",
+	"playerCardFinding": "Mencari sumber…",
+	"playerCardStarting": "Memulai streaming…",
+	"playerCardResuming": "Melanjutkan dari {time}",
+	"playerCardEpisode": "Episode {number}"
 }

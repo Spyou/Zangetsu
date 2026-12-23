@@ -12033,6 +12033,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'another server'**
   String get anotherServer;
+
+  /// No description provided for @playerCardFinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding sources…'**
+  String get playerCardFinding;
+
+  /// No description provided for @playerCardStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting stream…'**
+  String get playerCardStarting;
+
+  /// No description provided for @playerCardResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming from {time}'**
+  String playerCardResuming(String time);
+
+  /// No description provided for @playerCardEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode {number}'**
+  String playerCardEpisode(String number);
 }
 
 class _AppLocalizationsDelegate

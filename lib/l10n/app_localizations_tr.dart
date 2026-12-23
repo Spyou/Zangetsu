@@ -6893,4 +6893,20 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get anotherServer => 'başka bir sunucu';
+
+  @override
+  String get playerCardFinding => 'Kaynaklar aranıyor…';
+
+  @override
+  String get playerCardStarting => 'Yayın başlatılıyor…';
+
+  @override
+  String playerCardResuming(String time) {
+    return '$time konumundan devam ediliyor';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Bölüm $number';
+  }
 }

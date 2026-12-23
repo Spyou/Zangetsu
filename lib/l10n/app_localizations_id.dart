@@ -6900,4 +6900,20 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get anotherServer => 'server lain';
+
+  @override
+  String get playerCardFinding => 'Mencari sumber…';
+
+  @override
+  String get playerCardStarting => 'Memulai streaming…';
+
+  @override
+  String playerCardResuming(String time) {
+    return 'Melanjutkan dari $time';
+  }
+
+  @override
+  String playerCardEpisode(String number) {
+    return 'Episode $number';
+  }
 }
