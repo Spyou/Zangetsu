@@ -9,7 +9,8 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/services.dart'
+    show MissingPluginException, SystemChrome, SystemUiMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -354,6 +355,11 @@ Future<void> main() async {
       }
       // Dependency init happens inside the boot gate so the splash shows
       // immediately instead of a blank screen.
+      // The players leave the app drawing behind the navigation bar. Start that
+      // way too: switching later resizes the window and stretches a frame or two.
+      if (Platform.isAndroid) {
+        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+      }
       runApp(WatchApp(bootOffline: bootOffline));
     },
     (error, stack) {
