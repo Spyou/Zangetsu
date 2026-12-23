@@ -243,7 +243,10 @@ Future<void> launchTvPlayback({
         cover: cover,
         coverHeaders: coverHeaders,
         loadingArtwork: loadingArtwork ?? listItem?.banner,
-        loadingLogo: startupLogo,
+        l10n: context.mounted
+            ? context.l10n
+            : lookupAppLocalizations(const Locale('en')),
+        isMovie: isMovie,
         onOpeningPlayer: dismissLoading,
         category: category,
         availableCategories: availableCategories,

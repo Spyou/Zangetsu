@@ -17,6 +17,7 @@
 		AAF20000000000000000F00D /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = AAF30000000000000000F00D /* FlutterGeneratedPluginSwiftPackage */; };
 		AAF40000000000000000TSVC /* TvSystemPlayerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF40000000000000000TSVR /* TvSystemPlayerViewController.swift */; };
 		AAF50000000000000000SCNB /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF50000000000000000SCNR /* SceneDelegate.swift */; };
+		B1A2C3D4E5F607182930AB03 /* EpisodeCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F607182930AB04 /* EpisodeCardView.swift */; };
 		B1A2C3D4E5F607182930AB01 /* TVAssetResourceLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F607182930AB02 /* TVAssetResourceLoader.swift */; };
 		D33B80241A90C80B086E74EC /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 33693F3A102AE7F17674C59D /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
@@ -41,6 +42,7 @@
 		AAA000000000000000000003 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		AAF40000000000000000TSVR /* TvSystemPlayerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TvSystemPlayerViewController.swift; sourceTree = "<group>"; };
 		AAF50000000000000000SCNR /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		B1A2C3D4E5F607182930AB04 /* EpisodeCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCardView.swift; sourceTree = "<group>"; };
 		B1A2C3D4E5F607182930AB02 /* TVAssetResourceLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVAssetResourceLoader.swift; sourceTree = "<group>"; };
 		D5B54B831B9FA8B9B8627B31 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F58F0CBEBC9E30994DF695C7 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
@@ -94,6 +96,7 @@
 				97C146FA1CF9000082B4168C /* AppDelegate.swift */,
 				AAF50000000000000000SCNR /* SceneDelegate.swift */,
 				AAF40000000000000000TSVR /* TvSystemPlayerViewController.swift */,
+				B1A2C3D4E5F607182930AB04 /* EpisodeCardView.swift */,
 				B1A2C3D4E5F607182930AB02 /* TVAssetResourceLoader.swift */,
 				AAA000000000000000000003 /* Runner-Bridging-Header.h */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -304,6 +307,7 @@
 				97C146FB1CF9000082B4168C /* AppDelegate.swift in Sources */,
 				AAF50000000000000000SCNB /* SceneDelegate.swift in Sources */,
 				AAF40000000000000000TSVC /* TvSystemPlayerViewController.swift in Sources */,
+				B1A2C3D4E5F607182930AB03 /* EpisodeCardView.swift in Sources */,
 				B1A2C3D4E5F607182930AB01 /* TVAssetResourceLoader.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);

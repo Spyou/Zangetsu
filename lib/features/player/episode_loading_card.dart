@@ -43,6 +43,18 @@ class EpisodeCardInfo {
     required String show,
     required bool isMovie,
     Episode? episode,
+  }) => EpisodeCardInfo.from(
+    context.l10n,
+    show: show,
+    isMovie: isMovie,
+    episode: episode,
+  );
+
+  factory EpisodeCardInfo.from(
+    AppLocalizations l10n, {
+    required String show,
+    required bool isMovie,
+    Episode? episode,
   }) {
     if (isMovie || episode == null) {
       return EpisodeCardInfo(show: show, name: show);
@@ -54,8 +66,8 @@ class EpisodeCardInfo {
       show: show,
       name: episodeCardName(episode) ?? show,
       meta: [
-        if (season != null) context.l10n.seasonNumber(season),
-        if (number != null) context.l10n.playerCardEpisode(number),
+        if (season != null) l10n.seasonNumber(season),
+        if (number != null) l10n.playerCardEpisode(number),
       ].join(' · '),
     );
   }

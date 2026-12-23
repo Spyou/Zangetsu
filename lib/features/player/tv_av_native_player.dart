@@ -32,8 +32,33 @@ import '../../core/theme/app_colors.dart';
 import '../../core/tv/tv_playback_failure.dart';
 import '../../core/zmode/playback_resolver.dart';
 import '../../core/zmode/source_matcher.dart';
+import '../../core/ui/performance_prefs.dart';
+import '../../l10n/l10n.dart';
+import 'episode_loading_card.dart' show EpisodeCardInfo;
 import 'playback_loading_title.dart' show playbackArtworkHeaders;
 import 'subtitle_font_service.dart';
+
+/// What the Apple TV player's loading card says, as finished text: the player has
+/// no translations of its own.
+Map<String, dynamic> tvAvCardData(
+  AppLocalizations l10n,
+  List<Episode> episodes, {
+  required String show,
+  required bool isMovie,
+}) => {
+  'still': PerformancePrefs.enabled,
+  'rtl': l10n.localeName.startsWith('ar'),
+  'finding': l10n.playerCardFinding,
+  'starting': l10n.playerCardStarting,
+  'resuming': l10n.playerCardResuming('{time}'),
+  'rows': [
+    for (final info in episodes.map(
+      (e) =>
+          EpisodeCardInfo.from(l10n, show: show, isMovie: isMovie, episode: e),
+    ))
+      {'number': ?info.number, 'name': info.name, 'meta': info.meta},
+  ],
+};
 
 /// Launches the Apple TV native player over `zangetsu/tv_player`.
 ///
@@ -96,7 +121,8 @@ class TvAvNativePlayer {
     String? cover,
     Map<String, String>? coverHeaders,
     String? loadingArtwork,
-    String? loadingLogo,
+    required AppLocalizations l10n,
+    bool isMovie = false,
     void Function()? onOpeningPlayer,
     String category = 'sub',
     List<String> availableCategories = const [],
@@ -222,7 +248,12 @@ class TvAvNativePlayer {
         'playerMode': 'system',
         'title': _showTitle,
         'loadingArtwork': startupArtwork,
-        'loadingLogo': ?loadingLogo,
+        'card': tvAvCardData(
+          l10n,
+          _episodes,
+          show: _showTitle,
+          isMovie: isMovie,
+        ),
         'loadingArtworkHeaders': ?playbackArtworkHeaders(
           startupArtwork,
           cover,

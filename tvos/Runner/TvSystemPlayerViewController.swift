@@ -103,7 +103,16 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
     private var streamMimeType: String?
     private var assetResourceLoader: TVAssetResourceLoader?
 
-    private var startupArtwork: UIView?
+    /// What the episode card says, from the app: see `tvAvCardData`.
+    private var card: [String: Any] = [:]
+    private var episodeCard: EpisodeCardView?
+    private var cardImage: UIImage?
+    private var cardIndex = 0
+    private var cardIsFirst = true
+    /// The old episode's speed, when the card paused it.
+    private var cardPausedRate: Float?
+    private var cardObservation: NSKeyValueObservation?
+    private var cardSpeedTimer: Timer?
     private var artworkTasks: [URLSessionDataTask] = []
     private var displayObservation: NSKeyValueObservation?
 
@@ -128,7 +137,15 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
         // Caption overlay is installed lazily when a track is selected.
         if let args = pendingArgs {
             pendingArgs = nil
-            installStartupArtwork(args)
+            showCard(
+                index: episodeIndex, first: true,
+                status: startingStatus((args["positionMs"] as? NSNumber)?.int64Value ?? 0)
+            )
+            loadStartupImage(args["loadingArtwork"] as? String,
+                             headers: args["loadingArtworkHeaders"] as? [String: String] ?? [:]) { [weak self] in
+                self?.cardImage = $0
+                self?.episodeCard?.artwork = $0
+            }
             installEpisodesTab()
             rebuildTransportMenus()
             loadStream(
@@ -142,83 +159,117 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
         }
     }
 
-    private func installStartupArtwork(_ args: [String: Any]) {
-        let overlay = UIView(frame: view.bounds)
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.backgroundColor = .black
-        overlay.isUserInteractionEnabled = false
-        let backdrop = UIImageView(frame: overlay.bounds)
-        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backdrop.contentMode = .scaleAspectFill
-        backdrop.clipsToBounds = true
-        backdrop.alpha = 0.42
-        overlay.addSubview(backdrop)
+    // MARK: - Episode card
 
-        let title = UILabel()
-        title.text = titleText
-        title.textColor = .white
-        title.font = .boldSystemFont(ofSize: 48)
-        title.numberOfLines = 2
-        title.textAlignment = .center
-        let logo = UIImageView()
-        logo.contentMode = .scaleAspectFit
-        logo.accessibilityLabel = titleText
-        logo.isHidden = true
-        let heading = UIView()
-        for content in [title as UIView, logo as UIView] {
-            content.translatesAutoresizingMaskIntoConstraints = false
-            heading.addSubview(content)
-            NSLayoutConstraint.activate([
-                content.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-                content.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-                content.topAnchor.constraint(equalTo: heading.topAnchor),
-                content.bottomAnchor.constraint(equalTo: heading.bottomAnchor),
-            ])
+    private func cardInfo(_ index: Int) -> EpisodeCardView.Info {
+        let rows = card["rows"] as? [[String: Any]] ?? []
+        guard index >= 0, index < rows.count else {
+            return .init(show: titleText, name: index < episodeLabels.count && index >= 0 ? episodeLabels[index] : titleText)
         }
+        return .init(
+            number: rows[index]["number"] as? String,
+            show: titleText,
+            name: rows[index]["name"] as? String ?? titleText,
+            meta: rows[index]["meta"] as? String ?? ""
+        )
+    }
 
-        let status = UILabel()
-        status.text = "Starting playback…"
-        status.font = .systemFont(ofSize: 28)
-        status.textColor = .lightGray
-        status.textAlignment = .center
-        let stack = UIStackView(arrangedSubviews: [heading, status])
-        stack.axis = .vertical
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        overlay.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
-            stack.widthAnchor.constraint(equalTo: overlay.widthAnchor, multiplier: 0.55),
-            heading.heightAnchor.constraint(equalToConstant: 120),
-        ])
-        view.addSubview(overlay)
-        startupArtwork = overlay
-        overlay.layoutIfNeeded()
-        let loadingLogo = args["loadingLogo"] as? String
-        pulseStartupTitle(heading)
-        loadStartupImage(args["loadingArtwork"] as? String,
-                         headers: args["loadingArtworkHeaders"] as? [String: String] ?? [:]) {
-            backdrop.image = $0
+    private func startingStatus(_ positionMs: Int64) -> String {
+        guard positionMs >= 10_000, let resuming = card["resuming"] as? String else {
+            return card["starting"] as? String ?? ""
         }
-        loadStartupImage(loadingLogo, headers: [:]) { image in
-            logo.image = image
-            logo.isHidden = false
-            logo.isAccessibilityElement = true
-            title.isHidden = true
+        let s = positionMs / 1000
+        let time = s >= 3600
+            ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+            : String(format: "%d:%02d", s / 60, s % 60)
+        return resuming.replacingOccurrences(of: "{time}", with: time)
+    }
+
+    /// Covers the loading of episode `index`. `first`: nothing has played yet.
+    private func showCard(index: Int, first: Bool, status: String) {
+        let oldItem = player?.currentItem
+        let up = episodeCard != nil
+        let pausedRate = cardPausedRate
+        episodeCard?.removeFromSuperview()
+        leaveCard()
+        cardPausedRate = pausedRate
+        let next = EpisodeCardView(
+            info: cardInfo(index),
+            from: first ? nil : cardInfo(episodeIndex).number,
+            solid: first || up,
+            still: card["still"] as? Bool ?? false,
+            rtl: card["rtl"] as? Bool ?? false
+        )
+        next.frame = view.bounds
+        next.status = status
+        next.artwork = cardImage
+        cardIsFirst = first
+        cardIndex = index
+        episodeCard = next
+        view.addSubview(next)
+        if !first {
+            // The old episode must not play on under the new one's card.
+            next.onRevealed = { [weak self] in
+                guard let self, let player = self.player, player.currentItem === oldItem, player.rate > 0 else { return }
+                self.cardPausedRate = player.rate
+                player.pause()
+            }
+        }
+        if up { next.reveal() }
+        var bytes: Int64 = 0
+        cardSpeedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, let item = self.player?.currentItem, item !== oldItem else { return }
+            let now = item.accessLog()?.events.reduce(Int64(0)) { $0 + max($1.numberOfBytesTransferred, 0) } ?? 0
+            self.episodeCard?.speed = now > bytes ? Self.speedText(now - bytes) : ""
+            bytes = now
         }
     }
 
-    private func pulseStartupTitle(_ heading: UIView) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
-        let pulse = CABasicAnimation(keyPath: "transform.scale")
-        pulse.fromValue = 1
-        pulse.toValue = 1.035
-        pulse.duration = 1.4
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        heading.layer.add(pulse, forKey: "titlePulse")
+    private static func speedText(_ bytes: Int64) -> String {
+        bytes >= 1_000_000
+            ? String(format: "%.1f MB/s", Double(bytes) / 1_000_000)
+            : "\(max(bytes / 1000, 1)) KB/s"
+    }
+
+    /// The new episode is playing (or was paused, or has no picture): show it.
+    /// The first one leaves on its first picture instead, see `loadStream`.
+    private func leaveCardWhenPlaying(_ item: AVPlayerItem) {
+        guard episodeCard != nil, !cardIsFirst, let player else { return }
+        let check = { [weak self, weak item] in
+            guard let self, let item, self.player?.currentItem === item,
+                  self.player?.timeControlStatus != .waitingToPlayAtSpecifiedRate,
+                  self.isReadyForDisplay || Self.isAudioOnly(item) else { return }
+            self.leaveCard()
+        }
+        cardObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { _, _ in
+            DispatchQueue.main.async(execute: check)
+        }
+        displayObservation = observe(\.isReadyForDisplay, options: [.new]) { _, _ in
+            DispatchQueue.main.async(execute: check)
+        }
+    }
+
+    private static func isAudioOnly(_ item: AVPlayerItem) -> Bool {
+        let types = item.tracks.compactMap { $0.assetTrack?.mediaType }
+        return types.contains(.audio) && !types.contains(.video)
+    }
+
+    private func leaveCard() {
+        episodeCard?.leave()
+        episodeCard = nil
+        displayObservation = nil
+        cardObservation = nil
+        cardSpeedTimer?.invalidate()
+        cardSpeedTimer = nil
+        cardPausedRate = nil
+    }
+
+    /// Episode `index` has nothing to play: back to the one that was on.
+    private func cardFailed(index: Int) {
+        guard episodeCard != nil, cardIndex == index else { return }
+        let rate = cardPausedRate
+        leaveCard()
+        if let rate { player?.playImmediately(atRate: rate) }
     }
 
     private func loadStartupImage(
@@ -237,7 +288,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
                     kCGImageSourceThumbnailMaxPixelSize: 1080,
                   ] as CFDictionary) else { return }
             DispatchQueue.main.async {
-                guard self?.startupArtwork != nil else { return }
+                guard self != nil else { return }
                 apply(UIImage(cgImage: image))
             }
         }
@@ -249,9 +300,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
     private func dismissStartupArtwork() {
         artworkTasks.forEach { $0.cancel() }
         artworkTasks.removeAll()
-        startupArtwork?.removeFromSuperview()
-        startupArtwork = nil
-        displayObservation = nil
+        leaveCard()
     }
 
     private func captionParentView() -> UIView {
@@ -501,6 +550,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
 
     private func parseSession(_ args: [String: Any]) {
         titleText = args["title"] as? String ?? ""
+        card = args["card"] as? [String: Any] ?? [:]
         episodeIndex = (args["startIndex"] as? NSNumber)?.intValue ?? 0
         episodeCount = (args["episodeCount"] as? NSNumber)?.intValue ?? 1
         episodeLabels = args["episodeLabels"] as? [String] ?? []
@@ -681,12 +731,12 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
         av.appliesMediaSelectionCriteriaAutomatically = false
         player = av
         av.replaceCurrentItem(with: item)
-        if startupArtwork != nil {
+        if episodeCard != nil, cardIsFirst {
             displayObservation = observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self, weak item] controller, _ in
                 guard controller.isReadyForDisplay else { return }
                 DispatchQueue.main.async {
                     guard let self, let item, self.player?.currentItem === item else { return }
-                    self.dismissStartupArtwork()
+                    self.leaveCard()
                 }
             }
         }
@@ -695,11 +745,8 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
             guard let self else { return }
             DispatchQueue.main.async {
                 if item.status == .readyToPlay {
-                    if self.startupArtwork != nil, self.player?.currentItem === item {
-                        let mediaTypes = item.tracks.compactMap { $0.assetTrack?.mediaType }
-                        if mediaTypes.contains(.audio) && !mediaTypes.contains(.video) {
-                            self.dismissStartupArtwork()
-                        }
+                    if self.cardIsFirst, self.player?.currentItem === item, Self.isAudioOnly(item) {
+                        self.leaveCard()
                     }
                     self.refreshEmbeddedLegibleOptions()
                     self.rebuildTransportMenus()
@@ -712,6 +759,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
                     }
                     let play: () -> Void = {
                         av.playImmediately(atRate: self.currentSpeed)
+                        self.leaveCardWhenPlaying(item)
                         self.fetchSkips()
                         self.refreshContentProposal()
                     }
@@ -723,7 +771,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
                     }
                 } else if item.status == .failed {
                     if self.player?.currentItem === item {
-                        self.dismissStartupArtwork()
+                        self.leaveCard()
                     }
                     let msg = item.error?.localizedDescription ?? "Playback failed"
                     NSLog("[zangetsu-av-system] item failed: %@", msg)
@@ -2195,6 +2243,7 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
             return
         }
         persistProgress(completed: completed)
+        showCard(index: index, first: false, status: card["finding"] as? String ?? "")
         channel.invokeMethod(
             "resolveEpisode",
             arguments: ["index": index, "category": category]
@@ -2202,7 +2251,10 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
             guard let self else { return }
             DispatchQueue.main.async {
                 guard let map = result as? [String: Any],
-                      let url = map["url"] as? String else { return }
+                      let url = map["url"] as? String else {
+                    self.cardFailed(index: index)
+                    return
+                }
                 self.headers = Self.parseHeaders(map["headers"])
                 self.streamMimeType = map["mimeType"] as? String
                 if let s = map["subtitles"] as? [[String: String]] {
@@ -2222,6 +2274,9 @@ final class TvSystemPlayerViewController: AVPlayerViewController, AVPlayerViewCo
                     ?? (index < self.episodeLabels.count
                         ? self.episodeLabels[index]
                         : "Episode \(index + 1)")
+                if self.cardIndex == index {
+                    self.episodeCard?.status = self.startingStatus(forceReload ? 0 : pos)
+                }
                 self.loadStream(
                     url: url,
                     positionMs: forceReload ? 0 : pos,
