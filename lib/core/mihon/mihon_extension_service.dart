@@ -12,6 +12,8 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../aniyomi/aniyomi_repo.dart';
+import '../aniyomi/apk_replace.dart';
+import '../hive/source_origin_store.dart';
 import '../provider/cf_solve_needed.dart';
 import 'mihon_manager.dart';
 import 'mihon_provider.dart';
@@ -331,6 +333,28 @@ class MihonExtensionService {
     /// Add it to the active profile's list. Updates of an extension someone
     /// already has pass false, so they can't hand it to the wrong profile.
     bool claim = true,
+  }) => _queue.run(
+    entry.pkg,
+    () => _install(
+      entry,
+      dio: dio,
+      apkDirectory: apkDirectory,
+      downloader: downloader,
+      manager: manager,
+      claim: claim,
+    ),
+    share: !claim,
+  );
+
+  static final _queue = ApkInstallQueue<List<MihonProvider>>();
+
+  Future<List<MihonProvider>> _install(
+    AniyomiRepoEntry entry, {
+    required Dio? dio,
+    required Directory? apkDirectory,
+    required Future<void> Function(String url, String savePath)? downloader,
+    required MihonManager? manager,
+    required bool claim,
   }) async {
     try {
       // Profiles: the APK is installed once for the whole device.
@@ -377,43 +401,52 @@ class MihonExtensionService {
       await apkDir.create(recursive: true);
       final apkPath = '${apkDir.path}/${entry.pkg}.apk';
 
-      // A prior load marks the apk read-only (Android W^X), which would block
-      // re-downloading over it — remove any stale copy first.
-      final existingApk = File(apkPath);
-      if (await existingApk.exists()) {
-        try {
-          await existingApk.delete();
-        } catch (_) {}
-      }
+      // Not only by the box: it has been seen empty for installed extensions.
+      final effectiveManager =
+          manager ??
+          (GetIt.instance.isRegistered<MihonManager>()
+              ? GetIt.instance.get<MihonManager>()
+              : null);
+      final loaded =
+          deviceHas ||
+          (effectiveManager?.allInstalled.any((p) => p.pkg == entry.pkg) ??
+              false);
 
-      // 2. Download the APK.
-      if (downloader != null) {
-        await downloader(entry.apkUrl, apkPath);
-      } else {
-        final effectiveDio = dio ?? GetIt.instance.get<Dio>();
-        await _downloadApk(effectiveDio, entry.apkUrl, apkPath);
-      }
-
-      // 3. Install and list sources.
-      await installExtension(apkPath);
-      final allSources = await listSources();
-      final providers = allSources
-          .where((s) => s.pkg == entry.pkg)
-          .map((s) => MihonProvider(info: s))
-          .toList();
+      // 2-3. Download, load and list its sources.
+      final providers = await replaceApk(
+        apkPath,
+        keepOld: loaded,
+        download: (path) async => downloader != null
+            ? downloader(entry.apkUrl, path)
+            : _downloadApk(
+                dio ?? GetIt.instance.get<Dio>(),
+                entry.apkUrl,
+                path,
+              ),
+        load: installExtension,
+        sources: () async => [
+          for (final s in await listSources())
+            if (s.pkg == entry.pkg) MihonProvider(info: s),
+        ],
+      );
 
       // 4. Persist pkg → apk path so loadInstalled can restore on next boot.
       if (Hive.isBoxOpen(installedBoxName)) {
         await Hive.box<dynamic>(installedBoxName).put(entry.pkg, apkPath);
       }
 
+      SourceOriginStore.record(
+        entry.pkg,
+        AniyomiRepo.normalizeBase(entry.repoBaseUrl),
+      );
+
       // 5. Register in the MihonManager.
-      final effectiveManager =
-          manager ??
-          (GetIt.instance.isRegistered<MihonManager>()
-              ? GetIt.instance.get<MihonManager>()
-              : null);
       effectiveManager?.registerAll(providers);
+      // Sources the new version no longer has.
+      final ids = {for (final p in providers) p.sourceId};
+      effectiveManager?.removeWhere(
+        (p) => p.pkg == entry.pkg && !ids.contains(p.sourceId),
+      );
       if (claim && owners != null) {
         await owners.addOwner(
           ProfileSources.nsMihon,

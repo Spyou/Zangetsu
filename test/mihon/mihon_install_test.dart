@@ -7,6 +7,7 @@ import 'package:hive/hive.dart';
 import 'package:watch_app/core/aniyomi/aniyomi_repo.dart';
 import 'package:watch_app/core/mihon/mihon_extension_service.dart';
 import 'package:watch_app/core/mihon/mihon_manager.dart';
+import 'package:watch_app/core/mihon/mihon_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,5 +162,64 @@ void main() {
 
     // Manager must remain empty after a failed install.
     expect(manager.all, isEmpty);
+  });
+
+  test('a failed update keeps the version that worked', () async {
+    final apk = File('${tempDir.path}/com.test.manga.apk');
+    await apk.writeAsString('old');
+    // Known by the manager only: the box has been seen empty on devices.
+    manager.register(MihonProvider(
+      info: const MihonSourceInfo(
+        id: 7,
+        name: 'TestManga',
+        lang: 'en',
+        baseUrl: '',
+        pkg: 'com.test.manga',
+        nsfw: false,
+      ),
+    ));
+    Future<List<MihonProvider>> update(
+      Future<void> Function(String url, String path) downloader,
+    ) =>
+        MihonExtensionService().installFromRepo(
+          AniyomiRepoEntry(
+            name: 'TestManga',
+            pkg: 'com.test.manga',
+            apk: 'x.apk',
+            lang: 'en',
+            version: '2.0',
+            code: 2,
+            nsfw: false,
+            sources: const [],
+            repoBaseUrl: 'https://repo.example.com',
+          ),
+          downloader: downloader,
+          apkDirectory: tempDir,
+          manager: manager,
+          claim: false,
+        );
+
+    expect(
+      await update((_, path) async => throw const SocketException('lost')),
+      isEmpty,
+    );
+    expect(await apk.readAsString(), 'old');
+
+    final loaded = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'installExtension') return null;
+      loaded.add(await apk.readAsString());
+      if (loaded.last == 'new') throw PlatformException(code: 'LOAD');
+      return null;
+    });
+    expect(
+      await update((_, path) => File(path).writeAsString('new')),
+      isEmpty,
+    );
+    expect(loaded, ['new', 'old']);
+    expect(await apk.readAsString(), 'old');
+    expect(manager.all, hasLength(1));
   });
 }

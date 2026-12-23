@@ -1,4 +1,3 @@
-import 'dart:async';
 import '../profiles/profile_sources.dart';
 import '../ui/global_messenger.dart';
 import 'dart:convert';
@@ -18,6 +17,7 @@ import '../hive/source_origin_store.dart';
 import 'aniyomi_repo.dart';
 import 'aniyomi_source_info.dart';
 import 'aniyomi_update.dart';
+import 'apk_replace.dart';
 
 export 'aniyomi_source_info.dart';
 
@@ -176,33 +176,21 @@ class AniyomiExtensionService {
     /// already has pass false, so they can't hand it to the wrong profile.
     bool claim = true,
   }) async {
-    // One at a time per extension: they share a file, and every source of an
-    // extension has its own Update button.
-    for (
-      var running = _installing[entry.pkg];
-      running != null;
-      running = _installing[entry.pkg]
-    ) {
-      final done = await running;
-      if (!claim) return done;
-    }
-    final install = _install(
-      entry,
-      dio: dio,
-      apkDirectory: apkDirectory,
-      downloader: downloader,
-      manager: manager,
-      claim: claim,
+    return _queue.run(
+      entry.pkg,
+      () => _install(
+        entry,
+        dio: dio,
+        apkDirectory: apkDirectory,
+        downloader: downloader,
+        manager: manager,
+        claim: claim,
+      ),
+      share: !claim,
     );
-    _installing[entry.pkg] = install;
-    try {
-      return await install;
-    } finally {
-      unawaited(_installing.remove(entry.pkg));
-    }
   }
 
-  static final _installing = <String, Future<List<AniyomiProvider>>>{};
+  static final _queue = ApkInstallQueue<List<AniyomiProvider>>();
 
   Future<List<AniyomiProvider>> _install(
     AniyomiRepoEntry entry, {
@@ -212,9 +200,6 @@ class AniyomiExtensionService {
     required AniyomiManager? manager,
     required bool claim,
   }) async {
-    // The installed APK, set aside while a new one takes its place.
-    File? old;
-    var apkPath = '';
     try {
       // Profiles: the APK is installed once for the whole device.
       final owners = GetIt.instance.isRegistered<ProfileSources>()
@@ -258,42 +243,25 @@ class AniyomiExtensionService {
         apkDir = Directory('${support.path}/aniyomi');
       }
       await apkDir.create(recursive: true);
-      apkPath = '${apkDir.path}/${entry.pkg}.apk';
+      final apkPath = '${apkDir.path}/${entry.pkg}.apk';
 
-      // 2. Download the APK beside the installed one, so a download that fails
-      // leaves that one alone.
-      final part = File('$apkPath.part');
-      try {
-        if (downloader != null) {
-          await downloader(entry.apkUrl, part.path);
-        } else {
-          final effectiveDio = dio ?? GetIt.instance.get<Dio>();
-          await _downloadApk(effectiveDio, entry.apkUrl, part.path);
-        }
-        final installed = File(apkPath);
-        if (await installed.exists()) {
-          if (deviceHas) {
-            old = await installed.rename('$apkPath.old');
-          } else {
-            // Left over from an uninstall: nothing to go back to.
-            await installed.delete();
-          }
-        }
-        await part.rename(apkPath);
-      } finally {
-        if (await part.exists()) await part.delete();
-      }
-
-      // 3. Install and list sources.
-      await installExtension(apkPath);
-      final allSources = await listSources();
-      final providers = allSources
-          .where((s) => s.pkg == entry.pkg)
-          .map((s) => AniyomiProvider(info: s))
-          .toList();
-      if (providers.isEmpty && old != null) {
-        throw StateError('the new version has no sources');
-      }
+      // 2-3. Download, load and list its sources.
+      final providers = await replaceApk(
+        apkPath,
+        keepOld: deviceHas,
+        download: (path) async => downloader != null
+            ? downloader(entry.apkUrl, path)
+            : _downloadApk(
+                dio ?? GetIt.instance.get<Dio>(),
+                entry.apkUrl,
+                path,
+              ),
+        load: installExtension,
+        sources: () async => [
+          for (final s in await listSources())
+            if (s.pkg == entry.pkg) AniyomiProvider(info: s),
+        ],
+      );
 
       // 4. Persist pkg → apk path so loadInstalled can restore on next boot.
       if (Hive.isBoxOpen(installedBoxName)) {
@@ -326,27 +294,10 @@ class AniyomiExtensionService {
         );
       }
 
-      try {
-        await old?.delete();
-      } catch (_) {}
       return providers;
     } catch (e, st) {
       debugPrint('[aniyomi] installFromRepo(${entry.pkg}) failed: $e\n$st');
-      await _putBack(old, apkPath);
       return [];
-    }
-  }
-
-  /// An update that didn't load: the version that worked goes back.
-  Future<void> _putBack(File? old, String apkPath) async {
-    if (old == null) return;
-    try {
-      final broken = File(apkPath);
-      if (await broken.exists()) await broken.delete();
-      await old.rename(apkPath);
-      await installExtension(apkPath);
-    } catch (e) {
-      debugPrint('[aniyomi] restoring $apkPath failed: $e');
     }
   }
 
