@@ -282,4 +282,30 @@ void main() {
       ]);
     },
   );
+
+  test('install() over a running plugin switches to the new version', () async {
+    await manager.init();
+    await manager.install(_metaA);
+    expect(
+      await manager.callPlugin('plugin-a', 'popularNovels', [1, {}]),
+      isEmpty,
+    );
+
+    await manager.install(_metaA2);
+    expect(manager.get('lnr:plugin-a')!.displayName, 'Plugin A v2');
+    expect(await manager.callPlugin('plugin-a', 'popularNovels', [1, {}]), [
+      {'name': 'v2-novel', 'path': '/v2'},
+    ]);
+  });
+
+  test('a download that is not a plugin keeps the installed one', () async {
+    await manager.init();
+    await manager.install(_metaA);
+    for (final body in ['', '<!DOCTYPE html><p>Sign in']) {
+      final broken = LnReaderExtensionService(httpGet: (_) async => body);
+      await expectLater(broken.install(_metaA2), throwsFormatException);
+    }
+    expect(manager.metaFor('plugin-a')!.version, '1.0.0');
+    expect(service.jsFor('plugin-a'), contains('Plugin A'));
+  });
 }

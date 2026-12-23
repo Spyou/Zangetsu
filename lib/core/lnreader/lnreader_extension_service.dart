@@ -100,6 +100,11 @@ class LnReaderExtensionService {
   /// box, keyed by [meta.id]. Overwrites any existing install of the same id.
   Future<void> install(LnReaderPluginMeta meta) async {
     final js = await httpGet(meta.url);
+    // A sign-in page of some wifi, or nothing: must not replace a plugin that
+    // works.
+    if (js.trim().isEmpty || js.trimLeft().startsWith('<')) {
+      throw const FormatException('the download is not a plugin');
+    }
     await _box.put(meta.id, {...meta.toMap(), 'js': js});
   }
 

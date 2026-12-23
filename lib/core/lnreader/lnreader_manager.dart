@@ -26,7 +26,7 @@ import 'lnreader_runtime.dart';
 /// `runtimeBuilt` flips true synchronously the moment [ensureLoaded]
 /// constructs the shared [LnReaderRuntime], before its first `await`, so the
 /// laziness invariant is observable without awaiting the load to finish.
-class LnReaderManager {
+class LnReaderManager with ChangeNotifier {
   LnReaderManager({required this.service, required this.fetch, this.profiles});
 
   final LnReaderExtensionService service;
@@ -58,10 +58,14 @@ class LnReaderManager {
     final onDevice = metaFor(meta.id) != null;
     if (p != null && onDevice && !owns(meta.id)) {
       await p.addOwner(ProfileSources.nsLnr, meta.id, alreadyOnDevice: true);
+      notifyListeners();
       return;
     }
     await service.install(meta);
+    // An update: the old code may be running.
+    await _forget(meta.id);
     await p?.addOwner(ProfileSources.nsLnr, meta.id, alreadyOnDevice: onDevice);
+    notifyListeners();
   }
 
   final Future<LnReaderHttpResponse> Function(String url, Map init) fetch;
@@ -155,9 +159,16 @@ class LnReaderManager {
     // Another profile may still have it: then only this profile's copy goes.
     final p = profiles;
     if (p != null && !await p.removeOwner(ProfileSources.nsLnr, pluginId)) {
+      notifyListeners();
       return;
     }
     await service.uninstall(pluginId);
+    await _forget(pluginId);
+    notifyListeners();
+  }
+
+  /// Drops what is loaded of [pluginId], so its next use reads the stored one.
+  Future<void> _forget(String pluginId) async {
     _providerCache.remove(pluginId);
     _loadedPluginIds.remove(pluginId);
     if (runtimeBuilt) await _runtime!.unloadPlugin(pluginId);
