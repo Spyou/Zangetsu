@@ -392,6 +392,8 @@ class ProviderRegistry {
       throw const SourcesLockedException();
     }
     final resolvedRepo = repoUrl.isEmpty ? kBundledRepoUrl : repoUrl;
+    final installedKey = providerKey(resolvedRepo, sourceId);
+    final before = _box.get(installedKey);
     final entry = ProviderRegistryEntry(
       name: sourceId,
       url: fileUrl,
@@ -399,9 +401,10 @@ class ProviderRegistry {
       originRepoUrl: resolvedRepo,
       displayName: displayName,
       logoUrl: logoUrl,
+      // Updating a source that is switched off must not switch it on.
+      enabled: claim || before?['enabled'] != false,
     );
-    final installedKey = providerKey(resolvedRepo, sourceId);
-    final wasInstalled = _box.containsKey(installedKey);
+    final wasInstalled = before != null;
     await _box.put(installedKey, entry.toJson());
     if (claim) {
       await _profiles?.addOwner(
@@ -419,7 +422,19 @@ class ProviderRegistry {
     );
     // [force] bypasses the JS cache (and busts the CDN edge) so an Update
     // actually pulls the new code; a fresh install has nothing cached anyway.
-    await _loadEntryIntoRuntime(entry, force: force);
+    try {
+      await _loadEntryIntoRuntime(
+        entry,
+        force: force,
+        newerThan: force && wasInstalled ? DateTime.now() : null,
+      );
+    } catch (_) {
+      // Still the version it was, so the update stays on offer.
+      if (wasInstalled && _box.containsKey(installedKey)) {
+        await _box.put(installedKey, before);
+      }
+      rethrow;
+    }
     return entry;
   }
 
@@ -618,6 +633,7 @@ class ProviderRegistry {
     ProviderRegistryEntry entry, {
     bool force = false,
     bool Function()? stillEnabled,
+    DateTime? newerThan,
   }) async {
     if (entry.isBundled) {
       final js = _bundledJs[entry.name];
@@ -640,9 +656,15 @@ class ProviderRegistry {
       url: entry.url,
       force: force,
     );
+    // The downloader falls back on its saved copy, which for an update is the
+    // old version.
+    if (newerThan != null && cached.fetchedAt.isBefore(newerThan)) {
+      throw ProviderException('Failed to download ${entry.name}');
+    }
     if (stillEnabled?.call() == false) {
       throw StateError('Source changed while loading: ${entry.name}');
     }
+    if (!entry.enabled) return;
     await _manager.load(
       sourceId: entry.name,
       jsSource: cached.jsCode,

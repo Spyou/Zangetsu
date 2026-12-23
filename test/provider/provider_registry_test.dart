@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/error/exceptions.dart';
 import 'package:watch_app/core/provider/provider_downloader.dart';
 import 'package:watch_app/core/provider/provider_manager.dart';
 import 'package:watch_app/core/provider/provider_registry.dart';
@@ -35,6 +36,9 @@ class _FakeManager implements ProviderRuntimeLoader {
 
 /// Stub fetcher — repo providers aren't exercised in these tests.
 class _FakeFetcher implements ProviderJsFetcher {
+  /// When set, the download fails and this older copy is served instead.
+  DateTime? savedAt;
+
   @override
   Future<CachedProvider> fetch({
     required String name,
@@ -45,7 +49,7 @@ class _FakeFetcher implements ProviderJsFetcher {
         name: name,
         jsCode: '// $name',
         url: url,
-        fetchedAt: DateTime.now(),
+        fetchedAt: savedAt ?? DateTime.now(),
       );
 
   @override
@@ -55,6 +59,7 @@ class _FakeFetcher implements ProviderJsFetcher {
 void main() {
   late Directory tempDir;
   late _FakeManager manager;
+  late _FakeFetcher fetcher;
   late ProviderRegistry registry;
 
   setUp(() async {
@@ -62,8 +67,9 @@ void main() {
     Hive.init(tempDir.path);
     await ProviderRegistry.init();
     manager = _FakeManager();
+    fetcher = _FakeFetcher();
     registry = ProviderRegistry(
-      downloader: _FakeFetcher(),
+      downloader: fetcher,
       manager: manager,
     );
   });
@@ -134,5 +140,42 @@ void main() {
     final loaded = await registry.loadAll();
     expect(loaded.length, 2);
     expect(manager.loaded, containsAll(['allanime', 'netmirror_nf']));
+  });
+
+  group('updating', () {
+    const repo = 'https://repo.test/index.json';
+    final key = ProviderRegistry.providerKey(repo, 'one');
+    Future<void> install(String version, {bool update = false}) =>
+        registry.install(
+          sourceId: 'one',
+          fileUrl: 'https://repo.test/one.js',
+          repoUrl: repo,
+          version: version,
+          force: true,
+          claim: !update,
+        );
+
+    test('keeps the old version when the download fails', () async {
+      await install('1.0.0');
+      fetcher.savedAt = DateTime(2020);
+      await expectLater(
+        install('2.0.0', update: true),
+        throwsA(isA<ProviderException>()),
+      );
+      expect(registry.getAll().single.version, '1.0.0');
+
+      fetcher.savedAt = null;
+      await install('2.0.0', update: true);
+      expect(registry.getAll().single.version, '2.0.0');
+    });
+
+    test('leaves a source that is off switched off', () async {
+      await install('1.0.0');
+      await registry.setEnabled(key, false);
+      await install('2.0.0', update: true);
+      expect(registry.getAll().single.version, '2.0.0');
+      expect(registry.getAll().single.enabled, isFalse);
+      expect(manager.loaded, isEmpty);
+    });
   });
 }
