@@ -68,7 +68,7 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
                   if (host._langPrefs != null)
                     TvFocusable(
                       scale: 1.04,
-                      onTap: () => host._pickLanguages(true),
+                      onTap: () => host._pickLanguages(),
                       semanticLabel: context.l10n.languages,
                       child: ExcludeSemantics(
                         child: Container(

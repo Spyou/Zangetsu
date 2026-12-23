@@ -17,78 +17,8 @@ import '../../l10n/l10n.dart';
 /// `gl`, `mo`, `other`…), and a language with no row here is a language
 /// [sourceLangVisible] refuses to filter — which is exactly why MangaDot kept
 /// listing Moldovan and Guarani after you'd chosen English.
-Future<void> showSourceLanguageSheet(
-  BuildContext context,
-  LangPrefs prefs, {
-  Set<String> present = const {},
-}) {
-  final codes = _codesFor(present);
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: AppColors.surface,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (ctx) {
-      return SafeArea(
-        child: StatefulBuilder(
-          builder: (ctx, setSheet) {
-            final enabled = prefs.enabled ?? defaultSourceLangs();
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
-                  child: Row(
-                    children: [
-                      Text(context.l10n.languages, style: AppText.headline),
-                      const Spacer(),
-                      Text(
-                        '${enabled.where(kSourceLanguages.containsKey).length} of ${codes.length}',
-                        style: AppText.caption
-                            .copyWith(color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final code in codes)
-                        CheckboxListTile(
-                          value: enabled.contains(code),
-                          onChanged: (v) {
-                            final next = {...enabled};
-                            if (v ?? false) {
-                              next.add(code);
-                            } else {
-                              next.remove(code);
-                            }
-                            prefs.setEnabled(next);
-                            setSheet(() {});
-                          },
-                          activeColor: AppColors.accent,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(sourceLangLabel(code)),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-            );
-          },
-        ),
-      );
-    },
-  );
-}
-
-/// D-pad-navigable variant of [showSourceLanguageSheet] for the Aniyomi TV
-/// screen — each language is a [TvFocusable] row with an accent highlight and a
-/// checkbox that flips on OK.
+///
+/// D-pad navigable, for the TV screens.
 Future<void> showSourceLanguageSheetTv(
   BuildContext context,
   LangPrefs prefs, {
