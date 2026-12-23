@@ -182,6 +182,7 @@ android {
                 signingConfigs.getByName("debug")
         }
         release {
+            if (isNightly) applicationIdSuffix = ".nightly"
             signingConfig = if (hasReleaseKeystore)
                 signingConfigs.getByName("release")
             else
@@ -289,9 +290,9 @@ val patchNextlib = tasks.register("patchNextlibLibNames") {
 // it. GPL-3.0 — see docs/cloudstream-integration-spec.md §7.
 dependencies {
     implementation("com.google.firebase:firebase-inappmessaging-display:22.0.3")
-    constraints {
     // Direct on purpose: FirebaseCampaignDisplay sets the RxJava error handler (same version Firebase pulls in).
     implementation("io.reactivex.rxjava2:rxjava:2.2.21")
+    constraints {
         implementation("com.google.firebase:protolite-well-known-types:19.0.0") {
             because("18.0.1 duplicates DescriptorProtos from CloudStream's protobuf-javalite")
         }
