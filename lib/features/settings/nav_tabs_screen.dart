@@ -859,7 +859,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                     color: chosen
                         ? accent.withValues(alpha: 0.15)
                         : SettingsPresentation.iconBadgeFill(ctx),
-                    borderRadius: BorderRadius.circular(12),
+                    shape: BoxShape.circle,
                   ),
                   child: glyph != null
                       ? DockIcon(glyph, color: tint, filled: chosen, size: 20)
@@ -930,7 +930,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: SettingsPresentation.iconBadgeFill(ctx),
-                  borderRadius: BorderRadius.circular(12),
+                  shape: BoxShape.circle,
                 ),
                 child: glyph != null
                     ? DockIcon(glyph, color: tint, size: 20)

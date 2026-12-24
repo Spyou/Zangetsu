@@ -1,5 +1,6 @@
 import 'floating_glass_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../app_mode.dart';
 import '../di/injector.dart';
@@ -82,6 +83,15 @@ class SettingsPresentation extends InheritedWidget {
 
   static Color iconBadgeForeground(BuildContext context) =>
       Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.86);
+
+  /// The round, theme-coloured spot behind a row's icon.
+  static BoxDecoration badge(BuildContext context, {Color? color}) =>
+      BoxDecoration(
+        color: (color ?? accent(context, cardColor(context))).withValues(
+          alpha: 0.18,
+        ),
+        shape: BoxShape.circle,
+      );
 
   static Color subtitleColor(BuildContext context) =>
       Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.58);
@@ -282,33 +292,30 @@ class SettingsTile extends StatelessWidget {
           width: mobile ? 40 : 34,
           height: mobile ? 40 : 34,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: accented
-                ? accentTint.withValues(alpha: mobile ? 0.15 : 0.14)
-                : mobile
-                ? SettingsPresentation.iconBadgeFill(context)
-                : Colors.white.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(mobile ? 12 : 10),
-          ),
+          decoration: mobile
+              ? SettingsPresentation.badge(context, color: accentTint)
+              : BoxDecoration(
+                  color: accented
+                      ? accentTint.withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
           child: Icon(
             icon,
-            color: accented
-                ? accentTint
-                : mobile
-                ? SettingsPresentation.iconBadgeForeground(context)
-                : secondary,
-            size: mobile ? 20 : 19,
+            color: accented || mobile ? accentTint : secondary,
+            size: mobile ? 21 : 19,
           ),
         );
     if (iconHeroTag != null) {
       leading = Hero(tag: iconHeroTag!, child: leading);
     }
+    final piece = SettingsPiece._of(context);
+    if (piece != null && onTap != null) {
+      leading = ScaleTransition(scale: piece.iconScale, child: leading);
+    }
 
     final body = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: mobile ? 16 : 15,
-        vertical: mobile ? 13 : 12,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: mobile ? 14 : 15, vertical: 12),
       child: Row(
         children: [
           leading,
@@ -370,6 +377,7 @@ class SettingsTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onHighlightChanged: piece?.press,
       splashColor: accent.withValues(alpha: 0.12),
       highlightColor: accent.withValues(alpha: 0.10),
       child: body,
@@ -377,9 +385,9 @@ class SettingsTile extends StatelessWidget {
   }
 }
 
-/// Groups its rows into one rounded surface card with inset hairline dividers
-/// between them (iOS-grouped style). Category separation comes from the
-/// [SettingsSectionLabel] above it.
+/// Groups its rows into one rounded block: on phones each row is its own piece
+/// with a small gap, on TV one card with hairline dividers. Category separation
+/// comes from the [SettingsSectionLabel] above it.
 ///
 /// On TV, [clipBehavior] is [Clip.none] so [TvListFocusable] / [TvFocusable]
 /// focus chrome is not cropped at the card edges (phone keeps antiAlias so
@@ -421,7 +429,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isTv = _isTvDevice();
-    final mobile = SettingsPresentation.useMobile(context);
+    if (SettingsPresentation.useMobile(context)) return _pieces(context);
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(rowDivider(context));
@@ -434,14 +442,9 @@ class SettingsCard extends StatelessWidget {
               ? const EdgeInsets.fromLTRB(28, 0, 20, 0)
               : const EdgeInsets.fromLTRB(16, 0, 16, 0)),
       child: Material(
-        color: mobile
-            ? SettingsPresentation.cardColor(context)
-            : AppColors.settingsCard,
+        color: AppColors.settingsCard,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(mobile ? 22 : radius),
-          side: mobile
-              ? BorderSide(color: SettingsPresentation.borderColor(context))
-              : BorderSide.none,
+          borderRadius: BorderRadius.circular(radius),
         ),
         // Paint row ink on this surface and leave TV focus outlines unclipped.
         clipBehavior: isTv ? Clip.none : Clip.antiAlias,
@@ -454,6 +457,116 @@ class SettingsCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _pieces(BuildContext context) {
+    return Padding(
+      padding: margin ?? const EdgeInsets.symmetric(horizontal: 16),
+      // The block's own corners come from here, so they stay round even when
+      // the first or last row hides itself.
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, child) in children.indexed)
+              Padding(
+                key: child.key == null ? null : ValueKey(child.key),
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+                child: SettingsPiece(
+                  child: Center(heightFactor: 1, child: child),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One row's own card on phones. Pressing a [SettingsTile] in it rounds the
+/// corners and pops the icon, then both spring back.
+class SettingsPiece extends StatefulWidget {
+  const SettingsPiece({super.key, required this.child});
+
+  final Widget child;
+
+  static _SettingsPieceState? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PieceScope>()?.piece;
+
+  @override
+  State<SettingsPiece> createState() => _SettingsPieceState();
+}
+
+class _SettingsPieceState extends State<SettingsPiece>
+    with SingleTickerProviderStateMixin {
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 600,
+    ratio: 0.55,
+  );
+
+  /// 0 at rest, 1 pressed; goes a little past both on the way.
+  late final _pressed = AnimationController.unbounded(vsync: this, value: 0)
+    ..addListener(_release);
+  late final Animation<double> iconScale = _pressed.drive(
+    Tween(begin: 1, end: 1.12),
+  );
+  bool _down = false;
+  double _target = 0;
+
+  void press(bool down) {
+    _down = down;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (down) {
+      _springTo(1);
+    } else {
+      _release();
+    }
+  }
+
+  /// A quick tap is over before anything moved, so it still gets to the top
+  /// first.
+  void _release() {
+    if (!_down && _target == 1 && _pressed.value >= 0.9) _springTo(0);
+  }
+
+  void _springTo(double target) {
+    _target = target;
+    _pressed.animateWith(
+      SpringSimulation(_spring, _pressed.value, target, _pressed.velocity),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pressed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _pressed,
+    builder: (context, child) => Material(
+      color: SettingsPresentation.cardColor(context),
+      borderRadius: BorderRadius.circular(
+        (8 + 22 * _pressed.value).clamp(0, 40),
+      ),
+      animationDuration: Duration.zero,
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    ),
+    child: _PieceScope(piece: this, child: widget.child),
+  );
+}
+
+class _PieceScope extends InheritedWidget {
+  const _PieceScope({required this.piece, required super.child});
+
+  final _SettingsPieceState piece;
+
+  @override
+  bool updateShouldNotify(_PieceScope oldWidget) => false;
 }
 
 /// Section category header: on mobile, a leading vertical accent pill beside a

@@ -568,7 +568,10 @@ void main() {
         find.byType(SettingsScreen),
       );
       expect(settings.showBackButton, isFalse);
-      expect(find.text('Profiles'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-page-profiles')),
+        findsOneWidget,
+      );
       expect(find.byType(GlassTabBar), findsOneWidget);
       expect(
         find.byKey(const ValueKey('shell-universal-search')),

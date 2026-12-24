@@ -245,11 +245,17 @@ void main() {
         reason: 'destination: $destination',
       );
     }
-    // Profile and login are two separate rows.
-    expect(find.text('Home'), findsOneWidget);
+    // The profile is the card on top, the login is its own row; both say it.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-page-profiles')),
+        matching: find.text('Home'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Zangetsu account'), findsOneWidget);
-    expect(find.text('Sign in to sync'), findsOneWidget);
-    expect(find.text('Profiles'), findsOneWidget);
+    expect(find.text('Sign in to sync'), findsNWidgets(2));
+    expect(find.text('Switch'), findsNothing, reason: 'only one profile');
     // Notifications is Android-only (its sole entry), so its category is absent
     // on the non-Android test host.
     expect(find.text('Notifications'), findsNothing);
@@ -353,11 +359,11 @@ void main() {
   });
 
   testWidgets(
-    'profile row opens the viewer manager, Account row keeps sign-in available',
+    'profile card opens the viewer manager, Account row keeps sign-in available',
     (tester) async {
       await _pumpSettings(tester);
 
-      await tester.tap(find.text('Profiles'));
+      await tester.tap(find.byKey(const ValueKey('settings-page-profiles')));
       await tester.pumpAndSettle();
 
       expect(find.text('Profiles'), findsWidgets);
@@ -390,7 +396,14 @@ void main() {
     });
     await _pumpSettings(tester);
 
-    await tester.tap(find.text('Profiles'));
+    // With a second profile the card can switch right away.
+    await tester.tap(find.text('Switch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leo'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Leo'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-page-profiles')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch profile'));
     await tester.pumpAndSettle();

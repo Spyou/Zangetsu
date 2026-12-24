@@ -155,7 +155,13 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(ErrorWidget), findsNothing);
         expect(find.text('Connected services'), findsOneWidget);
-        expect(find.text('Profiles'), findsOneWidget);
+        // A row on TV, the card on top on phones.
+        expect(
+          isTv
+              ? find.text('Profiles')
+              : find.byKey(const ValueKey('settings-page-profiles')),
+          findsOneWidget,
+        );
       },
     );
   }

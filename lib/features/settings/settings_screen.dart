@@ -98,6 +98,7 @@ import '../comments/moderation.dart';
 import '../watch_together/ui/watch_party_lobby_screen.dart';
 import '../watch_together/watch_together_controller.dart';
 import '../profiles/viewer_profiles_screen.dart';
+import '../shell/root_shell.dart' show openProfileSwitcher;
 import '../stats/stats_screen.dart';
 import '../reader/manga_translation_appearance_sheet.dart';
 import '../onboarding/how_it_works.dart';

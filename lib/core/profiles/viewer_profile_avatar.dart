@@ -47,8 +47,8 @@ String? profilePhotoForFace({
   return profile.isDefault ? accountPhotoUrl : null;
 }
 
-/// Icon or account photo. Photos are circular by default; the launch picker
-/// can opt into rounded-square crops. Failed photos fall back to the icon.
+/// Icon or account photo, cropped to a circle. Failed photos fall back to the
+/// icon.
 class ProfileAvatarFace extends StatelessWidget {
   const ProfileAvatarFace({
     super.key,
@@ -56,7 +56,6 @@ class ProfileAvatarFace extends StatelessWidget {
     this.photoUrl,
     required this.iconSize,
     required this.photoDiameter,
-    this.photoBorderRadius,
     this.klipyGifService,
     this.fallback,
   });
@@ -65,7 +64,6 @@ class ProfileAvatarFace extends StatelessWidget {
   final String? photoUrl;
   final double iconSize;
   final double photoDiameter;
-  final BorderRadius? photoBorderRadius;
   final KlipyGifService? klipyGifService;
   final Widget? fallback;
 
@@ -117,10 +115,7 @@ class ProfileAvatarFace extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Center(child: icon),
-          if (photoBorderRadius == null)
-            ClipOval(child: image)
-          else
-            ClipRRect(borderRadius: photoBorderRadius!, child: image),
+          ClipOval(child: image),
         ],
       ),
     );

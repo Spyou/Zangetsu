@@ -810,14 +810,15 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
               otherProfiles.isEmpty ? 'Manage profiles' : 'Other profiles',
             ),
             SettingsCard(
-              radius: useMobileSettings ? 22 : 26,
+              radius: 26,
               children: [
                 for (final profile in otherProfiles)
                   SettingsTile(
                     icon: viewerProfileAvatarIcon(profile.avatar),
-                    leading: useMobileSettings
-                        ? _settingsSquircleAvatar(profile)
-                        : _settingsAvatar(profile, 34),
+                    leading: _settingsAvatar(
+                      profile,
+                      useMobileSettings ? 40 : 34,
+                    ),
                     title: profile.name,
                     subtitle: profile.isKids ? 'Kids profile' : null,
                     onTap: () => _edit(profile),
@@ -849,7 +850,7 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
             ),
             const SizedBox(height: 12),
             SettingsCard(
-              radius: useMobileSettings ? 22 : 26,
+              radius: 26,
               children: [
                 SettingsTile(
                   icon: Icons.power_settings_new_rounded,
@@ -891,10 +892,7 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
           margin: const EdgeInsets.symmetric(horizontal: 16),
           color: cardBg,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(mobile ? 22 : 28),
-            side: mobile
-                ? BorderSide(color: SettingsPresentation.borderColor(ctx))
-                : BorderSide.none,
+            borderRadius: BorderRadius.circular(28),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 16, 12),
@@ -958,29 +956,6 @@ class _ViewerProfilesScreenState extends State<ViewerProfilesScreen>
           ),
         );
       },
-    );
-  }
-
-  Widget _settingsSquircleAvatar(ViewerProfile profile) {
-    final radius = BorderRadius.circular(12);
-    return Container(
-      width: 40,
-      height: 40,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: viewerProfileAvatarColor(profile.avatar),
-        borderRadius: radius,
-      ),
-      child: ProfileAvatarFace(
-        profile: profile,
-        photoUrl: profilePhotoForFace(
-          profile: profile,
-          accountPhotoUrl: _accountPhoto(),
-        ),
-        iconSize: 22,
-        photoDiameter: 40,
-        photoBorderRadius: radius,
-      ),
     );
   }
 

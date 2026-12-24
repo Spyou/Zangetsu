@@ -323,7 +323,7 @@ class _PlayerControlsScreenState extends State<PlayerControlsScreen> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: SettingsPresentation.iconBadgeFill(ctx),
-                  borderRadius: BorderRadius.circular(12),
+                  shape: BoxShape.circle,
                 ),
                 child: Icon(
                   c.icon,

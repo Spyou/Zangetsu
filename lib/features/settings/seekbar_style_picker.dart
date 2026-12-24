@@ -51,18 +51,21 @@ class SeekbarStylePicker extends StatelessWidget {
                 width: mobile ? 40 : 34,
                 height: mobile ? 40 : 34,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: mobile
-                      ? SettingsPresentation.iconBadgeFill(context)
-                      : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(mobile ? 12 : 10),
-                ),
+                decoration: mobile
+                    ? SettingsPresentation.badge(context)
+                    : BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                 child: Icon(
                   Icons.waves_rounded,
                   color: mobile
-                      ? SettingsPresentation.iconBadgeForeground(context)
+                      ? SettingsPresentation.accent(
+                          context,
+                          SettingsPresentation.cardColor(context),
+                        )
                       : AppColors.textSecondary,
-                  size: mobile ? 20 : 19,
+                  size: mobile ? 21 : 19,
                 ),
               ),
               const SizedBox(width: 14),

@@ -179,7 +179,7 @@ void main() {
   );
 
   testWidgets(
-    'SettingsCard separates AMOLED, Light themes, and indents 7% dividers',
+    'SettingsCard draws each row as its own piece, on dark and light',
     (tester) async {
       final oldAccent = AppColors.accent;
       AppColors.accent = const Color(0xFF38BDF8);
@@ -226,32 +226,12 @@ void main() {
       );
       final amoledMaterial = tester.widget<Material>(cardMaterials.first);
       expect(amoledMaterial.color, const Color(0xFF131319));
-      final shape = amoledMaterial.shape! as RoundedRectangleBorder;
-      expect(shape.borderRadius, BorderRadius.circular(22));
-      expect(
-        shape.side.color,
-        amoledTheme.colorScheme.onSurface.withValues(alpha: 0.07),
-      );
-
-      final dividerFinder = find.descendant(
-        of: find.byType(SettingsCard),
-        matching: find.byType(Divider),
-      );
-      expect(dividerFinder, findsOneWidget);
-      final divider = tester.widget<Divider>(dividerFinder);
-      expect(divider.height, 1);
-      expect(divider.thickness, 1);
-      expect(
-        divider.color,
-        amoledTheme.colorScheme.onSurface.withValues(alpha: 0.07),
-      );
-      final dividerPadding = tester.widget<Padding>(
-        find.ancestor(of: dividerFinder, matching: find.byType(Padding)).first,
-      );
-      expect(
-        dividerPadding.padding,
-        const EdgeInsetsDirectional.only(start: 70, end: 16),
-      );
+      expect(cardMaterials, findsNWidgets(2));
+      expect(find.byType(Divider), findsNothing);
+      final first = tester.getRect(cardMaterials.first);
+      final last = tester.getRect(cardMaterials.last);
+      expect(last.top - first.bottom, 3);
+      expect(last.width, first.width);
 
       await pumpCard(ThemeData.light());
       final lightMaterial = tester.widget<Material>(cardMaterials.first);
@@ -259,7 +239,54 @@ void main() {
     },
   );
 
-  testWidgets('SettingsTile uses uniform 40x40 squircle icon badges', (
+  testWidgets('a quick tap on a row still bounces, then settles', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsPresentation(
+            child: SettingsCard(
+              children: [
+                SettingsTile(
+                  icon: Icons.history_rounded,
+                  title: 'History',
+                  onTap: () => taps++,
+                ),
+                const SettingsTile(icon: Icons.info_rounded, title: 'Version'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    double corner(int row) {
+      final material = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byType(SettingsPiece).at(row),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      return (material.borderRadius! as BorderRadius).topLeft.x;
+    }
+
+    await tester.tap(find.text('History'));
+    var most = 0.0;
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (corner(0) > most) most = corner(0);
+    }
+    expect(most, greaterThan(26));
+    expect(corner(1), 8);
+    await tester.pumpAndSettle();
+    expect(corner(0), closeTo(8, 0.1));
+    expect(taps, 1);
+  });
+
+  testWidgets('SettingsTile uses uniform 40x40 round icon badges', (
     tester,
   ) async {
     final oldAccent = AppColors.accent;
@@ -299,8 +326,7 @@ void main() {
     final badges = <Container>[];
     for (final container in all) {
       final deco = container.decoration;
-      if (deco is BoxDecoration &&
-          deco.borderRadius == BorderRadius.circular(12)) {
+      if (deco is BoxDecoration && deco.shape == BoxShape.circle) {
         badges.add(container);
       }
     }
@@ -308,13 +334,12 @@ void main() {
     for (final badge in badges) {
       expect(tester.getSize(find.byWidget(badge)), const Size(40, 40));
     }
-    final neutralBox = badges[0].decoration! as BoxDecoration;
-    final accentedBox = badges[1].decoration! as BoxDecoration;
-    expect(
-      neutralBox.color,
-      baseTheme.colorScheme.onSurface.withValues(alpha: 0.08),
-    );
-    expect(accentedBox.color, customAccent.withValues(alpha: 0.15));
+    for (final badge in badges) {
+      expect(
+        (badge.decoration! as BoxDecoration).color,
+        customAccent.withValues(alpha: 0.18),
+      );
+    }
   });
 
   testWidgets(
