@@ -13,6 +13,7 @@ import 'package:watch_app/core/download/download_manager.dart';
 import 'package:watch_app/core/download/download_prefs.dart';
 import 'package:watch_app/core/download/download_record.dart';
 import 'package:watch_app/core/playback/resume_store.dart';
+import 'package:watch_app/core/reading/read_store.dart';
 import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/features/downloads/downloads_screen.dart';
 
@@ -108,6 +109,7 @@ void main() {
     await Hive.openBox(DownloadPrefs.boxName);
     await Hive.openBox<Map>(ChapterDownloadStore.boxName);
     await Hive.openBox<Map>(ResumeStore.boxName);
+    await Hive.openBox<Map>(ReadStore.boxName);
     manager = _Manager();
     final sl = GetIt.instance;
     sl.registerSingleton<AppMode>(const AppMode(isTv: false));
@@ -116,6 +118,7 @@ void main() {
     sl.registerSingleton<ChapterDownloadStore>(ChapterDownloadStore());
     sl.registerSingleton<ChapterDownloader>(_ChapterDownloader());
     sl.registerSingleton<ResumeStore>(ResumeStore());
+    sl.registerSingleton<ReadStore>(ReadStore());
   });
 
   tearDown(() async {
@@ -365,6 +368,39 @@ void main() {
     expect(find.text('novel book'), findsOneWidget);
     expect(find.text('manga book'), findsNothing);
     expect(tester.widget<Hero>(find.byType(Hero).first).tag, isNot(mangaHero));
+  });
+
+  testWidgets('downloaded chapters show what you have read', (tester) async {
+    final store = GetIt.instance<ChapterDownloadStore>();
+    final reads = GetIt.instance<ReadStore>();
+    await tester.runAsync(() async {
+      for (final n in [1, 2, 3]) {
+        await store.put(
+          ChapterDownload(
+            id: 'm$n',
+            sourceId: 'source',
+            showId: 'book',
+            showTitle: 'manga book',
+            chapterId: '$n',
+            chapterUrl: '/m/$n',
+            chapterTitle: 'Chapter $n',
+            mode: ContentMode.manga,
+            status: ChapterDownloadStatus.done,
+            number: n.toDouble(),
+          ),
+        );
+      }
+      await reads.save('source', 'book', '1', pos: 20, total: 20); // finished
+      await reads.save('source', 'book', '2', pos: 5, total: 20); // part way
+    });
+    await open(tester);
+    await tester.tap(find.textContaining('Manga').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('manga book'));
+    await tester.pumpAndSettle();
+    // One check for the finished chapter, a page count for the part-read one.
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    expect(find.textContaining('5/20 pages'), findsOneWidget);
   });
 
   testWidgets('download progress updates do not restart the entrance motion', (

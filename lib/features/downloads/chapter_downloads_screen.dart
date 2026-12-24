@@ -9,6 +9,7 @@ import '../../core/download/chapter_download.dart';
 import '../../core/download/chapter_download_store.dart';
 import '../../core/download/chapter_downloader.dart';
 import '../../core/models/episode.dart';
+import '../../core/reading/read_store.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
@@ -748,7 +749,8 @@ void _openReader(
   ];
   final index = ordered.indexWhere((c) => c.id == tapped.id);
   final head = ordered.first;
-  Navigator.of(context).push(
+  Navigator.of(context)
+      .push(
     MaterialPageRoute<void>(
       builder: (_) => tapped.mode == ContentMode.novel
           ? NovelReaderScreen(
@@ -768,8 +770,13 @@ void _openReader(
               startIndex: index < 0 ? 0 : index,
             ),
     ),
-  );
+      )
+      // ReadStore has no change signal, so tell the rows to look again.
+      .then((_) => _readTick.value++);
 }
+
+/// Bumped when a reader closes, so the downloaded rows re-read their marks.
+final _readTick = ValueNotifier<int>(0);
 
 /// One saved chapter — tapping reads it offline.
 class _SavedChapterTile extends StatelessWidget {
@@ -784,8 +791,25 @@ class _SavedChapterTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: _readTick,
+    builder: (context, _, _) => _tile(context),
+  );
+
+  Widget _tile(BuildContext context) {
     final l10n = context.l10n;
+    // Marks are keyed by the same source + show the reader is opened with.
+    final reads = sl<ReadStore>();
+    final read = reads.finished(
+      chapter.sourceId,
+      chapter.showId,
+      chapter.chapterId,
+    );
+    final mark = read
+        ? null
+        : reads.get(chapter.sourceId, chapter.showId, chapter.chapterId);
+    final partial =
+        mark != null && mark.total > 0 && chapter.mode == ContentMode.manga;
     return ListTile(
       dense: compact,
       minLeadingWidth: compact ? 28 : null,
@@ -817,7 +841,7 @@ class _SavedChapterTile extends StatelessWidget {
             ? l10n.chapter
             : chapter.chapterTitle,
         style: AppText.body.copyWith(
-          color: AppColors.textPrimary,
+          color: read ? AppColors.textTertiary : AppColors.textPrimary,
           fontSize: compact ? 13 : null,
           fontWeight: compact ? FontWeight.w600 : null,
         ),
@@ -825,18 +849,36 @@ class _SavedChapterTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        chapter.bytes > 0 ? fmtDownloadSize(chapter.bytes) : l10n.downloaded,
+        [
+          chapter.bytes > 0 ? fmtDownloadSize(chapter.bytes) : l10n.downloaded,
+          if (partial)
+            l10n.chapterPagesProgress(
+              mark.pos.clamp(0, mark.total),
+              mark.total,
+            ),
+        ].join(' · '),
         style: AppText.caption,
       ),
-      trailing: IconButton(
-        visualDensity: VisualDensity.compact,
-        tooltip: l10n.delete,
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: AppColors.textTertiary,
-        ),
-        onPressed: () =>
-            unawaited(sl<ChapterDownloadStore>().remove(chapter.id)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (read)
+            Icon(
+              Icons.check_circle_rounded,
+              size: 18,
+              color: AppColors.accent,
+            ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: l10n.delete,
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: AppColors.textTertiary,
+            ),
+            onPressed: () =>
+                unawaited(sl<ChapterDownloadStore>().remove(chapter.id)),
+          ),
+        ],
       ),
     );
   }
