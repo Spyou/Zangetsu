@@ -11209,13 +11209,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioConcurrencySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Limit how many Nuvio plugins run simultaneously'**
+  /// **'More is faster, but heavier on the device'**
   String get nuvioConcurrencySubtitle;
 
   /// No description provided for @nuvioConcurrencyToggle.
   ///
   /// In en, this message translates to:
-  /// **'Max Concurrent Plugins'**
+  /// **'Plugins at once'**
   String get nuvioConcurrencyToggle;
 
   /// No description provided for @nuvioConfirmRemoveRepo.
@@ -11245,25 +11245,25 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioGlobalToggle.
   ///
   /// In en, this message translates to:
-  /// **'Enable Nuvio Plugins'**
+  /// **'Use Nuvio plugins'**
   String get nuvioGlobalToggle;
 
   /// No description provided for @nuvioGlobalToggleSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Allow enabled JS scrapers during stream lookup'**
+  /// **'Find streams with the plugins you turned on'**
   String get nuvioGlobalToggleSubtitle;
 
   /// No description provided for @nuvioGroupByRepoSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Group plugins by repository in Stremio Mode'**
+  /// **'One group per repo in Stremio Mode'**
   String get nuvioGroupByRepoSubtitle;
 
   /// No description provided for @nuvioGroupByRepoToggle.
   ///
   /// In en, this message translates to:
-  /// **'Group Plugins by Repository'**
+  /// **'Group by repo'**
   String get nuvioGroupByRepoToggle;
 
   /// No description provided for @nuvioHeadersLabel.
@@ -11329,7 +11329,7 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioRepoEnabledCount.
   ///
   /// In en, this message translates to:
-  /// **'{enabled}/{total} enabled'**
+  /// **'{enabled} of {total} on'**
   String nuvioRepoEnabledCount(int enabled, int total);
 
   /// No description provided for @nuvioRepoRefreshFailed.
@@ -11368,10 +11368,16 @@ abstract class AppLocalizations {
   /// **'Script URL (.js)'**
   String get nuvioScriptUrlLabel;
 
+  /// No description provided for @nuvioSearchPlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'Search plugins'**
+  String get nuvioSearchPlugins;
+
   /// No description provided for @nuvioSelectScraper.
   ///
   /// In en, this message translates to:
-  /// **'Select scraper'**
+  /// **'Plugin'**
   String get nuvioSelectScraper;
 
   /// No description provided for @nuvioSettingsLabel.
@@ -11419,13 +11425,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioStremioModeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Include enabled Nuvio plugins when fetching Stremio Mode links'**
+  /// **'Show their links next to your addons'**
   String get nuvioStremioModeSubtitle;
 
   /// No description provided for @nuvioStremioModeToggle.
   ///
   /// In en, this message translates to:
-  /// **'Enable in Stremio Mode'**
+  /// **'Use in Stremio Mode'**
   String get nuvioStremioModeToggle;
 
   /// No description provided for @nuvioTestPlugin.
@@ -11569,13 +11575,13 @@ abstract class AppLocalizations {
   /// No description provided for @nuvioTesterTitle.
   ///
   /// In en, this message translates to:
-  /// **'Plugin tester'**
+  /// **'Test plugins'**
   String get nuvioTesterTitle;
 
   /// No description provided for @nuvioTesterLimit.
   ///
   /// In en, this message translates to:
-  /// **'15-second limit'**
+  /// **'Checks if a plugin finds links. Stops after 15 seconds.'**
   String get nuvioTesterLimit;
 
   /// No description provided for @nuvioTesterHeaders.

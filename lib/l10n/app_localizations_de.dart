@@ -6551,6 +6551,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'Skript-URL (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Scraper auswählen';
 
   @override

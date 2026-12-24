@@ -6407,10 +6407,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nuvioConcurrencySubtitle =>
-      'Limit how many Nuvio plugins run simultaneously';
+      'More is faster, but heavier on the device';
 
   @override
-  String get nuvioConcurrencyToggle => 'Max Concurrent Plugins';
+  String get nuvioConcurrencyToggle => 'Plugins at once';
 
   @override
   String nuvioConfirmRemoveRepo(String name) {
@@ -6429,18 +6429,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nuvioExpandRepo => 'Expand repository';
 
   @override
-  String get nuvioGlobalToggle => 'Enable Nuvio Plugins';
+  String get nuvioGlobalToggle => 'Use Nuvio plugins';
 
   @override
   String get nuvioGlobalToggleSubtitle =>
-      'Allow enabled JS scrapers during stream lookup';
+      'Find streams with the plugins you turned on';
 
   @override
-  String get nuvioGroupByRepoSubtitle =>
-      'Group plugins by repository in Stremio Mode';
+  String get nuvioGroupByRepoSubtitle => 'One group per repo in Stremio Mode';
 
   @override
-  String get nuvioGroupByRepoToggle => 'Group Plugins by Repository';
+  String get nuvioGroupByRepoToggle => 'Group by repo';
 
   @override
   String nuvioHeadersLabel(String headers) {
@@ -6476,7 +6475,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String nuvioRepoEnabledCount(int enabled, int total) {
-    return '$enabled/$total enabled';
+    return '$enabled of $total on';
   }
 
   @override
@@ -6500,7 +6499,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'Script URL (.js)';
 
   @override
-  String get nuvioSelectScraper => 'Select scraper';
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
+  String get nuvioSelectScraper => 'Plugin';
 
   @override
   String get nuvioSettingsLabel => 'PLUGIN SETTINGS';
@@ -6526,11 +6528,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get nuvioStremioModeSubtitle =>
-      'Include enabled Nuvio plugins when fetching Stremio Mode links';
+  String get nuvioStremioModeSubtitle => 'Show their links next to your addons';
 
   @override
-  String get nuvioStremioModeToggle => 'Enable in Stremio Mode';
+  String get nuvioStremioModeToggle => 'Use in Stremio Mode';
 
   @override
   String get nuvioTestPlugin => 'Test plugin';
@@ -6615,10 +6616,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nuvioInvalidNumber => 'Enter a valid number.';
 
   @override
-  String get nuvioTesterTitle => 'Plugin tester';
+  String get nuvioTesterTitle => 'Test plugins';
 
   @override
-  String get nuvioTesterLimit => '15-second limit';
+  String get nuvioTesterLimit =>
+      'Checks if a plugin finds links. Stops after 15 seconds.';
 
   @override
   String nuvioTesterHeaders(int count) {

@@ -4,10 +4,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/mihon/mihon_manager.dart';
 import 'package:watch_app/core/nuvio/nuvio_manager.dart';
 import 'package:watch_app/core/nuvio/nuvio_models.dart';
+import 'package:watch_app/core/nuvio/nuvio_provider.dart';
 import 'package:watch_app/core/nuvio/nuvio_runtime.dart';
 import 'package:watch_app/features/sources/nuvio_sources_screen.dart';
 import 'package:watch_app/features/sources/providers_hub_screen.dart';
@@ -26,6 +28,9 @@ class _Manager extends NuvioManager {
   bool globalEnabled = true;
 
   bool enabled = true;
+  String? repoError;
+  bool? globalSet;
+  bool? groupSet;
   bool? stremioSet;
   int? concurrencySet;
   (String, bool)? toggle;
@@ -45,8 +50,35 @@ class _Manager extends NuvioManager {
         enabled: enabled,
         manifestEnabled: true,
         hasSettings: true,
+        description: 'Finds sample films',
+        languages: const ['en', 'hin', 'hi'],
       ),
   ];
+
+  @override
+  Future<void> setGlobalEnabled(bool v) async {
+    globalSet = globalEnabled = v;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> setGroupByRepo(bool v) async {
+    groupSet = v;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> refresh(String manifestUrl) async {
+    repos = [
+      NuvioRepo(
+        manifestUrl: repoUrl,
+        name: 'Sample repository',
+        lastUpdatedMs: 0,
+        error: repoError,
+      ),
+    ];
+    notifyListeners();
+  }
 
   @override
   Future<void> setEnableInStremioMode(bool v) async {
@@ -68,6 +100,8 @@ class _Manager extends NuvioManager {
     final repo = NuvioRepo(
       manifestUrl: repoUrl,
       name: 'Sample repository',
+      version: '4.5',
+      description: 'A test repo',
       lastUpdatedMs: DateTime.now().millisecondsSinceEpoch,
     );
     repos = [repo];
@@ -114,6 +148,8 @@ class _Runtime extends NuvioRuntime {
     {'type': 'password', 'key': 'password', 'label': 'Password'},
   ];
 }
+
+class _Provider extends Fake implements NuvioProvider {}
 
 void main() {
   late _Manager manager;
@@ -188,17 +224,102 @@ void main() {
     await tapKey(tester, const Key('nuvio_switch_sample'));
     expect(manager.toggle, ('sample', false));
 
-    await tapKey(tester, Key('nuvio_remove_$repoUrl'));
+    await tapKey(tester, const Key('nuvio_repo_menu'));
+    await tester.tap(find.text('Remove repo'));
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(manager.removed, isNull);
     await tester.tap(find.byKey(const Key('nuvio_confirm_remove_btn')));
     await tester.pumpAndSettle();
     expect(manager.removed, repoUrl);
     expect(find.text('Sample scraper'), findsNothing);
+    expect(find.text('No Nuvio repositories added yet.'), findsOneWidget);
   });
 
-  testWidgets('the three settings toggles reach the manager', (tester) async {
+  testWidgets('a repo and its plugins still show everything they did', (
+    tester,
+  ) async {
+    sl.registerSingleton<NuvioProvider>(_Provider());
+    await manager.addRepo('repo.test');
     await open(tester);
+    expect(find.text('1 of 1 on'), findsNWidgets(2));
+    await expand(tester);
+    // "hin" and "hi" are one language.
+    expect(find.text('English +1 • Movie'), findsOneWidget);
+
+    await tapKey(tester, const Key('nuvio_menu_sample'));
+    expect(find.text('v1.2.3 • Movie'), findsOneWidget);
+    expect(find.text('Finds sample films\n\nEnglish, Hindi'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+    await tester.tap(find.text('Test'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nuvio-tester-id')), findsOneWidget);
+    expect(find.text('Sample scraper').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nuvio_tester_type_tv')));
+    await tester.pumpAndSettle();
+    expect(find.text('Season'), findsOneWidget);
+    expect(find.text('Episode'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Season'))).pop();
+    await tester.pumpAndSettle();
+
+    await tapKey(tester, const Key('nuvio_repo_menu'));
+    expect(find.text('v4.5 • repo.test'), findsOneWidget);
+    expect(find.text('A test repo\n\n$repoUrl'), findsOneWidget);
+    expect(find.text('Copy link'), findsOneWidget);
+    manager.repoError = 'Could not download: Other';
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not download: Other'), findsOneWidget);
+    expect(find.textContaining('Refresh failed'), findsOneWidget);
+  });
+
+  testWidgets('search finds plugins on both pages', (tester) async {
+    await manager.addRepo('repo.test');
+    await open(tester);
+    await tester.enterText(find.byType(TextField), 'samp');
+    await tester.pumpAndSettle();
+    expect(find.text('Sample scraper'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'nothing');
+    await tester.pumpAndSettle();
+    expect(find.text('No results'), findsOneWidget);
+  });
+
+  testWidgets('turned off, the list says so and can turn it back on', (
+    tester,
+  ) async {
+    await manager.addRepo('repo.test');
+    manager.globalEnabled = false;
+    await open(tester);
+    await tapKey(tester, const Key('nuvio_global_switch'));
+    expect(manager.globalSet, isTrue);
+    expect(find.byKey(const Key('nuvio_global_switch')), findsNothing);
+  });
+
+  testWidgets('TV keeps its one-page layout', (tester) async {
+    await sl.unregister<AppMode>();
+    sl.registerSingleton<AppMode>(const AppMode(isTv: true));
+    await manager.addRepo('repo.test');
+    await open(tester);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.text('Repos'), findsOneWidget);
+    expect(find.byKey(const Key('nuvio_global_switch')), findsOneWidget);
+    await expand(tester);
+    for (final key in ['settings', 'test', 'switch']) {
+      expect(find.byKey(Key('nuvio_${key}_sample')), findsOneWidget);
+    }
+    expect(find.byKey(Key('nuvio_refresh_$repoUrl')), findsOneWidget);
+    await tapKey(tester, Key('nuvio_remove_$repoUrl'));
+    expect(manager.removed, isNull);
+  });
+
+  testWidgets('the settings reach the manager', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, const Key('nuvio_group_by_repo_switch'));
+    expect(manager.groupSet, isTrue);
+    await tapKey(tester, const Key('nuvio_global_switch'));
+    expect(manager.globalSet, isFalse);
     expect(manager.enableInStremioMode, isFalse);
     await tester.ensureVisible(
       find.byKey(const Key('nuvio_stremio_mode_switch')),
@@ -218,7 +339,9 @@ void main() {
     await manager.addRepo('repo.test');
     await open(tester);
     await expand(tester);
-    await tapKey(tester, const Key('nuvio_settings_sample'));
+    await tapKey(tester, const Key('nuvio_menu_sample'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
     final password = tester.widget<EditableText>(
       find.descendant(
         of: find.byType(AlertDialog),

@@ -391,11 +391,13 @@ class SourceMenuItem {
   final bool destructive;
 }
 
-/// The bottom sheet behind a row's ⋮ button.
+/// The bottom sheet behind a row's ⋮ button. [about] is a longer text under the
+/// name.
 Future<void> showSourceMenu(
   BuildContext context, {
   required String name,
   String detail = '',
+  String about = '',
   String? icon,
   required List<SourceMenuItem> items,
 }) => showModalBottomSheet<void>(
@@ -412,6 +414,19 @@ Future<void> showSourceMenu(
         mainAxisSize: MainAxisSize.min,
         children: [
           SourceRow(name: name, detail: detail, icon: icon, logoSize: 46),
+          if (about.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  about,
+                  style: AppText.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 4),
           for (final item in items)
             ListTile(

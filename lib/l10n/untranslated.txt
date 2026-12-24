@@ -261,6 +261,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -640,6 +641,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -1019,6 +1021,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -1398,6 +1401,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -1663,6 +1667,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -2042,6 +2047,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -2421,6 +2427,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -2686,6 +2693,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -2951,6 +2959,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -3330,6 +3339,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ],
 
@@ -3709,6 +3719,7 @@
     "performanceModeDialogTitle",
     "performanceModeDialogBody",
     "performanceModeTurnOn",
+    "nuvioSearchPlugins",
     "torboxInstantBadge"
   ]
 }

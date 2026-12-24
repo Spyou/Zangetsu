@@ -6521,6 +6521,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'Betik URL\'si (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Kazıyıcı seçin';
 
   @override

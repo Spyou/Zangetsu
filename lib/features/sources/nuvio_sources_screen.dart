@@ -4,10 +4,12 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/di/injector.dart';
+import '../../core/i18n/source_languages.dart';
 import '../../core/nuvio/nuvio_manager.dart';
 import '../../core/nuvio/nuvio_models.dart';
 import '../../core/nuvio/nuvio_provider.dart';
@@ -21,10 +23,19 @@ import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/settings_widgets.dart';
+import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
+import '../settings/settings_controls.dart';
+import '../settings/settings_route.dart';
 import 'locked_sources_banner.dart';
 import 'nuvio_settings_sheet.dart';
 import 'nuvio_tester_sheet.dart';
+import 'repo_sources_view.dart' show repoAvatar;
+import 'sources_search_field.dart';
+import 'sources_ui.dart';
+
+part 'nuvio_sources_screen_phone.dart';
 
 /// Management screen for Nuvio JS plugin repositories, per-scraper toggles,
 /// Stremio Mode / grouping toggles, and the In-App Plugin Tester.
@@ -44,9 +55,17 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
   bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
   bool _busy = false;
-  final Set<String> _refreshingRepoIds = {};
+
+  /// Repos being refreshed. A notifier, so a repo's own page follows it too.
+  final _refreshing = ValueNotifier<Set<String>>(const {});
   final Set<String> _expandedRepoIds = {};
   String? _bannerError;
+
+  @override
+  void dispose() {
+    _refreshing.dispose();
+    super.dispose();
+  }
 
   static String _message(Object e) =>
       e is NuvioManifestException ? e.message : '$e';
@@ -175,14 +194,24 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
   }
 
   Future<void> _refreshRepo(NuvioRepo repo) async {
-    if (_refreshingRepoIds.contains(repo.manifestUrl)) return;
-    setState(() {
-      _refreshingRepoIds.add(repo.manifestUrl);
-      _bannerError = null;
-    });
+    final url = repo.manifestUrl;
+    if (_refreshing.value.contains(url)) return;
+    _refreshing.value = {..._refreshing.value, url};
+    setState(() => _bannerError = null);
     try {
-      await _manager.refresh(repo.manifestUrl);
-      if (mounted) _toast(context.l10n.nuvioRepoRefreshed);
+      await _manager.refresh(url);
+      // A failed download doesn't throw; it is kept on the repo.
+      final error = _manager.repos
+          .where((r) => r.manifestUrl == url)
+          .firstOrNull
+          ?.error;
+      if (mounted) {
+        _toast(
+          error == null
+              ? context.l10n.nuvioRepoRefreshed
+              : context.l10n.nuvioRepoRefreshFailed(error),
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(
@@ -191,7 +220,7 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _refreshingRepoIds.remove(repo.manifestUrl));
+        _refreshing.value = {..._refreshing.value}..remove(url);
       }
     }
   }
@@ -263,7 +292,18 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
         _expandedRepoIds.remove(repo.manifestUrl);
       } catch (e) {
         AppLogger.instance.log('[nuvio] UI removeRepo failed: $e', level: 'E');
+        _toast(_message(e));
       }
+    }
+  }
+
+  void _closeBanner() => setState(() => _bannerError = null);
+
+  Future<void> _toggle(NuvioScraper scraper, bool on) async {
+    try {
+      await _manager.setScraperEnabled(scraper.uid, on);
+    } catch (e) {
+      _toast(_message(e));
     }
   }
 
@@ -327,96 +367,68 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
     }
   }
 
-  void _openTester({NuvioScraper? scraper}) {
-    if (!_manager.hasEnabledScrapers || !sl.isRegistered<NuvioProvider>()) {
-      return;
-    }
+  bool get _canTest =>
+      _manager.hasEnabledScrapers && sl.isRegistered<NuvioProvider>();
+
+  /// Starts on [scraper], on everything in [repo], or on all plugins.
+  void _openTester({NuvioScraper? scraper, NuvioRepo? repo}) {
+    if (!_canTest) return;
     final provider = _provider;
-    final targets = {
-      for (final entry in _manager.scrapers)
-        if (_manager.hasTarget(nuvioScraperSourceId(entry.uid)))
-          nuvioScraperSourceId(entry.uid): entry.name,
+    final usable = {
+      for (final type in const ['movie', 'tv'])
+        for (final s in _manager.enabledScrapersFor(type)) s.uid,
     };
-    final id = scraper == null
-        ? nuvioSourceId
-        : nuvioScraperSourceId(scraper.uid);
+    final targets = {
+      if (repo != null) nuvioRepoSourceId(repo.manifestUrl): repo.name,
+      for (final s in _manager.scrapers)
+        if (usable.contains(s.uid)) nuvioScraperSourceId(s.uid): s.name,
+    };
+    final id = scraper != null
+        ? nuvioScraperSourceId(scraper.uid)
+        : repo != null
+        ? nuvioRepoSourceId(repo.manifestUrl)
+        : nuvioSourceId;
+    final sheet = NuvioTesterSheet(
+      scrapers: targets,
+      initialTarget: targets.containsKey(id) ? id : nuvioSourceId,
+      redact: _manager.redactTesterText,
+      run: (id, query, cancel) =>
+          provider.forSource(id).getLinkSheetSources(query, cancel),
+    );
     unawaited(
-      showDialog<void>(
-        context: context,
-        useRootNavigator: true,
-        builder: (_) => NuvioTesterSheet(
-          scrapers: targets,
-          initialTarget: targets.containsKey(id) ? id : nuvioSourceId,
-          redact: _manager.redactTesterText,
-          run: (id, query, cancel) =>
-              provider.forSource(id).getLinkSheetSources(query, cancel),
-        ),
-      ),
+      _isTv
+          ? showDialog<void>(
+              context: context,
+              useRootNavigator: true,
+              builder: (_) => sheet,
+            )
+          : showModalBottomSheet<void>(
+              context: context,
+              useRootNavigator: true,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => sheet,
+            ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_isTv) return _NuvioPhoneView(host: this);
     final l10n = context.l10n;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: _isTv
-          ? null
-          : floatingGlassPageAppBar(
-              AppBar(
-                backgroundColor: AppColors.bg,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                titleSpacing: 4,
-                title: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        l10n.nuvioPlugins,
-                        style: AppText.barTitle,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _BetaPill(label: l10n.nuvioBetaBadge),
-                  ],
-                ),
-                actions: [
-                  IconButton(
-                    key: const Key('nuvio_open_tester_btn'),
-                    tooltip: l10n.nuvioTestPlugin,
-                    onPressed: () => _openTester(),
-                    icon: const Icon(Icons.science_outlined),
-                  ),
-                  IconButton(
-                    key: const Key('nuvio_add_repo_btn'),
-                    tooltip: l10n.addRepo,
-                    onPressed: _busy ? null : _promptAddRepo,
-                    icon: const Icon(Icons.add_rounded),
-                  ),
-                ],
-                bottom: const PreferredSize(
-                  preferredSize: Size.fromHeight(1),
-                  child: Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: AppColors.hairline,
-                  ),
-                ),
-              ),
-              keepBottom: false,
-            ),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: _manager,
+          listenable: Listenable.merge([_manager, _refreshing]),
           builder: (context, _) {
             final repos = _manager.repos;
             final scrapers = _manager.scrapers;
             final enabledCount = scrapers.where((s) => s.enabled).length;
 
             final controls = <Widget>[
-              if (_isTv) ...[
+              ...[
                 Row(
                   children: [
                     const TvBackButton(autofocus: true),
@@ -466,7 +478,6 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
                 child: Text(l10n.nuvioSettingsLabel, style: AppText.overline),
               ),
               _SettingsPanel(
-                isTv: _isTv,
                 globalEnabled: _manager.globalEnabled,
                 stremioModeEnabled: _manager.enableInStremioMode,
                 groupByRepoEnabled: _manager.groupByRepo,
@@ -491,43 +502,10 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
               ],
               if (_bannerError != null) ...[
                 const SizedBox(height: 14),
-                Container(
+                _ErrorNote(
+                  _bannerError!,
                   key: const Key('nuvio_error_banner'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentSoft,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppColors.accent.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        color: AppColors.accent,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _bannerError!,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.close,
-                        onPressed: () => setState(() => _bannerError = null),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+                  onClose: _closeBanner,
                 ),
               ],
               const SizedBox(height: 22),
@@ -536,10 +514,7 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
                 child: Text(l10n.nuvioReposLabel, style: AppText.overline),
               ),
               if (repos.isEmpty)
-                _EmptyStateCard(
-                  isTv: _isTv,
-                  onAddRepo: _busy ? null : _promptAddRepo,
-                ),
+                _EmptyStateCard(onAddRepo: _busy ? null : _promptAddRepo),
             ];
             final byRepo = <String, List<NuvioScraper>>{};
             for (final scraper in scrapers) {
@@ -553,12 +528,11 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
               rows.add(
                 () => _RepoSection(
                   key: ValueKey(repo.manifestUrl),
-                  isTv: _isTv,
                   repo: repo,
                   enabledCount: plugins.where((s) => s.enabled).length,
                   totalCount: plugins.length,
                   expanded: expanded,
-                  refreshing: _refreshingRepoIds.contains(repo.manifestUrl),
+                  refreshing: _refreshing.value.contains(repo.manifestUrl),
                   onRefresh: () => _refreshRepo(repo),
                   onRemove: () => _confirmRemoveRepo(repo),
                   onExpand: () => setState(() {
@@ -577,12 +551,9 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
                       key: ValueKey(scraper.uid),
                       color: AppColors.settingsCard,
                       child: _ScraperRow(
-                        isTv: _isTv,
                         scraper: scraper,
-                        repoName: repo.name,
                         globalEnabled: _manager.globalEnabled,
-                        onToggle: (enabled) =>
-                            _manager.setScraperEnabled(scraper.uid, enabled),
+                        onToggle: (enabled) => _toggle(scraper, enabled),
                         onTest: () => _openTester(scraper: scraper),
                         onSettings: !scraper.hasSettings
                             ? null
@@ -595,10 +566,7 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
               rows.add(() => const SizedBox(height: 14));
             }
             return ListView.builder(
-              padding: EdgeInsets.symmetric(
-                horizontal: _isTv ? 40 : 16,
-                vertical: _isTv ? 24 : 16,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
               itemCount: controls.length + rows.length,
               itemBuilder: (context, index) => index < controls.length
                   ? controls[index]
@@ -609,6 +577,46 @@ class _NuvioSourcesScreenState extends State<NuvioSourcesScreen> {
       ),
     );
   }
+}
+
+/// What went wrong, in a tinted box; [onClose] adds a close button.
+class _ErrorNote extends StatelessWidget {
+  const _ErrorNote(this.message, {super.key, this.onClose});
+
+  final String message;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: AppColors.accentSoft,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+    ),
+    child: Row(
+      children: [
+        Icon(Icons.error_outline_rounded, color: AppColors.accent, size: 18),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            message,
+            style: AppText.caption.copyWith(color: AppColors.textPrimary),
+          ),
+        ),
+        if (onClose != null)
+          IconButton(
+            tooltip: context.l10n.close,
+            onPressed: onClose,
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class _BetaPill extends StatelessWidget {
@@ -703,7 +711,6 @@ class _OverviewCard extends StatelessWidget {
 
 class _SettingsPanel extends StatelessWidget {
   const _SettingsPanel({
-    required this.isTv,
     required this.globalEnabled,
     required this.stremioModeEnabled,
     required this.groupByRepoEnabled,
@@ -716,7 +723,6 @@ class _SettingsPanel extends StatelessWidget {
     required this.onMaxConcurrentChanged,
   });
 
-  final bool isTv;
   final bool globalEnabled;
   final bool stremioModeEnabled;
   final bool groupByRepoEnabled;
@@ -873,36 +879,21 @@ class _SettingsPanel extends StatelessWidget {
     required bool enabled,
     required VoidCallback onTap,
   }) {
-    if (isTv) {
-      return TvFocusable(
-        key: buttonKey,
-        variant: TvFocusVariant.pill,
-        scale: 1.0,
-        semanticLabel: semanticLabel,
-        onTap: enabled ? onTap : () {},
-        builder: (focused) => Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(
-            icon,
-            size: 18,
-            color: focused
-                ? Colors.black
-                : (enabled ? AppColors.textPrimary : AppColors.textTertiary),
-          ),
-        ),
-      );
-    }
-    return IconButton(
+    return TvFocusable(
       key: buttonKey,
-      tooltip: semanticLabel,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-      padding: const EdgeInsets.all(4),
-      visualDensity: VisualDensity.compact,
-      onPressed: enabled ? onTap : null,
-      icon: Icon(
-        icon,
-        size: 18,
-        color: enabled ? AppColors.textPrimary : AppColors.textTertiary,
+      variant: TvFocusVariant.pill,
+      scale: 1.0,
+      semanticLabel: semanticLabel,
+      onTap: enabled ? onTap : () {},
+      builder: (focused) => Padding(
+        padding: const EdgeInsets.all(6),
+        child: Icon(
+          icon,
+          size: 18,
+          color: focused
+              ? Colors.black
+              : (enabled ? AppColors.textPrimary : AppColors.textTertiary),
+        ),
       ),
     );
   }
@@ -971,7 +962,6 @@ class _SettingsPanel extends StatelessWidget {
         ],
       ),
     );
-    if (!isTv) return row;
     return TvListFocusable(
       semanticLabel: title,
       onTap: () => onChanged(!value),
@@ -981,9 +971,8 @@ class _SettingsPanel extends StatelessWidget {
 }
 
 class _EmptyStateCard extends StatelessWidget {
-  const _EmptyStateCard({required this.isTv, required this.onAddRepo});
+  const _EmptyStateCard({required this.onAddRepo});
 
-  final bool isTv;
   final VoidCallback? onAddRepo;
 
   @override
@@ -1019,22 +1008,11 @@ class _EmptyStateCard extends StatelessWidget {
             style: AppText.body.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),
-          if (isTv)
-            TvActionChip(
-              label: l10n.addRepository,
-              icon: Icons.add_rounded,
-              onTap: onAddRepo ?? () {},
-            )
-          else
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: onAddRepo,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(l10n.addRepository),
-            ),
+          TvActionChip(
+            label: l10n.addRepository,
+            icon: Icons.add_rounded,
+            onTap: onAddRepo ?? () {},
+          ),
         ],
       ),
     );
@@ -1044,7 +1022,6 @@ class _EmptyStateCard extends StatelessWidget {
 class _RepoSection extends StatelessWidget {
   const _RepoSection({
     super.key,
-    required this.isTv,
     required this.repo,
     required this.enabledCount,
     required this.totalCount,
@@ -1055,7 +1032,6 @@ class _RepoSection extends StatelessWidget {
     required this.onExpand,
   });
 
-  final bool isTv;
   final NuvioRepo repo;
   final int enabledCount;
   final int totalCount;
@@ -1068,7 +1044,6 @@ class _RepoSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    const String? author = null;
     final description = repo.description?.trim();
     return Container(
       decoration: BoxDecoration(
@@ -1126,18 +1101,6 @@ class _RepoSection extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (author != null &&
-                          author.isNotEmpty &&
-                          author.toLowerCase() !=
-                              repo.name.trim().toLowerCase())
-                        Text(
-                          author,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textTertiary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
                       if (description != null && description.isNotEmpty)
                         Text(
                           description,
@@ -1218,14 +1181,6 @@ class _RepoSection extends StatelessWidget {
     required String tooltip,
     required VoidCallback onTap,
   }) {
-    if (!isTv) {
-      return IconButton(
-        key: key,
-        tooltip: tooltip,
-        onPressed: onTap,
-        icon: Icon(icon, color: AppColors.textSecondary, size: 20),
-      );
-    }
     return TvFocusable(
       key: key,
       variant: TvFocusVariant.float,
@@ -1243,18 +1198,14 @@ class _RepoSection extends StatelessWidget {
 
 class _ScraperRow extends StatelessWidget {
   const _ScraperRow({
-    required this.isTv,
     required this.scraper,
-    required this.repoName,
     required this.globalEnabled,
     required this.onToggle,
     required this.onTest,
     this.onSettings,
   });
 
-  final bool isTv;
   final NuvioScraper scraper;
-  final String repoName;
   final bool globalEnabled;
   final ValueChanged<bool> onToggle;
   final VoidCallback onTest;
@@ -1263,9 +1214,7 @@ class _ScraperRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    const String? author = null;
     final description = scraper.description?.trim();
-    const String? language = null;
     final logo = Uri.tryParse(scraper.logo?.trim() ?? '');
     final settingsIcon = Icon(
       Icons.settings_outlined,
@@ -1309,17 +1258,6 @@ class _ScraperRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (author != null &&
-                    author.isNotEmpty &&
-                    author.toLowerCase() != repoName.trim().toLowerCase())
-                  Text(
-                    author,
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textTertiary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
                 Text(
                   scraper.name,
                   style: AppText.body.copyWith(
@@ -1346,8 +1284,6 @@ class _ScraperRow extends StatelessWidget {
                   children: [
                     if (scraper.version.isNotEmpty)
                       _Badge(label: 'v${scraper.version}'),
-                    if (language != null && language.isNotEmpty)
-                      _Badge(label: language.toUpperCase()),
                     for (final type in scraper.supportedTypes)
                       _Badge(label: type.toUpperCase()),
                   ],
@@ -1356,73 +1292,45 @@ class _ScraperRow extends StatelessWidget {
             ),
           ),
           if (onSettings case final open?)
-            if (isTv)
-              TvFocusable(
-                key: Key('nuvio_settings_${scraper.uid}'),
-                variant: TvFocusVariant.float,
-                scale: 1.04,
-                borderRadius: 10,
-                semanticLabel: l10n.nuvioPluginSettings,
-                onTap: open,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: settingsIcon,
-                ),
-              )
-            else
-              IconButton(
-                key: Key('nuvio_settings_${scraper.uid}'),
-                tooltip: l10n.nuvioPluginSettings,
-                onPressed: open,
-                icon: settingsIcon,
-              ),
-          if (isTv)
             TvFocusable(
-              key: Key('nuvio_test_${scraper.uid}'),
+              key: Key('nuvio_settings_${scraper.uid}'),
               variant: TvFocusVariant.float,
               scale: 1.04,
               borderRadius: 10,
-              semanticLabel: l10n.nuvioTestPlugin,
-              onTap: onTest,
-              child: const Padding(
-                padding: EdgeInsets.all(8),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: AppColors.textSecondary,
-                ),
+              semanticLabel: l10n.nuvioPluginSettings,
+              onTap: open,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: settingsIcon,
               ),
-            )
-          else
-            IconButton(
-              key: Key('nuvio_test_${scraper.uid}'),
-              tooltip: l10n.nuvioTestPlugin,
-              onPressed: onTest,
-              icon: const Icon(
+            ),
+          TvFocusable(
+            key: Key('nuvio_test_${scraper.uid}'),
+            variant: TvFocusVariant.float,
+            scale: 1.04,
+            borderRadius: 10,
+            semanticLabel: l10n.nuvioTestPlugin,
+            onTap: onTest,
+            child: const Padding(
+              padding: EdgeInsets.all(8),
+              child: Icon(
                 Icons.play_arrow_rounded,
                 color: AppColors.textSecondary,
               ),
             ),
-          if (isTv)
-            ExcludeFocus(
-              child: Switch(
-                key: Key('nuvio_switch_${scraper.uid}'),
-                value: scraper.enabled,
-                activeThumbColor: AppColors.accent,
-                onChanged: onToggle,
-              ),
-            )
-          else
-            Switch(
+          ),
+          ExcludeFocus(
+            child: Switch(
               key: Key('nuvio_switch_${scraper.uid}'),
               value: scraper.enabled,
               activeThumbColor: AppColors.accent,
               onChanged: onToggle,
             ),
+          ),
         ],
       ),
     );
 
-    if (!isTv) return row;
     return TvFocusable(
       variant: TvFocusVariant.row,
       borderRadius: 10,

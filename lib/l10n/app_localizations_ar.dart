@@ -6586,6 +6586,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'رابط السكربت (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'اختر إضافة';
 
   @override

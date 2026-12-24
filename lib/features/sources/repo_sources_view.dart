@@ -42,7 +42,8 @@ String _repoName(String? url) {
   return host.isEmpty ? url : host;
 }
 
-String? _repoAvatar(String? url) {
+/// The repo owner's GitHub picture.
+String? repoAvatar(String? url) {
   final repo = url == null ? null : _gitHubRepo(url);
   return repo == null ? null : 'https://github.com/${repo.$1}.png?size=120';
 }
@@ -882,7 +883,7 @@ class _RepoRow extends StatelessWidget {
   Widget build(BuildContext context) => SourceRow(
     name: name,
     detail: detail,
-    icon: _repoAvatar(url),
+    icon: repoAvatar(url),
     logoSize: 46,
     onTap: onTap,
     trailing: [
@@ -1067,7 +1068,7 @@ class _RepoPageState extends State<_RepoPage> {
     context,
     name: widget.kind._nameOf(url),
     detail: Uri.tryParse(url)?.host ?? url,
-    icon: _repoAvatar(url),
+    icon: repoAvatar(url),
     items: [
       SourceMenuItem(
         icon: Icons.refresh_rounded,

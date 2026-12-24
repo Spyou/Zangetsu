@@ -6526,6 +6526,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get nuvioScriptUrlLabel => 'URL Skrip (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => 'Pilih scraper';
 
   @override

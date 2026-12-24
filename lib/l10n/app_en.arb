@@ -3495,8 +3495,8 @@
 	"nuvioCollapseRepo": "Collapse repository",
 	"nuvioConcurrencyDecrease": "Decrease max concurrent plugins",
 	"nuvioConcurrencyIncrease": "Increase max concurrent plugins",
-	"nuvioConcurrencySubtitle": "Limit how many Nuvio plugins run simultaneously",
-	"nuvioConcurrencyToggle": "Max Concurrent Plugins",
+	"nuvioConcurrencySubtitle": "More is faster, but heavier on the device",
+	"nuvioConcurrencyToggle": "Plugins at once",
 	"nuvioConfirmRemoveRepo": "Remove \"{name}\" and all of its scrapers?",
 	"@nuvioConfirmRemoveRepo": {
 		"placeholders": {
@@ -3515,10 +3515,10 @@
 	},
 	"nuvioEpisodeLabel": "Episode",
 	"nuvioExpandRepo": "Expand repository",
-	"nuvioGlobalToggle": "Enable Nuvio Plugins",
-	"nuvioGlobalToggleSubtitle": "Allow enabled JS scrapers during stream lookup",
-	"nuvioGroupByRepoSubtitle": "Group plugins by repository in Stremio Mode",
-	"nuvioGroupByRepoToggle": "Group Plugins by Repository",
+	"nuvioGlobalToggle": "Use Nuvio plugins",
+	"nuvioGlobalToggleSubtitle": "Find streams with the plugins you turned on",
+	"nuvioGroupByRepoSubtitle": "One group per repo in Stremio Mode",
+	"nuvioGroupByRepoToggle": "Group by repo",
 	"nuvioHeadersLabel": "Headers: {headers}",
 	"@nuvioHeadersLabel": {
 		"placeholders": {
@@ -3536,7 +3536,7 @@
 	"nuvioQualityUnknown": "Auto",
 	"nuvioRepoAdded": "Repository added",
 	"nuvioRepoEmpty": "No Nuvio repositories added yet.",
-	"nuvioRepoEnabledCount": "{enabled}/{total} enabled",
+	"nuvioRepoEnabledCount": "{enabled} of {total} on",
 	"@nuvioRepoEnabledCount": {
 		"placeholders": {
 			"enabled": {
@@ -3560,7 +3560,8 @@
 	"nuvioRunTest": "Run test",
 	"nuvioRunningTest": "Running…",
 	"nuvioScriptUrlLabel": "Script URL (.js)",
-	"nuvioSelectScraper": "Select scraper",
+	"nuvioSearchPlugins": "Search plugins",
+	"nuvioSelectScraper": "Plugin",
 	"nuvioSettingsLabel": "PLUGIN SETTINGS",
 	"nuvioSourceModeDirectUrl": "Direct .js URL",
 	"nuvioSourceModeInstalled": "Installed scraper",
@@ -3578,8 +3579,8 @@
 			}
 		}
 	},
-	"nuvioStremioModeSubtitle": "Include enabled Nuvio plugins when fetching Stremio Mode links",
-	"nuvioStremioModeToggle": "Enable in Stremio Mode",
+	"nuvioStremioModeSubtitle": "Show their links next to your addons",
+	"nuvioStremioModeToggle": "Use in Stremio Mode",
 	"nuvioTestPlugin": "Test plugin",
 	"nuvioTimedOut": "Timed out",
 	"nuvioTmdbIdLabel": "TMDB ID",
@@ -3609,8 +3610,8 @@
 	"nuvioJustNow": "Just now",
 	"nuvioScraperSettings": "Settings",
 	"nuvioInvalidNumber": "Enter a valid number.",
-	"nuvioTesterTitle": "Plugin tester",
-	"nuvioTesterLimit": "15-second limit",
+	"nuvioTesterTitle": "Test plugins",
+	"nuvioTesterLimit": "Checks if a plugin finds links. Stops after 15 seconds.",
 	"nuvioTesterHeaders": "Headers: {count}",
 	"@nuvioTesterHeaders": {"placeholders": {"count": {"type": "int"}}},
 	"nuvioTvPlaybackHint": "In Nuvio Plugins, try another scraper or check that the repository is up to date.",

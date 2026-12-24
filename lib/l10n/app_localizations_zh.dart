@@ -6360,6 +6360,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nuvioScriptUrlLabel => '脚本 URL (.js)';
 
   @override
+  String get nuvioSearchPlugins => 'Search plugins';
+
+  @override
   String get nuvioSelectScraper => '选择插件';
 
   @override
