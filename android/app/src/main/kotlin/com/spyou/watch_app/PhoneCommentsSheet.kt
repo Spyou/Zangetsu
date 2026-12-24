@@ -718,8 +718,10 @@ internal class PhoneCommentsSheet(
                         cm.setPrimaryClip(ClipData.newPlainText("comment", row.data["body"] as? String ?: ""))
                         activity.toast("Copied")
                     }
-                    "Delete" -> call("delete", mapOf("id" to row.id)) { r ->
-                        if (r["ok"] == true) removeRow(row) else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                    "Delete" -> confirmDelete {
+                        call("delete", mapOf("id" to row.id)) { r ->
+                            if (r["ok"] == true) removeRow(row) else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                        }
                     }
                     "Report" -> call("report", mapOf("id" to row.id)) { r ->
                         activity.toast(if (r["ok"] == true) "Reported. Thank you." else r["message"] as? String ?: "Something went wrong.")
@@ -728,14 +730,25 @@ internal class PhoneCommentsSheet(
                         if (r["ok"] == true) { removeRow(row); activity.toast("Hidden. Restore it from Moderation → Hidden.") }
                         else activity.toast(r["message"] as? String ?: "Something went wrong.")
                     }
-                    "Delete comment" -> call("modDelete", mapOf("id" to row.id)) { r ->
-                        if (r["ok"] == true) { removeRow(row); activity.toast("Deleted") }
-                        else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                    "Delete comment" -> confirmDelete {
+                        call("modDelete", mapOf("id" to row.id)) { r ->
+                            if (r["ok"] == true) { removeRow(row); activity.toast("Deleted") }
+                            else activity.toast(r["message"] as? String ?: "Something went wrong.")
+                        }
                     }
                     "Ban this user…" -> chooseBan(row)
                     else -> Unit
                 }
             }.let { with(activity) { it.showForPlayer() } }
+    }
+
+    /** "Delete comment? This can't be undone." — runs [onYes] only on Delete. */
+    private fun confirmDelete(onYes: () -> Unit) {
+        val labels = arrayOf("Delete", "Cancel")
+        PhonePlayerSheet(activity)
+            .setTitle("Delete comment? This can't be undone.")
+            .setItems(labels) { _, which -> if (which == 0) onYes() }
+            .let { with(activity) { it.showForPlayer() } }
     }
 
     /** Asks how long, then bans the account behind this comment. 0 days = permanent. */

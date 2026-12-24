@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/settings_widgets.dart';
 import 'admin_panel.dart';
@@ -805,6 +806,21 @@ Future<void> _run(BuildContext context, Future<void> Function() f) async {
   }
 }
 
+Future<void> _confirmThenDelete(
+  BuildContext context,
+  Future<void> Function(Future<void> Function(ModerationApi)) act,
+  int id,
+) async {
+  final ok = await AppDialog.confirm(
+    context,
+    title: 'Delete comment?',
+    message: 'This can\'t be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+  );
+  if (ok) await act((a) => a.delete(id));
+}
+
 /// The plain outlined card every moderation list uses.
 class _ModCardShell extends StatelessWidget {
   const _ModCardShell({required this.child});
@@ -864,7 +880,7 @@ class _ModCard extends StatelessWidget {
                   onSelected: (v) {
                     switch (v) {
                       case 'delete':
-                        act((a) => a.delete(id));
+                        _confirmThenDelete(context, act, id);
                       case 'dismiss':
                         act((a) => a.dismiss(id));
                       case 'pin':
@@ -889,7 +905,7 @@ class _ModCard extends StatelessWidget {
                 const Spacer(),
                 if (item.hidden) ...[
                   FilledButton.tonal(
-                    onPressed: () => act((a) => a.delete(id)),
+                    onPressed: () => _confirmThenDelete(context, act, id),
                     child: const Text('Delete'),
                   ),
                   const SizedBox(width: 8),

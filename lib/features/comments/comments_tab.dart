@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -9,6 +10,7 @@ import '../../core/profiles/klipy_gif_service.dart';
 import '../../core/profiles/viewer_profile.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
 import 'comment_thread_tree.dart';
 import 'comment_tile.dart';
@@ -884,6 +886,14 @@ class _ItemState extends State<_Item> {
     showCommentProfile(context, cubit, c);
   }
 
+  Future<bool> _confirmDelete(BuildContext context) => AppDialog.confirm(
+    context,
+    title: 'Delete comment?',
+    message: 'This can\'t be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+  );
+
   Future<void> _menu(
     BuildContext context,
     CommentsThreadCubit cubit,
@@ -974,6 +984,7 @@ class _ItemState extends State<_Item> {
           'Thread muted. Undo it in the notification settings.',
         );
       case 'delete':
+        if (!await _confirmDelete(context)) return;
         await run(() => cubit.delete(c), 'Deleted');
       case 'report':
         if (_needSignIn(context)) return;
@@ -984,6 +995,7 @@ class _ItemState extends State<_Item> {
           cubit.dropLocally(c.id);
         }, 'Hidden. Restore it from Moderation → Hidden.');
       case 'mod_delete':
+        if (!await _confirmDelete(context)) return;
         await run(() async {
           await sl<ModerationApi>().delete(c.id);
           cubit.dropLocally(c.id);
@@ -1408,32 +1420,34 @@ class _ComposerState extends State<_Composer> {
                 CommentAvatar(size: 44, name: username, photoUrl: _mainPhoto()),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextField(
-                    controller: _c,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: 5,
-                    maxLength: 500,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: AppText.body.copyWith(fontSize: 14.5),
-                    decoration: InputDecoration(
-                      hintText: reply == null
-                          ? 'Add a comment…'
-                          : 'Write a reply…',
-                      hintStyle: AppText.body.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                      counterText: '',
-                      filled: true,
-                      fillColor: AppColors.surface2,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 13,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide.none,
+                  child: _NoScrollIntoView(
+                    child: TextField(
+                      controller: _c,
+                      focusNode: _focus,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 500,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: AppText.body.copyWith(fontSize: 14.5),
+                      decoration: InputDecoration(
+                        hintText: reply == null
+                            ? 'Add a comment…'
+                            : 'Write a reply…',
+                        hintStyle: AppText.body.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                        counterText: '',
+                        filled: true,
+                        fillColor: AppColors.surface2,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 13,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -1742,4 +1756,23 @@ class _GifPickerState extends State<_GifPicker> {
       ),
     );
   }
+}
+
+/// A focused TextField asks every scrollable above it to bring the caret on screen, which
+/// dragged the whole detail page up on each keystroke. The keyboard already resizes the
+/// layout, so the composer stays put and the page stays where it is.
+class _NoScrollIntoView extends SingleChildRenderObjectWidget {
+  const _NoScrollIntoView({required Widget child}) : super(child: child);
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoScroll();
+}
+
+class _RenderNoScroll extends RenderProxyBox {
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {}
 }
