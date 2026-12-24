@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/global_messenger.dart';
 import '../../core/ui/settings_widgets.dart';
 
 import '../../core/app_mode.dart';
@@ -9,46 +10,33 @@ import '../../core/di/injector.dart';
 import '../../core/lnreader/lnreader_manager.dart';
 import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/mihon/mihon_manager.dart';
-import '../../core/models/provider_info.dart';
 import '../../core/nuvio/nuvio_manager.dart';
 import '../../core/provider/cloudstream_provider.dart';
 import '../../core/provider/provider_manager.dart';
 import '../../core/provider/provider_registry.dart';
 import '../../core/stremio/stremio_manager.dart';
-import '../../core/stremio/stremio_ref.dart';
-import '../../core/provider/provider_repo_registry.dart';
-import '../../core/state/active_source_cubit.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_list_focusable.dart';
-import '../../core/ui/source_switcher.dart';
 import 'aniyomi_sources_screen.dart';
-import 'bloc/sources_state.dart';
 import 'cloudstream_sources_screen.dart';
 import 'stremio_sources_screen.dart';
 import 'lnreader_sources_screen.dart';
 import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
 import 'nuvio_sources_screen.dart';
+import 'provider_updates.dart';
 import 'zangetsu_sources_screen.dart';
 import '../../l10n/l10n.dart';
 import 'package:watch_app/features/settings/settings_route.dart';
-
-const Widget _kChevron = Icon(
-  Icons.chevron_right_rounded,
-  color: AppColors.textTertiary,
-  size: 22,
-);
 
 // CloudStream/Aniyomi don't have a dedicated brand color in AppColors, so we
 // keep small local tints here — same "@ ~15%" recipe as AppColors.accentSoft.
 const _csBlue = Color(0xFF4D9DFF);
 const _aniGreen = Color(0xFF4DD68C);
 
-/// Providers hub — lists the three provider ecosystems (Zangetsu always,
-/// CloudStream/Aniyomi on Android only), each row pushing its dedicated
-/// ecosystem screen (Tasks 1-3). Stateful only so counts refresh when the
+/// Providers hub — every provider ecosystem, each opening its own screen. Stateful only so counts refresh when the
 /// user returns from an ecosystem screen (install/remove there is reflected
 /// here without re-entering the hub).
 ///
@@ -61,6 +49,13 @@ class ProvidersHubScreen extends StatefulWidget {
 }
 
 class _ProvidersHubScreenState extends State<ProvidersHubScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The page shows right away; the counts follow as each check ends.
+    if (!sl<AppMode>().isTv) checkProviderUpdates();
+  }
+
   Future<void> _open(Widget screen) async {
     await Navigator.push(
       context,
@@ -83,484 +78,320 @@ class _HubPhoneView extends StatelessWidget {
   const _HubPhoneView({required this.open});
   final void Function(Widget screen) open;
 
+  // Recounts when something is installed, enabled or updated while the page is
+  // open. The Zangetsu registry can't be listened to, but only its own screen
+  // and Update all change it, and both rebuild this.
   @override
-  Widget build(BuildContext context) {
-    final mangayomi = sl.isRegistered<MangayomiManager>()
-        ? sl<MangayomiManager>()
-        : null;
-    // Recompute the counts live when a source is installed / enabled / updated
-    // while the hub is open (CS + Aniyomi managers are ChangeNotifiers). The
-    // Zangetsu registry isn't a Listenable, but it can only be mutated from its
-    // own screen, so its count refreshes on navigation back here anyway.
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        sl<CloudStreamManager>(),
-        sl<AniyomiManager>(),
-        sl<MihonManager>(),
-        if (mangayomi != null) mangayomi,
-        if (sl.isRegistered<StremioManager>()) sl<StremioManager>(),
-      ]),
-      builder: (context, _) => _body(context, mangayomi),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      providerUpdateProgress,
+      sl<CloudStreamManager>(),
+      sl<AniyomiManager>(),
+      sl<MihonManager>(),
+      if (sl.isRegistered<LnReaderManager>()) sl<LnReaderManager>(),
+      if (sl.isRegistered<NuvioManager>()) sl<NuvioManager>(),
+      if (sl.isRegistered<MangayomiManager>()) sl<MangayomiManager>(),
+      if (sl.isRegistered<StremioManager>()) sl<StremioManager>(),
+    ]),
+    builder: (context, _) => _body(context),
+  );
 
-  Widget _body(BuildContext context, MangayomiManager? mangayomi) {
-    final zangetsuCount = sl<ProviderRegistry>().getAll().length;
-    final showCs = Platform.isAndroid;
-    final showAniyomi = Platform.isAndroid;
-    // Mihon (manga extensions) boot-loads the same way Aniyomi does — the
-    // load step is Android-only (M7) — so the row is gated identically.
-    final showMihon = Platform.isAndroid;
-    // LNReader (novel sources) is a JS provider, same as Zangetsu — no
-    // platform gate needed. Gated on registration instead, so a minimal-GetIt
-    // test that never registers LnReaderManager doesn't crash reading it,
-    // same purpose the Mihon platform check serves.
-    final showLnReader = sl.isRegistered<LnReaderManager>();
+  Widget _body(BuildContext context) {
+    final l10n = context.l10n;
+    final updates = pendingProviderUpdates();
+    final progress = providerUpdateProgress.value;
 
-    final csGroups = sl<CloudStreamManager>().repoGroups;
-    final csInstalled = csGroups.fold<int>(0, (s, g) => s + g.sources.length);
-    final csRepos = csGroups.length;
-    final aniCount = sl<AniyomiManager>().all.length;
-    final mihonCount = sl<MihonManager>().all.length;
-    final lnrCount = showLnReader
-        ? sl<LnReaderManager>().installedSources.length
-        : 0;
-    final mangayomiCount = mangayomi?.installed.length ?? 0;
+    String count(int n, String one) => switch (n) {
+      0 => 'No ${one}s yet',
+      1 => '1 $one',
+      _ => one == 'source' ? l10n.sourcesCount(n) : '$n ${one}s',
+    };
 
-    // Read-only pending-update counts. Zangetsu reuses SourcesState's own
-    // installed-vs-manifest comparison (same result the Zangetsu screen shows);
-    // CS/Aniyomi/Mihon expose an aggregate updateCount. Nothing is fetched or
-    // mutated.
-    final zUpdates = SourcesState(
-      installed: sl<ProviderRegistry>().getAll(),
-      repos: sl<ProviderReposRegistry>().getAll(),
-    ).updatableKeys.length;
-    final csUpdates = showCs ? sl<CloudStreamManager>().updateCount : 0;
-    final aniUpdates = showAniyomi ? sl<AniyomiManager>().updateCount : 0;
-    final mihonUpdates = showMihon ? sl<MihonManager>().updateCount : 0;
-    final totalUpdates = zUpdates + csUpdates + aniUpdates + mihonUpdates;
+    var total = 0;
+    Widget row(
+      String name,
+      String logo,
+      Widget screen, {
+      int? sources,
+      String? detail,
+      SourceProvider? provider,
+    }) {
+      total += sources ?? 0;
+      final waiting = updates.where((u) => u.provider == provider).length;
+      final action = provider == null
+          ? null
+          : progress?.provider == provider
+          ? '${progress!.left} left'
+          : progress?.waiting.contains(provider) ?? false
+          ? 'Waiting'
+          : waiting > 0
+          ? '${l10n.update} $waiting'
+          : null;
+      return SettingsTile(
+        key: ValueKey(name),
+        icon: Icons.extension_rounded,
+        leading: _ProviderLogo(logo),
+        title: name,
+        subtitle: detail ?? count(sources ?? 0, 'source'),
+        onTap: () => open(screen),
+        trailing: action == null
+            ? null
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: _ActionButton(
+                  label: action,
+                  onPressed: progress == null ? () => _update(provider) : null,
+                ),
+              ),
+      );
+    }
 
-    final total =
-        zangetsuCount +
-        (showCs ? csInstalled : 0) +
-        (showAniyomi ? aniCount : 0) +
-        (showMihon ? mihonCount : 0) +
-        (showLnReader ? lnrCount : 0) +
-        mangayomiCount;
-    final ecoCount =
-        1 + (showCs ? 1 : 0) + (showAniyomi ? 1 : 0) + (showMihon ? 1 : 0);
-
-    final activeId = sl<ActiveSourceCubit>().state;
-    final activeName = activeId.isEmpty
-        ? context.l10n.subtitleOutlineNone
-        : _activeSourceLabel(activeId);
-    final activeIsCs = activeId.startsWith('cs:');
-    final activeIsAni = activeId.startsWith('ani:');
-    final activeIsMihon = activeId.startsWith('mihon:');
-    final activeIsLnReader = activeId.startsWith('lnr:');
-    final activeIsMangayomi = activeId.startsWith('mg:');
-    final activeIsZangetsu =
-        activeId.isNotEmpty &&
-        !activeIsCs &&
-        !activeIsAni &&
-        !activeIsMihon &&
-        !activeIsMangayomi;
-
-    // Manga/novel sources are also Zangetsu JS providers under the hood, but
-    // get their own hub entry (Task E3) so reading sources read as visibly
-    // separate from streaming. sourceTypeOf is the app's one ProviderType
-    // resolver (core/ui/source_switcher.dart) — reused rather than
-    // re-deriving a manga/novel check here.
-    bool isReadingType(ProviderType t) =>
-        t == ProviderType.manga || t == ProviderType.novel;
-    // Still needed after the Zangetsu reading row was dropped: a JS reading
-    // source can still be installed and active, and the Zangetsu STREAMING row
-    // must not light up as ACTIVE when it is.
-    final activeIsReading =
-        activeIsZangetsu && isReadingType(sourceTypeOf(activeId));
+    // CloudStream, Aniyomi and Mihon extensions only run on Android.
+    final android = Platform.isAndroid;
+    final sections = [
+      (
+        'Streaming',
+        [
+          row(
+            l10n.zangetsu,
+            'zangetsu',
+            const ZangetsuSourcesScreen(),
+            sources: sl<ProviderRegistry>().getAll().length,
+            provider: SourceProvider.zangetsu,
+          ),
+          if (android) ...[
+            row(
+              l10n.cloudStream,
+              'cloudstream',
+              const CloudStreamSourcesScreen(),
+              sources: sl<CloudStreamManager>().repoGroups.fold<int>(
+                0,
+                (n, g) => n + g.sources.length,
+              ),
+              provider: SourceProvider.cloudStream,
+            ),
+            row(
+              l10n.aniyomi,
+              'aniyomi',
+              const AniyomiSourcesScreen(),
+              sources: sl<AniyomiManager>().all.length,
+              provider: SourceProvider.aniyomi,
+            ),
+          ],
+          if (sl.isRegistered<StremioManager>())
+            row(
+              'Stremio',
+              'stremio',
+              const StremioSourcesScreen(),
+              detail: count(sl<StremioManager>().installations.length, 'addon'),
+            ),
+          if (sl.isRegistered<NuvioManager>())
+            row(
+              l10n.nuvioPluginsTitle,
+              'nuvio',
+              const NuvioSourcesScreen(),
+              detail: l10n.nuvioScraperCount(
+                sl<NuvioManager>().scrapers.length,
+              ),
+            ),
+        ],
+      ),
+      (
+        'Manga & Novels',
+        [
+          if (android)
+            row(
+              l10n.mihon,
+              'mihon',
+              const MihonSourcesScreen(),
+              sources: sl<MihonManager>().all.length,
+              provider: SourceProvider.mihon,
+            ),
+          if (sl.isRegistered<LnReaderManager>())
+            row(
+              l10n.lnreader,
+              'lnreader',
+              const LnReaderSourcesScreen(),
+              sources: sl<LnReaderManager>().installedSources.length,
+            ),
+        ],
+      ),
+      (
+        'Universal',
+        [
+          if (sl.isRegistered<MangayomiManager>())
+            row(
+              'Mangayomi',
+              'mangayomi',
+              const MangayomiSourcesScreen(),
+              sources: sl<MangayomiManager>().installed.length,
+              provider: SourceProvider.mangayomi,
+            ),
+        ],
+      ),
+    ].where((s) => s.$2.isNotEmpty).toList();
 
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: floatingGlassPageAppBar(
-        settingsAppBar(context.l10n.providers),
-        keepBottom: false,
+        AppBar(
+          // The bar's height is fixed, so its text can only grow a little.
+          title: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.1,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.providers,
+                        style: AppText.barTitle.copyWith(height: 1.2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        count(total, 'source'),
+                        style: AppText.caption.copyWith(
+                          height: 1.2,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                if (progress != null || updates.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    child: _ActionButton(
+                      height: 40,
+                      label: progress != null
+                          ? '${progress.at} of ${progress.of}'
+                          : 'Update all ${updates.length}',
+                      onPressed: progress == null ? _update : null,
+                    ),
+                  ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+        padding: EdgeInsets.only(
+          top: 10,
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
-          _HubHeader(
-            total: total,
-            // +1 for the always-shown Manga & Novel row — not a separate
-            // ecosystem count (ecoCount itself is untouched, still just
-            // Zangetsu/CS/Aniyomi/Mihon), just the header copy matching
-            // what's on screen.
-            ecoCount: ecoCount + (mangayomi == null ? 0 : 1),
-            activeName: activeName,
-            totalUpdates: totalUpdates,
-          ),
-          const SizedBox(height: 24),
-          if (mangayomi != null) ...[
-            const _SectionLabel('ALL'),
-            const SizedBox(height: 12),
-            _EcoRow(
-              icon: Icons.extension_rounded,
-              title: 'Mangayomi',
-              desc: 'Streaming, manga, and novel sources',
-              info:
-                  '$mangayomiCount sources · ${mangayomi.repositories.length} repos',
-              active: activeIsMangayomi,
-              updateCount: mangayomi.updateCount,
-              onTap: () => open(const MangayomiSourcesScreen()),
-            ),
-            const SizedBox(height: 28),
-          ],
-          const _SectionLabel('STREAMING'),
-          const SizedBox(height: 12),
-          _EcoRow(
-            icon: Icons.dns_rounded,
-            title: context.l10n.zangetsu,
-            desc: 'Built-in JS providers',
-            info: '$zangetsuCount sources',
-            // Reading sources are Zangetsu providers too (activeIsZangetsu
-            // alone doesn't distinguish), so exclude them here — the Manga &
-            // Novel row owns the badge when a reading source is active. When
-            // the active source is anime/movie, activeIsReading is false and
-            // this is byte-identical to plain activeIsZangetsu, as before.
-            active: activeIsZangetsu && !activeIsReading,
-            updateCount: zUpdates,
-            onTap: () => open(const ZangetsuSourcesScreen()),
-          ),
-          if (sl.isRegistered<NuvioManager>()) ...[
-            const SizedBox(height: 12),
-            _EcoRow(
-              icon: Icons.extension_outlined,
-              title: context.l10n.nuvioPluginsTitle,
-              desc: context.l10n.nuvioRepoInstructions,
-              info: context.l10n.nuvioScraperCount(
-                sl<NuvioManager>().scrapers.length,
-              ),
-              active: false,
-              updateCount: 0,
-              onTap: () => open(const NuvioSourcesScreen()),
-            ),
-          ],
-          if (sl.isRegistered<StremioManager>()) ...[
-            const SizedBox(height: 12),
-            _EcoRow(
-              icon: Icons.movie_filter_outlined,
-              title: 'Stremio',
-              desc: 'Addon catalogues, links and subtitles',
-              info:
-                  '${sl<StremioManager>().installations.length} addon'
-                  '${sl<StremioManager>().installations.length == 1 ? '' : 's'}',
-              active: activeId == stremioSourceId,
-              updateCount: 0,
-              onTap: () => open(const StremioSourcesScreen()),
-            ),
-          ],
-          if (showCs) ...[
-            const SizedBox(height: 12),
-            _EcoRow(
-              icon: Icons.extension_outlined,
-              title: context.l10n.cloudStream,
-              desc: 'CloudStream extensions',
-              info:
-                  '$csInstalled sources · $csRepos repo${csRepos == 1 ? '' : 's'}',
-              active: activeIsCs,
-              updateCount: csUpdates,
-              onTap: () => open(const CloudStreamSourcesScreen()),
-            ),
-          ],
-          if (showAniyomi) ...[
-            const SizedBox(height: 12),
-            _EcoRow(
-              icon: Icons.movie_filter_outlined,
-              title: context.l10n.aniyomi,
-              desc: 'Aniyomi extensions',
-              info: '$aniCount sources',
-              active: activeIsAni,
-              updateCount: aniUpdates,
-              onTap: () => open(const AniyomiSourcesScreen()),
-            ),
-          ],
-          // Reading ecosystems live under their own header so a manga/novel
-          // source never reads as a streaming one. Mihon (manga) and LNReader
-          // (novel) sit side by side here — the Zangetsu reading row was
-          // dropped because those JS sources are search-only (no
-          // popular/latest), which left Home with nothing to render.
-          //
-          // Guarded on showMihon || showLnReader: Mihon is Android-only and
-          // LNReader is gated on registration (see showLnReader above), so
-          // the header only renders when at least one row will follow it —
-          // otherwise off-Android it would show as a header with no rows.
-          if (showMihon || showLnReader) ...[
-            const SizedBox(height: 28),
-            const _SectionLabel('MANGA & NOVEL'),
-            const SizedBox(height: 12),
-            if (showMihon)
-              _EcoRow(
-                icon: Icons.menu_book_outlined,
-                title: context.l10n.mihon,
-                desc: 'Mihon manga extensions',
-                info: '$mihonCount sources',
-                active: activeIsMihon,
-                updateCount: mihonUpdates,
-                onTap: () => open(const MihonSourcesScreen()),
-              ),
-            if (showMihon && showLnReader) const SizedBox(height: 12),
-            if (showLnReader)
-              _EcoRow(
-                icon: Icons.auto_stories_outlined,
-                title: context.l10n.lnreader,
-                desc: 'Novel sources',
-                info: '$lnrCount sources',
-                active: activeIsLnReader,
-                updateCount: 0,
-                onTap: () => open(const LnReaderSourcesScreen()),
-              ),
+          for (final (i, (title, rows)) in sections.indexed) ...[
+            SettingsSectionLabel(title, first: i == 0),
+            SettingsCard(children: rows),
           ],
         ],
       ),
     );
   }
-}
 
-/// Small all-caps label that groups the ecosystem rows into Streaming vs
-/// Manga & Novel. Uses the same [AppText.overline] the tracker sheet's section
-/// labels use, so the hub matches the rest of the app.
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.only(start: 4),
-    child: Text(text, style: AppText.overline),
-  );
-}
-
-/// Resolves an active-source id to its display name, mirroring the Settings
-/// screen's `_activeLabel` (cs:/ani: prefixes route to their managers).
-String _activeSourceLabel(String id) {
-  if (id.startsWith('cs:')) {
-    return sl<CloudStreamManager>().get(id)?.displayName ?? id;
-  }
-  if (id.startsWith('ani:')) {
-    return sl<AniyomiManager>().get(id)?.displayName ?? id;
-  }
-  if (id.startsWith('mihon:')) {
-    return sl<MihonManager>().get(id)?.displayName ?? id;
-  }
-  if (id.startsWith('lnr:')) {
-    return sl.isRegistered<LnReaderManager>()
-        ? (sl<LnReaderManager>().metaFor(id.substring(4))?.name ?? id)
-        : id;
-  }
-  final e = sl<ProviderRegistry>().entryFor(id);
-  if (e == null) return id;
-  return e.displayName.isNotEmpty ? e.displayName : e.name;
-}
-
-/// Branded header — the app logo, the total source count and the currently
-/// active source, so the screen opens with identity and real information.
-class _HubHeader extends StatelessWidget {
-  const _HubHeader({
-    required this.total,
-    required this.ecoCount,
-    required this.activeName,
-    required this.totalUpdates,
-  });
-
-  final int total;
-  final int ecoCount;
-  final String activeName;
-  final int totalUpdates;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 54,
-          height: 54,
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset('assets/icon/app_icon.png', fit: BoxFit.cover),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '$total sources ready',
-                style: AppText.headline.copyWith(fontSize: 18),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '$ecoCount ecosystems · Active: $activeName',
-                style: AppText.caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (totalUpdates > 0) ...[
-                const SizedBox(height: 7),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.download_rounded,
-                      color: AppColors.accent,
-                      size: 15,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '$totalUpdates update${totalUpdates == 1 ? '' : 's'} available',
-                      style: AppText.caption.copyWith(
-                        color: AppColors.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
+  Future<void> _update([SourceProvider? only]) async {
+    final result = await updateProviders(only);
+    if (result == null) return;
+    final (:updated, :failed) = result;
+    showGlobalSnack(
+      [
+        if (updated > 0 || failed == 0)
+          updated == 1 ? '1 source updated' : '$updated sources updated',
+        if (failed > 0) '$failed could not be updated',
+      ].join(', '),
     );
   }
 }
 
-/// One ecosystem row — monochrome icon tile, title with an optional "Active"
-/// tag, a description and a source/repo count line that gains an accent
-/// "· N updates" note when that ecosystem has pending updates.
-class _EcoRow extends StatelessWidget {
-  const _EcoRow({
-    required this.icon,
-    required this.title,
-    required this.desc,
-    required this.info,
-    required this.active,
-    required this.updateCount,
-    required this.onTap,
-  });
+class _ProviderLogo extends StatelessWidget {
+  const _ProviderLogo(this.name);
 
-  final IconData icon;
-  final String title;
-  final String desc;
-  final String info;
-  final bool active;
-  final int updateCount;
-  final VoidCallback onTap;
+  /// File name in assets/icon/providers.
+  final String name;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: AppColors.textSecondary, size: 24),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            style: AppText.headline,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (active) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'ACTIVE',
-                              style: AppText.overline.copyWith(
-                                color: AppColors.accent,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(desc, style: AppText.caption),
-                    const SizedBox(height: 7),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            info,
-                            style: AppText.caption.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (updateCount > 0)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 6),
-                            child: Text(
-                              '· $updateCount update${updateCount == 1 ? '' : 's'}',
-                              style: AppText.caption.copyWith(
-                                color: AppColors.accent,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              _kChevron,
-            ],
-          ),
-        ),
+    // The others are shapes, so they sit on a dark circle instead.
+    final round = const {
+      'aniyomi',
+      'mihon',
+      'lnreader',
+      'mangayomi',
+    }.contains(name);
+    return Container(
+      width: 40,
+      height: 40,
+      padding: EdgeInsets.all(round ? 0 : 7),
+      decoration: BoxDecoration(
+        color: round ? null : AppColors.bg,
+        shape: BoxShape.circle,
       ),
+      child: Image.asset(
+        'assets/icon/providers/$name.png',
+        cacheWidth: 160,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+      ),
+    );
+  }
+}
+
+/// Update, in the theme's colour. Without [onPressed] it is only a status, and
+/// a tap on it does nothing.
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.label,
+    required this.onPressed,
+    this.height = 34,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accent;
+    final onAccent =
+        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    return FilledButton(
+      onPressed: onPressed,
+      style:
+          FilledButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: onAccent,
+            disabledBackgroundColor: Color.alphaBlend(
+              accent.withValues(alpha: 0.2),
+              Colors.black54,
+            ),
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            minimumSize: Size(0, height),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: AppText.button.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ).copyWith(
+            // Pressing squares it off a little.
+            shape: WidgetStateProperty.resolveWith(
+              (states) => RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  states.contains(WidgetState.pressed) ? 10 : height / 2,
+                ),
+              ),
+            ),
+          ),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
   }
 }

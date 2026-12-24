@@ -212,9 +212,9 @@ Connected services logos
   Discord symbol: https://discord.com/branding
   The marks belong to their respective owners and identify integrations.
 
-Source provider logos (Sources tab)
+Source provider logos (Sources tab and Providers page)
   From each project's GitHub profile picture, background removed:
-  recloudstream, mihonapp, LNReader, mangayomi-forked.
+  recloudstream, mihonapp, LNReader, NuvioMedia, mangayomi-forked.
   Aniyomi: launcher icon from https://github.com/aniyomiorg/aniyomi
   The marks belong to their respective owners and identify integrations.
 

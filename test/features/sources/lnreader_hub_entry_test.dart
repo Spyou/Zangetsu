@@ -166,15 +166,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('LNReader row shows up under MANGA & NOVEL with its source count',
+  testWidgets('LNReader row shows up under Manga & Novels with its source count',
       (tester) async {
     lnrService.seed(_pluginA);
     await pump(tester);
 
-    expect(find.text('MANGA & NOVEL'), findsOneWidget);
+    expect(find.text('Manga & Novels'), findsOneWidget);
     expect(find.text('LNReader'), findsOneWidget);
-    expect(find.text('Novel sources'), findsOneWidget);
-    expect(find.text('1 sources'), findsOneWidget);
+    expect(find.text('1 source'), findsOneWidget);
   });
 
   testWidgets('tapping the LNReader row pushes LnReaderSourcesScreen',
@@ -196,34 +195,9 @@ void main() {
       await sl.unregister<LnReaderExtensionService>();
       await pump(tester);
 
-      expect(find.text('MANGA & NOVEL'), findsNothing);
+      expect(find.text('Manga & Novels'), findsNothing);
       expect(find.text('LNReader'), findsNothing);
     },
   );
 
-  testWidgets(
-    'an lnr: active id badges the LNReader row ACTIVE and does not badge the '
-    'Zangetsu row',
-    (tester) async {
-      lnrService.seed(_pluginA);
-      await sl.unregister<ActiveSourceCubit>();
-      sl.registerSingleton<ActiveSourceCubit>(
-        ActiveSourceCubit(fallback: 'lnr:plugin-a'),
-      );
-      await pump(tester);
-
-      expect(find.text('ACTIVE'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'a registered LNReader source is included in the header total',
-    (tester) async {
-      lnrService.seed(_pluginA);
-      await pump(tester);
-
-      // 2 Zangetsu entries + 1 LNReader source.
-      expect(find.text('3 sources ready'), findsOneWidget);
-    },
-  );
 }

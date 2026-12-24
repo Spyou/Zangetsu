@@ -273,12 +273,13 @@ flutter:
     - assets/icon/providers/mangabaka.png
     - assets/icon/providers/discord.png
     - assets/icon/providers/stremio.png
-    # Source providers' own logos, for the Sources tab.
+    # Source providers' own logos, for the Sources tab and Providers page.
     - assets/icon/providers/zangetsu.png
     - assets/icon/providers/cloudstream.png
     - assets/icon/providers/aniyomi.png
     - assets/icon/providers/mihon.png
     - assets/icon/providers/lnreader.png
+    - assets/icon/providers/nuvio.png
     - assets/icon/providers/mangayomi.png
 
   fonts:

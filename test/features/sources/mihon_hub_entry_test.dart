@@ -160,13 +160,13 @@ void main() {
 
       // Only the 2 Zangetsu entries — the Mihon source must not leak into
       // the Zangetsu row's count.
-      expect(find.text('2 sources'), findsOneWidget);
+      expect(find.text('2 sources'), findsNWidgets(2));
     },
   );
 
   testWidgets(
     "a registered Mihon source and its pending update don't leak into the "
-    'header total (the guard this task added: showMihon ? x : 0)',
+    'Update button',
     (tester) async {
       final mihon = sl<MihonManager>()..register(_mihonSrc(1, 'Manga One'));
       mihon.checkerOverride = (url, codes) async => [
@@ -194,41 +194,11 @@ void main() {
 
       await pump(tester);
 
-      // Header total stays at 2 (the Zangetsu entries only) and no updates
-      // pill is shown — both would fail if the count/updates guard were
-      // ever made unconditional.
-      expect(find.text('2 sources ready'), findsOneWidget);
-      expect(find.textContaining('update'), findsNothing);
+      // No Update button: it would show if the Android guard were ever dropped.
+      expect(find.text('2 sources'), findsNWidgets(2));
+      expect(find.textContaining(RegExp('update', caseSensitive: false)), findsNothing);
     },
   );
 
-  testWidgets(
-    'a mihon: active id does not badge the Zangetsu row as ACTIVE',
-    (tester) async {
-      sl.unregister<ActiveSourceCubit>();
-      sl.registerSingleton<ActiveSourceCubit>(
-        ActiveSourceCubit(fallback: 'mihon:1'),
-      );
-      await pump(tester);
 
-      // Before this task, activeIsZangetsu didn't exclude mihon: ids, so the
-      // Zangetsu row would have shown ACTIVE here. Off-Android the Mihon row
-      // itself is hidden, so correctly nothing should show ACTIVE at all.
-      expect(find.text('ACTIVE'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    '_activeSourceLabel resolves a registered mihon: id to its display name',
-    (tester) async {
-      sl<MihonManager>().register(_mihonSrc(1, 'Manga One'));
-      sl.unregister<ActiveSourceCubit>();
-      sl.registerSingleton<ActiveSourceCubit>(
-        ActiveSourceCubit(fallback: 'mihon:1'),
-      );
-      await pump(tester);
-
-      expect(find.textContaining('Active: Manga One'), findsOneWidget);
-    },
-  );
 }

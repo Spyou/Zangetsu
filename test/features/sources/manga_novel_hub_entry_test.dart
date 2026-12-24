@@ -8,9 +8,7 @@
 //
 // What's under test now:
 //  - ProvidersHubScreen (phone view) has no "Zangetsu Manga" row / section —
-//    the existing three streaming rows stay exactly as they are today, and
-//    the ACTIVE-badge exclusivity rule (a reading source must not badge the
-//    Zangetsu streaming row) still holds even with the dedicated row gone.
+//    the other rows are unaffected.
 //  - Settings → Sources no longer has a "Manga & Novel" entry.
 import 'dart:io';
 
@@ -154,18 +152,18 @@ void main() {
       await pump(tester);
 
       expect(find.text('Zangetsu Manga'), findsNothing);
-      expect(find.text('MANGA & NOVEL'), findsNothing);
+      expect(find.text('Manga & Novels'), findsNothing);
     });
 
-    testWidgets('the existing Zangetsu row is unchanged — same title, desc and '
+    testWidgets('the existing Zangetsu row is unchanged — same title and '
         'unfiltered total (reading sources still count toward it, as today)', (
       tester,
     ) async {
       await pump(tester);
 
       expect(find.text('Zangetsu'), findsOneWidget);
-      expect(find.text('Built-in JS providers'), findsOneWidget);
-      expect(find.text('3 sources'), findsOneWidget); // all 3, unfiltered
+      // All 3, unfiltered: on its row and as the page's total.
+      expect(find.text('3 sources'), findsNWidgets(2));
     });
 
     testWidgets(
@@ -179,46 +177,16 @@ void main() {
       },
     );
 
-    // ── Fix round 1, finding 1: ACTIVE badge must be exclusive ────────────
-    testWidgets(
-      'an anime active source badges the Zangetsu row (unchanged today)',
-      (tester) async {
-        sl.unregister<ActiveSourceCubit>();
-        sl.registerSingleton<ActiveSourceCubit>(
-          ActiveSourceCubit(fallback: 'anime1'),
-        );
-        await pump(tester);
+    testWidgets('does not say which provider is active', (tester) async {
+      sl.unregister<ActiveSourceCubit>();
+      sl.registerSingleton<ActiveSourceCubit>(
+        ActiveSourceCubit(fallback: 'anime1'),
+      );
+      await pump(tester);
 
-        // Only row on screen in this (non-Android) test host is Zangetsu —
-        // CS/Aniyomi/Mihon are all Android-gated — so a single ACTIVE badge
-        // sitting right on Zangetsu's line is what "badges the Zangetsu row"
-        // reduces to here.
-        expect(find.text('ACTIVE'), findsOneWidget);
-        final activeY = tester.getTopLeft(find.text('ACTIVE')).dy;
-        final zangetsuY = tester.getTopLeft(find.text('Zangetsu')).dy;
-        expect((activeY - zangetsuY).abs(), lessThan(30));
-      },
-    );
-
-    // The Zangetsu Manga row this used to compare against is gone, but the
-    // rule it guarded is still live: a reading source active under the
-    // Zangetsu ecosystem must not badge the Zangetsu *streaming* row.
-    // (activeIsReading in providers_hub_screen.dart.)
-    testWidgets(
-      'a manga active source does not badge the Zangetsu streaming row',
-      (tester) async {
-        sl.unregister<ActiveSourceCubit>();
-        sl.registerSingleton<ActiveSourceCubit>(
-          ActiveSourceCubit(fallback: 'manga1'),
-        );
-        await pump(tester);
-
-        // No dedicated reading row exists any more to carry the badge
-        // instead, so with the exclusion working, nothing should show
-        // ACTIVE at all.
-        expect(find.text('ACTIVE'), findsNothing);
-      },
-    );
+      expect(find.textContaining(RegExp('active', caseSensitive: false)),
+          findsNothing);
+    });
 
     testWidgets(
       'tapping Zangetsu shows every provider',
