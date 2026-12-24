@@ -916,7 +916,10 @@ class DownloadManager extends ChangeNotifier {
             VideoDestination.safTree
         ? _downloadPrefs.locationUri
         : null;
-    final DownloadTask task = safUri != null
+    final showTree = safUri == null
+        ? null
+        : await _showFolderIn(safUri, rec.showTitle);
+    final DownloadTask task = showTree != null
         // Custom SAF folder: stream straight into the user's picked directory
         // (the file ends up as a content:// URI — see _finish). No post-move.
         ? UriDownloadTask(
@@ -924,7 +927,7 @@ class DownloadManager extends ChangeNotifier {
             url: source.url,
             filename: filename,
             headers: headers,
-            directoryUri: Uri.parse(safUri),
+            directoryUri: Uri.parse(showTree),
             updates: Updates.statusAndProgress,
             retries: 5,
             allowPause: true,
@@ -1184,7 +1187,7 @@ class DownloadManager extends ChangeNotifier {
     if (dest == VideoDestination.safTree) {
       final moved = await _moveIntoTree(
         publish,
-        customUri!,
+        await _showFolderIn(customUri!, dir.split('/').last),
         publish.split('/').last,
       );
       return moved ?? publish;
@@ -1394,7 +1397,7 @@ class DownloadManager extends ChangeNotifier {
         } else if (destination == ExternalSubtitleDestination.safTree) {
           publicPath = await _moveIntoTree(
             staged.path,
-            safTreeUri!,
+            await _showFolderIn(safTreeUri!, current.showTitle),
             filename,
             mimeType: _subtitleMimeType(ext),
           );
@@ -1722,6 +1725,21 @@ class DownloadManager extends ChangeNotifier {
   /// Move a finished local file into a user-picked SAF tree (via native
   /// DocumentFile — works without a foreground activity). Returns the new
   /// content:// URI, or null on failure so the caller keeps the local path.
+  /// A folder named after the show inside the user's picked folder, made on
+  /// demand and reused for every later episode. Falls back to the picked folder
+  /// itself if the provider refuses, so a download is never lost to this.
+  Future<String> _showFolderIn(String treeUri, String showTitle) async {
+    try {
+      final dir = await _fileDownloader.uri.createDirectory(
+        Uri.parse(treeUri),
+        _safe(showTitle),
+      );
+      return dir.toString();
+    } catch (_) {
+      return treeUri;
+    }
+  }
+
   Future<String?> _moveIntoTree(
     String localPath,
     String treeUri,
