@@ -408,6 +408,19 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       setState(() {
         _chapters = fetched;
         _index = newIndex;
+        // The pages usually land before this list does, and the strip was built
+        // against the one-chapter list (chapter 0). Point it at the real
+        // position, or "next chapter" is worked out from the wrong row and the
+        // strip never continues past the chapter you resumed on.
+        if (_stripChapters.isNotEmpty) {
+          _stripChapters
+            ..clear()
+            ..add(newIndex);
+          for (var i = 0; i < _slots.length; i++) {
+            final s = _slots[i];
+            _slots[i] = _PageSlot(newIndex, s.pageInChapter, s.chapterPages);
+          }
+        }
       });
     } catch (_) {
       // Keep the single chapter — no error UI, no regression.
