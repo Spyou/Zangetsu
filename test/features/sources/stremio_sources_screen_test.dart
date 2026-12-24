@@ -565,7 +565,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Home rows'));
     await tester.pumpAndSettle();
-    final row = find.widgetWithText(SwitchListTile, 'Top · Movies');
+    expect(find.textContaining(RegExp(r'^1 of 1 on')), findsOne);
+    final row = find.widgetWithText(SwitchListTile, 'Top');
+    expect(find.descendant(of: row, matching: find.text('Movies')), findsOne);
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     await tester.tap(row);
@@ -574,6 +576,7 @@ void main() {
       manager.installations.single.isCatalogVisible('movie', 'top'),
       isFalse,
     );
+    expect(find.textContaining(RegExp(r'^0 of 1 on')), findsOne);
     expect(manager.installations.single.enabled, isTrue);
   });
 

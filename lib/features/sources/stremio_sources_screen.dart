@@ -406,6 +406,18 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                             Switch(
                               value: installation.enabled,
                               activeThumbColor: AppColors.accent,
+                              // TV draws its focus ring with the outline.
+                              inactiveThumbColor: _isTv
+                                  ? null
+                                  : AppColors.textSecondary,
+                              inactiveTrackColor: _isTv
+                                  ? null
+                                  : AppColors.surface2,
+                              trackOutlineColor: _isTv
+                                  ? null
+                                  : const WidgetStatePropertyAll(
+                                      Colors.transparent,
+                                    ),
                               onChanged: _busy
                                   ? null
                                   : (enabled) => _run(
@@ -502,39 +514,44 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                         if (installation.catalogs.any(
                           (c) => !c.extras.any((e) => e.isRequired),
                         ))
-                          ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            title: const Text('Home rows'),
-                            subtitle: const Text(
-                              'Hide rows while keeping metadata available',
-                            ),
-                            children: [
-                              for (final catalog in installation.catalogs)
-                                if (!catalog.extras.any((e) => e.isRequired))
-                                  SwitchListTile(
-                                    title: Text(
-                                      '${catalog.name} · ${catalog.type == 'series' ? 'Series' : 'Movies'}',
-                                    ),
-                                    value: installation.isCatalogVisible(
-                                      catalog.type,
-                                      catalog.id,
-                                    ),
-                                    onChanged: _busy
-                                        ? null
-                                        : (visible) => _run(
-                                            () => _manager.setCatalogVisible(
-                                              installation.id,
-                                              catalog.type,
-                                              catalog.id,
-                                              visible,
-                                            ),
-                                            visible
-                                                ? 'Home row shown'
-                                                : 'Home row hidden',
-                                          ),
+                          _isTv
+                              ? ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  title: const Text('Home rows'),
+                                  subtitle: const Text(
+                                    'Hide rows while keeping metadata available',
                                   ),
-                            ],
-                          ),
+                                  children: [
+                                    for (final catalog in installation.catalogs)
+                                      if (!catalog.extras.any(
+                                        (e) => e.isRequired,
+                                      ))
+                                        SwitchListTile(
+                                          title: Text(
+                                            '${catalog.name} · ${catalog.type == 'series' ? 'Series' : 'Movies'}',
+                                          ),
+                                          value: installation.isCatalogVisible(
+                                            catalog.type,
+                                            catalog.id,
+                                          ),
+                                          onChanged: _busy
+                                              ? null
+                                              : (visible) => _run(
+                                                  () => _manager
+                                                      .setCatalogVisible(
+                                                        installation.id,
+                                                        catalog.type,
+                                                        catalog.id,
+                                                        visible,
+                                                      ),
+                                                  visible
+                                                      ? 'Home row shown'
+                                                      : 'Home row hidden',
+                                                ),
+                                        ),
+                                  ],
+                                )
+                              : _homeRows(installation),
                         const SizedBox(height: 8),
                       ],
                     ),
@@ -554,6 +571,84 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
     return _isTv
         ? Theme(data: _stremioTvTheme(Theme.of(context)), child: screen)
         : screen;
+  }
+
+  /// Which of an addon's catalogues show as rows on Home.
+  Widget _homeRows(StremioInstallation installation) {
+    final rows = [
+      for (final c in installation.catalogs)
+        if (!c.extras.any((e) => e.isRequired))
+          (c, installation.isCatalogVisible(c.type, c.id)),
+    ];
+    final shown = rows.where((r) => r.$2).length;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
+      // The default draws a white line above and below when open.
+      shape: const Border(),
+      collapsedShape: const Border(),
+      iconColor: AppColors.accent,
+      collapsedIconColor: AppColors.textSecondary,
+      title: Text('Home rows', style: AppText.headline),
+      subtitle: Text(
+        '$shown of ${rows.length} on',
+        style: AppText.caption.copyWith(color: AppColors.textSecondary),
+      ),
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            children: [
+              for (final (i, (catalog, visible)) in rows.indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+                  child: Material(
+                    color: AppColors.bg.withValues(alpha: .4),
+                    borderRadius: BorderRadius.circular(6),
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
+                      title: Text(
+                        catalog.name,
+                        style: AppText.headline.copyWith(
+                          fontSize: 15,
+                          color: visible
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        catalog.type == 'series' ? 'Series' : 'Movies',
+                        style: AppText.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      activeThumbColor: AppColors.accent,
+                      inactiveThumbColor: AppColors.textSecondary,
+                      inactiveTrackColor: AppColors.surface2,
+                      trackOutlineColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      value: visible,
+                      onChanged: _busy
+                          ? null
+                          : (on) => _run(
+                              () => _manager.setCatalogVisible(
+                                installation.id,
+                                catalog.type,
+                                catalog.id,
+                                on,
+                              ),
+                              on ? 'Home row shown' : 'Home row hidden',
+                            ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _sectionLabel(String text) => Padding(
