@@ -148,4 +148,20 @@ void main() {
 
     expect(find.byType(ProvidersHubScreen), findsOneWidget);
   });
+
+  testWidgets('a source in two tabs opens without its logos clashing', (
+    t,
+  ) async {
+    // A manga source of the app's own is listed under Streaming as well.
+    await t.runAsync(() => _seedJsSource(id: 'js:manga', type: 'manga'));
+    await t.pumpWidget(const MaterialApp(home: BrowseSourcesScreen()));
+    await t.pumpAndSettle();
+    expect(find.text('js:manga'), findsOneWidget);
+    await t.tap(find.text('Manga'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const ValueKey('browse-sources-providers')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
 }

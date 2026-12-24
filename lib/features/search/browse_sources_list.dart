@@ -1,6 +1,11 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
+import '../../core/aniyomi/aniyomi_provider.dart';
 import '../../core/di/injector.dart';
+import '../../core/i18n/source_languages.dart';
+import '../../core/lnreader/lnreader_manager.dart';
 import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/mihon/mihon_manager.dart';
 import '../../core/playback/pinned_sources.dart';
@@ -12,6 +17,9 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/source_switcher.dart';
 import '../../l10n/l10n.dart';
+import '../sources/sources_ui.dart' as sources_ui;
+import 'bloc/search_state.dart'
+    show SearchEcosystem, ecosystemOf, ecosystemTabsFor;
 
 /// Restricts [BrowseSourcesList] to one kind-tab's buckets. Streaming = anime
 /// + movies combined (they're one playback pool — see `ContentModeX.
@@ -69,8 +77,69 @@ String sourceInitial(String label) {
 }
 
 /// Bucket first, then the name — so every bucket is one contiguous run.
-String _sortKey(String label) =>
-    '${sourceInitial(label)}${sourceRowName(label).toLowerCase()}';
+/// Numbers are padded so "Flix 7" files before "Flix 12".
+@visibleForTesting
+String sourceSortKey(String label) {
+  final name = sourceRowName(label).toLowerCase().replaceAllMapped(
+    RegExp(r'\d+'),
+    (m) => m[0]!.padLeft(8, '0'),
+  );
+  return '${sourceInitial(label)}$name';
+}
+
+/// Folds the languages of one extension into one entry, at its first row's
+/// place. [infoOf] says which extension a row came from and its language; a
+/// row without one stays on its own, and so do two rows that share a language,
+/// since a language button could not tell them apart.
+@visibleForTesting
+List<List<SourceRow>> groupLanguages(
+  List<SourceRow> rows,
+  ({String pkg, String lang})? Function(String id) infoOf,
+) {
+  final out = <List<SourceRow>>[];
+  final open = <(String, String), List<SourceRow>>{};
+  for (final row in rows) {
+    final info = infoOf(row.id);
+    if (info == null || info.lang.isEmpty) {
+      out.add([row]);
+      continue;
+    }
+    final key = (info.pkg, row.label);
+    final group = open[key];
+    if (group != null && group.every((r) => infoOf(r.id)!.lang != info.lang)) {
+      group.add(row);
+    } else {
+      out.add(open[key] = [row]);
+    }
+  }
+  return out;
+}
+
+/// `sourceId -> extension and language`, for every provider that has both.
+Map<String, ({String pkg, String lang})> _sourceInfo() => {
+  if (sl.isRegistered<AniyomiManager>())
+    for (final p in sl<AniyomiManager>().all)
+      if (p is AniyomiProvider)
+        p.sourceId: (pkg: p.info.pkg, lang: p.info.lang),
+  if (sl.isRegistered<MihonManager>())
+    for (final p in sl<MihonManager>().all)
+      p.sourceId: (pkg: p.pkg, lang: p.info.lang),
+  if (sl.isRegistered<MangayomiManager>())
+    for (final p in sl<MangayomiManager>().all)
+      p.sourceId: (pkg: p.source.name, lang: p.source.language),
+  if (sl.isRegistered<LnReaderManager>())
+    for (final p in sl<LnReaderManager>().installedSources)
+      p.id: (
+        pkg: p.id,
+        lang: sl<LnReaderManager>().metaFor(p.id.substring(4))?.lang ?? '',
+      ),
+};
+
+String _langLabel(BuildContext context, String code) {
+  if (code.toLowerCase() == 'all') return context.l10n.all;
+  final label = sourceLangLabel(code);
+  return label.isEmpty ? label : label[0].toUpperCase() + label.substring(1);
+}
 
 /// "Which source do you want to browse?" — the idle state of Search's Sources
 /// scope, and the way into one source's own catalogue.
@@ -79,12 +148,13 @@ String _sortKey(String label) =>
 /// than `SourceRepository.loadedSources`, which narrows by language preference:
 /// right for a search fan-out, wrong for a list that claims to show what you
 /// have installed.
-class BrowseSourcesList extends StatelessWidget {
+class BrowseSourcesList extends StatefulWidget {
   const BrowseSourcesList({
     super.key,
     required this.onBrowse,
     this.query = '',
     this.kind,
+    this.topFade,
   });
 
   final void Function(String sourceId, String name) onBrowse;
@@ -97,8 +167,29 @@ class BrowseSourcesList extends StatelessWidget {
   /// Which kind-tab this list is showing; null shows every bucket.
   final SourceListKind? kind;
 
+  /// Drawn over the top edge of the rows, below the provider buttons.
+  final Widget? topFade;
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  State<BrowseSourcesList> createState() => _BrowseSourcesListState();
+}
+
+class _BrowseSourcesListState extends State<BrowseSourcesList>
+    with AutomaticKeepAliveClientMixin {
+  /// The provider picked in the buttons on top.
+  SearchEcosystem _provider = SearchEcosystem.all;
+
+  /// Keeps the picked provider and the place in the list between tabs.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _listening(context);
+  }
+
+  Widget _listening(BuildContext context) => ListenableBuilder(
     // Sources are not all there when this first builds. CloudStream plugins
     // in particular load from disk a few seconds after launch, so the list
     // drew without them and kept that stale answer until something else
@@ -131,12 +222,8 @@ class BrowseSourcesList extends StatelessWidget {
 
   Widget _build(BuildContext context, List<String> pinnedIds) {
     final b = categorizedSources();
-    final q = query.trim().toLowerCase();
-    bool matches(({String id, String label, String? repo, String? icon}) s) =>
-        q.isEmpty ||
-        s.label.toLowerCase().contains(q) ||
-        (s.repo?.toLowerCase().contains(q) ?? false);
-
+    final info = _sourceInfo();
+    final kind = widget.kind;
     final showStreaming = kind == null || kind == SourceListKind.streaming;
     final showManga = kind == null || kind == SourceListKind.manga;
     final showNovel = kind == null || kind == SourceListKind.novel;
@@ -144,63 +231,191 @@ class BrowseSourcesList extends StatelessWidget {
     // One list per tab, not one per manifest type. Streaming used to split
     // into ANIME and MOVIES & SERIES, which put the same source two headers
     // apart depending on what it declares and made the A-Z rail meaningless.
-    final all = <({String id, String label, String? repo, String? icon})>[
-      if (showStreaming) ...b.anime.where(matches),
-      if (showStreaming) ...b.movies.where(matches),
-      if (showManga) ...b.manga.where(matches),
-      if (showNovel) ...b.novel.where(matches),
-    ]..sort((x, y) => _sortKey(x.label).compareTo(_sortKey(y.label)));
+    final installed = <SourceRow>[
+      if (showStreaming) ...b.anime,
+      if (showStreaming) ...b.movies,
+      if (showManga) ...b.manga,
+      if (showNovel) ...b.novel,
+    ];
+
+    // From everything installed, not from what the search left, so the buttons
+    // hold still while typing.
+    final providers = ecosystemTabsFor(installed.map((s) => s.id));
+    final manyProviders = providers.length > 2;
+    final provider = manyProviders && providers.contains(_provider)
+        ? _provider
+        : SearchEcosystem.all;
+
+    final q = widget.query.trim().toLowerCase();
+    bool matches(SourceRow s) {
+      if (provider != SearchEcosystem.all && ecosystemOf(s.id) != provider) {
+        return false;
+      }
+      return q.isEmpty ||
+          s.label.toLowerCase().contains(q) ||
+          (s.repo?.toLowerCase().contains(q) ?? false);
+    }
+
+    final all = installed.where(matches).toList()
+      ..sort((x, y) {
+        final byName = sourceSortKey(x.label).compareTo(sourceSortKey(y.label));
+        if (byName != 0) return byName;
+        // List.sort may shuffle equals, and one source's languages are equal.
+        final byLang = (info[x.id]?.lang ?? '').compareTo(
+          info[y.id]?.lang ?? '',
+        );
+        return byLang != 0 ? byLang : x.id.compareTo(y.id);
+      });
 
     // Pinned keeps its own group at the top, in pin order: that list is the
     // user's own arrangement, so it is the one thing alphabetical order must
     // not touch.
+    final pinnedLabel = context.l10n.pinned;
     final groups = groupWithPinned(
-      [(context.l10n.sources, all)],
+      [(context.l10n.allSources, all)],
       pinnedIds,
-      context.l10n.pinned,
+      pinnedLabel,
     );
-    final pinnedSet = pinnedIds.toSet();
 
+    Widget body;
     if (groups.isEmpty) {
       // Empty regardless of the query — a real "nothing's installed for this
       // tab", not just a query that matched nothing.
-      final nothingInstalled =
-          (!showStreaming || (b.anime.isEmpty && b.movies.isEmpty)) &&
-          (!showManga || b.manga.isEmpty) &&
-          (!showNovel || b.novel.isEmpty);
-      return Padding(
+      body = Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          nothingInstalled
+          installed.isEmpty
               ? context.l10n.noSourcesInstalled
               : context.l10n.noMatchesFound,
           style: AppText.caption,
           textAlign: TextAlign.center,
         ),
       );
-    }
-
-    // Flattened once, with a KNOWN height per entry, so the A-Z rail can jump
-    // to an exact offset instead of guessing. Heights are enforced by the
-    // SizedBoxes below, not assumed.
-    final entries = <_Entry>[];
-    var alphaStart = 0;
-    for (final (title, rows) in groups) {
-      final isPinned = title == context.l10n.pinned;
-      // Only PINNED earns a header. There is one category per tab now, so its
-      // header would say nothing the tab hasn't already said.
-      if (isPinned) entries.add(_Entry.header(title));
-      for (final r in rows) {
-        entries.add(_Entry.row(r));
+    } else {
+      final hasPinned = groups.first.$1 == pinnedLabel;
+      final entries = <_Entry>[];
+      var alphaStart = 0;
+      for (final (title, rows) in groups) {
+        // Without pinned sources there is only one group, and the tab already
+        // says what it is.
+        if (hasPinned) entries.add(_Entry.header(title));
+        if (hasPinned && title == pinnedLabel) {
+          // One by one: each language is pinned on its own.
+          entries.addAll([
+            for (final r in rows) _Entry.rows([r]),
+          ]);
+          alphaStart = entries.length;
+        } else {
+          entries.addAll(
+            groupLanguages(rows, (id) => info[id]).map(_Entry.rows),
+          );
+        }
       }
-      if (isPinned) alphaStart = entries.length;
+      body = _SourceListView(
+        entries: entries,
+        alphaStart: alphaStart,
+        pinnedSet: pinnedIds.toSet(),
+        langOf: (id) => info[id]?.lang ?? '',
+        showProvider: manyProviders,
+        onBrowse: widget.onBrowse,
+      );
     }
 
-    return _SourceListView(
-      entries: entries,
-      alphaStart: alphaStart,
-      pinnedSet: pinnedSet,
-      onBrowse: onBrowse,
+    if (widget.topFade case final fade?) {
+      body = Stack(
+        children: [
+          Positioned.fill(child: body),
+          Positioned(top: 0, left: 0, right: 0, child: fade),
+        ],
+      );
+    }
+    if (!manyProviders) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProviderChips(
+          providers: providers,
+          selected: provider,
+          onSelected: (p) => setState(() => _provider = p),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+}
+
+String _providerLogo(SearchEcosystem e) =>
+    'assets/icon/providers/${e.name}.png';
+
+/// All / Zangetsu / CloudStream…: shows only that provider's sources.
+class _ProviderChips extends StatelessWidget {
+  const _ProviderChips({
+    required this.providers,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<SearchEcosystem> providers;
+  final SearchEcosystem selected;
+  final ValueChanged<SearchEcosystem> onSelected;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+    child: Row(
+      children: [
+        for (final p in providers)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: _chip(context, p),
+          ),
+      ],
+    ),
+  );
+
+  Widget _chip(BuildContext context, SearchEcosystem p) {
+    final on = p == selected;
+    final all = p == SearchEcosystem.all;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? AppColors.accent : Colors.transparent,
+        shape: StadiumBorder(
+          side: BorderSide(color: on ? AppColors.accent : AppColors.hairline),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onSelected(p),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!all) ...[
+                  Image.asset(
+                    _providerLogo(p),
+                    width: 17,
+                    height: 17,
+                    cacheWidth: 68,
+                    excludeFromSemantics: true,
+                  ),
+                  const SizedBox(width: 7),
+                ],
+                Text(
+                  all ? context.l10n.all : p.label,
+                  style: AppText.caption.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: on ? sources_ui.onAccent : AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -218,25 +433,30 @@ const double railSlotHeight = 17;
 /// test can assert it appears and goes away again.
 const Key railPreviewKey = ValueKey('sources-az-preview');
 
-/// One row of the flat list: a section header or a source.
+/// One line of the flat list: a section header, or a source with every
+/// language it comes in.
 class _Entry {
-  const _Entry._(this.header, this.row);
-  factory _Entry.header(String title) => _Entry._(title, null);
-  factory _Entry.row(SourceRow row) => _Entry._(null, row);
+  const _Entry.header(String title) : header = title, rows = const [];
+  const _Entry.rows(this.rows) : header = null;
 
   final String? header;
-  final SourceRow? row;
+  final List<SourceRow> rows;
 
   bool get isHeader => header != null;
+  bool get isGroup => rows.length > 1;
 
-  /// Fixed so a letter's scroll offset is arithmetic rather than a guess.
-  /// [_SourceListView] wraps every entry in a SizedBox of exactly this, so the
-  /// number cannot drift away from what is drawn.
-  double get height => isHeader ? 38 : 68;
+  /// Known up front so a letter's scroll offset is arithmetic rather than a
+  /// guess. [_SourceListView] draws every entry at exactly this height, so the
+  /// number cannot drift away from what is on screen.
+  double height(TextScaler scaler, {required bool open}) => isHeader
+      ? 20 + scaler.scale(18)
+      : max(68, 28 + scaler.scale(38)) + (open ? languagesHeight(scaler) : 0);
+
+  static double languagesHeight(TextScaler scaler) => 26 + scaler.scale(18);
 
   /// The bucket this row files under in the A-Z rail — the same function the
   /// list is sorted by, so a bucket is always one contiguous run.
-  String get initial => sourceInitial(row!.label);
+  String get initial => sourceInitial(rows.first.label);
 }
 
 /// The list plus its launcher-style A-Z rail.
@@ -245,6 +465,8 @@ class _SourceListView extends StatefulWidget {
     required this.entries,
     required this.alphaStart,
     required this.pinnedSet,
+    required this.langOf,
+    required this.showProvider,
     required this.onBrowse,
   });
 
@@ -254,6 +476,12 @@ class _SourceListView extends StatefulWidget {
   /// pinned block, which is in pin order and so has no place in an A-Z rail.
   final int alphaStart;
   final Set<String> pinnedSet;
+
+  /// A source's language code, or empty.
+  final String Function(String id) langOf;
+
+  /// Marks each logo with its provider's; off when they are all the same.
+  final bool showProvider;
   final void Function(String sourceId, String name) onBrowse;
 
   @override
@@ -262,6 +490,13 @@ class _SourceListView extends StatefulWidget {
 
 class _SourceListViewState extends State<_SourceListView> {
   final _controller = ScrollController();
+
+  /// The sources showing their languages, by the id of their first row.
+  final _open = <String>{};
+  TextScaler _scaler = TextScaler.noScaling;
+
+  bool _isOpen(_Entry e) => e.isGroup && _open.contains(e.rows.first.id);
+  double _heightOf(_Entry e) => e.height(_scaler, open: _isOpen(e));
 
   /// Letter -> scroll offset of its first row.
   late Map<String, double> _offsets;
@@ -286,8 +521,9 @@ class _SourceListViewState extends State<_SourceListView> {
   static const _minRowsForRail = 12;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scaler = MediaQuery.textScalerOf(context);
     _index();
   }
 
@@ -307,7 +543,7 @@ class _SourceListViewState extends State<_SourceListView> {
       if (i >= widget.alphaStart && !e.isHeader) {
         offsets.putIfAbsent(e.initial, () => y);
       }
-      y += e.height;
+      y += _heightOf(e);
     }
     _offsets = offsets;
     _letters = offsets.keys.toList();
@@ -358,9 +594,27 @@ class _SourceListViewState extends State<_SourceListView> {
         final e = widget.entries[i];
         // Every entry is boxed to the exact height _Entry.height reports —
         // that equality is what makes the rail's offsets land correctly.
-        return SizedBox(
-          height: e.height,
-          child: e.isHeader ? _header(e.header!) : _row(e.row!),
+        final row = SizedBox(
+          height: e.height(_scaler, open: false),
+          child: e.isHeader ? _header(e.header!) : _row(e),
+        );
+        if (!e.isGroup) return row;
+        return Column(
+          key: ValueKey(e.rows.first.id),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row,
+            AnimatedSize(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _isOpen(e)
+                  ? _languages(e)
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
         );
       },
     );
@@ -375,7 +629,10 @@ class _SourceListViewState extends State<_SourceListView> {
         // swell somewhere to go, but a swollen letter floats over the list for
         // the moment it is swollen — padding the list out for it left a strip
         // of dead space beside every chevron, permanently.
-        Padding(padding: const EdgeInsetsDirectional.only(end: 24), child: list),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 24),
+          child: list,
+        ),
         Positioned(
           top: _railInset,
           bottom: bottomInset,
@@ -449,61 +706,150 @@ class _SourceListViewState extends State<_SourceListView> {
   }
 
   Widget _header(String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-    child: Text(
-      title.toUpperCase(),
-      style: AppText.caption.copyWith(
-        color: AppColors.textTertiary,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
+    padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        title,
+        maxLines: 1,
+        style: AppText.caption.copyWith(
+          fontSize: 13.5,
+          color: AppColors.textSecondary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
   );
 
-  Widget _row(SourceRow s) => ListTile(
-    // Trimmed on the right only: ListTile's default 16 each side stacked on
-    // top of the rail's gutter and pushed the chevron well clear of the edge.
-    contentPadding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+  Widget _row(_Entry e) {
+    final s = e.rows.first;
+    final open = _isOpen(e);
+    final lang = widget.langOf(s.id);
+    return sources_ui.SourceRow(
+      name: sourceRowName(s.label),
+      detail: e.isGroup
+          ? context.l10n.languageCount(e.rows.length)
+          : lang.isNotEmpty
+          ? _langLabel(context, lang)
+          // The app's own repo goes by the app's name.
+          : s.repo == null || s.repo == 'zangetsu-providers'
+          ? ecosystemOf(s.id).label
+          : s.repo!,
+      leading: _logo(s),
+      onTap: e.isGroup ? () => _toggle(e) : () => _browse(s),
+      // Same gesture as the switcher, so there is one thing to learn. A row
+      // with several languages opens instead: each is pinned on its own.
+      onLongPress: e.isGroup
+          ? () => _toggle(e)
+          : () => PinnedSources.toggle(s.id),
+      trailing: [
+        if (widget.pinnedSet.contains(s.id))
+          Icon(Icons.push_pin_rounded, size: 15, color: AppColors.accent),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(
+            !e.isGroup
+                ? Icons.chevron_right_rounded
+                : open
+                ? Icons.expand_less_rounded
+                : Icons.expand_more_rounded,
+            color: AppColors.textTertiary,
+            size: 22,
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _browse(SourceRow s) => widget.onBrowse(s.id, s.label);
+
+  void _toggle(_Entry e) => setState(() {
+    final id = e.rows.first.id;
+    if (!_open.remove(id)) _open.add(id);
+    _index();
+  });
+
+  /// The source's logo, with a small one for its provider in the corner.
+  Widget _logo(SourceRow s) {
     // sourceRowName strips the ecosystem tag so the letter fallback is the
     // source's own initial, not "C" for every CloudStream row.
     // Hero-shared with the source screen's header tile (same tag there), so
     // opening a source zooms its logo instead of cutting to it.
-    leading: Hero(
+    final logo = Hero(
       tag: 'source-icon:${s.id}',
-      child: SourceIconTile(name: sourceRowName(s.label), icon: s.icon),
-    ),
-    title: Text(
-      s.label,
-      style: AppText.body,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-    subtitle: (s.repo == null || s.repo!.isEmpty)
-        ? null
-        : Text(
-            s.repo!,
-            style: AppText.caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
+      child: SourceIconTile(
+        name: sourceRowName(s.label),
+        icon: s.icon,
+        size: 46,
+        round: true,
+      ),
+    );
+    if (!widget.showProvider) return logo;
+    final provider = ecosystemOf(s.id);
+    return Stack(
+      clipBehavior: Clip.none,
       children: [
-        if (widget.pinnedSet.contains(s.id))
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: Icon(
-              Icons.push_pin,
-              size: 15,
-              color: AppColors.textTertiary,
+        logo,
+        PositionedDirectional(
+          end: -4,
+          bottom: -3,
+          child: Container(
+            width: 20,
+            height: 20,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.bg,
+              shape: BoxShape.circle,
+            ),
+            child: Image.asset(
+              _providerLogo(provider),
+              cacheWidth: 56,
+              semanticLabel: provider.label,
             ),
           ),
-        Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+        ),
       ],
+    );
+  }
+
+  /// One button per language, on a single line that scrolls sideways.
+  Widget _languages(_Entry e) => SizedBox(
+    height: _Entry.languagesHeight(_scaler),
+    width: double.infinity,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.only(start: 79, end: 16, bottom: 10),
+      child: Row(
+        children: [
+          for (final s in e.rows)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Material(
+                color: AppColors.accentSoft,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _browse(s),
+                  onLongPress: () => PinnedSources.toggle(s.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Center(
+                      child: Text(
+                        _langLabel(context, widget.langOf(s.id)),
+                        style: AppText.caption.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     ),
-    onTap: () => widget.onBrowse(s.id, s.label),
-    // Same gesture as the switcher, so there is one thing to learn.
-    onLongPress: () => PinnedSources.toggle(s.id),
   );
 }
 
@@ -586,7 +932,7 @@ class _AlphabetRail extends StatelessWidget {
   }
 
   Color _colorAt(int i) {
-    if (activeIndex == null) return AppColors.textTertiary;
+    if (activeIndex == null) return AppColors.textSecondary;
     final d = (i - activeIndex!).abs();
     if (d == 0) return AppColors.accent;
     return d <= 2 ? AppColors.textSecondary : AppColors.textTertiary;

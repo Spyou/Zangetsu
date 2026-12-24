@@ -12,6 +12,8 @@ import '../home/search_screen.dart';
 import 'browse_source_screen.dart';
 import 'browse_sources_list.dart';
 import '../sources/providers_hub_screen.dart';
+import '../sources/sources_search_field.dart';
+import '../sources/sources_ui.dart' show sourcesTabBar;
 
 /// Entry point for browsing installed sources without disturbing Home's
 /// active source, reached from Home's header action while Z Mode is on (see
@@ -115,89 +117,18 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
               ],
             ),
           ),
+          const SizedBox(height: 4),
+          sourcesTabBar([
+            context.l10n.modeStreaming,
+            context.l10n.modeManga,
+            context.l10n.modeNovel,
+          ], controller: _tab),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: TabBar(
-                controller: _tab,
-                dividerColor: Colors.transparent,
-                dividerHeight: 0,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(
-                  color: AppColors.accentSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                labelColor: AppColors.accent,
-                unselectedLabelColor: AppColors.textSecondary,
-                labelStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
-                overlayColor: WidgetStateProperty.all(Colors.transparent),
-                tabs: [
-                  Tab(height: 44, text: context.l10n.modeStreaming),
-                  Tab(height: 44, text: context.l10n.modeManga),
-                  Tab(height: 44, text: context.l10n.modeNovel),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.hairline),
-              ),
-              child: Row(
-                children: [
-                  const SizedBox(width: 12),
-                  const Icon(
-                    Icons.search,
-                    size: 20,
-                    color: AppColors.textTertiary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: AppText.body.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
-                      cursorColor: AppColors.accent,
-                      decoration: InputDecoration(
-                        hintText: context.l10n.searchSources,
-                        hintStyle: AppText.body.copyWith(
-                          color: AppColors.textTertiary,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 15,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_query.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: AppColors.textTertiary,
-                      ),
-                      tooltip: context.l10n.clear,
-                      onPressed: () => setState(() {
-                        _controller.clear();
-                        _query = '';
-                      }),
-                    )
-                  else
-                    const SizedBox(width: 12),
-                ],
-              ),
+            child: SourcesSearchField(
+              controller: _controller,
+              hint: context.l10n.searchSources,
+              onChanged: (v) => setState(() => _query = v),
             ),
           ),
           Expanded(
@@ -211,38 +142,39 @@ class _BrowseSourcesScreenState extends State<BrowseSourcesScreen>
                 }
                 return false;
               },
-              child: Stack(
+              child: TabBarView(
+                controller: _tab,
                 children: [
-                  TabBarView(
-                    controller: _tab,
-                    children: [
-                      for (final k in SourceListKind.values)
-                        BrowseSourcesList(
-                          kind: k,
-                          query: _query,
-                          onBrowse: (id, name) => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  BrowseSourceScreen(sourceId: id, title: name),
-                            ),
+                  for (final k in SourceListKind.values)
+                    // The other tabs stay alive, and a source can be in two of
+                    // them: only the visible one may fly its logo.
+                    ListenableBuilder(
+                      listenable: _tab,
+                      builder: (_, child) => HeroMode(
+                        enabled: _tab.index == k.index,
+                        child: child!,
+                      ),
+                      child: BrowseSourcesList(
+                        kind: k,
+                        query: _query,
+                        topFade: ValueListenableBuilder<double>(
+                          valueListenable: _scrollOffset,
+                          builder: (context, offset, _) =>
+                              FloatingGlassTopScrim(
+                                scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
+                                height: 18,
+                                featherOnly: true,
+                                color: AppColors.bg,
+                              ),
+                        ),
+                        onBrowse: (id, name) => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                BrowseSourceScreen(sourceId: id, title: name),
                           ),
                         ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _scrollOffset,
-                      builder: (context, offset, _) => FloatingGlassTopScrim(
-                        scrollProgress: (offset / 48.0).clamp(0.0, 1.0),
-                        height: 18,
-                        featherOnly: true,
-                        color: AppColors.bg,
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

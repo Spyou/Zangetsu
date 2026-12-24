@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/di/injector.dart';
+import '../../core/i18n/source_languages.dart';
 import '../../core/mihon/mihon_extension_service.dart';
 import '../../core/mangayomi/mangayomi_cloudflare.dart';
 import '../../core/models/home_section.dart';
@@ -24,7 +25,7 @@ import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/source_switcher.dart'
-    show sourceTypeOf, categorizedSources, cloudStreamIconUrls;
+    show categorizedSources, cloudStreamIconUrls, sourceRowName;
 import '../../core/zmode/metadata_repository.dart';
 import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/zmode_ids.dart';
@@ -131,6 +132,9 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
   late final _controller = TextEditingController();
   final _focusNode = FocusNode();
 
+  /// Moves the identity header; the bar takes over its name once it is gone.
+  final _headerScroll = ScrollController();
+
   // Identity header content — computed once, it never changes for the life
   // of this screen. [_displayName] is the source's clean name (unlike
   // [widget.title], which can carry an ecosystem prefix baked into the
@@ -152,7 +156,6 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
       _eco == SearchEcosystem.aniyomi ||
       _eco == SearchEcosystem.mihon ||
       _eco == SearchEcosystem.mangayomi;
-  late final String _kind = sourceTypeOf(widget.sourceId).name;
   late final String? _language = sl<SourceRepository>().languageFor(
     widget.sourceId,
   );
@@ -213,6 +216,7 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
   void dispose() {
     _controller.dispose();
     _focusNode.dispose();
+    _headerScroll.dispose();
     super.dispose();
   }
 
@@ -464,6 +468,25 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
     return false;
   }
 
+  double get _headerOffset =>
+      _headerScroll.hasClients ? _headerScroll.offset : 0;
+
+  /// Empty while the header below still shows the name.
+  Widget _barTitle() => ListenableBuilder(
+    listenable: _headerScroll,
+    builder: (context, child) => AnimatedOpacity(
+      opacity: _headerOffset > 56 ? 1 : 0,
+      duration: const Duration(milliseconds: 150),
+      child: child,
+    ),
+    child: Text(
+      sourceRowName(widget.title),
+      style: AppText.barTitle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -487,7 +510,7 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
                   onSubmitted: (q) =>
                       context.read<BrowseSourceCubit>().search(q),
                 )
-              : Text(widget.title, style: AppText.headline),
+              : _barTitle(),
           actions: [
             if (_canFilter && !_searching)
               BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
@@ -565,86 +588,109 @@ class _BrowseSourceViewState extends State<_BrowseSourceView> {
   }
 
   Widget _body(BuildContext context) {
-    return Column(
+    return Stack(
       children: [
-        // Above the rows, not the search field — matches the mockup, and
-        // keeps the search AppBar exactly as it was.
-        if (!_searching)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: _SourceIdentityHeader(
-              name: _displayName,
-              ecosystem: _ecosystem,
-              language: _language,
-              kind: _kind,
-              icon: _sourceIconUrl,
-              heroTag: 'source-icon:${widget.sourceId}',
+        Positioned.fill(
+          child: NestedScrollView(
+            controller: _headerScroll,
+            headerSliverBuilder: (_, _) => [
+              if (!_searching)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: _SourceIdentityHeader(
+                      name: _displayName,
+                      detail: [
+                        _ecosystem,
+                        if (_language case final l?
+                            when l.toLowerCase() != 'all')
+                          sourceLangLabel(l),
+                      ].join(', '),
+                      icon: _sourceIconUrl,
+                      heroTag: 'source-icon:${widget.sourceId}',
+                    ),
+                  ),
+                ),
+            ],
+            body: BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
+              builder: (context, state) {
+                if (state.isSearchActive) {
+                  return _searchBody(context, state);
+                }
+                if (state.loading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (state.failed || state.sections.isEmpty) {
+                  // A source that answers with nothing used to be a dead end:
+                  // the reason is usually a Cloudflare challenge or a blip, and
+                  // both are fixable from right here rather than from the
+                  // overflow menu the user has no reason to open.
+                  final blocked = CfSolveNeeded.sourceFlagged(widget.sourceId);
+                  if (blocked && widget.sourceId.startsWith('mg:')) {
+                    return _mangayomiCloudflareState(context);
+                  }
+                  return EmptyState(
+                    icon: blocked
+                        ? Icons.shield_outlined
+                        : Icons.cloud_off_rounded,
+                    message: state.failed
+                        ? context.l10n.somethingWentWrong
+                        : context.l10n.noTitlesInThisList,
+                    actionLabel: blocked
+                        ? context.l10n.solveCloudflare
+                        : context.l10n.retry,
+                    onAction: blocked
+                        ? _solveCloudflare
+                        : () => context.read<BrowseSourceCubit>().load(),
+                  );
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: state.sections.length,
+                  itemBuilder: (_, i) {
+                    final section = state.sections[i];
+                    final items = section.items;
+                    return ContentRow(
+                      title: section.title,
+                      itemWidth: posterRowWidth(context),
+                      itemHeight: posterRowHeight(context),
+                      itemCount: items.length,
+                      onSeeAll: () => _openSeeAll(context, section),
+                      itemBuilder: (c, j) => PosterCard(
+                        title: items[j].title,
+                        logoItem: items[j],
+                        surface: CustomPosterSurface.collections,
+                        imageUrl: items[j].cover,
+                        headers: items[j].coverHeaders,
+                        cellWidth: posterRowWidth(c),
+                        wideImageUrl: items[j].banner,
+                        genres: items[j].genres,
+                        isAdult: items[j].isAdult,
+                        qualityBadge: items[j].quality,
+                        scoreBadge: items[j].score,
+                        dubBadge: items[j].dubBadge,
+                        onTap: () => _openDetail(context, items[j]),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
           ),
-        Expanded(
-          child: BlocBuilder<BrowseSourceCubit, BrowseSourceState>(
-            builder: (context, state) {
-              if (state.isSearchActive) {
-                return _searchBody(context, state);
-              }
-              if (state.loading) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (state.failed || state.sections.isEmpty) {
-                // A source that answers with nothing used to be a dead end:
-                // the reason is usually a Cloudflare challenge or a blip, and
-                // both are fixable from right here rather than from the
-                // overflow menu the user has no reason to open.
-                final blocked = CfSolveNeeded.sourceFlagged(widget.sourceId);
-                if (blocked && widget.sourceId.startsWith('mg:')) {
-                  return _mangayomiCloudflareState(context);
-                }
-                return EmptyState(
-                  icon: blocked
-                      ? Icons.shield_outlined
-                      : Icons.cloud_off_rounded,
-                  message: state.failed
-                      ? context.l10n.somethingWentWrong
-                      : context.l10n.noTitlesInThisList,
-                  actionLabel: blocked
-                      ? context.l10n.solveCloudflare
-                      : context.l10n.retry,
-                  onAction: blocked
-                      ? _solveCloudflare
-                      : () => context.read<BrowseSourceCubit>().load(),
-                );
-              }
-              return ListView.builder(
-                padding: const EdgeInsets.only(bottom: 24),
-                itemCount: state.sections.length,
-                itemBuilder: (_, i) {
-                  final section = state.sections[i];
-                  final items = section.items;
-                  return ContentRow(
-                    title: section.title,
-                    itemWidth: posterRowWidth(context),
-                    itemHeight: posterRowHeight(context),
-                    itemCount: items.length,
-                    onSeeAll: () => _openSeeAll(context, section),
-                    itemBuilder: (c, j) => PosterCard(
-                      title: items[j].title,
-                      logoItem: items[j],
-                      surface: CustomPosterSurface.collections,
-                      imageUrl: items[j].cover,
-                      headers: items[j].coverHeaders,
-                      cellWidth: posterRowWidth(c),
-                      wideImageUrl: items[j].banner,
-                      genres: items[j].genres,
-                      isAdult: items[j].isAdult,
-                      qualityBadge: items[j].quality,
-                      scoreBadge: items[j].score,
-                      dubBadge: items[j].dubBadge,
-                      onTap: () => _openDetail(context, items[j]),
-                    ),
-                  );
-                },
-              );
-            },
+        ),
+        // Posters fade out under the bar instead of being cut off by it.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ListenableBuilder(
+            listenable: _headerScroll,
+            builder: (_, _) => FloatingGlassTopScrim(
+              scrollProgress: (_headerOffset / 48).clamp(0.0, 1.0),
+              height: 18,
+              featherOnly: true,
+              color: AppColors.bg,
+            ),
           ),
         ),
       ],
@@ -790,148 +836,127 @@ class _SourceOverflowMenu extends StatelessWidget {
         final settingsReady = snapshot.data ?? false;
         return PopupMenuButton<VoidCallback>(
           icon: const Icon(Icons.more_vert_rounded),
+          color: AppColors.surface2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           onSelected: (action) => action(),
           itemBuilder: (context) => [
             if (settingsReady)
-              PopupMenuItem<VoidCallback>(
-                value: onSettings,
-                child: Text(context.l10n.sourceSettings),
+              _item(
+                Icons.settings_outlined,
+                context.l10n.sourceSettings,
+                onSettings,
               ),
             if (canSolveCloudflare)
-              PopupMenuItem<VoidCallback>(
-                value: onSolveCloudflare,
-                child: Text(context.l10n.solveCloudflare),
+              _item(
+                Icons.shield_outlined,
+                context.l10n.solveCloudflare,
+                onSolveCloudflare,
               ),
             // Above the external browser on purpose: this one opens the site
             // in the app's OWN webview, so cookies earned by signing in land
             // in the jar the source's requests actually use. A sign-in done in
             // Chrome gives the app nothing.
             if (canSignIn)
-              PopupMenuItem<VoidCallback>(
-                value: onSignIn,
-                child: Row(
-                  children: [
-                    const Icon(Icons.login_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Text(context.l10n.signInToSource),
-                  ],
-                ),
-              ),
+              _item(Icons.login_rounded, context.l10n.signInToSource, onSignIn),
             if (canOpenInBrowser)
-              PopupMenuItem<VoidCallback>(
-                value: onOpenInBrowser,
-                child: Text(context.l10n.openSourceSite),
+              _item(
+                Icons.open_in_new_rounded,
+                context.l10n.openSourceSite,
+                onOpenInBrowser,
               ),
             // Always offered: it exists precisely for the case where the
             // reported domain is wrong, so it cannot gate on that domain.
-            PopupMenuItem<VoidCallback>(
-              value: onEditDomain,
-              child: Text(context.l10n.sourceDomain),
-            ),
+            _item(Icons.link_rounded, context.l10n.sourceDomain, onEditDomain),
             if (canResetData)
-              PopupMenuItem<VoidCallback>(
-                value: onResetData,
-                child: Text(context.l10n.reset),
+              _item(
+                Icons.restart_alt_rounded,
+                context.l10n.reset,
+                onResetData,
+                color: Theme.of(context).colorScheme.error,
               ),
           ],
         );
       },
     );
   }
+
+  PopupMenuItem<VoidCallback> _item(
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    Color? color,
+  }) => PopupMenuItem<VoidCallback>(
+    value: action,
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: color ?? AppColors.textSecondary),
+        const SizedBox(width: 14),
+        Flexible(
+          child: Text(
+            label,
+            style: color == null ? null : TextStyle(color: color),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
-/// Rounded initial tile + name + small ecosystem/language/kind tag pills,
-/// above the rows — so a source's own catalogue reads as its own place
-/// rather than a bare list under an AppBar title.
+/// Logo, name and one quiet line saying where the source comes from, above
+/// the rows, so a source's own catalogue reads as its own place.
 class _SourceIdentityHeader extends StatelessWidget {
   const _SourceIdentityHeader({
     required this.name,
-    required this.ecosystem,
-    required this.language,
-    required this.kind,
+    required this.detail,
     this.icon,
-    this.heroTag,
+    required this.heroTag,
   });
 
   final String name;
-  final String ecosystem;
-  final String? language;
-  final String kind;
+  final String detail;
 
   /// Logo url resolved like the browse list's tiles. Null → letter tile.
   final String? icon;
 
-  /// Shared-element tag with the browse list's tile. Null → no animation.
-  final String? heroTag;
+  /// Shared-element tag with the browse list's tile.
+  final String heroTag;
 
   @override
-  Widget build(BuildContext context) {
-    final tile = SourceIconTile(name: name, icon: icon, size: 52);
-    final tag = heroTag;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        if (tag == null) tile else Hero(tag: tag, child: tile),
-        const SizedBox(width: 13),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                name,
-                style: AppText.body.copyWith(
-                  color: AppColors.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _IdentityTag(ecosystem),
-                  if (language != null && language!.isNotEmpty)
-                    _IdentityTag(language!),
-                  _IdentityTag(kind),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// One small uppercase pill under the identity block ("MIHON", "EN",
-/// "MANGA") — never printed for data we don't actually have (see the callers
-/// above), just omitted.
-class _IdentityTag extends StatelessWidget {
-  const _IdentityTag(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(6),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Hero(
+        tag: heroTag,
+        child: SourceIconTile(name: name, icon: icon, size: 60, round: true),
       ),
-      child: Text(
-        text.toUpperCase(),
-        style: AppText.caption.copyWith(
-          color: AppColors.textSecondary,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.3,
+      const SizedBox(width: 15),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              name,
+              style: AppText.headline.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              detail,
+              style: AppText.caption.copyWith(
+                fontSize: 14,
+                color: AppColors.textSecondary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ],
+  );
 }

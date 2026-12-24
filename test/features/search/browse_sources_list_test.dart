@@ -17,9 +17,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('browse_list');
     Hive.init(dir.path);
-    await registerPickerDeps(
-      aniyomi: [aniSource(id: 1, name: 'HiAnime')],
-    );
+    await registerPickerDeps(aniyomi: [aniSource(id: 1, name: 'HiAnime')]);
   });
 
   tearDown(() async {
@@ -31,11 +29,13 @@ void main() {
 
   testWidgets('lists installed sources and reports the one tapped', (t) async {
     String? tappedId;
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrowseSourcesList(onBrowse: (id, _) => tappedId = id),
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrowseSourcesList(onBrowse: (id, _) => tappedId = id),
+        ),
       ),
-    ));
+    );
     await t.pumpAndSettle();
 
     expect(find.textContaining('HiAnime'), findsOneWidget);
@@ -78,10 +78,14 @@ void main() {
   // once and keep that answer, so a source that arrived later stayed invisible
   // until something forced a rebuild; switching tabs and back was the only way
   // to see it.
-  testWidgets('a source that arrives after the first build shows up', (t) async {
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+  testWidgets('a source that arrives after the first build shows up', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.textContaining('AllAnime'), findsNothing);
 
@@ -95,9 +99,11 @@ void main() {
   testWidgets('says so when nothing is installed', (t) async {
     await sl.reset();
     await registerPickerDeps();
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     expect(find.textContaining('HiAnime'), findsNothing);
@@ -112,9 +118,13 @@ void main() {
         aniSource(id: 2, name: 'AllAnime'),
       ],
     );
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {}, query: 'hi')),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrowseSourcesList(onBrowse: (_, _) {}, query: 'hi'),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
 
     expect(find.textContaining('HiAnime'), findsOneWidget);
@@ -123,11 +133,13 @@ void main() {
 
   testWidgets('a query nothing matches shows the no-matches state, not '
       'the nothing-installed one', (t) async {
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BrowseSourcesList(onBrowse: (_, _) {}, query: 'zzz-nope'),
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrowseSourcesList(onBrowse: (_, _) {}, query: 'zzz-nope'),
+        ),
       ),
-    ));
+    );
     await t.pumpAndSettle();
 
     expect(find.textContaining('HiAnime'), findsNothing);
@@ -136,9 +148,11 @@ void main() {
   });
 
   testWidgets('every row carries a source icon tile', (t) async {
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     // This list and the picker show the same sources; a row here without a
@@ -147,18 +161,23 @@ void main() {
     expect(find.byType(SourceIconTile), findsWidgets);
   });
 
-  testWidgets('streaming is one list — no ANIME / MOVIES & SERIES headers',
-      (t) async {
+  testWidgets('streaming is one list — no ANIME / MOVIES & SERIES headers', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
-    await registerPickerDeps(aniyomi: [
-      aniSource(id: 1, name: 'Zeta'),
-      aniSource(id: 2, name: 'Alpha'),
-    ]);
+    await registerPickerDeps(
+      aniyomi: [
+        aniSource(id: 1, name: 'Zeta'),
+        aniSource(id: 2, name: 'Alpha'),
+      ],
+    );
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     // Splitting by manifest type filed the same kind of source under two
@@ -167,8 +186,9 @@ void main() {
     expect(find.text('MOVIES & SERIES'), findsNothing);
   });
 
-  testWidgets('rows are alphabetical by the source name, not the tag',
-      (t) async {
+  testWidgets('rows are alphabetical by the source name, not the tag', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
     await registerPickerDeps(aniyomi: [aniSource(id: 1, name: 'Zeta')]);
@@ -185,44 +205,51 @@ void main() {
       },
     ]);
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
-    final alpha = t.getTopLeft(find.text('CS · Alpha')).dy;
-    final zeta = t.getTopLeft(find.text('Ani · Zeta')).dy;
+    final alpha = t.getTopLeft(find.text('Alpha')).dy;
+    final zeta = t.getTopLeft(find.text('Zeta')).dy;
     expect(alpha, lessThan(zeta));
   });
 
   testWidgets('no A-Z rail on a short list', (t) async {
     await disposePickerDeps();
     await sl.reset();
-    await registerPickerDeps(
-      aniyomi: [aniSource(id: 1, name: 'Only One')],
-    );
+    await registerPickerDeps(aniyomi: [aniSource(id: 1, name: 'Only One')]);
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     // A rail over three rows is clutter; the whole list is already on screen.
     expect(find.byKey(alphabetRailKey), findsNothing);
   });
 
-  testWidgets('a long list gets the A-Z rail, and tapping it scrolls',
-      (t) async {
+  testWidgets('a long list gets the A-Z rail, and tapping it scrolls', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
-    await registerPickerDeps(aniyomi: [
-      for (var i = 0; i < 20; i++)
-        aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
-    ]);
+    await registerPickerDeps(
+      aniyomi: [
+        for (var i = 0; i < 20; i++)
+          aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
+      ],
+    );
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     expect(find.byKey(alphabetRailKey), findsOneWidget);
@@ -239,8 +266,9 @@ void main() {
     expect(t.widget<Scrollable>(list).controller!.offset, greaterThan(0));
   });
 
-  testWidgets('a name starting with an emoji buckets under # at the TOP',
-      (t) async {
+  testWidgets('a name starting with an emoji buckets under # at the TOP', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
     await registerPickerDeps(aniyomi: [aniSource(id: 1, name: 'Alpha')]);
@@ -253,16 +281,18 @@ void main() {
       },
     ]);
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     // U+26A1 sorts ABOVE 'z', so a plain name-sort dropped this row at the
     // very bottom while the rail still bucketed it as '#' near the top —
     // '#' in two places, and the rail could only reach the first.
-    final emoji = t.getTopLeft(find.text('CS · ⚡SportzX')).dy;
-    final alpha = t.getTopLeft(find.text('Ani · Alpha')).dy;
+    final emoji = t.getTopLeft(find.text('⚡SportzX')).dy;
+    final alpha = t.getTopLeft(find.text('Alpha')).dy;
     expect(emoji, lessThan(alpha));
   });
 
@@ -274,18 +304,23 @@ void main() {
     expect(sourceInitial(''), '#');
   });
 
-  testWidgets('rail letters get equal slots, not gaps stretched to fill',
-      (t) async {
+  testWidgets('rail letters get equal slots, not gaps stretched to fill', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
-    await registerPickerDeps(aniyomi: [
-      for (var i = 0; i < 20; i++)
-        aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
-    ]);
+    await registerPickerDeps(
+      aniyomi: [
+        for (var i = 0; i < 20; i++)
+          aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
+      ],
+    );
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     final railH = t.getSize(find.byKey(alphabetRailKey)).height;
@@ -302,18 +337,23 @@ void main() {
     expect((rail.center.dy - list.center.dy).abs(), lessThan(24));
   });
 
-  testWidgets('a finger on the rail shows a small letter preview beside it',
-      (t) async {
+  testWidgets('a finger on the rail shows a small letter preview beside it', (
+    t,
+  ) async {
     await disposePickerDeps();
     await sl.reset();
-    await registerPickerDeps(aniyomi: [
-      for (var i = 0; i < 20; i++)
-        aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
-    ]);
+    await registerPickerDeps(
+      aniyomi: [
+        for (var i = 0; i < 20; i++)
+          aniSource(id: i + 1, name: String.fromCharCode(65 + i)),
+      ],
+    );
 
-    await t.pumpWidget(MaterialApp(
-      home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
     await t.pumpAndSettle();
 
     expect(find.byKey(railPreviewKey), findsNothing);
@@ -338,4 +378,191 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(railPreviewKey), findsNothing);
   });
+
+  test('numbers in names sort by value', () {
+    final names = ['CS · Flix 12', 'CS · Flix 7', 'CS · Flix 9']
+      ..sort((a, b) => sourceSortKey(a).compareTo(sourceSortKey(b)));
+    expect(names, ['CS · Flix 7', 'CS · Flix 9', 'CS · Flix 12']);
+  });
+
+  group('groupLanguages', () {
+    SourceRow row(String id, String name) =>
+        (id: id, label: name, repo: null, icon: null);
+    const info = {
+      'a-en': (pkg: 'a', lang: 'en'),
+      'a-id': (pkg: 'a', lang: 'id'),
+      'a-en2': (pkg: 'a', lang: 'en'),
+      'b-en': (pkg: 'b', lang: 'en'),
+    };
+    List<List<String>> ids(List<SourceRow> rows) => [
+      for (final g in groupLanguages(rows, (id) => info[id]))
+        [for (final r in g) r.id],
+    ];
+
+    test('folds one extension, not another with the same name', () {
+      expect(ids([row('a-en', 'X'), row('b-en', 'X'), row('a-id', 'X')]), [
+        ['a-en', 'a-id'],
+        ['b-en'],
+      ]);
+    });
+
+    test(
+      'keeps rows that would look the same, or that it knows nothing of',
+      () {
+        expect(
+          ids([
+            row('a-en', 'X'),
+            row('a-en2', 'X'),
+            row('js', 'X'),
+            row('js2', 'X'),
+          ]),
+          [
+            ['a-en'],
+            ['a-en2'],
+            ['js'],
+            ['js2'],
+          ],
+        );
+      },
+    );
+  });
+
+  testWidgets('a source in several languages is one row that opens them', (
+    t,
+  ) async {
+    await disposePickerDeps();
+    await sl.reset();
+    await registerPickerDeps(
+      mihon: [
+        mihonSource(id: 1, name: 'Akuma'),
+        mihonSource(id: 2, name: 'Akuma', lang: 'id'),
+        mihonSource(id: 3, name: 'Comix'),
+      ],
+    );
+    String? tapped;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BrowseSourcesList(onBrowse: (id, _) => tapped = id),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    expect(find.text('Akuma'), findsOneWidget);
+    expect(find.text('2 languages'), findsOneWidget);
+    expect(find.text('Indonesian'), findsNothing);
+
+    final before = t.getTopLeft(find.text('Comix')).dy;
+    await t.tap(find.text('Akuma'));
+    await t.pumpAndSettle();
+    expect(tapped, isNull);
+    // The row below moved by the height the A-Z rail counts with.
+    expect(t.getTopLeft(find.text('Comix')).dy - before, 44);
+
+    await t.tap(find.text('Indonesian'));
+    expect(tapped, 'mihon:2');
+  });
+
+  testWidgets('the languages keep one order however they were loaded', (
+    t,
+  ) async {
+    await disposePickerDeps();
+    await sl.reset();
+    // Enough rows that the sort stops being stable.
+    await registerPickerDeps(
+      mihon: [
+        for (var i = 0; i < 40; i++) ...[
+          mihonSource(id: i * 2, name: 'S$i', lang: 'id'),
+          mihonSource(id: i * 2 + 1, name: 'S$i'),
+        ],
+      ],
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
+    await t.pumpAndSettle();
+    for (final name in ['S0', 'S1', 'S2']) {
+      await t.tap(find.text(name));
+      await t.pumpAndSettle();
+      expect(
+        t.getTopLeft(find.text('English')).dx,
+        lessThan(t.getTopLeft(find.text('Indonesian')).dx),
+      );
+      await t.tap(find.text(name));
+      await t.pumpAndSettle();
+    }
+  });
+
+  testWidgets('provider buttons narrow the list, and only show when needed', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('All'), findsNothing);
+
+    sl<CloudStreamManager>().rebuildFromForTest([
+      {
+        'name': 'Alpha',
+        'lang': 'en',
+        'types': ['Anime'],
+        'sourcePlugin': 'alpha@1',
+      },
+    ]);
+    // Rebuild the list the way a finished load does.
+    sl<AniyomiManager>().registerAll([aniSource(id: 2, name: 'Beta')]);
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('CloudStream'));
+    await t.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('HiAnime'), findsNothing);
+
+    await t.tap(find.text('All'));
+    await t.pumpAndSettle();
+    expect(find.text('HiAnime'), findsOneWidget);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('fits a narrow phone at ${scale}x text', (t) async {
+      t.view.physicalSize = const Size(320, 640);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await disposePickerDeps();
+      await sl.reset();
+      await registerPickerDeps(
+        aniyomi: [
+          aniSource(id: 1, name: 'A source with a really long name'),
+          aniSource(
+            id: 2,
+            name: 'A source with a really long name',
+            lang: 'id',
+          ),
+        ],
+        mihon: [mihonSource(id: 1, name: 'Comix')],
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(body: BrowseSourcesList(onBrowse: (_, _) {})),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('A source with a really long name'));
+      await t.pumpAndSettle();
+      expect(find.text('Indonesian'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

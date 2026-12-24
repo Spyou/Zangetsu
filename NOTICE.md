@@ -212,6 +212,12 @@ Connected services logos
   Discord symbol: https://discord.com/branding
   The marks belong to their respective owners and identify integrations.
 
+Source provider logos (Sources tab)
+  From each project's GitHub profile picture, background removed:
+  recloudstream, mihonapp, LNReader, mangayomi-forked.
+  Aniyomi: launcher icon from https://github.com/aniyomiorg/aniyomi
+  The marks belong to their respective owners and identify integrations.
+
 TorBox Instant architecture reference
 ------------------------------------
 The separation of availability checks, file selection, link preparation, and

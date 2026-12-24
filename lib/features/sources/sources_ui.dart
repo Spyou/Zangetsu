@@ -195,13 +195,13 @@ class SourceCountBadge extends StatelessWidget {
       style: AppText.caption.copyWith(
         fontSize: 12,
         fontWeight: FontWeight.w800,
-        color: _onAccent,
+        color: onAccent,
       ),
     ),
   );
 }
 
-Color get _onAccent =>
+Color get onAccent =>
     ThemeData.estimateBrightnessForColor(AppColors.accent) == Brightness.dark
     ? Colors.white
     : Colors.black;
@@ -221,6 +221,8 @@ class SourceRow extends StatelessWidget {
     this.active = false,
     this.dimmed = false,
     this.onTap,
+    this.onLongPress,
+    this.leading,
     this.trailing = const [],
   });
 
@@ -237,6 +239,10 @@ class SourceRow extends StatelessWidget {
   final bool active;
   final bool dimmed;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// Replaces the plain round logo.
+  final Widget? leading;
   final List<Widget> trailing;
 
   Widget _tag(String text, {bool warn = false}) => Container(
@@ -259,18 +265,21 @@ class SourceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
+    onLongPress: onLongPress,
     child: Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 10, 10),
       child: Row(
         children: [
           Opacity(
             opacity: dimmed ? 0.45 : 1,
-            child: SourceIconTile(
-              name: name,
-              icon: icon,
-              size: logoSize,
-              round: true,
-            ),
+            child:
+                leading ??
+                SourceIconTile(
+                  name: name,
+                  icon: icon,
+                  size: logoSize,
+                  round: true,
+                ),
           ),
           const SizedBox(width: 15),
           Expanded(
