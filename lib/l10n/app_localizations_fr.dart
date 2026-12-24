@@ -3288,7 +3288,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get relations => 'Rapports';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Aperçu';
 
   @override
   String get director => 'Director';
@@ -5468,7 +5468,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Browse from AniList and TMDB, play from your sources';
 
   @override
-  String get metadata => 'Metadata';
+  String get metadata => 'Métadonnées';
 
   @override
   String get metadataSubtitle => 'Covers, titles and descriptions';
@@ -6946,4 +6946,450 @@ class AppLocalizationsFr extends AppLocalizations {
   String playerCardEpisode(String number) {
     return 'Épisode $number';
   }
+
+  @override
+  String get srcUpdates => 'Mises à jour';
+
+  @override
+  String get srcUpdateAll => 'Tout mettre à jour';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Tout mettre à jour $count';
+  }
+
+  @override
+  String get srcOneSource => '1 source';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sources mises à jour',
+      one: '$count source mise à jour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return 'échec de mise à jour : $count';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Aucune source pour l’instant';
+
+  @override
+  String get srcNoAddonsYet => 'Aucun module pour l’instant';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modules',
+      one: '$count module',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return 'Reste $count';
+  }
+
+  @override
+  String get srcWaiting => 'En attente';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at sur $total';
+  }
+
+  @override
+  String get srcGroupReading => 'Mangas et romans';
+
+  @override
+  String get srcGroupUniversal => 'Universel';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return 'Impossible de mettre à jour $name : $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Tout est à jour';
+
+  @override
+  String get srcSearchExtensions => 'Rechercher des extensions';
+
+  @override
+  String get srcMultiLanguage => 'Multilingue';
+
+  @override
+  String get srcOther => 'Autres';
+
+  @override
+  String get srcObsolete => 'Obsolète';
+
+  @override
+  String get srcDown => 'Hors service';
+
+  @override
+  String get srcTurnOn => 'Activer';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Désinstaller (supprime $count sources)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return 'Aucune source installée ne correspond à « $query ».';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed sur $total installées';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'Aucune source installée ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'Aucun dépôt ajouté ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'Sur cet appareil';
+
+  @override
+  String get srcLocked => 'Ce profil utilise les sources du profil principal.';
+
+  @override
+  String get srcLockedHint =>
+      'Désactivez « Use primary sources » dans la modification du profil pour avoir les vôtres.';
+
+  @override
+  String get srcHide => 'Masquer';
+
+  @override
+  String get srcLatinSpanish => 'Espagnol latino-américain';
+
+  @override
+  String get srcMovies => 'Films';
+
+  @override
+  String get srcSeries => 'Séries';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Dessins animés';
+
+  @override
+  String get srcAsianDrama => 'Dramas asiatiques';
+
+  @override
+  String get srcLiveTv => 'TV en direct';
+
+  @override
+  String get srcDocumentary => 'Documentaires';
+
+  @override
+  String get srcAddMangayomiRepo => 'Ajouter un dépôt Mangayomi';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Aucun dépôt Mangayomi ajouté.\nTouchez « $button » pour en ajouter un.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Aucun dépôt de romans ajouté.\nTouchez « $button » pour en ajouter un.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sources ajoutées',
+      one: '$count source ajoutée',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'Utilisez un lien commençant par https://';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'Le lien doit se terminer par $file';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'Le lien doit se terminer par $file ou $other';
+  }
+
+  @override
+  String get srcHaveRepo => 'Vous avez déjà ce dépôt.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'Impossible d’ajouter ce dépôt : $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Ajouter un dépôt ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Lien du dépôt';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return 'Collez le lien se terminant par $file';
+  }
+
+  @override
+  String get srcSettingsLoadFailed =>
+      'Impossible de charger les paramètres de la source';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'Impossible de charger les paramètres :\n$error';
+  }
+
+  @override
+  String get srcDeepTest => 'Test approfondi (ouvre un titre de chaque source)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Test de $count sources…',
+      one: 'Test de $count source…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Test approfondi de $count sources…',
+      one: 'Test approfondi de $count source…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$working sur $done ont renvoyé des résultats.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count n’ont rien ouvert de lisible.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Les sources orange ont répondu mais peuvent ne rien donner ; seules les rouges sont hors service.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count à lire';
+  }
+
+  @override
+  String get srcOpensNothing => 's’ouvre, mais rien à lire';
+
+  @override
+  String get srcCantOpen => 'n’ouvre pas les titres';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name retiré de la recherche';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Pas de vidéo · $count titres';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count résultats',
+      one: '$count résultat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Échec de la requête du module';
+
+  @override
+  String get stremioInstalled => 'Module installé';
+
+  @override
+  String get stremioUpdated => 'Module mis à jour';
+
+  @override
+  String get stremioRemoved => 'Module supprimé';
+
+  @override
+  String get stremioEnabled => 'Module activé';
+
+  @override
+  String get stremioDisabled => 'Module désactivé';
+
+  @override
+  String get stremioMoved => 'Module déplacé';
+
+  @override
+  String stremioUpdateName(String name) {
+    return 'Mettre à jour $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'URL du module configuré';
+
+  @override
+  String get stremioPasteUrl => 'Collez l’URL de la page de réglages du module';
+
+  @override
+  String get stremioRemoveQuestion => 'Supprimer le module ?';
+
+  @override
+  String get stremioNoSettings => 'Ce module n’a pas de page de réglages';
+
+  @override
+  String get stremioSettingsFailed => 'Impossible d’ouvrir la page de réglages';
+
+  @override
+  String get stremioTitle => 'Modules Stremio';
+
+  @override
+  String get stremioCatalogues => 'Catalogues';
+
+  @override
+  String get stremioStreams => 'Flux';
+
+  @override
+  String get stremioSyncPending => 'Synchronisation des modules en attente';
+
+  @override
+  String get stremioRetrySync => 'Relancer la synchronisation';
+
+  @override
+  String get stremioAddons => 'Modules';
+
+  @override
+  String get stremioActive => 'Actif';
+
+  @override
+  String get stremioOff => 'Désactivé';
+
+  @override
+  String get stremioAdd => 'Ajouter un module';
+
+  @override
+  String get stremioUrl => 'URL du module';
+
+  @override
+  String get stremioWait => 'Veuillez patienter…';
+
+  @override
+  String get stremioInstall => 'Installer le module';
+
+  @override
+  String get stremioInstalledAddons => 'Modules installés';
+
+  @override
+  String get stremioEmpty =>
+      'Aucun module pour l’instant. Ajoutez-en un pour commencer.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Monter';
+
+  @override
+  String get stremioMoveDown => 'Descendre';
+
+  @override
+  String get stremioConfigure => 'Configurer le module';
+
+  @override
+  String get stremioUpdateUrl => 'Modifier l’URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ressources',
+      one: '$count ressource',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count catalogues',
+      one: '$count catalogue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Configurable';
+
+  @override
+  String get stremioHomeRows => 'Rangées de l’accueil';
+
+  @override
+  String get stremioHomeRowsHint =>
+      'Masquer des rangées en gardant les métadonnées';
+
+  @override
+  String get stremioRowShown => 'Rangée affichée';
+
+  @override
+  String get stremioRowHidden => 'Rangée masquée';
+
+  @override
+  String get stremioFootnote =>
+      'Les modules fournissent catalogues, métadonnées, liens et sous-titres. Les URL configurées ne sont enregistrées que sur cet appareil.';
+
+  @override
+  String get stremioNoBrowsable => 'Rien à parcourir';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — ajoutez un module de catalogue pour parcourir';
+  }
+
+  @override
+  String get srcOthers => 'Autres';
 }

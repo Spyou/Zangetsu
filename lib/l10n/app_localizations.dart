@@ -12063,6 +12063,654 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Episode {number}'**
   String playerCardEpisode(String number);
+
+  /// No description provided for @srcUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get srcUpdates;
+
+  /// No description provided for @srcUpdateAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Update all'**
+  String get srcUpdateAll;
+
+  /// No description provided for @srcUpdateAllCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Update all {count}'**
+  String srcUpdateAllCount(int count);
+
+  /// No description provided for @srcOneSource.
+  ///
+  /// In en, this message translates to:
+  /// **'1 source'**
+  String get srcOneSource;
+
+  /// No description provided for @srcSourcesUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} source updated} other{{count} sources updated}}'**
+  String srcSourcesUpdated(int count);
+
+  /// No description provided for @srcSourcesNotUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} could not be updated'**
+  String srcSourcesNotUpdated(int count);
+
+  /// No description provided for @srcNoSourcesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No sources yet'**
+  String get srcNoSourcesYet;
+
+  /// No description provided for @srcNoAddonsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No addons yet'**
+  String get srcNoAddonsYet;
+
+  /// No description provided for @srcAddonCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} addon} other{{count} addons}}'**
+  String srcAddonCount(int count);
+
+  /// No description provided for @srcLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} left'**
+  String srcLeft(int count);
+
+  /// No description provided for @srcWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get srcWaiting;
+
+  /// No description provided for @srcProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{at} of {total}'**
+  String srcProgress(int at, int total);
+
+  /// No description provided for @srcGroupReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga & Novels'**
+  String get srcGroupReading;
+
+  /// No description provided for @srcGroupUniversal.
+  ///
+  /// In en, this message translates to:
+  /// **'Universal'**
+  String get srcGroupUniversal;
+
+  /// No description provided for @srcUpdateFailedName.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update {name}: {error}'**
+  String srcUpdateFailedName(String name, String error);
+
+  /// No description provided for @srcUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is up to date'**
+  String get srcUpToDate;
+
+  /// No description provided for @srcSearchExtensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Search extensions'**
+  String get srcSearchExtensions;
+
+  /// No description provided for @srcMultiLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-language'**
+  String get srcMultiLanguage;
+
+  /// No description provided for @srcOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get srcOther;
+
+  /// No description provided for @srcObsolete.
+  ///
+  /// In en, this message translates to:
+  /// **'Obsolete'**
+  String get srcObsolete;
+
+  /// No description provided for @srcDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Down'**
+  String get srcDown;
+
+  /// No description provided for @srcTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get srcTurnOn;
+
+  /// No description provided for @srcUninstallTogether.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall (removes {count} sources)'**
+  String srcUninstallTogether(int count);
+
+  /// No description provided for @srcNoInstalledMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No installed sources match \"{query}\".'**
+  String srcNoInstalledMatch(String query);
+
+  /// No description provided for @srcInstalledOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{installed} of {total} installed'**
+  String srcInstalledOf(int installed, int total);
+
+  /// No description provided for @srcNoTypeInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'No {type} sources installed.'**
+  String srcNoTypeInstalled(String type);
+
+  /// No description provided for @srcNoTypeRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No {type} repos added.'**
+  String srcNoTypeRepos(String type);
+
+  /// No description provided for @srcOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get srcOnDevice;
+
+  /// No description provided for @srcLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile uses the main profile\'s sources.'**
+  String get srcLocked;
+
+  /// No description provided for @srcLockedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off \"Use primary sources\" in Edit profile to keep your own.'**
+  String get srcLockedHint;
+
+  /// No description provided for @srcHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get srcHide;
+
+  /// No description provided for @srcLatinSpanish.
+  ///
+  /// In en, this message translates to:
+  /// **'Latin Spanish'**
+  String get srcLatinSpanish;
+
+  /// No description provided for @srcMovies.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies'**
+  String get srcMovies;
+
+  /// No description provided for @srcSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Series'**
+  String get srcSeries;
+
+  /// No description provided for @srcAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime'**
+  String get srcAnime;
+
+  /// No description provided for @srcCartoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Cartoon'**
+  String get srcCartoon;
+
+  /// No description provided for @srcAsianDrama.
+  ///
+  /// In en, this message translates to:
+  /// **'Asian drama'**
+  String get srcAsianDrama;
+
+  /// No description provided for @srcLiveTv.
+  ///
+  /// In en, this message translates to:
+  /// **'Live TV'**
+  String get srcLiveTv;
+
+  /// No description provided for @srcDocumentary.
+  ///
+  /// In en, this message translates to:
+  /// **'Documentary'**
+  String get srcDocumentary;
+
+  /// No description provided for @srcAddMangayomiRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Mangayomi repo'**
+  String get srcAddMangayomiRepo;
+
+  /// No description provided for @srcNoMangayomiRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No Mangayomi repos added yet.\nTap \"{button}\" to add one.'**
+  String srcNoMangayomiRepos(String button);
+
+  /// No description provided for @srcNoNovelRepos.
+  ///
+  /// In en, this message translates to:
+  /// **'No novel repos added yet.\nTap \"{button}\" to add one.'**
+  String srcNoNovelRepos(String button);
+
+  /// No description provided for @srcSourcesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} source added} other{{count} sources added}}'**
+  String srcSourcesAdded(int count);
+
+  /// No description provided for @srcUseHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a link that starts with https://'**
+  String get srcUseHttps;
+
+  /// No description provided for @srcLinkEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'The link should end in {file}'**
+  String srcLinkEnd(String file);
+
+  /// No description provided for @srcLinkEndEither.
+  ///
+  /// In en, this message translates to:
+  /// **'The link should end in {file} or {other}'**
+  String srcLinkEndEither(String file, String other);
+
+  /// No description provided for @srcHaveRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have this repo.'**
+  String get srcHaveRepo;
+
+  /// No description provided for @srcAddRepoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not add this repo: {error}'**
+  String srcAddRepoFailed(String error);
+
+  /// No description provided for @srcAddTypeRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {type} repo'**
+  String srcAddTypeRepo(String type);
+
+  /// No description provided for @srcRepoLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Repo link'**
+  String get srcRepoLink;
+
+  /// No description provided for @srcPasteLinkEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the link that ends in {file}'**
+  String srcPasteLinkEnd(String file);
+
+  /// No description provided for @srcSettingsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load source settings'**
+  String get srcSettingsLoadFailed;
+
+  /// No description provided for @srcSettingsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load settings:\n{error}'**
+  String srcSettingsError(String error);
+
+  /// No description provided for @srcDeepTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep test (opens a title from each source)'**
+  String get srcDeepTest;
+
+  /// No description provided for @srcTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Testing {count} source…} other{Testing {count} sources…}}'**
+  String srcTesting(int count);
+
+  /// No description provided for @srcDeepTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Deep testing {count} source…} other{Deep testing {count} sources…}}'**
+  String srcDeepTesting(int count);
+
+  /// No description provided for @srcHealthSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{working} of {done} returned results.'**
+  String srcHealthSummary(int working, int done);
+
+  /// No description provided for @srcHealthUnplayable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} opened nothing playable.'**
+  String srcHealthUnplayable(int count);
+
+  /// No description provided for @srcHealthNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber answered but may give you nothing; only red is treated as dead.'**
+  String get srcHealthNote;
+
+  /// No description provided for @srcToPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to play'**
+  String srcToPlay(int count);
+
+  /// No description provided for @srcOpensNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'opens, but lists nothing to play'**
+  String get srcOpensNothing;
+
+  /// No description provided for @srcCantOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'can\'t open titles'**
+  String get srcCantOpen;
+
+  /// No description provided for @srcRemovedFromSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} removed from search'**
+  String srcRemovedFromSearch(String name);
+
+  /// No description provided for @srcNoVideoTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'No video · {count} titles'**
+  String srcNoVideoTitles(int count);
+
+  /// No description provided for @srcResults.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
+  String srcResults(int count);
+
+  /// No description provided for @stremioRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon request failed'**
+  String get stremioRequestFailed;
+
+  /// No description provided for @stremioInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon installed'**
+  String get stremioInstalled;
+
+  /// No description provided for @stremioUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon updated'**
+  String get stremioUpdated;
+
+  /// No description provided for @stremioRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon removed'**
+  String get stremioRemoved;
+
+  /// No description provided for @stremioEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon enabled'**
+  String get stremioEnabled;
+
+  /// No description provided for @stremioDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon disabled'**
+  String get stremioDisabled;
+
+  /// No description provided for @stremioMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon moved'**
+  String get stremioMoved;
+
+  /// No description provided for @stremioUpdateName.
+  ///
+  /// In en, this message translates to:
+  /// **'Update {name}'**
+  String stremioUpdateName(String name);
+
+  /// No description provided for @stremioConfiguredUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured addon URL'**
+  String get stremioConfiguredUrl;
+
+  /// No description provided for @stremioPasteUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the URL from the addon settings page'**
+  String get stremioPasteUrl;
+
+  /// No description provided for @stremioRemoveQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove addon?'**
+  String get stremioRemoveQuestion;
+
+  /// No description provided for @stremioNoSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'This addon has no settings page'**
+  String get stremioNoSettings;
+
+  /// No description provided for @stremioSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the settings page'**
+  String get stremioSettingsFailed;
+
+  /// No description provided for @stremioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stremio Addons'**
+  String get stremioTitle;
+
+  /// No description provided for @stremioCatalogues.
+  ///
+  /// In en, this message translates to:
+  /// **'Catalogues'**
+  String get stremioCatalogues;
+
+  /// No description provided for @stremioStreams.
+  ///
+  /// In en, this message translates to:
+  /// **'Streams'**
+  String get stremioStreams;
+
+  /// No description provided for @stremioSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon sync pending'**
+  String get stremioSyncPending;
+
+  /// No description provided for @stremioRetrySync.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry sync'**
+  String get stremioRetrySync;
+
+  /// No description provided for @stremioAddons.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get stremioAddons;
+
+  /// No description provided for @stremioActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get stremioActive;
+
+  /// No description provided for @stremioOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get stremioOff;
+
+  /// No description provided for @stremioAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Addon'**
+  String get stremioAdd;
+
+  /// No description provided for @stremioUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Addon URL'**
+  String get stremioUrl;
+
+  /// No description provided for @stremioWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait…'**
+  String get stremioWait;
+
+  /// No description provided for @stremioInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Addon'**
+  String get stremioInstall;
+
+  /// No description provided for @stremioInstalledAddons.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed Addons'**
+  String get stremioInstalledAddons;
+
+  /// No description provided for @stremioEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No addons yet. Add an addon to get started.'**
+  String get stremioEmpty;
+
+  /// No description provided for @stremioVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String stremioVersion(String version);
+
+  /// No description provided for @stremioMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get stremioMoveUp;
+
+  /// No description provided for @stremioMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get stremioMoveDown;
+
+  /// No description provided for @stremioConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure addon'**
+  String get stremioConfigure;
+
+  /// No description provided for @stremioUpdateUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Update URL'**
+  String get stremioUpdateUrl;
+
+  /// No description provided for @stremioResourceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} resource} other{{count} resources}}'**
+  String stremioResourceCount(int count);
+
+  /// No description provided for @stremioCatalogueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} catalogue} other{{count} catalogues}}'**
+  String stremioCatalogueCount(int count);
+
+  /// No description provided for @stremioConfigurable.
+  ///
+  /// In en, this message translates to:
+  /// **'Configurable'**
+  String get stremioConfigurable;
+
+  /// No description provided for @stremioHomeRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Home rows'**
+  String get stremioHomeRows;
+
+  /// No description provided for @stremioHomeRowsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide rows while keeping metadata available'**
+  String get stremioHomeRowsHint;
+
+  /// No description provided for @stremioRowShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Home row shown'**
+  String get stremioRowShown;
+
+  /// No description provided for @stremioRowHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Home row hidden'**
+  String get stremioRowHidden;
+
+  /// No description provided for @stremioFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons supply catalogues, metadata, links and subtitles. Configured URLs are stored only on this device.'**
+  String get stremioFootnote;
+
+  /// No description provided for @stremioNoBrowsable.
+  ///
+  /// In en, this message translates to:
+  /// **'No browsable resources'**
+  String get stremioNoBrowsable;
+
+  /// No description provided for @stremioNeedsCatalogue.
+  ///
+  /// In en, this message translates to:
+  /// **'{serves} — add a catalogue addon to browse'**
+  String stremioNeedsCatalogue(String serves);
+
+  /// No description provided for @srcOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get srcOthers;
 }
 
 class _AppLocalizationsDelegate

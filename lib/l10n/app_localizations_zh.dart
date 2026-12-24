@@ -3172,7 +3172,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get relations => '关系';
 
   @override
-  String get overview => 'Overview';
+  String get overview => '概览';
 
   @override
   String get director => 'Director';
@@ -5281,7 +5281,7 @@ class AppLocalizationsZh extends AppLocalizations {
       'Browse from AniList and TMDB, play from your sources';
 
   @override
-  String get metadata => 'Metadata';
+  String get metadata => '元数据';
 
   @override
   String get metadataSubtitle => 'Covers, titles and descriptions';
@@ -6736,6 +6736,438 @@ class AppLocalizationsZh extends AppLocalizations {
   String playerCardEpisode(String number) {
     return '第 $number 集';
   }
+
+  @override
+  String get srcUpdates => '更新';
+
+  @override
+  String get srcUpdateAll => '全部更新';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return '全部更新 $count';
+  }
+
+  @override
+  String get srcOneSource => '1 个来源';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已更新 $count 个来源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count 个更新失败';
+  }
+
+  @override
+  String get srcNoSourcesYet => '还没有来源';
+
+  @override
+  String get srcNoAddonsYet => '还没有插件';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个插件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return '剩余 $count';
+  }
+
+  @override
+  String get srcWaiting => '等待中';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at/$total';
+  }
+
+  @override
+  String get srcGroupReading => '漫画与小说';
+
+  @override
+  String get srcGroupUniversal => '通用';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return '无法更新 $name：$error';
+  }
+
+  @override
+  String get srcUpToDate => '全部都是最新版本';
+
+  @override
+  String get srcSearchExtensions => '搜索扩展';
+
+  @override
+  String get srcMultiLanguage => '多语言';
+
+  @override
+  String get srcOther => '其他';
+
+  @override
+  String get srcObsolete => '已过时';
+
+  @override
+  String get srcDown => '已失效';
+
+  @override
+  String get srcTurnOn => '开启';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return '卸载（移除 $count 个来源）';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return '没有与“$query”匹配的已安装来源。';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '已安装 $installed/$total';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return '没有已安装的来源（$type）。';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return '未添加仓库（$type）。';
+  }
+
+  @override
+  String get srcOnDevice => '已在此设备上';
+
+  @override
+  String get srcLocked => '此个人资料使用主个人资料的来源。';
+
+  @override
+  String get srcLockedHint => '要使用自己的来源，请在编辑个人资料中关闭“Use primary sources”。';
+
+  @override
+  String get srcHide => '隐藏';
+
+  @override
+  String get srcLatinSpanish => '拉丁美洲西班牙语';
+
+  @override
+  String get srcMovies => '电影';
+
+  @override
+  String get srcSeries => '剧集';
+
+  @override
+  String get srcAnime => '动漫';
+
+  @override
+  String get srcCartoon => '卡通';
+
+  @override
+  String get srcAsianDrama => '亚洲剧';
+
+  @override
+  String get srcLiveTv => '电视直播';
+
+  @override
+  String get srcDocumentary => '纪录片';
+
+  @override
+  String get srcAddMangayomiRepo => '添加 Mangayomi 仓库';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return '尚未添加 Mangayomi 仓库。\n点按“$button”添加。';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return '尚未添加小说仓库。\n点按“$button”添加。';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已添加 $count 个来源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => '请使用以 https:// 开头的链接';
+
+  @override
+  String srcLinkEnd(String file) {
+    return '链接应以 $file 结尾';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return '链接应以 $file 或 $other 结尾';
+  }
+
+  @override
+  String get srcHaveRepo => '你已添加此仓库。';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return '无法添加此仓库：$error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return '添加仓库（$type）';
+  }
+
+  @override
+  String get srcRepoLink => '仓库链接';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return '粘贴以 $file 结尾的链接';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => '无法加载来源设置';
+
+  @override
+  String srcSettingsError(String error) {
+    return '无法加载设置：\n$error';
+  }
+
+  @override
+  String get srcDeepTest => '深度测试（打开每个来源的一部作品）';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在测试 $count 个来源…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在深度测试 $count 个来源…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$done 个中有 $working 个返回了结果。';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count 个没有可播放的内容。';
+  }
+
+  @override
+  String get srcHealthNote => '黄色表示有响应但可能没有内容；只有红色视为失效。';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count 个可播放';
+  }
+
+  @override
+  String get srcOpensNothing => '可打开，但没有可播放内容';
+
+  @override
+  String get srcCantOpen => '无法打开作品';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '已将 $name 从搜索中移除';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return '无视频 · $count 部';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个结果',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => '插件请求失败';
+
+  @override
+  String get stremioInstalled => '插件已安装';
+
+  @override
+  String get stremioUpdated => '插件已更新';
+
+  @override
+  String get stremioRemoved => '插件已移除';
+
+  @override
+  String get stremioEnabled => '插件已启用';
+
+  @override
+  String get stremioDisabled => '插件已停用';
+
+  @override
+  String get stremioMoved => '插件已移动';
+
+  @override
+  String stremioUpdateName(String name) {
+    return '更新 $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => '已配置插件的 URL';
+
+  @override
+  String get stremioPasteUrl => '粘贴插件设置页面中的 URL';
+
+  @override
+  String get stremioRemoveQuestion => '移除插件？';
+
+  @override
+  String get stremioNoSettings => '此插件没有设置页面';
+
+  @override
+  String get stremioSettingsFailed => '无法打开设置页面';
+
+  @override
+  String get stremioTitle => 'Stremio 插件';
+
+  @override
+  String get stremioCatalogues => '目录';
+
+  @override
+  String get stremioStreams => '播放源';
+
+  @override
+  String get stremioSyncPending => '插件同步待处理';
+
+  @override
+  String get stremioRetrySync => '重试同步';
+
+  @override
+  String get stremioAddons => '插件';
+
+  @override
+  String get stremioActive => '已启用';
+
+  @override
+  String get stremioOff => '已停用';
+
+  @override
+  String get stremioAdd => '添加插件';
+
+  @override
+  String get stremioUrl => '插件 URL';
+
+  @override
+  String get stremioWait => '请稍候…';
+
+  @override
+  String get stremioInstall => '安装插件';
+
+  @override
+  String get stremioInstalledAddons => '已安装的插件';
+
+  @override
+  String get stremioEmpty => '还没有插件。添加一个即可开始。';
+
+  @override
+  String stremioVersion(String version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get stremioMoveUp => '上移';
+
+  @override
+  String get stremioMoveDown => '下移';
+
+  @override
+  String get stremioConfigure => '配置插件';
+
+  @override
+  String get stremioUpdateUrl => '更新 URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项资源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个目录',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => '可配置';
+
+  @override
+  String get stremioHomeRows => '首页行';
+
+  @override
+  String get stremioHomeRowsHint => '隐藏行，但保留元数据';
+
+  @override
+  String get stremioRowShown => '已显示首页行';
+
+  @override
+  String get stremioRowHidden => '已隐藏首页行';
+
+  @override
+  String get stremioFootnote => '插件提供目录、元数据、链接和字幕。已配置的 URL 仅保存在此设备上。';
+
+  @override
+  String get stremioNoBrowsable => '没有可浏览的资源';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — 添加目录插件即可浏览';
+  }
+
+  @override
+  String get srcOthers => '其他';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -9451,6 +9883,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get relations => '關係';
 
   @override
+  String get overview => '概覽';
+
+  @override
   String get characters => '人物';
 
   @override
@@ -11483,6 +11918,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get closeConfirmExitImmediatelyLabel => '直接關閉－立即出口';
 
   @override
+  String get metadata => '中繼資料';
+
+  @override
   String get bufferSectionPrefetch => '預讀取與預快取';
 
   @override
@@ -12212,4 +12650,436 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String playerCardEpisode(String number) {
     return '第 $number 集';
   }
+
+  @override
+  String get srcUpdates => '更新';
+
+  @override
+  String get srcUpdateAll => '全部更新';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return '全部更新 $count';
+  }
+
+  @override
+  String get srcOneSource => '1 個來源';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已更新 $count 個來源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count 個更新失敗';
+  }
+
+  @override
+  String get srcNoSourcesYet => '尚無來源';
+
+  @override
+  String get srcNoAddonsYet => '尚無附加元件';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個附加元件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return '剩餘 $count';
+  }
+
+  @override
+  String get srcWaiting => '等待中';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at/$total';
+  }
+
+  @override
+  String get srcGroupReading => '漫畫與小說';
+
+  @override
+  String get srcGroupUniversal => '通用';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return '無法更新 $name：$error';
+  }
+
+  @override
+  String get srcUpToDate => '全部都是最新版本';
+
+  @override
+  String get srcSearchExtensions => '搜尋擴充功能';
+
+  @override
+  String get srcMultiLanguage => '多語言';
+
+  @override
+  String get srcOther => '其他';
+
+  @override
+  String get srcObsolete => '已過時';
+
+  @override
+  String get srcDown => '已失效';
+
+  @override
+  String get srcTurnOn => '開啟';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return '解除安裝（移除 $count 個來源）';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return '沒有符合「$query」的已安裝來源。';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '已安裝 $installed/$total';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return '沒有已安裝的來源（$type）。';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return '尚未新增儲庫（$type）。';
+  }
+
+  @override
+  String get srcOnDevice => '已在此裝置上';
+
+  @override
+  String get srcLocked => '此個人檔案使用主要個人檔案的來源。';
+
+  @override
+  String get srcLockedHint => '若要使用自己的來源，請在編輯個人檔案中關閉「Use primary sources」。';
+
+  @override
+  String get srcHide => '隱藏';
+
+  @override
+  String get srcLatinSpanish => '拉丁美洲西班牙語';
+
+  @override
+  String get srcMovies => '電影';
+
+  @override
+  String get srcSeries => '影集';
+
+  @override
+  String get srcAnime => '動漫';
+
+  @override
+  String get srcCartoon => '卡通';
+
+  @override
+  String get srcAsianDrama => '亞洲劇';
+
+  @override
+  String get srcLiveTv => '電視直播';
+
+  @override
+  String get srcDocumentary => '紀錄片';
+
+  @override
+  String get srcAddMangayomiRepo => '新增 Mangayomi 儲庫';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return '尚未新增 Mangayomi 儲庫。\n點選「$button」新增。';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return '尚未新增小說儲庫。\n點選「$button」新增。';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已新增 $count 個來源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => '請使用以 https:// 開頭的連結';
+
+  @override
+  String srcLinkEnd(String file) {
+    return '連結應以 $file 結尾';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return '連結應以 $file 或 $other 結尾';
+  }
+
+  @override
+  String get srcHaveRepo => '你已新增此儲庫。';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return '無法新增此儲庫：$error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return '新增儲庫（$type）';
+  }
+
+  @override
+  String get srcRepoLink => '儲庫連結';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return '貼上以 $file 結尾的連結';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => '無法載入來源設定';
+
+  @override
+  String srcSettingsError(String error) {
+    return '無法載入設定：\n$error';
+  }
+
+  @override
+  String get srcDeepTest => '深度測試（開啟每個來源的一部作品）';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在測試 $count 個來源…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在深度測試 $count 個來源…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$done 個中有 $working 個傳回了結果。';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count 個沒有可播放的內容。';
+  }
+
+  @override
+  String get srcHealthNote => '黃色表示有回應但可能沒有內容；只有紅色視為失效。';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count 個可播放';
+  }
+
+  @override
+  String get srcOpensNothing => '可開啟，但沒有可播放內容';
+
+  @override
+  String get srcCantOpen => '無法開啟作品';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '已將 $name 從搜尋中移除';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return '無影片 · $count 部';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個結果',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => '附加元件請求失敗';
+
+  @override
+  String get stremioInstalled => '附加元件已安裝';
+
+  @override
+  String get stremioUpdated => '附加元件已更新';
+
+  @override
+  String get stremioRemoved => '附加元件已移除';
+
+  @override
+  String get stremioEnabled => '附加元件已啟用';
+
+  @override
+  String get stremioDisabled => '附加元件已停用';
+
+  @override
+  String get stremioMoved => '附加元件已移動';
+
+  @override
+  String stremioUpdateName(String name) {
+    return '更新 $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => '已設定附加元件的 URL';
+
+  @override
+  String get stremioPasteUrl => '貼上附加元件設定頁面的 URL';
+
+  @override
+  String get stremioRemoveQuestion => '移除附加元件？';
+
+  @override
+  String get stremioNoSettings => '此附加元件沒有設定頁面';
+
+  @override
+  String get stremioSettingsFailed => '無法開啟設定頁面';
+
+  @override
+  String get stremioTitle => 'Stremio 附加元件';
+
+  @override
+  String get stremioCatalogues => '目錄';
+
+  @override
+  String get stremioStreams => '串流';
+
+  @override
+  String get stremioSyncPending => '附加元件同步待處理';
+
+  @override
+  String get stremioRetrySync => '重試同步';
+
+  @override
+  String get stremioAddons => '附加元件';
+
+  @override
+  String get stremioActive => '已啟用';
+
+  @override
+  String get stremioOff => '已停用';
+
+  @override
+  String get stremioAdd => '新增附加元件';
+
+  @override
+  String get stremioUrl => '附加元件 URL';
+
+  @override
+  String get stremioWait => '請稍候…';
+
+  @override
+  String get stremioInstall => '安裝附加元件';
+
+  @override
+  String get stremioInstalledAddons => '已安裝的附加元件';
+
+  @override
+  String get stremioEmpty => '尚無附加元件。新增一個即可開始。';
+
+  @override
+  String stremioVersion(String version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get stremioMoveUp => '上移';
+
+  @override
+  String get stremioMoveDown => '下移';
+
+  @override
+  String get stremioConfigure => '設定附加元件';
+
+  @override
+  String get stremioUpdateUrl => '更新 URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 項資源',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個目錄',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => '可設定';
+
+  @override
+  String get stremioHomeRows => '首頁列';
+
+  @override
+  String get stremioHomeRowsHint => '隱藏列，但保留中繼資料';
+
+  @override
+  String get stremioRowShown => '已顯示首頁列';
+
+  @override
+  String get stremioRowHidden => '已隱藏首頁列';
+
+  @override
+  String get stremioFootnote => '附加元件提供目錄、中繼資料、連結和字幕。已設定的 URL 僅儲存在此裝置上。';
+
+  @override
+  String get stremioNoBrowsable => '沒有可瀏覽的資源';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — 新增目錄附加元件即可瀏覽';
+  }
+
+  @override
+  String get srcOthers => '其他';
 }

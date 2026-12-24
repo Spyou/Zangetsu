@@ -4,10 +4,7 @@ import '../../core/di/injector.dart';
 import '../../core/profiles/profile_sources.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-
-/// Appended to a repo row's detail line when the source is already installed on
-/// this device for another profile: Install just turns it on, with no download.
-const String kOnDeviceTag = 'On this device';
+import '../../l10n/l10n.dart';
 
 /// Shown while the active profile is on the main profile's sources: it can look
 /// at them, but adding, removing and switching them off belong to the main
@@ -44,8 +41,7 @@ class LockedSourcesBanner extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      "This profile uses the main profile's sources. Turn off "
-                      '"Use primary sources" in Edit profile to keep your own.',
+                      '${context.l10n.srcLocked} ${context.l10n.srcLockedHint}',
                       style: AppText.caption.copyWith(
                         color: AppColors.textSecondary,
                       ),
@@ -53,7 +49,7 @@ class LockedSourcesBanner extends StatelessWidget {
                   ),
                   // Close it; it comes back if the switch is turned off and on.
                   IconButton(
-                    tooltip: 'Hide',
+                    tooltip: context.l10n.srcHide,
                     visualDensity: VisualDensity.compact,
                     onPressed: sources.dismissBanner,
                     icon: Icon(

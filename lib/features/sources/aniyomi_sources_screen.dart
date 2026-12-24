@@ -28,8 +28,7 @@ import '../../core/tv/tv_list_focusable.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/states.dart';
 import 'repo_sources_view.dart';
-import 'aniyomi_repo_tab.dart'
-    show kAniyomiReposBoxName, AniyomiAddRepoDialog;
+import 'aniyomi_repo_tab.dart' show kAniyomiReposBoxName, AniyomiAddRepoDialog;
 import 'source_language_sheet.dart';
 import 'sources_search_field.dart';
 import '../../core/ui/app_dialog.dart';
@@ -95,7 +94,7 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack("This profile uses the main profile's sources.");
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     final existed = box.values.contains(url);
@@ -125,7 +124,7 @@ class _AniyomiSourcesScreenState extends State<AniyomiSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack("This profile uses the main profile's sources.");
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     // Only this profile's copy goes; the repo is dropped when nobody has it.

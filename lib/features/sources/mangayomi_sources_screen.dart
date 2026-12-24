@@ -48,6 +48,14 @@ String _typeName(MangayomiContentType type) => switch (type) {
   MangayomiContentType.novel => 'Novel',
 };
 
+/// [_typeName] is an id on the phone screen; this is what the viewer reads.
+String _typeLabel(AppLocalizations l10n, String type) => switch (type) {
+  'Streaming' => l10n.modeStreaming,
+  'Manga' => l10n.modeManga,
+  'Novel' => l10n.modeNovel,
+  _ => type,
+};
+
 /// Opens [sourceId]'s settings, or a page saying it has none.
 Future<void> _openMangayomiSettings(
   BuildContext context,
@@ -61,7 +69,7 @@ Future<void> _openMangayomiSettings(
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not load source settings')),
+        SnackBar(content: Text(context.l10n.srcSettingsLoadFailed)),
       );
     }
     return;

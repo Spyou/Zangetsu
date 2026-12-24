@@ -62,7 +62,7 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack("This profile uses the main profile's sources.");
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     final existed = box.values.contains(url);
@@ -92,7 +92,7 @@ class _MihonSourcesScreenState extends State<MihonSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack("This profile uses the main profile's sources.");
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     // Only this profile's copy goes; the repo is dropped when nobody has it.

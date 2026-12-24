@@ -13,6 +13,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_alert_dialog.dart';
 import '../../core/tv/tv_text_field.dart';
+import '../../core/ui/global_messenger.dart';
+import '../../l10n/l10n.dart';
 
 part 'stremio_sources_screen_tv.dart';
 
@@ -74,7 +76,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
 
   static String _message(Object error) {
     if (error is StremioInstallException) return error.message;
-    return 'Addon request failed';
+    return globalL10n.stremioRequestFailed;
   }
 
   Future<void> _add() async {
@@ -82,7 +84,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
     await _run(() async {
       await _manager.install(_url.text);
       if (mounted) _url.clear();
-    }, 'Addon installed');
+    }, context.l10n.stremioInstalled);
     if (_isTv && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _tvUrlFocus?.requestFocus();
@@ -97,30 +99,33 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
       builder: (dialog) => _isTv
           ? _stremioTvConfigureDialog(dialog, controller, installation.name)
           : AlertDialog(
-              title: Text('Update ${installation.name}'),
+              title: Text(context.l10n.stremioUpdateName(installation.name)),
               content: TextField(
                 controller: controller,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Configured addon URL',
-                  hintText: 'Paste the URL from the addon settings page',
+                decoration: InputDecoration(
+                  labelText: context.l10n.stremioConfiguredUrl,
+                  hintText: context.l10n.stremioPasteUrl,
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialog).pop(),
-                  child: const Text('Cancel'),
+                  child: Text(context.l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(dialog).pop(controller.text),
-                  child: const Text('Save'),
+                  child: Text(context.l10n.save),
                 ),
               ],
             ),
     );
     controller.dispose();
     if (!mounted || url == null || url.trim().isEmpty) return;
-    await _run(() => _manager.configure(installation.id, url), 'Addon updated');
+    await _run(
+      () => _manager.configure(installation.id, url),
+      context.l10n.stremioUpdated,
+    );
   }
 
   Future<void> _remove(StremioInstallation installation) async {
@@ -129,22 +134,25 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
       builder: (dialog) => _isTv
           ? _stremioTvRemoveDialog(dialog, installation.name)
           : AlertDialog(
-              title: const Text('Remove addon?'),
+              title: Text(context.l10n.stremioRemoveQuestion),
               content: Text(installation.name),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialog).pop(false),
-                  child: const Text('Cancel'),
+                  child: Text(context.l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(dialog).pop(true),
-                  child: const Text('Remove'),
+                  child: Text(context.l10n.remove),
                 ),
               ],
             ),
     );
-    if (ok != true) return;
-    await _run(() => _manager.remove(installation.id), 'Addon removed');
+    if (ok != true || !mounted) return;
+    await _run(
+      () => _manager.remove(installation.id),
+      context.l10n.stremioRemoved,
+    );
   }
 
   Future<void> _openConfiguration(StremioInstallation installation) async {
@@ -155,15 +163,15 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
         ? base?.replace(path: '${base.path}/configure')
         : Uri.tryParse(raw);
     if (uri == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This addon has no settings page')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.stremioNoSettings)));
       return;
     }
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the settings page')),
+        SnackBar(content: Text(context.l10n.stremioSettingsFailed)),
       );
     }
   }
@@ -175,7 +183,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
       appBar: floatingGlassPageAppBar(
         AppBar(
           backgroundColor: AppColors.bg,
-          title: Text('Stremio Addons', style: AppText.barTitle),
+          title: Text(context.l10n.stremioTitle, style: AppText.barTitle),
         ),
       ),
       body: ListenableBuilder(
@@ -207,7 +215,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Addon sync pending',
+                                context.l10n.stremioSyncPending,
                                 style: AppText.headline,
                               ),
                               const SizedBox(height: 4),
@@ -220,31 +228,34 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                   sl<StremioSync>().refresh();
                                 },
                                 icon: const Icon(Icons.sync),
-                                label: const Text('Retry sync'),
+                                label: Text(context.l10n.stremioRetrySync),
                               ),
                             ],
                           ),
                         ),
                 ),
-              _sectionLabel('Overview'),
+              _sectionLabel(context.l10n.overview),
               _panel(
                 child: IntrinsicHeight(
                   child: Row(
                     children: [
-                      _stat('${all.length}', 'Addons'),
+                      _stat('${all.length}', context.l10n.stremioAddons),
                       const VerticalDivider(width: 1),
-                      _stat('${all.where((i) => i.enabled).length}', 'Active'),
+                      _stat(
+                        '${all.where((i) => i.enabled).length}',
+                        context.l10n.nuvioStatActive,
+                      ),
                       const VerticalDivider(width: 1),
                       _stat(
                         '${all.where((i) => i.enabled).fold<int>(0, (sum, i) => sum + i.catalogs.length)}',
-                        'Catalogues',
+                        context.l10n.stremioCatalogues,
                       ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 22),
-              _sectionLabel('Add Addon'),
+              _sectionLabel(context.l10n.stremioAdd),
               _panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,8 +272,8 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                         autocorrect: false,
                         enableSuggestions: false,
                         onSubmitted: (_) => _busy ? null : _add(),
-                        decoration: const InputDecoration(
-                          hintText: 'Addon URL',
+                        decoration: InputDecoration(
+                          hintText: context.l10n.stremioUrl,
                         ),
                       )
                     else
@@ -274,7 +285,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                         enableSuggestions: false,
                         onSubmitted: (_) => _busy ? null : _add(),
                         decoration: InputDecoration(
-                          hintText: 'Addon URL',
+                          hintText: context.l10n.stremioUrl,
                           filled: true,
                           fillColor: AppColors.bg.withValues(alpha: .3),
                           border: OutlineInputBorder(
@@ -297,29 +308,33 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                             borderRadius: BorderRadius.circular(18),
                           ),
                         ),
-                        child: Text(_busy ? 'Please wait…' : 'Install Addon'),
+                        child: Text(
+                          _busy
+                              ? context.l10n.stremioWait
+                              : context.l10n.stremioInstall,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 22),
-              _sectionLabel('Installed Addons'),
+              _sectionLabel(context.l10n.stremioInstalledAddons),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    for (final filter in [
-                      'All',
-                      'Catalogues',
-                      'Metadata',
-                      'Streams',
-                      'Subtitles',
+                    for (final (filter, label) in [
+                      ('All', context.l10n.all),
+                      ('Catalogues', context.l10n.stremioCatalogues),
+                      ('Metadata', context.l10n.metadata),
+                      ('Streams', context.l10n.stremioStreams),
+                      ('Subtitles', context.l10n.subtitles),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          label: Text(filter),
+                          label: Text(label),
                           selected: _filter == filter,
                           showCheckmark: false,
                           shape: const StadiumBorder(),
@@ -356,10 +371,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
               ),
               const SizedBox(height: 12),
               if (installations.isEmpty)
-                Text(
-                  'No addons yet. Add an addon to get started.',
-                  style: AppText.caption,
-                ),
+                Text(context.l10n.stremioEmpty, style: AppText.caption),
               for (final installation in installations)
                 Card(
                   key: _isTv
@@ -397,7 +409,9 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                   Text(installation.name, style: AppText.title),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'Version ${installation.version}',
+                                    context.l10n.stremioVersion(
+                                      installation.version,
+                                    ),
                                     style: AppText.caption,
                                   ),
                                 ],
@@ -426,8 +440,8 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                         enabled,
                                       ),
                                       enabled
-                                          ? 'Addon enabled'
-                                          : 'Addon disabled',
+                                          ? context.l10n.stremioEnabled
+                                          : context.l10n.stremioDisabled,
                                     ),
                             ),
                           ],
@@ -437,43 +451,43 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                           alignment: WrapAlignment.end,
                           children: [
                             IconButton(
-                              tooltip: 'Move up',
+                              tooltip: context.l10n.stremioMoveUp,
                               icon: const Icon(Icons.arrow_upward_rounded),
                               onPressed:
                                   _busy || all.first.id == installation.id
                                   ? null
                                   : () => _run(
                                       () => _manager.move(installation.id, -1),
-                                      'Addon moved',
+                                      context.l10n.stremioMoved,
                                     ),
                             ),
                             IconButton(
-                              tooltip: 'Move down',
+                              tooltip: context.l10n.stremioMoveDown,
                               icon: const Icon(Icons.arrow_downward_rounded),
                               onPressed: _busy || all.last.id == installation.id
                                   ? null
                                   : () => _run(
                                       () => _manager.move(installation.id, 1),
-                                      'Addon moved',
+                                      context.l10n.stremioMoved,
                                     ),
                             ),
                             if (installation.configurable)
                               IconButton(
-                                tooltip: 'Configure addon',
+                                tooltip: context.l10n.stremioConfigure,
                                 onPressed: _busy
                                     ? null
                                     : () => _openConfiguration(installation),
                                 icon: const Icon(Icons.settings_outlined),
                               ),
                             IconButton(
-                              tooltip: 'Update URL',
+                              tooltip: context.l10n.stremioUpdateUrl,
                               onPressed: _busy
                                   ? null
                                   : () => _configure(installation),
                               icon: const Icon(Icons.edit_outlined),
                             ),
                             IconButton(
-                              tooltip: 'Remove',
+                              tooltip: context.l10n.remove,
                               onPressed: _busy
                                   ? null
                                   : () => _remove(installation),
@@ -487,21 +501,27 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                           runSpacing: 6,
                           children: [
                             _badge(
-                              installation.enabled ? 'Active' : 'Disabled',
+                              installation.enabled
+                                  ? context.l10n.stremioActive
+                                  : context.l10n.stremioOff,
                             ),
                             _badge(
-                              '${installation.resources.length} resources',
+                              context.l10n.stremioResourceCount(
+                                installation.resources.length,
+                              ),
                             ),
                             _badge(
-                              '${installation.catalogs.length} catalogues',
+                              context.l10n.stremioCatalogueCount(
+                                installation.catalogs.length,
+                              ),
                             ),
                             if (installation.configurable)
-                              _badge('Configurable'),
+                              _badge(context.l10n.stremioConfigurable),
                           ],
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          _capabilities(installation),
+                          _capabilities(context.l10n, installation),
                           style: AppText.caption,
                         ),
                         if (installation.description?.isNotEmpty == true) ...[
@@ -517,9 +537,9 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                           _isTv
                               ? ExpansionTile(
                                   tilePadding: EdgeInsets.zero,
-                                  title: const Text('Home rows'),
-                                  subtitle: const Text(
-                                    'Hide rows while keeping metadata available',
+                                  title: Text(context.l10n.stremioHomeRows),
+                                  subtitle: Text(
+                                    context.l10n.stremioHomeRowsHint,
                                   ),
                                   children: [
                                     for (final catalog in installation.catalogs)
@@ -528,7 +548,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                       ))
                                         SwitchListTile(
                                           title: Text(
-                                            '${catalog.name} · ${catalog.type == 'series' ? 'Series' : 'Movies'}',
+                                            '${catalog.name} · ${catalog.type == 'series' ? context.l10n.srcSeries : context.l10n.srcMovies}',
                                           ),
                                           value: installation.isCatalogVisible(
                                             catalog.type,
@@ -545,8 +565,12 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                                         visible,
                                                       ),
                                                   visible
-                                                      ? 'Home row shown'
-                                                      : 'Home row hidden',
+                                                      ? context
+                                                            .l10n
+                                                            .stremioRowShown
+                                                      : context
+                                                            .l10n
+                                                            .stremioRowHidden,
                                                 ),
                                         ),
                                   ],
@@ -558,11 +582,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                   ),
                 ),
               const SizedBox(height: 8),
-              Text(
-                'Addons supply catalogues, metadata, links and subtitles. '
-                'Configured URLs are stored only on this device.',
-                style: AppText.caption,
-              ),
+              Text(context.l10n.stremioFootnote, style: AppText.caption),
             ],
           );
         },
@@ -589,9 +609,9 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
       collapsedShape: const Border(),
       iconColor: AppColors.accent,
       collapsedIconColor: AppColors.textSecondary,
-      title: Text('Home rows', style: AppText.headline),
+      title: Text(context.l10n.stremioHomeRows, style: AppText.headline),
       subtitle: Text(
-        '$shown of ${rows.length} on',
+        context.l10n.nuvioRepoEnabledCount(shown, rows.length),
         style: AppText.caption.copyWith(color: AppColors.textSecondary),
       ),
       children: [
@@ -618,7 +638,9 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        catalog.type == 'series' ? 'Series' : 'Movies',
+                        catalog.type == 'series'
+                            ? context.l10n.srcSeries
+                            : context.l10n.srcMovies,
                         style: AppText.caption.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -639,7 +661,9 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
                                 catalog.id,
                                 on,
                               ),
-                              on ? 'Home row shown' : 'Home row hidden',
+                              on
+                                  ? context.l10n.stremioRowShown
+                                  : context.l10n.stremioRowHidden,
                             ),
                     ),
                   ),
@@ -687,17 +711,23 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
     child: Text(text, style: AppText.caption.copyWith(fontSize: 11)),
   );
 
-  static String _capabilities(StremioInstallation installation) {
+  static String _capabilities(
+    AppLocalizations l10n,
+    StremioInstallation installation,
+  ) {
+    // German nouns keep their capital; the rest reads as one sentence.
+    String word(String label) =>
+        l10n.localeName == 'de' ? label : label.toLowerCase();
     final catalogs = installation.catalogs.length;
     final parts = <String>[
-      if (catalogs > 0) '$catalogs catalogue${catalogs == 1 ? '' : 's'}',
-      if (installation.supports('stream')) 'streams',
-      if (installation.supports('meta')) 'metadata',
-      if (installation.supports('subtitles')) 'subtitles',
+      if (catalogs > 0) l10n.stremioCatalogueCount(catalogs),
+      if (installation.supports('stream')) word(l10n.stremioStreams),
+      if (installation.supports('meta')) word(l10n.metadata),
+      if (installation.supports('subtitles')) word(l10n.subtitles),
     ];
-    final serves = parts.isEmpty ? 'No browsable resources' : parts.join(' · ');
+    final serves = parts.isEmpty ? l10n.stremioNoBrowsable : parts.join(' · ');
     if (catalogs == 0) {
-      return '$serves — add a catalogue addon to browse';
+      return l10n.stremioNeedsCatalogue(serves);
     }
     return serves;
   }

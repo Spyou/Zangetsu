@@ -65,7 +65,7 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack(SourcesLockedException.message);
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     final existed = box.values.contains(url);
@@ -95,7 +95,7 @@ class _LnReaderSourcesScreenState extends State<LnReaderSourcesScreen> {
         ? sl<ProfileSources>()
         : null;
     if (owners != null && owners.isLocked) {
-      showGlobalSnack(SourcesLockedException.message);
+      showGlobalSnack(globalL10n.srcLocked);
       return;
     }
     // Only this profile's copy goes; the repo is dropped when nobody has it.
@@ -160,7 +160,7 @@ class _NovelKind extends RepoSourcesKind {
   String noneInstalled(AppLocalizations l10n) => l10n.noSourcesInstalledYet;
   @override
   String noRepos(AppLocalizations l10n) =>
-      'No novel repos added yet.\nTap "${l10n.addNovelRepo}" to add one.';
+      l10n.srcNoNovelRepos(l10n.addNovelRepo);
   @override
   String searchHint(AppLocalizations l10n) => l10n.searchNovelSources;
 

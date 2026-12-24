@@ -3271,7 +3271,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get relations => 'İlişkiler';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Genel bakış';
 
   @override
   String get director => 'Director';
@@ -6912,4 +6912,439 @@ class AppLocalizationsTr extends AppLocalizations {
   String playerCardEpisode(String number) {
     return 'Bölüm $number';
   }
+
+  @override
+  String get srcUpdates => 'Güncellemeler';
+
+  @override
+  String get srcUpdateAll => 'Tümünü güncelle';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Tümünü güncelle $count';
+  }
+
+  @override
+  String get srcOneSource => '1 kaynak';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak güncellendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count tanesi güncellenemedi';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Henüz kaynak yok';
+
+  @override
+  String get srcNoAddonsYet => 'Henüz eklenti yok';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count eklenti',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return '$count kaldı';
+  }
+
+  @override
+  String get srcWaiting => 'Bekliyor';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at/$total';
+  }
+
+  @override
+  String get srcGroupReading => 'Manga ve Romanlar';
+
+  @override
+  String get srcGroupUniversal => 'Evrensel';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return '$name güncellenemedi: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Her şey güncel';
+
+  @override
+  String get srcSearchExtensions => 'Uzantı ara';
+
+  @override
+  String get srcMultiLanguage => 'Çok dilli';
+
+  @override
+  String get srcOther => 'Diğer';
+
+  @override
+  String get srcObsolete => 'Eskimiş';
+
+  @override
+  String get srcDown => 'Çalışmıyor';
+
+  @override
+  String get srcTurnOn => 'Aç';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Kaldır ($count kaynağı siler)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return '\"$query\" ile eşleşen kurulu kaynak yok.';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed/$total kurulu';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'Kurulu kaynak yok ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'Eklenmiş depo yok ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'Bu cihazda';
+
+  @override
+  String get srcLocked => 'Bu profil, ana profilin kaynaklarını kullanıyor.';
+
+  @override
+  String get srcLockedHint =>
+      'Kendi kaynaklarını kullanmak için profili düzenlerken \"Use primary sources\" seçeneğini kapat.';
+
+  @override
+  String get srcHide => 'Gizle';
+
+  @override
+  String get srcLatinSpanish => 'Latin İspanyolcası';
+
+  @override
+  String get srcMovies => 'Filmler';
+
+  @override
+  String get srcSeries => 'Diziler';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Çizgi film';
+
+  @override
+  String get srcAsianDrama => 'Asya dizileri';
+
+  @override
+  String get srcLiveTv => 'Canlı TV';
+
+  @override
+  String get srcDocumentary => 'Belgesel';
+
+  @override
+  String get srcAddMangayomiRepo => 'Mangayomi deposu ekle';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Henüz Mangayomi deposu yok.\nEklemek için \"$button\" seçeneğine dokun.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Henüz roman deposu yok.\nEklemek için \"$button\" seçeneğine dokun.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak eklendi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'https:// ile başlayan bir bağlantı kullan';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'Bağlantı $file ile bitmeli';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'Bağlantı $file veya $other ile bitmeli';
+  }
+
+  @override
+  String get srcHaveRepo => 'Bu depo zaten ekli.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'Bu depo eklenemedi: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Depo ekle ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Depo bağlantısı';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return '$file ile biten bağlantıyı yapıştır';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'Kaynak ayarları yüklenemedi';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'Ayarlar yüklenemedi:\n$error';
+  }
+
+  @override
+  String get srcDeepTest => 'Derin test (her kaynaktan bir içerik açar)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak test ediliyor…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kaynak derin test ediliyor…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$done kaynaktan $working tanesi sonuç verdi.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count tanesinde oynatılabilir içerik yok.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Sarılar yanıt verdi ama sonuç vermeyebilir; yalnızca kırmızılar çalışmıyor sayılır.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count oynatılabilir';
+  }
+
+  @override
+  String get srcOpensNothing => 'açılıyor ama oynatılacak bir şey yok';
+
+  @override
+  String get srcCantOpen => 'içerikler açılamıyor';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name aramadan kaldırıldı';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Video yok · $count içerik';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sonuç',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Eklenti isteği başarısız';
+
+  @override
+  String get stremioInstalled => 'Eklenti kuruldu';
+
+  @override
+  String get stremioUpdated => 'Eklenti güncellendi';
+
+  @override
+  String get stremioRemoved => 'Eklenti kaldırıldı';
+
+  @override
+  String get stremioEnabled => 'Eklenti açıldı';
+
+  @override
+  String get stremioDisabled => 'Eklenti kapatıldı';
+
+  @override
+  String get stremioMoved => 'Eklenti taşındı';
+
+  @override
+  String stremioUpdateName(String name) {
+    return '$name güncelle';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'Ayarlanmış eklenti URL’si';
+
+  @override
+  String get stremioPasteUrl => 'Eklentinin ayar sayfasındaki URL’yi yapıştır';
+
+  @override
+  String get stremioRemoveQuestion => 'Eklenti kaldırılsın mı?';
+
+  @override
+  String get stremioNoSettings => 'Bu eklentinin ayar sayfası yok';
+
+  @override
+  String get stremioSettingsFailed => 'Ayar sayfası açılamadı';
+
+  @override
+  String get stremioTitle => 'Stremio Eklentileri';
+
+  @override
+  String get stremioCatalogues => 'Kataloglar';
+
+  @override
+  String get stremioStreams => 'Yayınlar';
+
+  @override
+  String get stremioSyncPending => 'Eklenti eşitlemesi bekliyor';
+
+  @override
+  String get stremioRetrySync => 'Eşitlemeyi yeniden dene';
+
+  @override
+  String get stremioAddons => 'Eklentiler';
+
+  @override
+  String get stremioActive => 'Açık';
+
+  @override
+  String get stremioOff => 'Kapalı';
+
+  @override
+  String get stremioAdd => 'Eklenti Ekle';
+
+  @override
+  String get stremioUrl => 'Eklenti URL’si';
+
+  @override
+  String get stremioWait => 'Lütfen bekle…';
+
+  @override
+  String get stremioInstall => 'Eklentiyi Kur';
+
+  @override
+  String get stremioInstalledAddons => 'Kurulu Eklentiler';
+
+  @override
+  String get stremioEmpty => 'Henüz eklenti yok. Başlamak için bir tane ekle.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Sürüm $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Yukarı taşı';
+
+  @override
+  String get stremioMoveDown => 'Aşağı taşı';
+
+  @override
+  String get stremioConfigure => 'Eklentiyi ayarla';
+
+  @override
+  String get stremioUpdateUrl => 'URL’yi güncelle';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count özellik',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count katalog',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Ayarlanabilir';
+
+  @override
+  String get stremioHomeRows => 'Ana sayfa satırları';
+
+  @override
+  String get stremioHomeRowsHint => 'Meta veriler kalırken satırları gizle';
+
+  @override
+  String get stremioRowShown => 'Ana sayfa satırı gösteriliyor';
+
+  @override
+  String get stremioRowHidden => 'Ana sayfa satırı gizlendi';
+
+  @override
+  String get stremioFootnote =>
+      'Eklentiler katalog, meta veri, bağlantı ve altyazı sağlar. Ayarlanmış URL’ler yalnızca bu cihazda saklanır.';
+
+  @override
+  String get stremioNoBrowsable => 'Göz atılacak bir şey yok';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — göz atmak için bir katalog eklentisi ekle';
+  }
+
+  @override
+  String get srcOthers => 'Diğer';
 }

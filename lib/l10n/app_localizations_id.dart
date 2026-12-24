@@ -3276,7 +3276,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get relations => 'Relasi';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'Ringkasan';
 
   @override
   String get director => 'Director';
@@ -6919,4 +6919,441 @@ class AppLocalizationsId extends AppLocalizations {
   String playerCardEpisode(String number) {
     return 'Episode $number';
   }
+
+  @override
+  String get srcUpdates => 'Pembaruan';
+
+  @override
+  String get srcUpdateAll => 'Perbarui semua';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'Perbarui semua $count';
+  }
+
+  @override
+  String get srcOneSource => '1 sumber';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber diperbarui',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count gagal diperbarui';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'Belum ada sumber';
+
+  @override
+  String get srcNoAddonsYet => 'Belum ada addon';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count addon',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return 'Sisa $count';
+  }
+
+  @override
+  String get srcWaiting => 'Menunggu';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at dari $total';
+  }
+
+  @override
+  String get srcGroupReading => 'Manga & Novel';
+
+  @override
+  String get srcGroupUniversal => 'Universal';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return 'Tidak dapat memperbarui $name: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'Semuanya sudah terbaru';
+
+  @override
+  String get srcSearchExtensions => 'Cari ekstensi';
+
+  @override
+  String get srcMultiLanguage => 'Multibahasa';
+
+  @override
+  String get srcOther => 'Lainnya';
+
+  @override
+  String get srcObsolete => 'Usang';
+
+  @override
+  String get srcDown => 'Tidak aktif';
+
+  @override
+  String get srcTurnOn => 'Nyalakan';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'Copot (menghapus $count sumber)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return 'Tidak ada sumber terpasang yang cocok dengan \"$query\".';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$installed dari $total terpasang';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'Tidak ada sumber terpasang ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'Belum ada repo ditambahkan ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'Di perangkat ini';
+
+  @override
+  String get srcLocked => 'Profil ini memakai sumber dari profil utama.';
+
+  @override
+  String get srcLockedHint =>
+      'Matikan \"Use primary sources\" di Edit profil untuk memakai sumber sendiri.';
+
+  @override
+  String get srcHide => 'Sembunyikan';
+
+  @override
+  String get srcLatinSpanish => 'Spanyol Latin';
+
+  @override
+  String get srcMovies => 'Film';
+
+  @override
+  String get srcSeries => 'Serial';
+
+  @override
+  String get srcAnime => 'Anime';
+
+  @override
+  String get srcCartoon => 'Kartun';
+
+  @override
+  String get srcAsianDrama => 'Drama Asia';
+
+  @override
+  String get srcLiveTv => 'TV langsung';
+
+  @override
+  String get srcDocumentary => 'Dokumenter';
+
+  @override
+  String get srcAddMangayomiRepo => 'Tambah repo Mangayomi';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Belum ada repo Mangayomi.\nKetuk \"$button\" untuk menambahkan.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'Belum ada repo novel.\nKetuk \"$button\" untuk menambahkan.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber ditambahkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'Gunakan tautan yang diawali https://';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'Tautan harus diakhiri $file';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'Tautan harus diakhiri $file atau $other';
+  }
+
+  @override
+  String get srcHaveRepo => 'Kamu sudah punya repo ini.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'Tidak dapat menambahkan repo ini: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'Tambah repo ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'Tautan repo';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return 'Tempel tautan yang diakhiri $file';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'Tidak dapat memuat setelan sumber';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'Tidak dapat memuat setelan:\n$error';
+  }
+
+  @override
+  String get srcDeepTest =>
+      'Tes mendalam (membuka satu judul dari tiap sumber)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Menguji $count sumber…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tes mendalam $count sumber…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$working dari $done memberikan hasil.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count tidak membuka apa pun yang bisa diputar.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'Kuning merespons tetapi mungkin kosong; hanya merah yang dianggap mati.';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count bisa diputar';
+  }
+
+  @override
+  String get srcOpensNothing => 'terbuka, tetapi tidak ada yang bisa diputar';
+
+  @override
+  String get srcCantOpen => 'tidak bisa membuka judul';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name dihapus dari pencarian';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'Tanpa video · $count judul';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hasil',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'Permintaan addon gagal';
+
+  @override
+  String get stremioInstalled => 'Addon terpasang';
+
+  @override
+  String get stremioUpdated => 'Addon diperbarui';
+
+  @override
+  String get stremioRemoved => 'Addon dihapus';
+
+  @override
+  String get stremioEnabled => 'Addon diaktifkan';
+
+  @override
+  String get stremioDisabled => 'Addon dinonaktifkan';
+
+  @override
+  String get stremioMoved => 'Addon dipindahkan';
+
+  @override
+  String stremioUpdateName(String name) {
+    return 'Perbarui $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'URL addon yang sudah diatur';
+
+  @override
+  String get stremioPasteUrl => 'Tempel URL dari halaman setelan addon';
+
+  @override
+  String get stremioRemoveQuestion => 'Hapus addon?';
+
+  @override
+  String get stremioNoSettings => 'Addon ini tidak punya halaman setelan';
+
+  @override
+  String get stremioSettingsFailed => 'Tidak dapat membuka halaman setelan';
+
+  @override
+  String get stremioTitle => 'Addon Stremio';
+
+  @override
+  String get stremioCatalogues => 'Katalog';
+
+  @override
+  String get stremioStreams => 'Stream';
+
+  @override
+  String get stremioSyncPending => 'Sinkronisasi addon tertunda';
+
+  @override
+  String get stremioRetrySync => 'Coba sinkron lagi';
+
+  @override
+  String get stremioAddons => 'Addon';
+
+  @override
+  String get stremioActive => 'Aktif';
+
+  @override
+  String get stremioOff => 'Nonaktif';
+
+  @override
+  String get stremioAdd => 'Tambah Addon';
+
+  @override
+  String get stremioUrl => 'URL addon';
+
+  @override
+  String get stremioWait => 'Mohon tunggu…';
+
+  @override
+  String get stremioInstall => 'Pasang Addon';
+
+  @override
+  String get stremioInstalledAddons => 'Addon Terpasang';
+
+  @override
+  String get stremioEmpty => 'Belum ada addon. Tambahkan satu untuk memulai.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'Versi $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'Pindah ke atas';
+
+  @override
+  String get stremioMoveDown => 'Pindah ke bawah';
+
+  @override
+  String get stremioConfigure => 'Atur addon';
+
+  @override
+  String get stremioUpdateUrl => 'Perbarui URL';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sumber daya',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count katalog',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'Bisa diatur';
+
+  @override
+  String get stremioHomeRows => 'Baris beranda';
+
+  @override
+  String get stremioHomeRowsHint =>
+      'Sembunyikan baris, metadata tetap tersedia';
+
+  @override
+  String get stremioRowShown => 'Baris beranda ditampilkan';
+
+  @override
+  String get stremioRowHidden => 'Baris beranda disembunyikan';
+
+  @override
+  String get stremioFootnote =>
+      'Addon menyediakan katalog, metadata, tautan, dan subtitle. URL yang diatur hanya disimpan di perangkat ini.';
+
+  @override
+  String get stremioNoBrowsable => 'Tidak ada yang bisa dijelajahi';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — tambahkan addon katalog untuk menjelajah';
+  }
+
+  @override
+  String get srcOthers => 'Lainnya';
 }

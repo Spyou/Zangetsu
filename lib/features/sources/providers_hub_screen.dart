@@ -101,11 +101,14 @@ class _HubPhoneView extends StatelessWidget {
     final updates = pendingProviderUpdates();
     final progress = providerUpdateProgress.value;
 
-    String count(int n, String one) => switch (n) {
-      0 => 'No ${one}s yet',
-      1 => '1 $one',
-      _ => one == 'source' ? l10n.sourcesCount(n) : '$n ${one}s',
+    String count(int n) => switch (n) {
+      0 => l10n.srcNoSourcesYet,
+      1 => l10n.srcOneSource,
+      _ => l10n.sourcesCount(n),
     };
+    final addons = sl.isRegistered<StremioManager>()
+        ? sl<StremioManager>().installations.length
+        : 0;
 
     var total = 0;
     Widget row(
@@ -121,9 +124,9 @@ class _HubPhoneView extends StatelessWidget {
       final action = provider == null
           ? null
           : progress?.provider == provider
-          ? '${progress!.left} left'
+          ? l10n.srcLeft(progress!.left)
           : progress?.waiting.contains(provider) ?? false
-          ? 'Waiting'
+          ? l10n.srcWaiting
           : waiting > 0
           ? '${l10n.update} $waiting'
           : null;
@@ -132,7 +135,7 @@ class _HubPhoneView extends StatelessWidget {
         icon: Icons.extension_rounded,
         leading: _ProviderLogo(logo),
         title: name,
-        subtitle: detail ?? count(sources ?? 0, 'source'),
+        subtitle: detail ?? count(sources ?? 0),
         onTap: () => open(screen),
         trailing: action == null
             ? null
@@ -150,7 +153,7 @@ class _HubPhoneView extends StatelessWidget {
     final android = Platform.isAndroid;
     final sections = [
       (
-        'Streaming',
+        l10n.modeStreaming,
         [
           row(
             l10n.zangetsu,
@@ -183,7 +186,9 @@ class _HubPhoneView extends StatelessWidget {
               'Stremio',
               'stremio',
               const StremioSourcesScreen(),
-              detail: count(sl<StremioManager>().installations.length, 'addon'),
+              detail: addons == 0
+                  ? l10n.srcNoAddonsYet
+                  : l10n.srcAddonCount(addons),
             ),
           if (sl.isRegistered<NuvioManager>())
             row(
@@ -197,7 +202,7 @@ class _HubPhoneView extends StatelessWidget {
         ],
       ),
       (
-        'Manga & Novels',
+        l10n.srcGroupReading,
         [
           if (android)
             row(
@@ -217,7 +222,7 @@ class _HubPhoneView extends StatelessWidget {
         ],
       ),
       (
-        'Universal',
+        l10n.srcGroupUniversal,
         [
           if (sl.isRegistered<MangayomiManager>())
             row(
@@ -252,7 +257,7 @@ class _HubPhoneView extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        count(total, 'source'),
+                        count(total),
                         style: AppText.caption.copyWith(
                           height: 1.2,
                           color: AppColors.textSecondary,
@@ -269,8 +274,8 @@ class _HubPhoneView extends StatelessWidget {
                     child: _ActionButton(
                       height: 40,
                       label: progress != null
-                          ? '${progress.at} of ${progress.of}'
-                          : 'Update all ${updates.length}',
+                          ? l10n.srcProgress(progress.at, progress.of)
+                          : l10n.srcUpdateAllCount(updates.length),
                       onPressed: progress == null ? _update : null,
                     ),
                   ),
@@ -301,9 +306,8 @@ class _HubPhoneView extends StatelessWidget {
     final (:updated, :failed) = result;
     showGlobalSnack(
       [
-        if (updated > 0 || failed == 0)
-          updated == 1 ? '1 source updated' : '$updated sources updated',
-        if (failed > 0) '$failed could not be updated',
+        if (updated > 0 || failed == 0) globalL10n.srcSourcesUpdated(updated),
+        if (failed > 0) globalL10n.srcSourcesNotUpdated(failed),
       ].join(', '),
     );
   }

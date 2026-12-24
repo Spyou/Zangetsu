@@ -36,13 +36,6 @@ class _ContributorsScreenState extends State<ContributorsScreen> {
               children: [_ContributorTile(member: m)],
             ),
           SettingsSectionLabel(context.l10n.communityContributors, muted: true),
-          // Hand-listed first — people with no commits to their name, so the
-          // GitHub fetch below can't turn them up.
-          for (final m in kFixedCommunity)
-            SettingsCard(
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              children: [_ContributorTile(member: m)],
-            ),
           FutureBuilder<List<TeamMember>>(
             future: _community,
             builder: (context, snap) {
@@ -59,14 +52,7 @@ class _ContributorsScreenState extends State<ContributorsScreen> {
                 );
               }
               final list = snap.data ?? const <TeamMember>[];
-              // "No contributors yet" would contradict the hand-listed rows
-              // sitting right above it, so it only stands in for an empty
-              // section as a whole.
-              if (list.isEmpty) {
-                return kFixedCommunity.isEmpty
-                    ? const _CommunityEmpty()
-                    : const SizedBox.shrink();
-              }
+              if (list.isEmpty) return const _CommunityEmpty();
               return Column(
                 children: [
                   for (final m in list)

@@ -18,6 +18,7 @@ import '../settings/settings_route.dart';
 import 'locked_sources_banner.dart';
 import 'sources_search_field.dart';
 import 'sources_ui.dart';
+import '../../core/ui/global_messenger.dart';
 
 /// Owner and name of a repo kept on GitHub, or null.
 (String, String)? _gitHubRepo(String url) {
@@ -35,7 +36,7 @@ import 'sources_ui.dart';
 
 /// [url] null is the group of extensions no added repo lists.
 String _repoName(String? url) {
-  if (url == null) return 'Other';
+  if (url == null) return globalL10n.srcOther;
   final repo = _gitHubRepo(url);
   if (repo != null) return '${repo.$1}/${repo.$2}';
   final host = Uri.tryParse(url)?.host ?? '';
@@ -216,7 +217,7 @@ abstract class RepoSourcesKind {
   String addRepo(AppLocalizations l10n);
   String noneInstalled(AppLocalizations l10n);
   String noRepos(AppLocalizations l10n);
-  String searchHint(AppLocalizations l10n) => 'Search extensions';
+  String searchHint(AppLocalizations l10n) => l10n.srcSearchExtensions;
 
   /// Its manager: tells when anything installed changes.
   Listenable get changes;
@@ -228,7 +229,7 @@ abstract class RepoSourcesKind {
   String langKey(String lang) => sourceLangBase(lang);
   String langName(String lang) {
     final key = langKey(lang);
-    return key.isEmpty ? 'Multi-language' : sourceLangLabel(key);
+    return key.isEmpty ? globalL10n.srcMultiLanguage : sourceLangLabel(key);
   }
 
   /// Before the viewer has chosen any. [offered] is what the repos have.
@@ -280,16 +281,22 @@ abstract class RepoSourcesKind {
   String? originOf(String pkg) => null;
 
   /// What kinds of sources there are, for a provider that has several. They get
-  /// a row of tabs; [type] is the one picked, null for all.
+  /// a row of tabs; [type] is the one picked, null for all. These are ids; show
+  /// them with [typeLabel].
   List<String> get types => const [];
   final ValueNotifier<String?> type = ValueNotifier(null);
+
+  String typeLabel(AppLocalizations l10n, String type) => type;
 
   bool _typed(String? t) => type.value == null || t == type.value;
 
   /// Names the types of some sources, unless a tab already says it.
   String? _typesOf(Iterable<String?> of) {
     final found = of.toSet();
-    final names = types.where(found.contains).join(', ');
+    final names = types
+        .where(found.contains)
+        .map((t) => typeLabel(globalL10n, t))
+        .join(', ');
     return type.value != null || names.isEmpty ? null : names;
   }
 
@@ -547,7 +554,11 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
                 ),
               ),
               bottom: sourcesTabBar(
-                [context.l10n.installed, context.l10n.repositories, 'Updates'],
+                [
+                  context.l10n.installed,
+                  context.l10n.repositories,
+                  context.l10n.srcUpdates,
+                ],
                 controller: _tabs,
                 updates: updates.length,
               ),
@@ -567,7 +578,11 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
           body: Column(
             children: [
               if (_kind.types.isNotEmpty)
-                _TypeTabs(types: _kind.types, selected: _kind.type),
+                _TypeTabs(
+                  types: _kind.types,
+                  label: (t) => _kind.typeLabel(context.l10n, t),
+                  selected: _kind.type,
+                ),
               SourcesTabReveal(
                 controller: _tabs,
                 tabs: const {0, 1},
@@ -609,7 +624,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
         icon: Icons.extension_outlined,
         message: switch (_kind.type.value) {
           final type? when _kind.sources.isNotEmpty =>
-            'No ${type.toLowerCase()} sources installed.',
+            context.l10n.srcNoTypeInstalled(_typeInText(type)),
           _ => _kind.noneInstalled(context.l10n),
         },
       );
@@ -627,7 +642,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
       if (rows.isEmpty) {
         return EmptyState(
           icon: Icons.extension_outlined,
-          message: 'No installed sources match "$query".',
+          message: context.l10n.srcNoInstalledMatch(query),
         );
       }
       return ListView.builder(
@@ -660,7 +675,7 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
               detail: [
                 ?_kind._typesOf(g.value.map((s) => s.type)),
                 switch (_kind._rows(g.value).length) {
-                  1 => '1 source',
+                  1 => context.l10n.srcOneSource,
                   final n => context.l10n.sourcesCount(n),
                 },
                 for (final s in g.value)
@@ -674,6 +689,13 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
         ],
       ),
     );
+  }
+
+  /// English writes a type in lower case inside a sentence.
+  String _typeInText(String type) {
+    final l10n = context.l10n;
+    final label = _kind.typeLabel(l10n, type);
+    return l10n.localeName == 'en' ? label.toLowerCase() : label;
   }
 
   /// Every added repo. Tapping one shows what it offers.
@@ -699,7 +721,9 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
             ? Center(child: CircularProgressIndicator(color: AppColors.accent))
             : EmptyState(
                 icon: Icons.extension_outlined,
-                message: 'No ${_kind.type.value?.toLowerCase()} repos added.',
+                message: context.l10n.srcNoTypeRepos(
+                  _typeInText(_kind.type.value ?? ''),
+                ),
               );
       }
       return ListView.builder(
@@ -717,8 +741,10 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
             detail: list != null
                 ? [
                     ?_kind._typesOf(list.map((e) => e.type)),
-                    '${list.where((e) => installed.contains(e.pkg)).length} of '
-                        '${list.length} installed',
+                    context.l10n.srcInstalledOf(
+                      list.where((e) => installed.contains(e.pkg)).length,
+                      list.length,
+                    ),
                   ].join(' • ')
                 : _catalogs.errorOf(url) != null
                 ? context.l10n.failedToLoad
@@ -796,9 +822,14 @@ class _RepoSourcesViewState extends State<RepoSourcesView>
 
 /// All, then one tab per type of source.
 class _TypeTabs extends StatefulWidget {
-  const _TypeTabs({required this.types, required this.selected});
+  const _TypeTabs({
+    required this.types,
+    required this.label,
+    required this.selected,
+  });
 
   final List<String> types;
+  final String Function(String type) label;
   final ValueNotifier<String?> selected;
 
   @override
@@ -854,7 +885,7 @@ class _TypeTabsState extends State<_TypeTabs>
       unselectedLabelColor: AppColors.textSecondary,
       labelStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
       tabs: [
-        for (final t in ['All', ...widget.types])
+        for (final t in [context.l10n.all, ...widget.types.map(widget.label)])
           Tab(
             height: 36,
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(t)),
@@ -1173,7 +1204,7 @@ class _RepoPageState extends State<_RepoPage> {
       return _empty(
         _query.isEmpty
             ? widget.kind.noneInstalled(context.l10n)
-            : 'No installed sources match "$_query".',
+            : context.l10n.srcNoInstalledMatch(_query),
       );
     }
     return SliverList.builder(
@@ -1342,7 +1373,10 @@ class _LanguagesRowState extends State<_LanguagesRow> with _Busy {
               ?widget.repoName,
             ].join(' • '),
             icon: first.icon,
-            labels: [if (widget.obsolete) 'Obsolete', if (first.nsfw) '18+'],
+            labels: [
+              if (widget.obsolete) context.l10n.srcObsolete,
+              if (first.nsfw) '18+',
+            ],
             active: sources.any((s) => s.sourceId == activeId),
             onTap: () => setState(() => _open = !_open),
             trailing: [
@@ -1464,7 +1498,7 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
         if (source.enabled case final on? when widget.update != null)
           SourceMenuItem(
             icon: Icons.power_settings_new_rounded,
-            label: on ? 'Turn off' : 'Turn on',
+            label: on ? context.l10n.turnOff : context.l10n.srcTurnOn,
             onTap: () => kind.setEnabled(source, !on),
           ),
         if (_hasSettings)
@@ -1482,7 +1516,7 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
         SourceMenuItem(
           icon: Icons.delete_outline_rounded,
           label: together > 1
-              ? '${context.l10n.uninstall} (removes $together sources)'
+              ? context.l10n.srcUninstallTogether(together)
               : context.l10n.uninstall,
           destructive: true,
           onTap: () =>
@@ -1503,7 +1537,7 @@ class _SourceRowState extends State<_SourceRow> with _Busy {
         icon: source.icon,
         logoSize: widget.language ? 32 : 42,
         labels: [
-          if (widget.obsolete) 'Obsolete',
+          if (widget.obsolete) context.l10n.srcObsolete,
           if (source.nsfw && !widget.language) '18+',
         ],
         active: source.sourceId == activeId && source.enabled != false,
@@ -1609,7 +1643,7 @@ class _EntryRowState extends State<_EntryRow> with _Busy {
         if (entry.version.isNotEmpty) 'v${entry.version}',
         if (widget.repoName != null) ?kind._typesOf([entry.type]),
         ?widget.repoName,
-        if (onDevice) kOnDeviceTag,
+        if (onDevice) context.l10n.srcOnDevice,
       ].join(' • '),
       trailing: [
         if (busy || !installed)

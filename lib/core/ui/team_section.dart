@@ -53,17 +53,6 @@ const List<TeamMember> kCoreTeam = [
   ),
 ];
 
-/// Community contributors we list by hand, ahead of the GitHub-pulled ones.
-/// For people whose work never landed as a commit — art, design — so the
-/// contributors fetch can't find them.
-const List<TeamMember> kFixedCommunity = [
-  TeamMember(
-    name: 'Riyoc',
-    role: 'New logo creator',
-    link: 'https://discord.com/users/1443370547877646447',
-  ),
-];
-
 /// GitHub logins NOT shown under Community Contributors: the curated core (they
 /// already appear above) and known ghost / bot accounts.
 const Set<String> kExcludedFromCommunity = {

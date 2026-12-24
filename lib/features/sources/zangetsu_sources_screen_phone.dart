@@ -191,7 +191,7 @@ class _ZangetsuKind extends RepoSourcesKind {
   bool _unlocked() {
     final locked =
         sl.isRegistered<ProfileSources>() && sl<ProfileSources>().isLocked;
-    if (locked) showGlobalSnack(SourcesLockedException.message);
+    if (locked) showGlobalSnack(globalL10n.srcLocked);
     return !locked;
   }
 

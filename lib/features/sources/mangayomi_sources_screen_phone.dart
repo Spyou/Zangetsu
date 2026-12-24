@@ -31,7 +31,10 @@ class _MangayomiPhoneScreenState extends State<_MangayomiPhoneScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text('Add Mangayomi repo', style: AppText.headline),
+              child: Text(
+                context.l10n.srcAddMangayomiRepo,
+                style: AppText.headline,
+              ),
             ),
             for (final (type, icon) in const [
               (MangayomiContentType.video, Icons.play_circle_outline_rounded),
@@ -41,7 +44,7 @@ class _MangayomiPhoneScreenState extends State<_MangayomiPhoneScreen> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: Icon(icon, color: AppColors.textSecondary),
-                title: Text(_typeName(type)),
+                title: Text(_typeLabel(context.l10n, _typeName(type))),
                 onTap: () => Navigator.pop(context, type),
               ),
           ],
@@ -56,7 +59,7 @@ class _MangayomiPhoneScreenState extends State<_MangayomiPhoneScreen> {
     if (added == null || !mounted) return;
     _kind.type.value = _typeName(type);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$added source${added == 1 ? '' : 's'} added')),
+      SnackBar(content: Text(context.l10n.srcSourcesAdded(added))),
     );
   }
 
@@ -87,12 +90,16 @@ class _MangayomiKind extends RepoSourcesKind {
   @override
   String title(AppLocalizations l10n) => 'Mangayomi';
   @override
-  String addRepo(AppLocalizations l10n) => 'Add Mangayomi repo';
+  String addRepo(AppLocalizations l10n) => l10n.srcAddMangayomiRepo;
   @override
   String noneInstalled(AppLocalizations l10n) => l10n.noSourcesInstalledYet;
   @override
   String noRepos(AppLocalizations l10n) =>
-      'No Mangayomi repos added yet.\nTap "${addRepo(l10n)}" to add one.';
+      l10n.srcNoMangayomiRepos(addRepo(l10n));
+
+  @override
+  String typeLabel(AppLocalizations l10n, String type) =>
+      _typeLabel(l10n, type);
 
   @override
   List<String> get types => const ['Streaming', 'Manga', 'Novel'];
@@ -220,16 +227,19 @@ class _MangayomiAddRepoDialogState extends State<_MangayomiAddRepoDialog> {
   }
 
   String? _problem(Uri? url) {
+    final l10n = context.l10n;
     if (url == null || url.scheme != 'https' || url.host.isEmpty) {
-      return 'Use a link that starts with https://';
+      return l10n.srcUseHttps;
     }
     final manga = widget.type == MangayomiContentType.manga;
     final file = url.pathSegments.lastOrNull;
     if (file != _file && !(manga && file == 'index.json')) {
-      return 'The link should end in $_file${manga ? ' or index.json' : ''}';
+      return manga
+          ? l10n.srcLinkEndEither(_file, 'index.json')
+          : l10n.srcLinkEnd(_file);
     }
     if (sl<MangayomiManager>().repositories.contains(url)) {
-      return 'You already have this repo.';
+      return l10n.srcHaveRepo;
     }
     return null;
   }
@@ -249,7 +259,7 @@ class _MangayomiAddRepoDialogState extends State<_MangayomiAddRepoDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Could not add this repo: $e';
+        _error = context.l10n.srcAddRepoFailed('$e');
       });
     }
   }
@@ -257,7 +267,12 @@ class _MangayomiAddRepoDialogState extends State<_MangayomiAddRepoDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     backgroundColor: AppColors.surface,
-    title: Text('Add ${_typeName(widget.type)} repo', style: AppText.headline),
+    title: Text(
+      context.l10n.srcAddTypeRepo(
+        _typeLabel(context.l10n, _typeName(widget.type)),
+      ),
+      style: AppText.headline,
+    ),
     content: TextField(
       controller: _url,
       enabled: !_busy,
@@ -267,10 +282,10 @@ class _MangayomiAddRepoDialogState extends State<_MangayomiAddRepoDialog> {
       style: AppText.body.copyWith(color: AppColors.textPrimary),
       onSubmitted: (_) => _submit(),
       decoration: InputDecoration(
-        labelText: 'Repo link',
+        labelText: context.l10n.srcRepoLink,
         hintText: 'https://…/$_file',
         hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
-        helperText: 'Paste the link that ends in $_file',
+        helperText: context.l10n.srcPasteLinkEnd(_file),
         helperMaxLines: 2,
         errorText: _error,
         errorMaxLines: 4,

@@ -374,7 +374,6 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
         decoration: BoxDecoration(
           color: SettingsPresentation.cardColor(ctx),
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: SettingsPresentation.borderColor(ctx)),
         ),
         height: 104,
         child: Padding(

@@ -5,6 +5,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
+import '../../core/ui/global_messenger.dart';
 
 /// The Installed / Repositories / Updates tab bar every provider screen shares,
 /// so the pill highlight and spacing are defined once.
@@ -579,17 +580,18 @@ class _SourceUpdatesTabState extends State<SourceUpdatesTab>
     ScaffoldMessengerState messenger,
   ) async {
     if (!_busy.add(item.id)) return;
+    final l10n = globalL10n;
     _changed();
     try {
       await item.apply();
       messenger
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('Updated ${item.name}')));
+        ..showSnackBar(SnackBar(content: Text(l10n.updatedName(item.name))));
     } catch (e) {
       messenger
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(content: Text("Couldn't update ${item.name}: $e")),
+          SnackBar(content: Text(l10n.srcUpdateFailedName(item.name, '$e'))),
         );
     } finally {
       _busy.remove(item.id);
@@ -617,9 +619,9 @@ class _SourceUpdatesTabState extends State<SourceUpdatesTab>
     super.build(context);
     final items = widget.items;
     if (items.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.check_circle_outline_rounded,
-        message: 'Everything is up to date',
+        message: context.l10n.srcUpToDate,
       );
     }
     if (!widget.flat) {
@@ -647,13 +649,13 @@ class _SourceUpdatesTabState extends State<SourceUpdatesTab>
                   child: Text(
                     items.length == 1
                         ? context.l10n.oneUpdate
-                        : '${items.length} updates',
+                        : context.l10n.nUpdates(items.length),
                     style: AppText.headline,
                   ),
                 ),
                 if (items.length > 1)
                   SourcePillButton(
-                    label: 'Update all',
+                    label: context.l10n.srcUpdateAll,
                     onPressed: _all ? null : _runAll,
                   ),
               ],
@@ -750,7 +752,7 @@ class _UpdateRow extends StatelessWidget {
                 minimumSize: const Size(96, 36),
                 shape: const StadiumBorder(),
               ),
-              child: const Text('Update'),
+              child: Text(context.l10n.update),
             ),
         ],
       ),

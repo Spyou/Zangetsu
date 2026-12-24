@@ -3279,7 +3279,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get relations => 'العلاقات';
 
   @override
-  String get overview => 'Overview';
+  String get overview => 'نظرة عامة';
 
   @override
   String get director => 'Director';
@@ -6976,4 +6976,440 @@ class AppLocalizationsAr extends AppLocalizations {
   String playerCardEpisode(String number) {
     return 'الحلقة $number';
   }
+
+  @override
+  String get srcUpdates => 'التحديثات';
+
+  @override
+  String get srcUpdateAll => 'تحديث الكل';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'تحديث الكل $count';
+  }
+
+  @override
+  String get srcOneSource => 'مصدر واحد';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'المصادر المحدَّثة: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return 'تعذّر تحديث: $count';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'لا توجد مصادر بعد';
+
+  @override
+  String get srcNoAddonsYet => 'لا توجد إضافات بعد';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الإضافات: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return 'المتبقي: $count';
+  }
+
+  @override
+  String get srcWaiting => 'في الانتظار';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at من $total';
+  }
+
+  @override
+  String get srcGroupReading => 'المانجا والروايات';
+
+  @override
+  String get srcGroupUniversal => 'شامل';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return 'تعذّر تحديث $name: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'كل شيء محدَّث';
+
+  @override
+  String get srcSearchExtensions => 'ابحث في الإضافات';
+
+  @override
+  String get srcMultiLanguage => 'متعدد اللغات';
+
+  @override
+  String get srcOther => 'أخرى';
+
+  @override
+  String get srcObsolete => 'قديم';
+
+  @override
+  String get srcDown => 'متوقف';
+
+  @override
+  String get srcTurnOn => 'تشغيل';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'إلغاء التثبيت (يزيل $count من المصادر)';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return 'لا توجد مصادر مثبَّتة تطابق \"$query\".';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return 'المثبَّت: $installed من $total';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'لا توجد مصادر مثبَّتة ($type).';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return 'لم تُضَف مستودعات ($type).';
+  }
+
+  @override
+  String get srcOnDevice => 'على هذا الجهاز';
+
+  @override
+  String get srcLocked => 'يستخدم هذا الملف الشخصي مصادر الملف الشخصي الرئيسي.';
+
+  @override
+  String get srcLockedHint =>
+      'أوقف \"Use primary sources\" في تعديل الملف الشخصي لاستخدام مصادرك الخاصة.';
+
+  @override
+  String get srcHide => 'إخفاء';
+
+  @override
+  String get srcLatinSpanish => 'الإسبانية اللاتينية';
+
+  @override
+  String get srcMovies => 'أفلام';
+
+  @override
+  String get srcSeries => 'مسلسلات';
+
+  @override
+  String get srcAnime => 'أنمي';
+
+  @override
+  String get srcCartoon => 'كرتون';
+
+  @override
+  String get srcAsianDrama => 'دراما آسيوية';
+
+  @override
+  String get srcLiveTv => 'بث مباشر';
+
+  @override
+  String get srcDocumentary => 'وثائقي';
+
+  @override
+  String get srcAddMangayomiRepo => 'إضافة مستودع Mangayomi';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'لم تُضَف مستودعات Mangayomi بعد.\nاضغط \"$button\" لإضافة واحد.';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return 'لم تُضَف مستودعات روايات بعد.\nاضغط \"$button\" لإضافة واحد.';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'المصادر المضافة: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'استخدم رابطًا يبدأ بـ https://';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'يجب أن ينتهي الرابط بـ $file';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'يجب أن ينتهي الرابط بـ $file أو $other';
+  }
+
+  @override
+  String get srcHaveRepo => 'لديك هذا المستودع بالفعل.';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'تعذّرت إضافة هذا المستودع: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'إضافة مستودع ($type)';
+  }
+
+  @override
+  String get srcRepoLink => 'رابط المستودع';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return 'الصق الرابط الذي ينتهي بـ $file';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'تعذّر تحميل إعدادات المصدر';
+
+  @override
+  String srcSettingsError(String error) {
+    return 'تعذّر تحميل الإعدادات:\n$error';
+  }
+
+  @override
+  String get srcDeepTest => 'اختبار معمّق (يفتح عنوانًا من كل مصدر)';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'جارٍ اختبار المصادر: $count…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'جارٍ الاختبار المعمّق للمصادر: $count…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return 'أعاد $working من $done نتائج.';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return 'لم يفتح $count أي محتوى قابل للتشغيل.';
+  }
+
+  @override
+  String get srcHealthNote =>
+      'الكهرماني استجاب لكنه قد لا يعطيك شيئًا؛ الأحمر وحده يُعدّ متوقفًا.';
+
+  @override
+  String srcToPlay(int count) {
+    return 'قابل للتشغيل: $count';
+  }
+
+  @override
+  String get srcOpensNothing => 'يفتح، لكن لا شيء للتشغيل';
+
+  @override
+  String get srcCantOpen => 'لا يمكن فتح العناوين';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return 'أُزيل $name من البحث';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return 'لا فيديو · العناوين: $count';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'النتائج: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'فشل طلب الإضافة';
+
+  @override
+  String get stremioInstalled => 'تم تثبيت الإضافة';
+
+  @override
+  String get stremioUpdated => 'تم تحديث الإضافة';
+
+  @override
+  String get stremioRemoved => 'تمت إزالة الإضافة';
+
+  @override
+  String get stremioEnabled => 'تم تفعيل الإضافة';
+
+  @override
+  String get stremioDisabled => 'تم تعطيل الإضافة';
+
+  @override
+  String get stremioMoved => 'تم نقل الإضافة';
+
+  @override
+  String stremioUpdateName(String name) {
+    return 'تحديث $name';
+  }
+
+  @override
+  String get stremioConfiguredUrl => 'رابط الإضافة بعد ضبطها';
+
+  @override
+  String get stremioPasteUrl => 'الصق الرابط من صفحة إعدادات الإضافة';
+
+  @override
+  String get stremioRemoveQuestion => 'إزالة الإضافة؟';
+
+  @override
+  String get stremioNoSettings => 'لا توجد صفحة إعدادات لهذه الإضافة';
+
+  @override
+  String get stremioSettingsFailed => 'تعذّر فتح صفحة الإعدادات';
+
+  @override
+  String get stremioTitle => 'إضافات Stremio';
+
+  @override
+  String get stremioCatalogues => 'الكتالوجات';
+
+  @override
+  String get stremioStreams => 'البث';
+
+  @override
+  String get stremioSyncPending => 'مزامنة الإضافات معلّقة';
+
+  @override
+  String get stremioRetrySync => 'إعادة المزامنة';
+
+  @override
+  String get stremioAddons => 'الإضافات';
+
+  @override
+  String get stremioActive => 'مفعّلة';
+
+  @override
+  String get stremioOff => 'معطّلة';
+
+  @override
+  String get stremioAdd => 'إضافة ملحق';
+
+  @override
+  String get stremioUrl => 'رابط الإضافة';
+
+  @override
+  String get stremioWait => 'يرجى الانتظار…';
+
+  @override
+  String get stremioInstall => 'تثبيت الإضافة';
+
+  @override
+  String get stremioInstalledAddons => 'الإضافات المثبَّتة';
+
+  @override
+  String get stremioEmpty => 'لا توجد إضافات بعد. أضف واحدة للبدء.';
+
+  @override
+  String stremioVersion(String version) {
+    return 'الإصدار $version';
+  }
+
+  @override
+  String get stremioMoveUp => 'نقل لأعلى';
+
+  @override
+  String get stremioMoveDown => 'نقل لأسفل';
+
+  @override
+  String get stremioConfigure => 'ضبط الإضافة';
+
+  @override
+  String get stremioUpdateUrl => 'تحديث الرابط';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الموارد: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الكتالوجات: $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => 'قابلة للضبط';
+
+  @override
+  String get stremioHomeRows => 'صفوف الرئيسية';
+
+  @override
+  String get stremioHomeRowsHint =>
+      'أخفِ الصفوف مع إبقاء البيانات الوصفية متاحة';
+
+  @override
+  String get stremioRowShown => 'تم إظهار الصف';
+
+  @override
+  String get stremioRowHidden => 'تم إخفاء الصف';
+
+  @override
+  String get stremioFootnote =>
+      'توفّر الإضافات الكتالوجات والبيانات الوصفية والروابط والترجمات. تُحفظ الروابط المضبوطة على هذا الجهاز فقط.';
+
+  @override
+  String get stremioNoBrowsable => 'لا موارد قابلة للتصفح';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — أضف إضافة كتالوج للتصفح';
+  }
+
+  @override
+  String get srcOthers => 'أخرى';
 }

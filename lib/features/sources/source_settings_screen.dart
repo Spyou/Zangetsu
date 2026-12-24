@@ -573,7 +573,7 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
           if (snapshot.hasError) {
             return EmptyState(
               icon: Icons.error_outline_rounded,
-              message: 'Could not load settings:\n${snapshot.error}',
+              message: context.l10n.srcSettingsError('${snapshot.error}'),
             );
           }
           final data = snapshot.data;

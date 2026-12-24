@@ -3190,7 +3190,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get relations => '関係';
 
   @override
-  String get overview => 'Overview';
+  String get overview => '概要';
 
   @override
   String get director => 'Director';
@@ -5323,7 +5323,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'Browse from AniList and TMDB, play from your sources';
 
   @override
-  String get metadata => 'Metadata';
+  String get metadata => 'メタデータ';
 
   @override
   String get metadataSubtitle => 'Covers, titles and descriptions';
@@ -6786,4 +6786,438 @@ class AppLocalizationsJa extends AppLocalizations {
   String playerCardEpisode(String number) {
     return '第$number話';
   }
+
+  @override
+  String get srcUpdates => '更新';
+
+  @override
+  String get srcUpdateAll => 'すべて更新';
+
+  @override
+  String srcUpdateAllCount(int count) {
+    return 'すべて更新 $count';
+  }
+
+  @override
+  String get srcOneSource => '1 ソース';
+
+  @override
+  String srcSourcesUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件のソースを更新しました',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcSourcesNotUpdated(int count) {
+    return '$count 件は更新できませんでした';
+  }
+
+  @override
+  String get srcNoSourcesYet => 'ソースはまだありません';
+
+  @override
+  String get srcNoAddonsYet => 'アドオンはまだありません';
+
+  @override
+  String srcAddonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'アドオン $count 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcLeft(int count) {
+    return '残り $count';
+  }
+
+  @override
+  String get srcWaiting => '待機中';
+
+  @override
+  String srcProgress(int at, int total) {
+    return '$at/$total';
+  }
+
+  @override
+  String get srcGroupReading => 'マンガと小説';
+
+  @override
+  String get srcGroupUniversal => 'ユニバーサル';
+
+  @override
+  String srcUpdateFailedName(String name, String error) {
+    return '$name を更新できませんでした: $error';
+  }
+
+  @override
+  String get srcUpToDate => 'すべて最新です';
+
+  @override
+  String get srcSearchExtensions => '拡張機能を検索';
+
+  @override
+  String get srcMultiLanguage => '多言語';
+
+  @override
+  String get srcOther => 'その他';
+
+  @override
+  String get srcObsolete => '廃止';
+
+  @override
+  String get srcDown => '停止中';
+
+  @override
+  String get srcTurnOn => 'オンにする';
+
+  @override
+  String srcUninstallTogether(int count) {
+    return 'アンインストール（$count 件のソースを削除）';
+  }
+
+  @override
+  String srcNoInstalledMatch(String query) {
+    return '「$query」に一致するインストール済みソースはありません。';
+  }
+
+  @override
+  String srcInstalledOf(int installed, int total) {
+    return '$total 件中 $installed 件をインストール済み';
+  }
+
+  @override
+  String srcNoTypeInstalled(String type) {
+    return 'インストール済みのソースはありません（$type）。';
+  }
+
+  @override
+  String srcNoTypeRepos(String type) {
+    return '追加されたリポジトリはありません（$type）。';
+  }
+
+  @override
+  String get srcOnDevice => 'この端末にあり';
+
+  @override
+  String get srcLocked => 'このプロフィールはメインプロフィールのソースを使用しています。';
+
+  @override
+  String get srcLockedHint =>
+      '自分のソースを使うには、プロフィール編集で「Use primary sources」をオフにしてください。';
+
+  @override
+  String get srcHide => '非表示';
+
+  @override
+  String get srcLatinSpanish => 'ラテンアメリカスペイン語';
+
+  @override
+  String get srcMovies => '映画';
+
+  @override
+  String get srcSeries => 'シリーズ';
+
+  @override
+  String get srcAnime => 'アニメ';
+
+  @override
+  String get srcCartoon => 'カートゥーン';
+
+  @override
+  String get srcAsianDrama => 'アジアドラマ';
+
+  @override
+  String get srcLiveTv => 'ライブTV';
+
+  @override
+  String get srcDocumentary => 'ドキュメンタリー';
+
+  @override
+  String get srcAddMangayomiRepo => 'Mangayomi リポジトリを追加';
+
+  @override
+  String srcNoMangayomiRepos(String button) {
+    return 'Mangayomi リポジトリはまだありません。\n「$button」をタップして追加してください。';
+  }
+
+  @override
+  String srcNoNovelRepos(String button) {
+    return '小説リポジトリはまだありません。\n「$button」をタップして追加してください。';
+  }
+
+  @override
+  String srcSourcesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件のソースを追加しました',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get srcUseHttps => 'https:// で始まるリンクを使用してください';
+
+  @override
+  String srcLinkEnd(String file) {
+    return 'リンクの末尾は $file である必要があります';
+  }
+
+  @override
+  String srcLinkEndEither(String file, String other) {
+    return 'リンクの末尾は $file または $other である必要があります';
+  }
+
+  @override
+  String get srcHaveRepo => 'このリポジトリは追加済みです。';
+
+  @override
+  String srcAddRepoFailed(String error) {
+    return 'このリポジトリを追加できませんでした: $error';
+  }
+
+  @override
+  String srcAddTypeRepo(String type) {
+    return 'リポジトリを追加（$type）';
+  }
+
+  @override
+  String get srcRepoLink => 'リポジトリのリンク';
+
+  @override
+  String srcPasteLinkEnd(String file) {
+    return '$file で終わるリンクを貼り付けてください';
+  }
+
+  @override
+  String get srcSettingsLoadFailed => 'ソース設定を読み込めませんでした';
+
+  @override
+  String srcSettingsError(String error) {
+    return '設定を読み込めませんでした:\n$error';
+  }
+
+  @override
+  String get srcDeepTest => '詳細テスト（各ソースの作品を1つ開きます）';
+
+  @override
+  String srcTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件のソースをテスト中…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcDeepTesting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件のソースを詳細テスト中…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String srcHealthSummary(int working, int done) {
+    return '$done 件中 $working 件が結果を返しました。';
+  }
+
+  @override
+  String srcHealthUnplayable(int count) {
+    return '$count 件は再生できるものがありませんでした。';
+  }
+
+  @override
+  String get srcHealthNote => '黄色は応答しましたが結果がない場合があります。停止扱いは赤のみです。';
+
+  @override
+  String srcToPlay(int count) {
+    return '$count 件再生可能';
+  }
+
+  @override
+  String get srcOpensNothing => '開けますが再生できるものがありません';
+
+  @override
+  String get srcCantOpen => '作品を開けません';
+
+  @override
+  String srcRemovedFromSearch(String name) {
+    return '$name を検索から外しました';
+  }
+
+  @override
+  String srcNoVideoTitles(int count) {
+    return '動画なし・$count 作品';
+  }
+
+  @override
+  String srcResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件の結果',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioRequestFailed => 'アドオンのリクエストに失敗しました';
+
+  @override
+  String get stremioInstalled => 'アドオンをインストールしました';
+
+  @override
+  String get stremioUpdated => 'アドオンを更新しました';
+
+  @override
+  String get stremioRemoved => 'アドオンを削除しました';
+
+  @override
+  String get stremioEnabled => 'アドオンを有効にしました';
+
+  @override
+  String get stremioDisabled => 'アドオンを無効にしました';
+
+  @override
+  String get stremioMoved => 'アドオンを移動しました';
+
+  @override
+  String stremioUpdateName(String name) {
+    return '$name を更新';
+  }
+
+  @override
+  String get stremioConfiguredUrl => '設定済みアドオンの URL';
+
+  @override
+  String get stremioPasteUrl => 'アドオンの設定ページの URL を貼り付け';
+
+  @override
+  String get stremioRemoveQuestion => 'アドオンを削除しますか？';
+
+  @override
+  String get stremioNoSettings => 'このアドオンには設定ページがありません';
+
+  @override
+  String get stremioSettingsFailed => '設定ページを開けませんでした';
+
+  @override
+  String get stremioTitle => 'Stremio アドオン';
+
+  @override
+  String get stremioCatalogues => 'カタログ';
+
+  @override
+  String get stremioStreams => 'ストリーム';
+
+  @override
+  String get stremioSyncPending => 'アドオンの同期待ち';
+
+  @override
+  String get stremioRetrySync => '同期を再試行';
+
+  @override
+  String get stremioAddons => 'アドオン';
+
+  @override
+  String get stremioActive => '有効';
+
+  @override
+  String get stremioOff => '無効';
+
+  @override
+  String get stremioAdd => 'アドオンを追加';
+
+  @override
+  String get stremioUrl => 'アドオンの URL';
+
+  @override
+  String get stremioWait => 'お待ちください…';
+
+  @override
+  String get stremioInstall => 'アドオンをインストール';
+
+  @override
+  String get stremioInstalledAddons => 'インストール済みアドオン';
+
+  @override
+  String get stremioEmpty => 'アドオンはまだありません。追加して始めましょう。';
+
+  @override
+  String stremioVersion(String version) {
+    return 'バージョン $version';
+  }
+
+  @override
+  String get stremioMoveUp => '上へ移動';
+
+  @override
+  String get stremioMoveDown => '下へ移動';
+
+  @override
+  String get stremioConfigure => 'アドオンを設定';
+
+  @override
+  String get stremioUpdateUrl => 'URL を更新';
+
+  @override
+  String stremioResourceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'リソース $count 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String stremioCatalogueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'カタログ $count 件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stremioConfigurable => '設定可能';
+
+  @override
+  String get stremioHomeRows => 'ホームの列';
+
+  @override
+  String get stremioHomeRowsHint => 'メタデータを残したまま列を隠します';
+
+  @override
+  String get stremioRowShown => 'ホームの列を表示しました';
+
+  @override
+  String get stremioRowHidden => 'ホームの列を非表示にしました';
+
+  @override
+  String get stremioFootnote =>
+      'アドオンはカタログ、メタデータ、リンク、字幕を提供します。設定済みの URL はこの端末にのみ保存されます。';
+
+  @override
+  String get stremioNoBrowsable => '閲覧できるリソースなし';
+
+  @override
+  String stremioNeedsCatalogue(String serves) {
+    return '$serves — 閲覧するにはカタログアドオンを追加してください';
+  }
+
+  @override
+  String get srcOthers => 'その他';
 }

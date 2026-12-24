@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_app/features/sources/sources_ui.dart';
+import 'package:watch_app/l10n/l10n.dart';
 
 void main() {
   testWidgets('a tab button grows with the tab and is not flashed in passing', (
@@ -46,6 +47,42 @@ void main() {
   Widget host(List<SourceUpdateItem> items) => MaterialApp(
     home: Scaffold(body: SourceUpdatesTab(items: items)),
   );
+
+  testWidgets('it follows the app language', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SourceUpdatesTab(
+            flat: true,
+            items: [
+              for (final id in ['a', 'b'])
+                SourceUpdateItem(
+                  id: id,
+                  name: id,
+                  detail: '',
+                  group: '',
+                  apply: () async {},
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Alle aktualisieren'), findsOneWidget);
+    expect(find.text('2 Aktualisierungen'), findsOneWidget);
+    expect(find.text('Update all'), findsNothing);
+  });
+
+  test('a count reads right for one and for many', () {
+    final de = lookupAppLocalizations(const Locale('de'));
+    expect(de.srcSourcesUpdated(1), '1 Quelle aktualisiert');
+    expect(de.srcSourcesUpdated(3), '3 Quellen aktualisiert');
+    final ar = lookupAppLocalizations(const Locale('ar'));
+    expect(ar.srcSourcesUpdated(1), contains('1'));
+  });
 
   testWidgets('nothing outdated says so', (tester) async {
     await tester.pumpWidget(host(const []));

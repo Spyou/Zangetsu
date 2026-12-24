@@ -5,6 +5,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_text_field.dart';
+import '../../l10n/l10n.dart';
 
 /// Whether an extension/plugin row matches a search [query].
 ///
@@ -32,18 +33,18 @@ class SourcesSearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
-    this.hint = 'Search extensions',
+    this.hint,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
-  final String hint;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
     final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
     final decoration = InputDecoration(
-      hintText: hint,
+      hintText: hint ?? context.l10n.srcSearchExtensions,
       hintStyle: AppText.body.copyWith(color: AppColors.textSecondary),
       prefixIcon: const Icon(
         Icons.search,

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+
 /// App-wide ScaffoldMessenger so non-widget code (e.g. the AniList scrobbler
 /// running from the player controller) can surface a brief toast. Wired into
 /// the root [MaterialApp] via `scaffoldMessengerKey`.
@@ -12,6 +14,12 @@ final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
 /// notification) can push a route. Wired into the root [MaterialApp] via
 /// `navigatorKey`.
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// The app's translations where there is no [BuildContext] at hand. English
+/// before the app is on screen.
+AppLocalizations get globalL10n =>
+    rootMessengerKey.currentContext?.l10n ??
+    lookupAppLocalizations(const Locale('en'));
 
 void showGlobalSnack(String message) {
   rootMessengerKey.currentState

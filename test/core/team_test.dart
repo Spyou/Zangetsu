@@ -46,15 +46,10 @@ void main() {
     }
   });
 
-  test('Riyoc is listed by hand, since no commit carries his name', () {
-    expect(kFixedCommunity.map((m) => m.name), contains('Riyoc'));
-    expect(kFixedCommunity.single.github, isNull);
-  });
-
   test('TeamMember.avatar falls back to the GitHub avatar, then empty', () {
     const gh = TeamMember(name: 'x', role: 'r', link: 'l', github: 'octocat');
     expect(gh.avatar, 'https://github.com/octocat.png?size=200');
-    const manual = TeamMember(name: 'Riyoc', role: 'r', link: 'l');
+    const manual = TeamMember(name: 'y', role: 'r', link: 'l');
     expect(manual.avatar, '');
   });
 }

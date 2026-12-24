@@ -246,9 +246,6 @@ class _DeveloperRow extends StatelessWidget {
         color: cardBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(mobile ? 22 : 14),
-          side: mobile
-              ? BorderSide(color: SettingsPresentation.borderColor(context))
-              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

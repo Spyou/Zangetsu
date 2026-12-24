@@ -22,6 +22,20 @@ const _csCategories = <String, Set<String>>{
 const _csAdult = '18+';
 const _csOthers = 'Others';
 
+/// The names above are ids; this is what the viewer reads.
+String _csCategoryLabel(AppLocalizations l10n, String category) =>
+    switch (category) {
+      'Movies' => l10n.srcMovies,
+      'Series' => l10n.srcSeries,
+      'Anime' => l10n.srcAnime,
+      'Cartoon' => l10n.srcCartoon,
+      'Asian drama' => l10n.srcAsianDrama,
+      'Live TV' => l10n.srcLiveTv,
+      'Documentary' => l10n.srcDocumentary,
+      _csOthers => l10n.srcOthers,
+      _ => category,
+    };
+
 final _csKnownTypes = {for (final types in _csCategories.values) ...types};
 
 /// A plugin's types. One repo writes several in a single string
@@ -47,7 +61,7 @@ List<String> _csCategoriesOf(CsPluginMeta p) {
 /// "mx" is CloudStream's own code for Latin American Spanish.
 String _csLangName(String? lang) {
   final base = sourceLangBase(lang ?? '');
-  if (base == 'mx') return 'Latin Spanish';
+  if (base == 'mx') return globalL10n.srcLatinSpanish;
   return base.isEmpty ? '' : sourceLangLabel(base);
 }
 
@@ -139,7 +153,11 @@ class _CsPhoneViewState extends State<_CsPhoneView>
             ),
           ),
           bottom: sourcesTabBar(
-            [context.l10n.installed, context.l10n.repositories, 'Updates'],
+            [
+              context.l10n.installed,
+              context.l10n.repositories,
+              context.l10n.srcUpdates,
+            ],
             controller: _tabs,
             updates: updates,
           ),
@@ -212,7 +230,7 @@ class _CsInstalledTab extends StatelessWidget {
       if (rows.isEmpty) {
         return EmptyState(
           icon: Icons.dns_rounded,
-          message: 'No installed sources match "$query".',
+          message: context.l10n.srcNoInstalledMatch(query),
         );
       }
       final icons = cloudStreamIconUrls();
@@ -244,7 +262,7 @@ class _CsInstalledTab extends StatelessWidget {
               .where((s) => s.sourceId == activeId)
               .firstOrNull;
           final count = g.sources.length == 1
-              ? '1 source'
+              ? context.l10n.srcOneSource
               : context.l10n.sourcesCount(g.sources.length);
           return _CsRepoRow(
             group: g,
@@ -294,7 +312,7 @@ class _CsReposTab extends StatelessWidget {
             group: g,
             detail: g.catalog.isEmpty
                 ? (g.owner.isNotEmpty ? g.owner : g.url)
-                : '$installed of ${g.catalog.length} installed',
+                : context.l10n.srcInstalledOf(installed, g.catalog.length),
             catalog: true,
           );
         },
@@ -617,7 +635,7 @@ class _CsRepoPageState extends State<_CsRepoPage> {
         _empty(
           _query.isEmpty
               ? context.l10n.noCloudStreamSourcesInstalled
-              : 'No installed sources match "$_query".',
+              : context.l10n.srcNoInstalledMatch(_query),
         ),
       ];
     }
@@ -702,7 +720,9 @@ class _CsRepoPageState extends State<_CsRepoPage> {
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
       child: ChoiceChip(
-        label: Text('${category ?? context.l10n.all} $count'),
+        label: Text(
+          '${category == null ? context.l10n.all : _csCategoryLabel(context.l10n, category)} $count',
+        ),
         selected: on,
         showCheckmark: false,
         onSelected: (_) => setState(() => _category = category),
@@ -813,7 +833,7 @@ class _CsSourceRowState extends State<_CsSourceRow> {
         if (withSwitch)
           SourceMenuItem(
             icon: Icons.power_settings_new_rounded,
-            label: enabled ? 'Turn off' : 'Turn on',
+            label: enabled ? context.l10n.turnOff : context.l10n.srcTurnOn,
             onTap: () => manager.setEnabled(source.sourceId, !enabled),
           ),
         SourceMenuItem(
@@ -1003,13 +1023,17 @@ class _CsPluginRowState extends State<_CsPluginRow> {
         'v${plugin.version}',
         widget.repoName ??
             // 18+ is already a label on the row.
-            categories.where((c) => c != _csAdult).take(2).join(', '),
-        if (onDevice) kOnDeviceTag,
+            categories
+                .where((c) => c != _csAdult)
+                .take(2)
+                .map((c) => _csCategoryLabel(context.l10n, c))
+                .join(', '),
+        if (onDevice) context.l10n.srcOnDevice,
       ].where((s) => s.isNotEmpty).join(' • '),
-      warning: plugin.status == 0 ? 'Down' : null,
+      warning: plugin.status == 0 ? context.l10n.srcDown : null,
       labels: [
         if (plugin.status == 2) context.l10n.slow,
-        if (plugin.status == 3) 'Beta',
+        if (plugin.status == 3) context.l10n.nuvioBeta,
         if (categories.contains(_csAdult)) _csAdult,
       ],
       trailing: [
