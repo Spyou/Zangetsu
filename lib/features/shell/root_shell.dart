@@ -416,7 +416,7 @@ class _RootShellState extends State<RootShell>
                     child: deferInactiveTabs ? _deferredHomePage : _homePage,
                   ),
                   DockTab.search => _searchPage,
-                  DockTab.myList => const MyListScreen(),
+                  DockTab.myList => MyListScreen(activeDockTab: _selectedTab),
                   DockTab.profile => const SettingsScreen(showBackButton: false),
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.

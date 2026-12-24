@@ -15,6 +15,8 @@ import 'package:watch_app/core/playback/my_list.dart';
 import 'package:watch_app/core/playback/series_groups.dart';
 import 'package:watch_app/core/supabase/auth_user.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
+import 'package:watch_app/core/ui/dock_visibility.dart';
+import 'package:watch_app/core/ui/nav_prefs.dart';
 import 'package:watch_app/core/ui/poster_card.dart';
 import 'package:watch_app/features/auth/auth_cubit.dart';
 import 'package:watch_app/features/home/my_list_screen.dart';
@@ -85,6 +87,14 @@ const _beta = MediaItem(
   id: 'b',
   title: 'Beta Show',
   url: '/b',
+  type: ProviderType.anime,
+  sourceId: 's',
+);
+
+const _gamma = MediaItem(
+  id: 'c',
+  title: 'Gamma Show',
+  url: '/c',
   type: ProviderType.anime,
   sourceId: 's',
 );
@@ -215,5 +225,119 @@ void main() {
     expect(find.text('Beta Show'), findsOneWidget);
     expect(find.byType(PosterCard), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  Future<void> openList(WidgetTester t, {ValueNotifier<DockTab>? tab}) async {
+    // A normal phone width (the test font is wider than a real one).
+    t.view.physicalSize = const Size(1080, 2000);
+    t.view.devicePixelRatio = 2.75;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        home: BlocProvider<AuthCubit>.value(
+          value: _Auth(
+            const AuthState(
+              status: AuthStatus.authenticated,
+              user: AuthUser(id: 'u1', name: 'T', email: 't@example.com'),
+            ),
+          ),
+          child: MyListScreen(activeDockTab: tab),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+  }
+
+  Future<void> startSelecting(WidgetTester t) async {
+    await t.tap(find.byIcon(Icons.more_vert_rounded));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Select'));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('select a few, delete them, the rest stay', (t) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha, _beta, _gamma]));
+    await openList(t);
+
+    await startSelecting(t);
+    expect(find.text('0 selected'), findsOneWidget);
+    // Tapping ticks the card instead of opening the title.
+    await t.tap(find.text('Alpha Show'));
+    await t.tap(find.text('Beta Show'));
+    await t.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+
+    await t.tap(find.byIcon(Icons.delete_outline_rounded));
+    await t.pumpAndSettle();
+    expect(find.text('Remove 2 titles?'), findsOneWidget);
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Alpha Show'), findsNothing);
+    expect(find.text('Beta Show'), findsNothing);
+    expect(find.text('Gamma Show'), findsOneWidget);
+    // Back to the normal header, select mode over.
+    expect(find.text('Zangetsu List'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Select all ticks everything shown, ✕ leaves without deleting', (
+    t,
+  ) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha, _beta, _gamma]));
+    await openList(t);
+
+    await startSelecting(t);
+    await t.tap(find.text('Select all'));
+    await t.pumpAndSettle();
+    expect(find.text('3 selected'), findsOneWidget);
+    expect(find.text('Deselect all'), findsOneWidget);
+
+    await t.tap(find.byIcon(Icons.delete_outline_rounded));
+    await t.pumpAndSettle();
+    expect(find.text('Remove 3 titles?'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    // Cancelling the dialog deletes nothing and keeps the ticks.
+    expect(find.text('3 selected'), findsOneWidget);
+
+    await t.tap(find.byIcon(Icons.close_rounded));
+    await t.pumpAndSettle();
+    expect(find.byType(PosterCard), findsNWidgets(3));
+    expect(find.text('Zangetsu List'), findsOneWidget);
+  });
+
+  testWidgets('Back leaves select mode first and hands Back to the shell after', (
+    t,
+  ) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha, _beta]));
+    await openList(t);
+    await startSelecting(t);
+    await t.tap(find.text('Alpha Show'));
+    await t.pumpAndSettle();
+    // While selecting, Back is ours — the shell must not also show its exit toast.
+    expect(shellBackIntercepted.value, isTrue);
+
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+
+    expect(find.text('Zangetsu List'), findsOneWidget);
+    expect(find.byType(PosterCard), findsNWidgets(2));
+    expect(shellBackIntercepted.value, isFalse);
+  });
+
+  testWidgets('switching dock tab ends select mode', (t) async {
+    sl.registerSingleton<MyListStore>(_Store([_alpha, _beta]));
+    final tab = ValueNotifier(DockTab.myList);
+    addTearDown(tab.dispose);
+    await openList(t, tab: tab);
+    await startSelecting(t);
+    expect(find.text('0 selected'), findsOneWidget);
+
+    tab.value = DockTab.home;
+    await t.pumpAndSettle();
+
+    expect(find.text('Zangetsu List'), findsOneWidget);
+    expect(shellBackIntercepted.value, isFalse);
   });
 }

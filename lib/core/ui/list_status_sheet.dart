@@ -115,25 +115,14 @@ Future<void> showListStatusSheet(
 
   if (picked == _kRemove) {
     Future<void> commit() async {
-      await myList.remove(item);
-      await statusStore.remove(item);
-      // The title leaves the library entirely: drop its series membership
-      // too, or the group keeps a dead key that renders as a ghost.
-      if (sl.isRegistered<SeriesGroupStore>()) {
-        await sl<SeriesGroupStore>().purgeTitle('${item.sourceId}::${item.id}');
-      }
-      onChanged?.call();
-      _syncToTrackers(
+      await removeFromLibrary(
         item,
-        null,
-        malId,
-        tmdbId,
-        tmdbIsTv,
-        imdbId,
-        isAnime,
-        reading: reading,
-        remove: true,
+        malId: malId,
+        tmdbId: tmdbId,
+        tmdbIsTv: tmdbIsTv,
+        imdbId: imdbId,
       );
+      onChanged?.call();
     }
 
     if (onRemove != null) {
@@ -160,6 +149,36 @@ Future<void> showListStatusSheet(
     imdbId,
     isAnime,
     reading: reading,
+  );
+}
+
+/// Take [item] out of the library for good: My List, its watch status, its
+/// series group, and (in the background) every connected tracker. The one place
+/// that does it, so the long-press sheet and the multi-select delete can't drift.
+Future<void> removeFromLibrary(
+  MediaItem item, {
+  int? malId,
+  int? tmdbId,
+  bool tmdbIsTv = false,
+  String? imdbId,
+}) async {
+  await sl<MyListStore>().remove(item);
+  await sl<ListStatusStore>().remove(item);
+  // The title leaves the library entirely: drop its series membership too, or
+  // the group keeps a dead key that renders as a ghost.
+  if (sl.isRegistered<SeriesGroupStore>()) {
+    await sl<SeriesGroupStore>().purgeTitle('${item.sourceId}::${item.id}');
+  }
+  _syncToTrackers(
+    item,
+    null,
+    malId,
+    tmdbId,
+    tmdbIsTv,
+    imdbId,
+    item.type == ProviderType.anime,
+    reading: item.type == ProviderType.manga || item.type == ProviderType.novel,
+    remove: true,
   );
 }
 
