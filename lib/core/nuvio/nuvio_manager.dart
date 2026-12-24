@@ -63,6 +63,7 @@ class NuvioScraper {
     required this.hasSettings,
     this.logo,
     this.description,
+    this.languages = const [],
   });
 
   factory NuvioScraper._fromMap(Map row) => NuvioScraper(
@@ -78,6 +79,10 @@ class NuvioScraper {
     hasSettings: row['hasSettings'] as bool,
     logo: row['logo'] as String?,
     description: row['description'] as String?,
+    // Missing until the repo's next refresh on installs from before this.
+    languages: List<String>.unmodifiable(
+      row['contentLanguage'] as List? ?? const [],
+    ),
   );
 
   final String uid;
@@ -92,6 +97,7 @@ class NuvioScraper {
   final bool hasSettings;
   final String? logo;
   final String? description;
+  final List<String> languages;
 }
 
 class NuvioManager extends ChangeNotifier {
@@ -246,6 +252,13 @@ class NuvioManager extends ChangeNotifier {
     return result;
   }
 
+  /// For the switches: a repo refresh can hold [_write] for a while, and they
+  /// shouldn't wait for it. Only for a read and put with nothing in between.
+  Future<void> _writeNow(Future<void> Function() action) async {
+    await init();
+    await action();
+  }
+
   void _changed() {
     _revision++;
     notifyListeners();
@@ -323,28 +336,26 @@ class NuvioManager extends ChangeNotifier {
       for (final s in manifest.scrapers)
         if (s.supportsPlatform(_platform)) nuvioScraperUid(url, s.id): s,
     };
+    final list = entries.entries.toList();
+    final hashes = <String?>[];
+    for (var i = 0; i < list.length; i += _downloadsAtOnce) {
+      hashes.addAll(
+        await Future.wait([
+          for (final MapEntry(key: uid, value: scraper)
+              in list.skip(i).take(_downloadsAtOnce))
+            _installScript(uid, uri, scraper.filename),
+        ]),
+      );
+    }
     final rows = <String, Map>{};
     final failures = <String>[];
-    for (final MapEntry(key: uid, value: scraper) in entries.entries) {
-      final key = hiveKey(uid);
-      late final String scriptHash;
-      try {
-        final scriptUri = uri.resolve(scraper.filename);
-        final code = await _download(scriptUri);
-        if (code.trim().isEmpty) {
-          throw const NuvioManifestException('Scraper script is empty.');
-        }
-        scriptHash = sha256.convert(utf8.encode(code)).toString();
-        await _scripts.write(uid, code);
-      } on NuvioManifestException {
-        failures.add(scraper.name);
-        continue;
-      } on FormatException {
+    for (final (i, MapEntry(key: uid, value: scraper)) in list.indexed) {
+      final scriptHash = hashes[i];
+      if (scriptHash == null) {
         failures.add(scraper.name);
         continue;
       }
-      final previous = _scrapers!.get(key);
-      rows[key] = {
+      rows[hiveKey(uid)] = {
         'uid': uid,
         'repoUrl': url,
         'id': scraper.id,
@@ -353,13 +364,9 @@ class NuvioManager extends ChangeNotifier {
         'filename': scraper.filename,
         'description': scraper.description,
         'supportedTypes': scraper.supportedTypes,
+        'contentLanguage': scraper.contentLanguage,
         'manifestEnabled': scraper.enabled,
-        'userEnabled': previous?['userEnabled'] ?? true,
-        if (previous?['fieldTypes'] case final Map types) 'fieldTypes': types,
         'scriptHash': scriptHash,
-        if (previous?['scriptHash'] == scriptHash &&
-            previous?['currentFieldTypes'] is Map)
-          'currentFieldTypes': previous!['currentFieldTypes'],
         'hasSettings': scraper.hasSettings,
         'logo': scraper.logo,
       };
@@ -401,12 +408,41 @@ class NuvioManager extends ChangeNotifier {
         },
       });
     }
-    await _scrapers!.putAll(rows);
+    // Read only now: a switch may have been flipped during the download.
+    await _scrapers!.putAll({
+      for (final MapEntry(:key, value: row) in rows.entries)
+        key: {...row, ..._keptOnUpdate(_scrapers!.get(key), row['scriptHash'])},
+    });
     await _repos!.put(hiveKey(url), row);
     await _deleteScrapers(removed);
     _changed();
     return NuvioRepo._fromMap(row);
   }
+
+  static const _downloadsAtOnce = 5;
+
+  /// Downloads and saves one script. Gives its hash, or null when it failed.
+  Future<String?> _installScript(String uid, Uri repo, String filename) async {
+    try {
+      final code = await _download(repo.resolve(filename));
+      if (code.trim().isEmpty) return null;
+      await _scripts.write(uid, code);
+      return sha256.convert(utf8.encode(code)).toString();
+    } on NuvioManifestException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// What a scraper keeps from its [previous] row when its repo is refreshed.
+  static Map _keptOnUpdate(Map? previous, Object? scriptHash) => {
+    'userEnabled': previous?['userEnabled'] ?? true,
+    if (previous?['fieldTypes'] case final Map types) 'fieldTypes': types,
+    if (previous?['scriptHash'] == scriptHash &&
+        previous?['currentFieldTypes'] is Map)
+      'currentFieldTypes': previous!['currentFieldTypes'],
+  };
 
   Future<String> _download(Uri uri) async {
     if ((uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -473,27 +509,27 @@ class NuvioManager extends ChangeNotifier {
     _changed();
   });
 
-  Future<void> setGlobalEnabled(bool v) => _write(() async {
+  Future<void> setGlobalEnabled(bool v) => _writeNow(() async {
     await _prefs!.put('enabled', v);
     _changed();
   });
 
-  Future<void> setGroupByRepo(bool v) => _write(() async {
+  Future<void> setGroupByRepo(bool v) => _writeNow(() async {
     await _prefs!.put('groupByRepo', v);
     _changed();
   });
 
-  Future<void> setEnableInStremioMode(bool v) => _write(() async {
+  Future<void> setEnableInStremioMode(bool v) => _writeNow(() async {
     await _prefs!.put('enableInStremioMode', v);
     _changed();
   });
 
-  Future<void> setMaxConcurrentPlugins(int n) => _write(() async {
+  Future<void> setMaxConcurrentPlugins(int n) => _writeNow(() async {
     await _prefs!.put('maxConcurrentPlugins', _clampConcurrency(n));
     _changed();
   });
 
-  Future<void> setScraperEnabled(String uid, bool v) => _write(() async {
+  Future<void> setScraperEnabled(String uid, bool v) => _writeNow(() async {
     _requireOwnList();
     final scope = profiles;
     if (scope != null) {
@@ -580,7 +616,8 @@ class NuvioManager extends ChangeNotifier {
       }
     }
     await _scrapers!.put(key, {
-      ...row,
+      // Not [row]: a switch may have been flipped since it was read.
+      ...?_scrapers!.get(key),
       'fieldTypes': types,
       'currentFieldTypes': currentTypes,
     });

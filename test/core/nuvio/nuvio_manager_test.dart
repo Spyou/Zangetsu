@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -23,6 +24,7 @@ String manifest(List<Object?> entries) =>
 class Adapter implements HttpClientAdapter {
   final bodies = <String, String>{};
   final requested = <String>[];
+  Completer<void>? hold;
 
   @override
   Future<ResponseBody> fetch(
@@ -32,6 +34,7 @@ class Adapter implements HttpClientAdapter {
   ) async {
     final url = options.uri.toString();
     requested.add(url);
+    if (url.endsWith('.js')) await hold?.future;
     final body = bodies[url];
     return ResponseBody.fromString(body ?? '', body == null ? 404 : 200);
   }
@@ -118,6 +121,40 @@ void main() {
     );
     expect(manager.repos, isEmpty);
     expect(manager.scrapers, isEmpty);
+  });
+
+  test('a switch flipped during a refresh works at once and stays', () async {
+    final names = [for (var i = 0; i < 7; i++) 's$i'];
+    adapter.bodies[manifestUrl] = manifest([
+      for (final n in names)
+        scraper(n, {
+          'contentLanguage': ['en'],
+        }),
+    ]);
+    for (final n in names) {
+      adapter.bodies['$base/$n.js'] = 'code $n';
+    }
+    await manager.addRepo(base);
+    expect(manager.scrapers.map((s) => s.id), unorderedEquals(names));
+    expect(manager.scrapers.first.languages, ['en']);
+    final uid = manager.scrapers.firstWhere((s) => s.id == 's6').uid;
+    expect(await manager.scriptOf(uid), 'code s6');
+
+    adapter.requested.clear();
+    adapter.hold = Completer();
+    final refresh = manager.refresh(manifestUrl);
+    while (adapter.requested.length < 6) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await manager
+        .setScraperEnabled(uid, false)
+        .timeout(const Duration(seconds: 2));
+    bool on() => manager.scrapers.firstWhere((s) => s.uid == uid).enabled;
+    expect(on(), isFalse);
+    adapter.hold!.complete();
+    await refresh;
+    expect(on(), isFalse);
+    expect(manager.scrapers, hasLength(7));
   });
 
   test('refresh honors both user and manifest disable flags', () async {
