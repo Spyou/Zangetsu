@@ -31,6 +31,8 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -454,7 +456,7 @@ class AniyomiBridge(
                             // getVideoList(episode) / fetchVideoList. runCatching absorbs any
                             // IllegalStateException from sources that don't implement this path.
                             val legacyVideos = runCatching { src.getVideoList(ep) }.getOrElse { emptyList() }
-                            val videos = if (legacyVideos.isNotEmpty()) {
+                            val listed = if (legacyVideos.isNotEmpty()) {
                                 legacyVideos
                             } else {
                                 // Hoster path (lib-16): getHosterList → flatMap getVideoList(hoster).
@@ -466,6 +468,19 @@ class AniyomiBridge(
                                         runCatching { src.getVideoList(hoster) }.getOrElse { emptyList() }
                                     }
                                 }.getOrElse { emptyList() }
+                            }
+                            // Lazy entries (initialized=false, e.g. Re:ANIME "Download") carry no
+                            // url until the source resolves them — hand them over empty and the
+                            // player just says "not found". Resolve the way Aniyomi does; a source
+                            // that doesn't override resolveVideo returns the video unchanged. A
+                            // failure keeps the original so one bad entry can't sink the list.
+                            val videos = kotlinx.coroutines.coroutineScope {
+                                listed.map { v ->
+                                    async {
+                                        if (v.initialized || src !is AnimeHttpSource) v
+                                        else runCatching { src.resolveVideo(v) }.getOrNull() ?: v
+                                    }
+                                }.awaitAll()
                             }
                             // ONE clean entry per quality: the DIRECT url (mpv streams straight
                             // from the CDN with the video's headers — fast, native-like, exactly
