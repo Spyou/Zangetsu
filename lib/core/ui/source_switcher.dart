@@ -751,10 +751,13 @@ class SourceSwitcher extends StatelessWidget {
     bool autoSelected = false,
     List<({String id, String label, String? repo, String? icon})>
         extraMovieRows = const [],
+    // The title's own mode; without it the app-wide mode decides, which listed
+    // streaming sources for a manga opened while the app was in Streaming mode.
+    ContentMode? mode,
   }) {
-    final mode = sl<ContentModeCubit>().state;
-    final b = filterBucketsForMode(_buckets(), mode);
-    if (!mode.isReading && extraMovieRows.isNotEmpty) {
+    final ContentMode m = mode ?? sl<ContentModeCubit>().state;
+    final b = filterBucketsForMode(_buckets(), m);
+    if (!m.isReading && extraMovieRows.isNotEmpty) {
       b.movies.addAll(extraMovieRows);
     }
 
@@ -765,8 +768,8 @@ class SourceSwitcher extends StatelessWidget {
     // always empty there, so counting them in too would be harmless, but
     // this keeps the "what's actually shown" intent explicit).
     final screenH = MediaQuery.sizeOf(context).height;
-    final relevant = mode.isReading
-        ? [mode == ContentMode.manga ? b.manga : b.novel]
+    final relevant = m.isReading
+        ? [m == ContentMode.manga ? b.manga : b.novel]
         : [b.anime, b.movies, b.nsfw];
     final headers = relevant.where((l) => l.isNotEmpty).length;
     final total = relevant.fold(0, (sum, l) => sum + l.length);
@@ -801,7 +804,7 @@ class SourceSwitcher extends StatelessWidget {
         trailingBuilder: trailingBuilder ?? this.trailingBuilder,
         height: sheetH.toDouble(),
         showSearch: showSearch,
-        mode: mode,
+        mode: m,
         onInstallSources: onInstallSources,
         autoSelected: autoSelected,
         onAutoResolve: onAutoResolve == null

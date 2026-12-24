@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/core/zmode/zmode_ids.dart';
 
 void main() {
@@ -33,5 +34,12 @@ void main() {
 
   test('key is stable', () {
     expect(fma.key, 'anime:mal:5114');
+  });
+
+  test('a title picks the source list of its own kind', () {
+    expect(const ZCanonical(ZKind.manga, 'al:1').contentMode, ContentMode.manga);
+    expect(const ZCanonical(ZKind.novel, 'al:2').contentMode, ContentMode.novel);
+    expect(dune.contentMode, ContentMode.anime);
+    expect(fma.contentMode, ContentMode.anime);
   });
 }

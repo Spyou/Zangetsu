@@ -109,6 +109,7 @@ class _MatchLineState extends State<MatchLine> {
       ),
     ).showPicker(
       context,
+      mode: widget.canonical.contentMode,
       extraMovieRows: nuvioPickerRows(widget.canonical),
       trailingBuilder: (id) => SourcePickerRowActions(
         sourceId: id,
@@ -771,7 +772,11 @@ class _WrongTitleViewState extends State<_WrongTitleView> {
         builder: (_) => const ZangetsuSourcesScreen(openToRepos: true),
       ),
     ),
-  ).showPicker(context, onPick: (id) => cubit.setSource(id));
+  ).showPicker(
+    context,
+    mode: cubit.canonical.contentMode,
+    onPick: (id) => cubit.setSource(id),
+  );
 
   @override
   Widget build(BuildContext context) {

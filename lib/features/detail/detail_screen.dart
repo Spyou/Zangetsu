@@ -1385,6 +1385,7 @@ class _DetailViewState extends State<_DetailView>
       ),
     ).showPicker(
       context,
+      mode: c.contentMode,
       onPick: (id) async {
         await matcher.chooseSource(c, id);
         // dropCache: false — the source just switched TO was never in it.

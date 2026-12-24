@@ -1,3 +1,5 @@
+import '../mode/content_mode.dart';
+
 /// What a metadata title is, which decides both the catalogue that serves it
 /// (AniList vs TMDB) and which sources may play it.
 enum ZKind { anime, movie, tv, manga, novel }
@@ -11,6 +13,13 @@ class ZCanonical {
 
   /// Storage key for the match store.
   String get key => '${kind.name}:$id';
+
+  /// Which source list belongs to this title (a manga lists manga sources, not streaming).
+  ContentMode get contentMode => switch (kind) {
+    ZKind.manga => ContentMode.manga,
+    ZKind.novel => ContentMode.novel,
+    _ => ContentMode.anime,
+  };
 
   @override
   bool operator ==(Object o) =>
