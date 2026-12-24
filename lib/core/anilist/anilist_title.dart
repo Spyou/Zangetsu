@@ -37,6 +37,19 @@ String? aniListAltTitle(Object? titleMap, String? shown) {
   return null;
 }
 
+/// Every title AniList has for this show except [shown], for source matching.
+///
+/// Matching must not depend on which language the catalogue DISPLAYS: with
+/// Native shown, [aniListAltTitle] keeps romaji and the English title was lost,
+/// so a source that returns "Attack on Titan" could never match.
+List<String> aniListMatchTitles(Object? titleMap, String? shown) {
+  if (titleMap is! Map) return const [];
+  return [
+    for (final key in ['english', 'romaji', 'native'])
+      if (titleMap[key] case final String v when v.isNotEmpty && v != shown) v,
+  ];
+}
+
 /// The saved preference, or romaji when prefs aren't registered (widget tests
 /// build screens with a minimal DI set; a title is not worth throwing over).
 TitleLanguage get titleLanguagePref =>

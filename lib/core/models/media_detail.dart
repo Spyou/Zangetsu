@@ -141,6 +141,12 @@ class MediaDetail extends Equatable {
   /// title against a source that files it under another name.
   final List<String> synonyms;
 
+  /// Every other title the catalogue has (English, romaji, native), kept apart
+  /// from [synonyms] because that list is shown on screen. Runtime only: used to
+  /// match the title against a source whatever language the catalogue displays.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final List<String> matchTitles;
+
   final bool isAdult;
 
   /// The catalogue knows episodes exist but none are released yet (Stremio
@@ -194,6 +200,7 @@ class MediaDetail extends Equatable {
     this.favourites,
     this.nativeTitle,
     this.synonyms = const [],
+    this.matchTitles = const [],
     this.isAdult = false,
     this.hasScheduledVideos = false,
     this.isLive = false,
@@ -242,6 +249,7 @@ class MediaDetail extends Equatable {
     int? favourites,
     String? nativeTitle,
     List<String>? synonyms,
+    List<String>? matchTitles,
     bool? isAdult,
     bool? hasScheduledVideos,
     bool? isLive,
@@ -284,6 +292,7 @@ class MediaDetail extends Equatable {
     favourites: favourites ?? this.favourites,
     nativeTitle: nativeTitle ?? this.nativeTitle,
     synonyms: synonyms ?? this.synonyms,
+    matchTitles: matchTitles ?? this.matchTitles,
     isAdult: isAdult ?? this.isAdult,
     hasScheduledVideos: hasScheduledVideos ?? this.hasScheduledVideos,
     isLive: isLive ?? this.isLive,

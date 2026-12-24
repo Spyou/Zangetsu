@@ -97,6 +97,7 @@ class MetadataRepository implements CatalogueRepository {
 
   void _bindPlayback() {
     _playback.bindTitleLookup(titleFor);
+    _playback.bindAliasLookup(aliasesFor);
   }
 
   final AniListCatalogue _al;
@@ -176,6 +177,18 @@ class MetadataRepository implements CatalogueRepository {
   /// Titles seen on this run, so `sources()` can search by name without a
   /// second metadata round-trip.
   final _titles = <String, ({String title, String? alt, int? malId})>{};
+
+  /// Other titles per show, for matching a source that files it under a
+  /// different name. Filled with [_titles]; play time reads it via [aliasesFor].
+  final _aliases = <String, List<String>>{};
+
+  static List<String> _aliasesOf(MediaDetail d) => [
+    ...d.matchTitles,
+    if (d.nativeTitle != null) d.nativeTitle!,
+    ...d.synonyms,
+  ];
+
+  List<String> aliasesFor(ZCanonical c) => _aliases[c.key] ?? const [];
 
   /// The sub/dub cut each show was last opened as, by canonical key.
   ///
@@ -830,10 +843,8 @@ class MetadataRepository implements CatalogueRepository {
     final d = _isTmdb(c.kind)
         ? await _viaVideo((x) => x.detail(c), prefer: prefer)
         : await _viaAnime((x) => x.detail(c), prefer: prefer);
-    final metadataAliases = [
-      if (d.nativeTitle != null) d.nativeTitle!,
-      ...d.synonyms,
-    ];
+    final metadataAliases = _aliasesOf(d);
+    _aliases[c.key] = metadataAliases;
     _titles[c.key] = (title: d.title, alt: d.englishTitle, malId: d.malId);
     AppLogger.instance.log(
       '[metadata] detail catalogue title="${d.title}" eps=${d.episodes.length} '
@@ -1193,6 +1204,7 @@ class MetadataRepository implements CatalogueRepository {
         : await _viaAnime((x) => x.detail(c));
     t = (title: d.title, alt: d.englishTitle, malId: d.malId);
     _titles[c.key] = t;
+    _aliases[c.key] = _aliasesOf(d);
     return t;
   }
 

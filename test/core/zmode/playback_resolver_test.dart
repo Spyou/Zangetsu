@@ -93,6 +93,17 @@ class _SweepSrc implements SourceRepository {
   }
 }
 
+/// A source that files the show under its ENGLISH title only, like an Aniyomi
+/// extension whose "preferred title language" is English.
+class _EnglishOnlySrc extends _SweepSrc {
+  _EnglishOnlySrc({required super.aEps, required super.bEps});
+
+  @override
+  Future<List<MediaItem>> search(String q, {String category = 'sub', String? sourceId}) async => [
+    MediaItem(id: 'a', title: 'Attack on Titan', url: 'https://a/show', type: ProviderType.anime, sourceId: sourceId ?? 'src-a'),
+  ];
+}
+
 void main() {
   late Directory dir;
   late MatchStore store;
@@ -658,5 +669,34 @@ void main() {
     src.log.clear();
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(src.log, isEmpty, reason: 'cancelled means cancelled');
+  });
+
+  group('catalogue shows the native title', () {
+    // Matching must not depend on the display language: with Native shown the
+    // English title used to be dropped, so this source could never match.
+    Future<PlaybackResolver> build({required bool withAliases}) async {
+      final src = _EnglishOnlySrc(
+        aEps: const [
+          Episode(id: '1', title: 'Ep 1', number: 1, url: 'https://a/1'),
+          Episode(id: '2', title: 'Ep 2', number: 2, url: 'https://a/2'),
+        ],
+        bEps: const [],
+      );
+      final matcher = SourceMatcher(sources: src, store: store, prefs: prefs, candidates: (_) => src.loadedSources);
+      final r = resolver(sources: src, matcher: matcher, preferred: 'src-a');
+      r.bindTitleLookup((_) async => (title: '進撃の巨人', alt: 'Shingeki no Kyojin', malId: null));
+      if (withAliases) r.bindAliasLookup((_) => ['Attack on Titan']);
+      return r;
+    }
+
+    test('finds the show when the source returns the English title', () async {
+      final r = await build(withAliases: true);
+      expect((await r.resolveForPlayback(_ep2)).match.sourceId, 'src-a');
+    });
+
+    test('without the English alias it cannot match (the old behaviour)', () async {
+      final r = await build(withAliases: false);
+      await expectLater(r.resolveForPlayback(_ep2), throwsA(anything));
+    });
   });
 }

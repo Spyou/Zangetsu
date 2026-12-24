@@ -200,6 +200,14 @@ class PlaybackResolver {
   late Future<({String title, String? alt, int? malId})> Function(ZCanonical c)
   _titleLookup;
 
+  List<String> Function(ZCanonical c)? _aliasLookup;
+
+  /// Other titles for a show (English / native / synonyms). Optional, so a
+  /// resolver built without it still matches on title + alt as before.
+  void bindAliasLookup(List<String> Function(ZCanonical c) fn) {
+    _aliasLookup = fn;
+  }
+
   /// Wired by [MetadataRepository] after construction to break the cycle.
   void bindTitleLookup(
     Future<({String title, String? alt, int? malId})> Function(ZCanonical c) fn,
@@ -1528,6 +1536,7 @@ class PlaybackResolver {
       sourceId,
       title: t.title,
       altTitle: t.alt,
+      metadataAliases: _aliasLookup?.call(p.show) ?? const [],
       malId: t.malId,
     );
     if (match == null) return (null, null);
@@ -1575,6 +1584,7 @@ class PlaybackResolver {
       sourceId,
       title: t.title,
       altTitle: t.alt,
+      metadataAliases: _aliasLookup?.call(p.show) ?? const [],
       malId: t.malId,
     );
     if (match == null) {

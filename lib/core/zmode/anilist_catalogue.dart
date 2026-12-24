@@ -365,6 +365,7 @@ class AniListCatalogue implements AnimeCatalogue {
       favourites: map['favourites'] as int?,
       nativeTitle: t['native'] as String?,
       synonyms: [for (final x in (map['synonyms'] as List? ?? const [])) '$x'],
+      matchTitles: aniListMatchTitles(t, aniListTitle(t, titleLanguagePref)),
       isAdult: map['isAdult'] == true,
     );
   }

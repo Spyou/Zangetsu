@@ -54,4 +54,21 @@ void main() {
       expect(aniListAltTitle(only, 'Yuru Camp'), isNull);
     });
   });
+
+  group('every title kept for source matching', () {
+    test('native shown: english AND romaji both still match', () {
+      // The reported bug: only romaji survived, so an English-titled source missed.
+      expect(aniListMatchTitles(_full, '進撃の巨人'), ['Attack on Titan', 'Shingeki no Kyojin']);
+    });
+
+    test('romaji shown: english and native are kept', () {
+      expect(aniListMatchTitles(_full, 'Shingeki no Kyojin'), ['Attack on Titan', '進撃の巨人']);
+    });
+
+    test('skips missing variants and the one on screen', () {
+      const only = {'romaji': 'Yuru Camp'};
+      expect(aniListMatchTitles(only, 'Yuru Camp'), isEmpty);
+      expect(aniListMatchTitles(null, 'x'), isEmpty);
+    });
+  });
 }
