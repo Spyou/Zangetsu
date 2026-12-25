@@ -4558,9 +4558,6 @@ class _PlayerScreenState extends State<PlayerScreen>
           : null,
       builder: (_) {
         final surface = _SheetSurface(
-          blur: true,
-          opacity: 0.82,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           child: SafeArea(
             top: false,
             child: _AudioSubsSheet(

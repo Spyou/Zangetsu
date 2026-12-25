@@ -970,9 +970,6 @@ Future<void> showOnlineSubtitleSheet(
         behavior: HitTestBehavior.opaque,
         onTap: () => Navigator.pop(sheetContext),
         child: _SheetSurface(
-          blur: true,
-          opacity: 0.82,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           child: GestureDetector(
             onTap: () {}, // taps on the sheet itself must not close it
             child: SafeArea(
@@ -1015,9 +1012,6 @@ Future<void> openSubtitleStyleSheet(
     builder: (sheetContext) {
       onRoute?.call(ModalRoute.of(sheetContext));
       return _SheetSurface(
-        blur: true,
-        opacity: 0.82,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         child: SafeArea(
           top: false,
           child: _SubtitleStyleSheet(
@@ -1663,12 +1657,7 @@ class _TvStepperRowState extends State<_TvStepperRow> {
 /// morph uses sharp, blocky shapes; the `_rounded` variants have the pill
 /// corners we want. Cross-fades + gently scales between the two on toggle.
 class _SheetSurface extends StatelessWidget {
-  const _SheetSurface({
-    bool blur = true,
-    double opacity = 0.75,
-    BorderRadius? borderRadius,
-    required this.child,
-  });
+  const _SheetSurface({required this.child});
   final Widget child;
 
   @override
@@ -1688,31 +1677,52 @@ class _SheetSurface extends StatelessWidget {
           : dock == PlaybackPrefs.playerSheetLeft
           ? Alignment.centerLeft
           : Alignment.centerRight,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: side ? 360 : 560,
-          maxHeight: side ? media.size.height * 0.92 : double.infinity,
-        ),
-        child: Padding(
-          padding: side
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-              : EdgeInsets.only(bottom: landscape ? 16 : 0),
-          child: Material(
-            color: _m3Surface,
-            elevation: 6,
-            shadowColor: Colors.black,
-            borderRadius: landscape
-                ? const BorderRadius.all(radius)
-                : const BorderRadius.vertical(top: radius),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                16,
-                12,
-                landscape ? 12 : media.padding.bottom + 20,
+      // iOS: a tap anywhere outside the card closes the sheet.
+      child: TapRegion(
+        enabled: Platform.isIOS,
+        onTapOutside: (_) => Navigator.maybePop(context),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: side ? 360 : 560,
+            // iOS: leave a strip of barrier above a tall bottom sheet so a tap
+            // there still closes it (it used to fill the screen).
+            maxHeight: side
+                ? media.size.height * 0.92
+                : Platform.isIOS
+                ? media.size.height * 0.85
+                : double.infinity,
+          ),
+          child: Padding(
+            padding: side
+                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+                : EdgeInsets.only(bottom: landscape ? 16 : 0),
+            child: Material(
+              color: _m3Surface,
+              elevation: 6,
+              shadowColor: Colors.black,
+              borderRadius: landscape
+                  ? const BorderRadius.all(radius)
+                  : const BorderRadius.vertical(top: radius),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  16,
+                  12,
+                  landscape
+                      ? 12
+                      : media.padding.bottom + (Platform.isIOS ? 8 : 20),
+                ),
+                // iOS: the inset is added above, so the SafeArea some callers
+                // wrap around their content must not add it a second time.
+                child: Platform.isIOS
+                    ? MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: child,
+                      )
+                    : child,
               ),
-              child: child,
             ),
           ),
         ),
