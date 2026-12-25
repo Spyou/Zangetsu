@@ -249,13 +249,16 @@ class CloudStreamProvider implements BaseProvider {
   /// home source switcher.
   ProviderType get providerType => _providerType;
 
+  /// Whether every type this source advertises is anime.
+  bool get animeOnly => types.isNotEmpty && types.every(_kAnimeTypes.contains);
+
   /// Item-level type. An anime-ONLY source (every advertised type is anime)
   /// serves nothing but anime, so a coarse per-item TvType — many plugins tag
   /// anime as "TvSeries"/"Movie" — must not downgrade it to movie. Mixed and
   /// non-anime sources keep the existing per-item hint (falling back to the
   /// source default), so their behaviour is unchanged.
   ProviderType itemType(String? csType) {
-    if (types.isNotEmpty && types.every(_kAnimeTypes.contains)) {
+    if (animeOnly) {
       return ProviderType.anime;
     }
     return _typeFromCsType(csType) ?? _providerType;

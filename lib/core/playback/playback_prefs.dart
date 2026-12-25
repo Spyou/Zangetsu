@@ -588,6 +588,27 @@ class PlaybackPrefs {
   Future<void> setVideoShaderTier(String value) =>
       _box.put('videoShaderTier', value);
 
+  // Android has its own pair of switches instead of the style + tier above.
+  // Someone who had a style on keeps the enhancement on.
+  bool get animeUpscale =>
+      _box.get('animeUpscale', defaultValue: videoShaderStyle != 'off') as bool;
+  Future<void> setAnimeUpscale(bool value) => _box.put('animeUpscale', value);
+
+  bool get animeSharpen =>
+      _box.get('animeSharpen', defaultValue: videoShaderStyle != 'off') as bool;
+  Future<void> setAnimeSharpen(bool value) => _box.put('animeSharpen', value);
+
+  /// 'performance', 'balanced' or 'quality'.
+  String get animeSharpenMode =>
+      _box.get('animeSharpenMode', defaultValue: 'quality') as String;
+  Future<void> setAnimeSharpenMode(String value) =>
+      _box.put('animeSharpenMode', value);
+
+  /// Whether Anime4K is switched on, whichever controls this platform has.
+  bool get anime4kOn => Platform.isAndroid
+      ? animeUpscale || animeSharpen
+      : videoShaderStyle != 'off';
+
   // ── Colour adjustment (mpv video-equalizer, each -100..100, 0 = neutral) ────
   // Individual sliders; all 0 (default) = no change = stock playback. A preset
   // (see [ColorProfiles]) just sets these five at once.

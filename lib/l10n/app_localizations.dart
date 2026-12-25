@@ -2559,6 +2559,54 @@ abstract class AppLocalizations {
   /// **'Shader download failed — check network'**
   String get shaderDownloadFailedCheckNetwork;
 
+  /// No description provided for @animeUpscale.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime upscaler'**
+  String get animeUpscale;
+
+  /// No description provided for @animeUpscaleDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscales anime to at least 1440p, or to your screen if it is sharper'**
+  String get animeUpscaleDescription;
+
+  /// No description provided for @animeSharpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime line sharpener'**
+  String get animeSharpen;
+
+  /// No description provided for @animeSharpenDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores and sharpens anime line art'**
+  String get animeSharpenDescription;
+
+  /// No description provided for @animeSharpenMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen level'**
+  String get animeSharpenMode;
+
+  /// No description provided for @animeSharpenPerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get animeSharpenPerformance;
+
+  /// No description provided for @animeSharpenBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get animeSharpenBalanced;
+
+  /// No description provided for @animeSharpenQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality'**
+  String get animeSharpenQuality;
+
   /// No description provided for @anime4kEnhancement.
   ///
   /// In en, this message translates to:

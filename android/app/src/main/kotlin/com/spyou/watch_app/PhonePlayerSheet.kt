@@ -34,6 +34,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
     private val accent = activity.intent.getIntExtra(PhonePlayerIntent.EXTRA_ACCENT,
         context.getColor(R.color.phone_player_accent))
     private var heading: CharSequence? = null
+    private var headingView: TextView? = null
     // Landscape only: the menu docks to this edge as a tall card. Portrait stays at the bottom.
     private val sheetSide = activity.intent.getStringExtra(PhonePlayerIntent.EXTRA_PLAYER_SHEET_SIDE) ?: "bottom"
     private var dialog: AlertDialog? = null
@@ -83,7 +84,10 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
         }
     }
 
-    override fun setTitle(title: CharSequence?): PhonePlayerSheet = apply { heading = title }
+    override fun setTitle(title: CharSequence?): PhonePlayerSheet = apply {
+        heading = title
+        headingView?.text = title // Already showing: update it in place.
+    }
     override fun setTitle(titleId: Int): PhonePlayerSheet = setTitle(context.getText(titleId))
 
     fun setItemIcons(values: List<Int>): PhonePlayerSheet = apply { icons = values }
@@ -443,6 +447,7 @@ internal class PhonePlayerSheet(context: Context) : AlertDialog.Builder(context,
             setPadding(dp(24), 0, dp(24), dp(10))
             heading?.let { title ->
                 addView(TextView(context).apply {
+                    headingView = this
                     text = title
                     textSize = 24f
                     setTextColor(Color.WHITE)

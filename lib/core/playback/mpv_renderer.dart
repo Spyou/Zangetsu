@@ -62,7 +62,7 @@ Future<String> mpvRenderer() async {
   }
   final vo = pickMpvRenderer(
     choice: prefs.videoOutput,
-    shaderStyle: prefs.videoShaderStyle,
+    shaderStyle: prefs.anime4kOn ? 'on' : 'off',
     isAndroid: Platform.isAndroid,
     weakDevice: _weak ?? false,
   );

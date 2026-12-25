@@ -29,19 +29,27 @@ void main() {
         await prefs.setSeekButtons(true);
         await prefs.setVideoShaderStyle('balanced');
 
-        final leaves = mobileSettingsLeaves(
-          en,
-          prefs,
-          android: true,
-          handheld: true,
-          wallpaper: true,
-          shadersReady: true,
-          novelPaginated: true,
-          listAnimations: true,
-          signedIn: true,
-          discord: true,
-          remote: true,
-        ).toList();
+        List<MobileSettingsResult> leavesOn({required bool android}) =>
+            mobileSettingsLeaves(
+              en,
+              prefs,
+              android: android,
+              handheld: true,
+              wallpaper: true,
+              shadersReady: true,
+              novelPaginated: true,
+              listAnimations: true,
+              signedIn: true,
+              discord: true,
+              remote: true,
+            ).toList();
+        final leaves = leavesOn(android: true);
+        // Anime4K has other controls on iOS than on Android.
+        const iosOnly = {'anime4kEnhancement', 'anime4kGPUTier'};
+        expect(
+          leavesOn(android: false).map((leaf) => leaf.anchor),
+          containsAll(iosOnly),
+        );
         final indexed = leaves.map((leaf) => leaf.anchor).toSet();
         final source = File(
           'lib/features/settings/settings_playback.dart',
@@ -50,7 +58,12 @@ void main() {
             .allMatches(source)
             .map((m) => m.group(1)!)
             .toSet()
-            .difference({'seekButton', 'nativeTVPlayer', 'tvDecoderMode'});
+            .difference({
+              'seekButton',
+              'nativeTVPlayer',
+              'tvDecoderMode',
+              ...iosOnly,
+            });
         expect(indexed, containsAll(visibleAnchors));
         final seekbar = leaves.singleWhere(
           (leaf) => leaf.anchor == 'seekbarStyle',

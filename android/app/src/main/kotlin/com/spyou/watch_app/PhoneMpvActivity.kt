@@ -118,7 +118,7 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             val j = org.json.JSONObject(intent.getStringExtra("mpvOptions") ?: "{}")
             j.keys().asSequence().associateWith { j.getString(it) }
         }.getOrDefault(emptyMap())
-        // "styledSubtitles" is ours, not an mpv option.
+        // styledSubtitles is ours, not an mpv option.
         val engine = MpvEngine(this, all - "styledSubtitles", styledAtStart = all["styledSubtitles"] == "yes")
         engine.setListener(object : MpvEngine.Listener {
             override fun onFirstFrame() {
@@ -315,6 +315,19 @@ class PhoneMpvActivity : PhonePlayerActivity() {
             .setOnDismissListener { bumpControls() }
             .showForPlayer()
     }
+
+    override fun enhanceStatus(): EnhanceStatus? {
+        val w = player?.videoSize?.width ?: 0
+        val h = player?.videoSize?.height ?: 0
+        val short = minOf(w, h)
+        val upscales = enhance.upscale &&
+            MpvEngine.upscales(w, h, videoSurface?.width ?: 0, videoSurface?.height ?: 0)
+        if (!upscales && !enhance.sharpen) return null
+        return EnhanceStatus(short, if (upscales) short * 2 else short, enhance.sharpen)
+    }
+
+    // mpv swaps shaders while playing.
+    override fun applyEnhance() { (player as? MpvEngine)?.setShaders(enhance.shaders) }
 
     // The decoder is an mpv property, so no player is rebuilt: set it and keep playing.
     override fun switchDecoder(mode: String): Boolean {

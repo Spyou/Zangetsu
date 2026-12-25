@@ -111,6 +111,7 @@ import 'color_profiles.dart';
 import 'shader_presets.dart';
 import 'drm_player_screen.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/ui_strings.dart';
 import 'package:watch_app/core/ui/sized_cached_image.dart';
 import 'package:watch_app/core/cache/playback_memory.dart';
 
@@ -3303,6 +3304,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   // ── Anime4K enhancement (real-time GLSL upscaler) ─────────────────────────
   void _openEnhanceSheet() {
+    if (Platform.isAndroid) {
+      _openAnimeSwitches();
+      return;
+    }
     // Shaders are downloaded on demand from Settings; if they aren't on disk
     // yet, point the user there instead of showing an inert list.
     if (!ShaderPresets.downloaded) {
@@ -3363,6 +3368,49 @@ class _PlayerScreenState extends State<PlayerScreen>
                 _bumpControls();
               },
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Android: the upscale and sharpen switches, applied while playing.
+  void _openAnimeSwitches() {
+    final prefs = sl<PlaybackPrefs>();
+    final l10n = context.l10n;
+    Future<void> change(Future<void> Function() save) async {
+      Navigator.pop(context);
+      await save();
+      await _c.refreshShaders();
+      if (!mounted) return;
+      setState(() {}); // refresh the More icon state
+      _bumpControls();
+    }
+
+    _sheet<void>(
+      _SheetColumn(
+        header: l10n.anime4kEnhancement,
+        children: [
+          _SheetRow(
+            label: l10n.animeUpscale,
+            subtitle: l10n.animeUpscaleDescription,
+            active: prefs.animeUpscale,
+            onTap: () =>
+                change(() => prefs.setAnimeUpscale(!prefs.animeUpscale)),
+          ),
+          _SheetRow(
+            label: l10n.animeSharpen,
+            subtitle: l10n.animeSharpenDescription,
+            active: prefs.animeSharpen,
+            onTap: () =>
+                change(() => prefs.setAnimeSharpen(!prefs.animeSharpen)),
+          ),
+          if (prefs.animeSharpen)
+            for (final (mode, label) in animeSharpenModeOptions(l10n))
+              _SheetRow(
+                label: label,
+                active: prefs.animeSharpenMode == mode,
+                onTap: () => change(() => prefs.setAnimeSharpenMode(mode)),
+              ),
         ],
       ),
     );
@@ -3965,7 +4013,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       onFullscreen: fromGlass ? null : () => _enterFullscreen(portrait: true),
       onInteract: _bumpControls,
       decoderLabel: _shortDecoder(_c.decoderMode),
-      enhanceActive: sl<PlaybackPrefs>().videoShaderStyle != 'off',
+      enhanceActive: sl<PlaybackPrefs>().anime4kOn,
       onDecoder: _openDecoderSheet,
       onEnhance: _openEnhanceSheet,
       onColorProfile: _openColorProfileSheet,
@@ -5667,7 +5715,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           onScreenshot: _captureScreenshot,
                           onEnhance: _openEnhanceSheet,
                           enhanceActive:
-                              sl<PlaybackPrefs>().videoShaderStyle != 'off',
+                              sl<PlaybackPrefs>().anime4kOn,
                           onColorProfile: _openColorProfileSheet,
                           ambientActive:
                               sl<PlaybackPrefs>().ambientPlayer ||

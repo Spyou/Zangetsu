@@ -1330,6 +1330,32 @@ class AppLocalizationsId extends AppLocalizations {
       'Unduhan shader gagal — cek jaringan';
 
   @override
+  String get animeUpscale => 'Upscaler anime';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Menaikkan resolusi anime ke minimal 1440p, atau ke resolusi layar jika lebih tinggi';
+
+  @override
+  String get animeSharpen => 'Penajam garis anime';
+
+  @override
+  String get animeSharpenDescription =>
+      'Memulihkan dan menajamkan garis gambar anime';
+
+  @override
+  String get animeSharpenMode => 'Tingkat ketajaman';
+
+  @override
+  String get animeSharpenPerformance => 'Performa';
+
+  @override
+  String get animeSharpenBalanced => 'Seimbang';
+
+  @override
+  String get animeSharpenQuality => 'Kualitas';
+
+  @override
   String get anime4kEnhancement => 'Peningkatan Anime4K';
 
   @override

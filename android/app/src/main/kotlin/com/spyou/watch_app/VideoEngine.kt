@@ -37,6 +37,9 @@ interface VideoEngine {
 
 /** ExoPlayer as a [VideoEngine]. The Exo-only parts of the screen reach it through [exo]. */
 class ExoEngine(val exo: ExoPlayer) : VideoEngine {
+    /** Whether the picture goes through video effects (Anime4K). */
+    var hasEffects = false
+
     override val currentPosition get() = exo.currentPosition
     override val duration get() = exo.duration
     override val bufferedPosition get() = exo.bufferedPosition
@@ -45,7 +48,13 @@ class ExoEngine(val exo: ExoPlayer) : VideoEngine {
     override var playWhenReady: Boolean
         get() = exo.playWhenReady
         set(v) { exo.playWhenReady = v }
-    override val videoSize get() = exo.videoSize
+    /** ExoPlayer doesn't report a size while effects run, so take it from the video's format. */
+    override val videoSize: VideoSize
+        get() {
+            val format = exo.videoFormat
+            if (!hasEffects || format == null || format.width <= 0 || format.height <= 0) return exo.videoSize
+            return VideoSize(format.width, format.height, format.pixelWidthHeightRatio)
+        }
     override var playbackParameters: PlaybackParameters
         get() = exo.playbackParameters
         set(v) { exo.playbackParameters = v }

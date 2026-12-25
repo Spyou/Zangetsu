@@ -56,6 +56,7 @@ import '../../core/zmode/source_matcher.dart';
 import '../../core/zmode/zmode_ids.dart';
 import '../watch_together/model/room_state.dart';
 import 'color_profiles.dart';
+import 'anime_enhance.dart';
 import 'shader_presets.dart';
 import 'subtitle_font_service.dart';
 import 'subtitle_style.dart' show libassOutline;
@@ -77,7 +78,7 @@ import 'player_engine_fallback.dart';
 String? _resolveVideoOutput() => resolveVideoOutput(
   isTv: sl<AppMode>().isTv,
   choice: sl<PlaybackPrefs>().videoOutput,
-  shaderStyle: sl<PlaybackPrefs>().videoShaderStyle,
+  shaderStyle: sl<PlaybackPrefs>().anime4kOn ? 'on' : 'off',
 );
 
 /// The decoder to hand media_kit at VideoController creation — Apple only.
@@ -970,6 +971,21 @@ class PlayerCubit extends Cubit<PlayerState> {
   Future<void> _applyShader(ZMpv p) async {
     try {
       final prefs = sl<PlaybackPrefs>();
+      if (Platform.isAndroid) {
+        await p.setProperty(
+          'glsl-shaders',
+          await AnimeEnhance.mpvValue(
+            prefs,
+            anime: AnimeEnhance.isAnime(
+              malId: malId,
+              scrobbleTitle: scrobbleTitle,
+              sourceId: sourceId,
+            ),
+          ),
+        );
+        await _applyRenderQuality(p, on: false, high: false);
+        return;
+      }
       final style = prefs.videoShaderStyle;
       final tier = prefs.videoShaderTier;
       await p.setProperty(
@@ -999,6 +1015,12 @@ class PlayerCubit extends Cubit<PlayerState> {
     ).entries) {
       await p.setProperty(entry.key, entry.value);
     }
+  }
+
+  /// Re-apply Anime4K after its switches changed.
+  Future<void> refreshShaders() async {
+    final p = player.mpv;
+    if (p != null) await _applyShader(p);
   }
 
   /// Change the Anime4K style (off/a/b/c) live and persist it. Note: the

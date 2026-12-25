@@ -1334,6 +1334,32 @@ class AppLocalizationsTr extends AppLocalizations {
       'Gölgelendirici indirilemedi — ağı kontrol et';
 
   @override
+  String get animeUpscale => 'Anime yükseltici';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Animeyi en az 1440p\'ye, ekranın daha yüksekse ekran çözünürlüğüne yükseltir';
+
+  @override
+  String get animeSharpen => 'Anime çizgi keskinleştirici';
+
+  @override
+  String get animeSharpenDescription =>
+      'Anime çizgilerini onarır ve keskinleştirir';
+
+  @override
+  String get animeSharpenMode => 'Keskinlik düzeyi';
+
+  @override
+  String get animeSharpenPerformance => 'Performans';
+
+  @override
+  String get animeSharpenBalanced => 'Dengeli';
+
+  @override
+  String get animeSharpenQuality => 'Kalite';
+
+  @override
   String get anime4kEnhancement => 'Anime4K Geliştirme';
 
   @override

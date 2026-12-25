@@ -100,6 +100,18 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _pickSharpenMode() async {
+    final l10n = context.l10n;
+    final picked = await _pick<String>(
+      title: l10n.animeSharpenMode,
+      options: animeSharpenModeOptions(l10n),
+      current: _prefs.animeSharpenMode,
+    );
+    if (picked == null) return;
+    await _prefs.setAnimeSharpenMode(picked);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadCacheSize() async {
     final n = await MediaCache.sizeBytes();
     if (mounted) setState(() => _cacheBytes = n);
@@ -971,7 +983,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
         (
           label: l.anime4kEnhancement,
-          ids: const ['anime4kEnhancement', 'anime4kGPUTier'],
+          ids: const [
+            'animeUpscale',
+            'animeSharpen',
+            'animeSharpenMode',
+            'anime4kEnhancement',
+            'anime4kGPUTier',
+          ],
           id: 'anime4kEnhancement',
         ),
         (
@@ -1064,9 +1082,52 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 onTap: _pickRenderer,
               ),
             ),
-          // Anime4K GLSL upscaling — downloaded on demand. One row = Off /
-          // Mid / High (GPU tier). Anime-tuned; may over-sharpen live action.
-          if (!sl<AppMode>().isTv)
+          // Anime4K on Android: two switches and a sharpen level.
+          if (Platform.isAndroid && !sl<AppMode>().isTv) ...[
+            SettingsAnchoredRow(
+              id: 'animeUpscale',
+              child: _toggleRow(
+                icon: Icons.auto_awesome_outlined,
+                title: context.l10n.animeUpscale,
+                subtitle: context.l10n.animeUpscaleDescription,
+                value: _prefs.animeUpscale,
+                onChanged: (value) async {
+                  await _prefs.setAnimeUpscale(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            SettingsAnchoredRow(
+              id: 'animeSharpen',
+              child: _toggleRow(
+                icon: Icons.brush_outlined,
+                title: context.l10n.animeSharpen,
+                subtitle: context.l10n.animeSharpenDescription,
+                value: _prefs.animeSharpen,
+                onChanged: (value) async {
+                  await _prefs.setAnimeSharpen(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            if (_prefs.animeSharpen)
+              SettingsAnchoredRow(
+                id: 'animeSharpenMode',
+                child: SettingsTile(
+                  icon: Icons.speed_outlined,
+                  title: context.l10n.animeSharpenMode,
+                  subtitle: _labelFor(
+                    animeSharpenModeOptions(context.l10n),
+                    _prefs.animeSharpenMode,
+                    context.l10n.animeSharpenQuality,
+                  ),
+                  onTap: _pickSharpenMode,
+                ),
+              ),
+          ],
+          // Elsewhere: styles downloaded on demand. Anime-tuned; may
+          // over-sharpen live action.
+          if (!Platform.isAndroid && !sl<AppMode>().isTv)
             SettingsAnchoredRow(
               id: 'anime4kEnhancement',
               child: SettingsTile(
@@ -1094,7 +1155,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                     : (!_shadersReady ? _downloadShaders : _pickShaderStyle),
               ),
             ),
-          if (!sl<AppMode>().isTv &&
+          if (!Platform.isAndroid &&
+              !sl<AppMode>().isTv &&
               _shadersReady &&
               _prefs.videoShaderStyle != 'off')
             SettingsAnchoredRow(

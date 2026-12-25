@@ -353,6 +353,7 @@ object PhonePlayerBridge {
             )
             call.argument<String>("mimeType")?.let { i.putExtra(PhonePlayerIntent.EXTRA_MIME, it) }
             call.argument<Map<*, *>>("mpvOptions")?.let { i.putExtra("mpvOptions", org.json.JSONObject(it).toString()) }
+            call.argument<Map<*, *>>("animeOptions")?.let { i.putExtra("animeOptions", org.json.JSONObject(it).toString()) }
             call.argument<String>("drmKid")?.let { i.putExtra(PhonePlayerIntent.EXTRA_DRM_KID, it) }
             call.argument<String>("drmKey")?.let { i.putExtra(PhonePlayerIntent.EXTRA_DRM_KEY, it) }
             i.putExtra(

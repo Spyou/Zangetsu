@@ -1302,6 +1302,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shaderDownloadFailedCheckNetwork => 'シェーダーのダウンロードに失敗 — ネットワークを確認';
 
   @override
+  String get animeUpscale => 'アニメアップスケーラー';
+
+  @override
+  String get animeUpscaleDescription =>
+      'アニメを1440p以上、画面の解像度がそれより高い場合は画面に合わせて拡大します。';
+
+  @override
+  String get animeSharpen => 'アニメ線画シャープ';
+
+  @override
+  String get animeSharpenDescription => 'アニメの線を復元してくっきりさせます。';
+
+  @override
+  String get animeSharpenMode => 'シャープの強さ';
+
+  @override
+  String get animeSharpenPerformance => 'パフォーマンス';
+
+  @override
+  String get animeSharpenBalanced => 'バランス';
+
+  @override
+  String get animeSharpenQuality => '画質';
+
+  @override
   String get anime4kEnhancement => 'Anime4K 補正';
 
   @override

@@ -235,6 +235,8 @@ flutter:
     - assets/licenses/socks_socket.txt
     - assets/licenses/discord_social_sdk.txt
     - assets/icons/lucide/
+    # Anime4K shaders for the Android mpv player.
+    - assets/anime4k/
     # Shared with Android's native network security configuration.
     - android/app/src/main/res/raw/trusted_roots.pem
     - LICENSE-MPL-2.0.txt

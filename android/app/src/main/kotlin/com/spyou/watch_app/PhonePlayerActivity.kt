@@ -520,6 +520,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         val previous = dockView ?: playerView
         dockView = view
         PlayerView.switchTargetView(activePlayer, previous, view)
+        fixEffectSize()
         scheduleSoftwareSurfaceRefresh()
     }
 
@@ -527,6 +528,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (dockView !== view) return
         dockView = null
         (player as? ExoEngine)?.let { PlayerView.switchTargetView(it.exo, view, playerView) }
+        fixEffectSize()
         scheduleSoftwareSurfaceRefresh()
     }
 
@@ -1045,9 +1047,15 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             )
             .build()
         val engine = ExoEngine(exo)
+        addEnhanceEffect(engine)
         exo.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 playbackStarted = true
+                // Still nothing from the effect: this decoder doesn't run effects.
+                if (player === engine && enhanceStarting) {
+                    enhanceStarting = false
+                    enhanceSheet?.setTitle(enhanceTitle())
+                }
                 sendDiscordPresence()
                 PhonePlayerBridge.channel?.invokeMethod(
                     "playbackStarted",
@@ -1141,8 +1149,25 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
                 maybeAutoTranslate(tracks)
             }
 
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                if (player !== engine || !engine.hasEffects || width <= 0 || height <= 0) return
+                fixEffectSize()
+                // ExoPlayer sends the view's size to the renderer right after this callback; ours has to be last.
+                handler.postAtFrontOfQueue { if (player === engine) fixEffectSize() }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 if (player !== engine) return
+                // Anime4K broke, not the server: carry on here without it.
+                if (engine.hasEffects && !enhanceFailed &&
+                    (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED)
+                ) {
+                    android.util.Log.w("PhonePlayer", "Anime4K failed, playing without it", error)
+                    enhanceFailed = true
+                    handler.post(rebuildForEnhance)
+                    return
+                }
                 if (mode != "sw" &&
                     error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..
                         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED &&
@@ -1186,6 +1211,19 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 updateDockPip()
                 pip.setState(player?.isPlaying == true, videoSize.width, videoSize.height)
+                refreshEpisodeLine()
+            }
+        })
+        exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                if (player !== engine || !engine.hasEffects) return
+                fixEffectSize()
+                updateDockPip()
+                pip.setState(engine.isPlaying, format.width, format.height)
                 refreshEpisodeLine()
             }
         })
@@ -1348,6 +1386,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         "cast" -> if (castSupported) Triple(R.id.quick_cast, R.string.phone_player_menu_cast, { pickCast() }) else null
         "info" -> Triple(R.id.quick_info, R.string.phone_player_title_playback_info, { showInfo() })
         "translate" -> Triple(R.id.quick_translate, R.string.phone_player_menu_translate, { translateSubtitle() })
+        "enhance" -> Triple(R.id.quick_enhance, R.string.phone_player_menu_enhance, { showEnhanceMenu() })
         "lock" -> Triple(R.id.btn_controls_lock, R.string.phone_player_lock_controls, { setControlsLocked(true) })
         "settings" -> Triple(R.id.btn_controls_settings, R.string.phone_player_arrange_controls, { showControlArrangement() })
         else -> null
@@ -1387,6 +1426,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             "cast" -> R.drawable.phone_player_cast
             "info" -> R.drawable.phone_player_info
             "translate" -> R.drawable.sheet_ic_translate
+            "enhance" -> R.drawable.sheet_m_quality
             "lock" -> android.R.drawable.ic_lock_lock
             else -> android.R.drawable.ic_menu_preferences
         }
@@ -2477,9 +2517,10 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             R.string.phone_player_title_quality to { showQualityMenu() },
             R.string.phone_player_menu_display to { showDisplayMenu() },
             R.string.phone_player_menu_decoder to { showDecoderMenu() },
+            R.string.phone_player_menu_enhance to { showEnhanceMenu() },
             (if (ambientEnabled || ambientLandscape) R.string.phone_player_menu_ambient_on
                 else R.string.phone_player_menu_ambient_off) to { toggleAmbient() },
-        )
+        ).filter { it.first != 0 }
         PhonePlayerSheet(this)
             .setTitle(getString(R.string.phone_player_glass_settings))
             .setItems(actions.map { getString(it.first) }.toTypedArray()) { dialog, index ->
@@ -4684,6 +4725,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
         if (player?.currentMediaItem != null && !switching) {
             add(R.string.phone_player_menu_decoder, R.drawable.sheet_m_decoder) { showDecoderMenu() }
         }
+        add(R.string.phone_player_menu_enhance, R.drawable.sheet_m_quality, "enhance") { showEnhanceMenu() }
         add(switchPlayerLabel, R.drawable.sheet_m_switch) { requestManualSwitch() }
         val ambientLabel = if (ambientEnabled || ambientLandscape) R.string.phone_player_menu_ambient_on
             else R.string.phone_player_menu_ambient_off
@@ -4735,6 +4777,164 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             }
             .setOnDismissListener { bumpControls() }
             .showForPlayer()
+    }
+
+    // ---- Anime4K ----
+    /** The saved switches. [shaders] is the matching shader file list, empty when nothing should run. */
+    internal class Enhance(var upscale: Boolean, var sharpen: Boolean, var mode: String, val anime: Boolean, var shaders: String)
+
+    internal val enhance by lazy {
+        val o = runCatching { org.json.JSONObject(intent.getStringExtra("animeOptions") ?: "{}") }
+            .getOrDefault(org.json.JSONObject())
+        Enhance(o.optBoolean("upscale"), o.optBoolean("sharpen"), o.optString("mode", "quality"),
+            o.optBoolean("anime"), o.optString("shaders"))
+    }
+    private var exoEnhanceStatus: EnhanceStatus? = null
+    /** ExoPlayer is (re)starting with the shaders and hasn't said yet what they do. */
+    private var enhanceStarting = false
+    /** The GPU gave up on the shaders. They stay off until a switch is changed. */
+    private var enhanceFailed = false
+    private var enhanceSheet: PhonePlayerSheet? = null
+
+    /** What Anime4K is really doing to this video, or null if nothing. */
+    internal open fun enhanceStatus(): EnhanceStatus? = exoEnhanceStatus
+
+    /** Puts [enhance] to work. ExoPlayer only takes effects before it starts, so it is rebuilt in place. */
+    protected open fun applyEnhance() {
+        enhanceFailed = false
+        exoEnhanceStatus = null
+        enhanceStarting = enhance.shaders.isNotEmpty()
+        enhanceSheet?.setTitle(enhanceTitle())
+        handler.removeCallbacks(rebuildForEnhance)
+        handler.postDelayed(rebuildForEnhance, 400L)
+    }
+
+    private val rebuildForEnhance = object : Runnable {
+        override fun run() {
+            if (!uiAlive()) return
+            // A server or episode change is under way: wait for it, then rebuild.
+            if (switching || failoverInFlight) handler.postDelayed(this, 400L)
+            else switchDecoder(decoderOverride ?: defaultDecoderMode)
+        }
+    }
+
+    /**
+     * ExoPlayer draws effects at the view's size, and only on a new frame: turn the phone while
+     * paused or buffering and the old frame no longer fits. So always draw at the size the video
+     * has on the full screen and let the view scale it, like video without effects. PlayerView
+     * also needs the shape from us, as ExoPlayer doesn't report a video size here.
+     */
+    private fun fixEffectSize() {
+        val engine = (player as? ExoEngine)?.takeIf { it.hasEffects } ?: return
+        val size = engine.videoSize
+        if (size.width <= 0 || size.height <= 0) return
+        val aspect = size.width * size.pixelWidthHeightRatio / size.height
+        val target = dockView ?: playerView
+        target.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)?.setAspectRatio(aspect)
+        val texture = (target.videoSurfaceView as? android.view.TextureView)?.surfaceTexture ?: return
+        val screen = screenSize()
+        val long = maxOf(screen.x, screen.y)
+        val short = minOf(screen.x, screen.y)
+        val maxWidth = if (aspect >= 1f) long else short
+        val maxHeight = if (aspect >= 1f) short else long
+        val width = minOf(maxWidth.toFloat(), maxHeight * aspect).toInt().coerceAtLeast(1)
+        val height = (width / aspect).toInt().coerceAtLeast(1)
+        texture.setDefaultBufferSize(width, height)
+        val exo = engine.exo
+        for (i in 0 until exo.rendererCount) if (exo.getRendererType(i) == C.TRACK_TYPE_VIDEO) {
+            exo.createMessage(exo.getRenderer(i))
+                .setType(androidx.media3.exoplayer.Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION)
+                .setPayload(androidx.media3.common.util.Size(width, height))
+                .send()
+        }
+    }
+
+    private fun screenSize() = android.graphics.Point().also {
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(it)
+    }
+
+    private fun addEnhanceEffect(engine: ExoEngine) {
+        exoEnhanceStatus = null
+        enhanceStarting = false
+        // Without shaders the player is left exactly as it was: no effects, no extra GPU work.
+        if (enhance.shaders.isEmpty() || enhanceFailed) return
+        val screen = screenSize()
+        val effect = AnimeShaderEffect.create(enhance.shaders, maxOf(screen.x, screen.y), minOf(screen.x, screen.y)) { status ->
+            handler.post {
+                if (player === engine) {
+                    exoEnhanceStatus = status
+                    enhanceStarting = false
+                    enhanceSheet?.setTitle(enhanceTitle())
+                }
+            }
+        } ?: return
+        engine.exo.setVideoEffects(listOf(effect))
+        engine.hasEffects = true
+        enhanceStarting = true
+    }
+
+    /** e.g. "Anime4K · 720p → 1440p · Sharpen". */
+    private fun enhanceTitle(): String {
+        val status = enhanceStatus()
+        val parts = mutableListOf(getString(R.string.phone_player_menu_enhance))
+        when {
+            !enhance.upscale && !enhance.sharpen -> parts += getString(R.string.phone_player_enhance_off)
+            !enhance.anime -> parts += getString(R.string.phone_player_enhance_not_anime)
+            status == null && enhanceStarting -> parts += getString(R.string.phone_player_loading)
+            status == null -> parts += getString(R.string.phone_player_enhance_not_active)
+            else -> {
+                if (status.upscaledTo > status.upscaledFrom) parts += "${status.upscaledFrom}p → ${status.upscaledTo}p"
+                if (status.sharpen) parts += getString(R.string.phone_player_enhance_sharpen)
+            }
+        }
+        return parts.joinToString(" · ")
+    }
+
+    internal fun showEnhanceMenu() {
+        handler.removeCallbacks(hideRunnable)
+        val sheet = PhonePlayerSheet(this).setTitle(enhanceTitle()).setLoadingRows()
+        val rows = mutableListOf(
+            PhonePlayerSheet.SheetRow(getString(R.string.phone_player_enhance_upscale),
+                getString(R.string.phone_player_enhance_upscale_detail), enhance.upscale) {
+                enhance.upscale = !enhance.upscale; enhanceChanged()
+            },
+            PhonePlayerSheet.SheetRow(getString(R.string.phone_player_enhance_lines),
+                getString(R.string.phone_player_enhance_lines_detail), enhance.sharpen) {
+                enhance.sharpen = !enhance.sharpen; enhanceChanged()
+            },
+        )
+        if (enhance.sharpen) for ((mode, label) in listOf(
+            "performance" to R.string.phone_player_enhance_performance,
+            "balanced" to R.string.phone_player_enhance_balanced,
+            "quality" to R.string.phone_player_enhance_quality,
+        )) rows += PhonePlayerSheet.SheetRow(getString(label), selected = mode == enhance.mode) {
+            enhance.mode = mode; enhanceChanged()
+        }
+        sheet.fillRows(rows)
+        enhanceSheet = sheet
+        sheet.setOnDismissListener {
+            if (enhanceSheet === sheet) enhanceSheet = null
+            bumpControls()
+        }.showForPlayer()
+    }
+
+    /** Saves the switches; Dart answers with the shader files to run. */
+    private fun enhanceChanged() {
+        PhonePlayerBridge.channel?.invokeMethod("setAnimeEnhance", mapOf(
+            "sessionId" to sessionId, "upscale" to enhance.upscale,
+            "sharpen" to enhance.sharpen, "mode" to enhance.mode,
+        ), object : io.flutter.plugin.common.MethodChannel.Result {
+            override fun success(result: Any?) {
+                val shaders = result as? String ?: return
+                if (!uiAlive() || shaders == enhance.shaders) return
+                enhance.shaders = shaders
+                applyEnhance()
+            }
+            override fun error(code: String, message: String?, details: Any?) {}
+            override fun notImplemented() {}
+        })
+        showEnhanceMenu()
     }
 
     protected open fun switchDecoder(mode: String): Boolean {

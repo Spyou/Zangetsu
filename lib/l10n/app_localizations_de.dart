@@ -1330,6 +1330,32 @@ class AppLocalizationsDe extends AppLocalizations {
       'Shader-Download fehlgeschlagen — Netz prüfen';
 
   @override
+  String get animeUpscale => 'Anime-Upscaler';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Skaliert Anime auf mindestens 1440p oder auf die Bildschirmauflösung, wenn sie höher ist';
+
+  @override
+  String get animeSharpen => 'Anime-Linienschärfer';
+
+  @override
+  String get animeSharpenDescription =>
+      'Stellt Anime-Linien wieder her und schärft sie';
+
+  @override
+  String get animeSharpenMode => 'Schärfestufe';
+
+  @override
+  String get animeSharpenPerformance => 'Leistung';
+
+  @override
+  String get animeSharpenBalanced => 'Ausgewogen';
+
+  @override
+  String get animeSharpenQuality => 'Qualität';
+
+  @override
   String get anime4kEnhancement => 'Anime4K-Verbesserung';
 
   @override

@@ -1318,6 +1318,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shader download failed — check network';
 
   @override
+  String get animeUpscale => 'Anime upscaler';
+
+  @override
+  String get animeUpscaleDescription =>
+      'Upscales anime to at least 1440p, or to your screen if it is sharper';
+
+  @override
+  String get animeSharpen => 'Anime line sharpener';
+
+  @override
+  String get animeSharpenDescription => 'Restores and sharpens anime line art';
+
+  @override
+  String get animeSharpenMode => 'Sharpen level';
+
+  @override
+  String get animeSharpenPerformance => 'Performance';
+
+  @override
+  String get animeSharpenBalanced => 'Balanced';
+
+  @override
+  String get animeSharpenQuality => 'Quality';
+
+  @override
   String get anime4kEnhancement => 'Anime4K Enhancement';
 
   @override

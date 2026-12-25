@@ -1294,6 +1294,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shaderDownloadFailedCheckNetwork => '着色器下载失败 — 请检查网络';
 
   @override
+  String get animeUpscale => '动漫超分';
+
+  @override
+  String get animeUpscaleDescription => '将动漫放大到至少 1440p，屏幕分辨率更高时放大到屏幕分辨率。';
+
+  @override
+  String get animeSharpen => '动漫线条锐化';
+
+  @override
+  String get animeSharpenDescription => '修复并锐化动漫线条。';
+
+  @override
+  String get animeSharpenMode => '锐化级别';
+
+  @override
+  String get animeSharpenPerformance => '性能';
+
+  @override
+  String get animeSharpenBalanced => '均衡';
+
+  @override
+  String get animeSharpenQuality => '画质';
+
+  @override
   String get anime4kEnhancement => 'Anime4K 增强';
 
   @override
@@ -8235,6 +8259,30 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get shaderDownloadFailedCheckNetwork => '著色器下載失敗 — 請檢查網路';
+
+  @override
+  String get animeUpscale => '動漫超解析';
+
+  @override
+  String get animeUpscaleDescription => '將動漫放大到至少 1440p，螢幕解析度更高時放大到螢幕解析度。';
+
+  @override
+  String get animeSharpen => '動漫線條銳化';
+
+  @override
+  String get animeSharpenDescription => '修復並銳化動漫線條。';
+
+  @override
+  String get animeSharpenMode => '銳化等級';
+
+  @override
+  String get animeSharpenPerformance => '效能';
+
+  @override
+  String get animeSharpenBalanced => '均衡';
+
+  @override
+  String get animeSharpenQuality => '畫質';
 
   @override
   String get anime4kEnhancement => 'Anime4K 增強';

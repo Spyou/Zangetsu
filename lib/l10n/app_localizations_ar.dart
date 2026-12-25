@@ -1338,6 +1338,31 @@ class AppLocalizationsAr extends AppLocalizations {
       'فشل تنزيل الشيدر — تحقق من الشبكة';
 
   @override
+  String get animeUpscale => 'رفع دقة الأنمي';
+
+  @override
+  String get animeUpscaleDescription =>
+      'يرفع دقة الأنمي إلى 1440p على الأقل، أو إلى دقة شاشتك إن كانت أعلى';
+
+  @override
+  String get animeSharpen => 'زيادة حدة خطوط الأنمي';
+
+  @override
+  String get animeSharpenDescription => 'يرمّم خطوط رسم الأنمي ويزيد حدّتها';
+
+  @override
+  String get animeSharpenMode => 'مستوى الحدة';
+
+  @override
+  String get animeSharpenPerformance => 'الأداء';
+
+  @override
+  String get animeSharpenBalanced => 'متوازن';
+
+  @override
+  String get animeSharpenQuality => 'الجودة';
+
+  @override
   String get anime4kEnhancement => 'تحسين Anime4K';
 
   @override

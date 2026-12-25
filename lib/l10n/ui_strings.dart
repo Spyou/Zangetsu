@@ -223,6 +223,12 @@ List<(String, String)> shaderStylePickerOptions(AppLocalizations l10n) => [
   ('c', l10n.shaderStyleDenoiseGrainy),
 ];
 
+List<(String, String)> animeSharpenModeOptions(AppLocalizations l10n) => [
+  ('performance', l10n.animeSharpenPerformance),
+  ('balanced', l10n.animeSharpenBalanced),
+  ('quality', l10n.animeSharpenQuality),
+];
+
 List<(String, String)> shaderTierPickerOptions(AppLocalizations l10n) => [
   ('mid', l10n.shaderTierMidLight),
   ('high', l10n.shaderTierHighHeavy),

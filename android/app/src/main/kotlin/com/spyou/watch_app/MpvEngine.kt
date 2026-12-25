@@ -274,6 +274,9 @@ class MpvEngine(
         currentMediaItem = base.buildUpon().setSubtitleConfigurations(added).build()
     }
 
+    /** [value] is mpv's glsl-shaders list; empty turns Anime4K off. Works while playing. */
+    fun setShaders(value: String) = mpv.setProperty("glsl-shaders", value)
+
     /** Switch the decoder live: hwdec is a normal mpv property and re-inits the decoder in place. */
     fun setDecoder(mode: String) = mpv.setProperty("hwdec", when (mode) {
         "sw" -> "no"
@@ -433,6 +436,16 @@ class MpvEngine(
     }
 
     private fun sizeChanged() {
-        if (videoW > 0 && videoH > 0) listener?.onVideoSize(videoW, videoH)
+        if (videoW <= 0 || videoH <= 0) return
+        listener?.onVideoSize(videoW, videoH)
+    }
+
+    companion object {
+        /** The same test as the bundled upscaler's //!WHEN line: does it run for this video? */
+        internal fun upscales(width: Int, height: Int, outWidth: Int, outHeight: Int): Boolean {
+            if (width <= 0 || height <= 0) return false
+            // 2,560,000 pixels = 1.2x below 2560x1440, so 1080p upscales on any screen.
+            return (outWidth > width * 1.2 && outHeight > height * 1.2) || width * height < 2_560_000
+        }
     }
 }

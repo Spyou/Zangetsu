@@ -39,7 +39,7 @@ import '../../core/playback/playback_prefs.dart';
 import 'player_controller.dart' show PlayerCubit;
 import '../../core/torrent/torrent_prefs.dart';
 import '../../core/torrent/torrent_service.dart';
-import 'shader_presets.dart';
+import 'anime_enhance.dart';
 import '../../core/playback/title_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/source_selection.dart';
@@ -694,9 +694,14 @@ class PhoneNativePlayer {
   // Which engine the native screen uses: libmpv (the "mpv" choice) or ExoPlayer.
   static bool _mpvEngine = false;
 
+  static bool get _isAnime => AnimeEnhance.isAnime(
+    malId: _malId,
+    scrobbleTitle: _scrobbleTitle,
+    sourceId: _sourceId,
+  );
+
   /// The same mpv setup the Flutter mpv player applies: renderer, decoder, Anime4K shaders.
   static Future<Map<String, String>> _mpvOptions(PlaybackPrefs prefs) async {
-    final on = prefs.videoShaderStyle != 'off';
     final fontsDir = await PlayerCubit.subtitleFontsDir();
     return {
       'vo': await mpvRenderer(),
@@ -718,15 +723,9 @@ class PhoneNativePlayer {
       ...PlayerCubit.mpvSubtitleStyle(prefs),
       // Not an mpv option: the native screen reads it (libass draws the subtitles).
       'styledSubtitles': prefs.styledSubtitles ? 'yes' : 'no',
-      'glsl-shaders': await ShaderPresets.mpvValue(
-        prefs.videoShaderTier,
-        prefs.videoShaderStyle,
-      ),
-      'deband': on ? 'yes' : 'no',
-      ...mpvScalerOptions(
-        enhancementEnabled: on,
-        highQuality: prefs.videoShaderTier == 'high',
-      ),
+      'glsl-shaders': await AnimeEnhance.mpvValue(prefs, anime: _isAnime),
+      'deband': 'no',
+      ...mpvScalerOptions(enhancementEnabled: false, highQuality: false),
       'volume-max': '200',
       'cache-pause': 'yes',
       'cache-pause-wait': '2',
@@ -1239,6 +1238,14 @@ class PhoneNativePlayer {
     _closed = Completer<Map<String, dynamic>?>();
     args['engine'] = _mpvEngine ? 'mpv' : 'exo';
     if (_mpvEngine) args['mpvOptions'] = await _mpvOptions(prefs);
+    // The player's Anime4K menu, and the shaders ExoPlayer runs.
+    args['animeOptions'] = {
+      'upscale': prefs.animeUpscale,
+      'sharpen': prefs.animeSharpen,
+      'mode': prefs.animeSharpenMode,
+      'anime': _isAnime,
+      'shaders': await AnimeEnhance.mpvValue(prefs, anime: _isAnime),
+    };
     final launched = await _ch.invokeMethod<bool>('launch', args) ?? false;
     if (!launched) {
       _closed = null;
@@ -1808,6 +1815,19 @@ class PhoneNativePlayer {
           await sl<PlaybackPrefs>().setVideoDecoder(mode);
         }
         return null;
+      case 'setAnimeEnhance':
+        final args = _callArgs(call);
+        if (_closed?.isCompleted != false || args?['sessionId'] != _sessionId) {
+          return null;
+        }
+        final prefs = sl<PlaybackPrefs>();
+        final mode = args?['mode'];
+        await prefs.setAnimeUpscale(args?['upscale'] == true);
+        await prefs.setAnimeSharpen(args?['sharpen'] == true);
+        if (AnimeEnhance.modes.contains(mode)) {
+          await prefs.setAnimeSharpenMode(mode as String);
+        }
+        return AnimeEnhance.mpvValue(prefs, anime: _isAnime);
       case 'setStyledSubtitles':
         final styledArgs = _callArgs(call);
         if (_closed?.isCompleted == false &&
