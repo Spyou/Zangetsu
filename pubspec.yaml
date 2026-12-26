@@ -40,7 +40,7 @@ dependencies:
   zangetsu_source_bridge:
     git:
       url: https://github.com/Spyou/Zangetsu-Source-Bridge.git
-      ref: 9e72a71c68f0d0bfb806477d0dd764519f4cae68
+      ref: 497fef226ae49f3a7334b57c92d121873c4ceb9b
   flutter_localizations:
     sdk: flutter
   intl: any

@@ -2994,11 +2994,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                     : SizedBox.expand(
                         child: ColoredBox(color: AppColors.surface2),
                       ),
-                errorBuilder: (_, _, _) => const Icon(
-                  Icons.broken_image_outlined,
-                  color: Colors.white38,
-                  size: 48,
-                ),
+                errorBuilder: (_, error, _) {
+                  _logPageFailure(page, index, error);
+                  return const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white38,
+                    size: 48,
+                  );
+                },
               ),
               page: page,
               index: index,
@@ -3209,15 +3212,28 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       onLoaded: () => _loaded.add(index),
       placeholderBuilder: (context, progress) =>
           _pagePlaceholder(context, index, progress),
-      errorBuilder: (_, _, _) => const SizedBox(
-        height: 200,
-        child: Icon(
-          Icons.broken_image_outlined,
-          color: Colors.white38,
-          size: 48,
-        ),
-      ),
+      errorBuilder: (_, error, _) {
+        _logPageFailure(page, index, error);
+        return const SizedBox(
+          height: 200,
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white38,
+            size: 48,
+          ),
+        );
+      },
     );
+  }
+
+  final Set<String> _loggedPageFailures = {};
+
+  /// Puts a Mangayomi page that would not load in the shared log, once each.
+  /// Without it a blocked image host looks the same as a working chapter.
+  void _logPageFailure(PageImage page, int index, Object error) {
+    if (!widget.sourceId.startsWith('mg:')) return;
+    if (!_loggedPageFailures.add(page.url)) return;
+    debugPrint('[reader] page ${index + 1} failed · $error');
   }
 
   /// The strip, before there are any pages to put in it.

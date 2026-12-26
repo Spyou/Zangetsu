@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
 
@@ -90,20 +91,22 @@ class MangayomiProvider implements BaseProvider, ReadingProvider {
     int page = 1,
   }) => manager.run(sourceId, (worker) async {
     final result = await worker.getPopular(page);
+    final headers = await _imageHeaders(worker);
     return [
       for (final manga in result.list)
         if ((manga.link ?? '').isNotEmpty)
-          MangayomiMapping.item(source, manga, type),
+          MangayomiMapping.item(source, manga, type, coverHeaders: headers),
     ];
   });
 
   Future<List<MediaItem>> latest({int page = 1}) =>
       manager.run(sourceId, (worker) async {
         final result = await worker.getLatestUpdates(page);
+        final headers = await _imageHeaders(worker);
         return [
           for (final manga in result.list)
             if ((manga.link ?? '').isNotEmpty)
-              MangayomiMapping.item(source, manga, type),
+              MangayomiMapping.item(source, manga, type, coverHeaders: headers),
         ];
       });
 
@@ -118,10 +121,11 @@ class MangayomiProvider implements BaseProvider, ReadingProvider {
         ? const <dynamic>[]
         : jsonDecode(filtersJson) as List;
     final result = await worker.search(query, page, filters);
+    final headers = await _imageHeaders(worker);
     return [
       for (final manga in result.list)
         if ((manga.link ?? '').isNotEmpty)
-          MangayomiMapping.item(source, manga, type),
+          MangayomiMapping.item(source, manga, type, coverHeaders: headers),
     ];
   });
 
@@ -140,7 +144,14 @@ class MangayomiProvider implements BaseProvider, ReadingProvider {
         final chapters = manga.chapters ?? const <MChapter>[];
         final episodes = MangayomiMapping.episodes(source, chapters);
         _rememberChapters(chapters);
-        return MangayomiMapping.detail(source, manga, type, url, episodes);
+        return MangayomiMapping.detail(
+          source,
+          manga,
+          type,
+          url,
+          episodes,
+          coverHeaders: await _imageHeaders(worker),
+        );
       });
 
   @override
@@ -184,6 +195,7 @@ class MangayomiProvider implements BaseProvider, ReadingProvider {
   Future<List<PageImage>> getPages(String chapterUrl) =>
       manager.run(sourceId, (worker) async {
         final pages = await worker.getPageList(chapterUrl);
+        final sourceHeaders = await _imageHeaders(worker);
         final mapped = [
           for (final page in pages)
             if (page.url.isNotEmpty) MangayomiMapping.page(source, page),
@@ -196,12 +208,45 @@ class MangayomiProvider implements BaseProvider, ReadingProvider {
             PageImage(
               url: page.url,
               headers: _mergeHeaders(
-                page.headers,
+                _withSourceHeaders(page.headers, sourceHeaders),
                 headersByHost[Uri.tryParse(page.url)?.host] ?? const {},
               ),
             ),
         ];
       });
+
+  /// Headers this source's images need. Many image hosts answer 403 without a
+  /// `Referer`, so a source that declares no headers sends its own site.
+  Future<Map<String, String>> _imageHeaders(
+    MangayomiRuntimeWorker worker,
+  ) async {
+    var headers = source.headers;
+    try {
+      headers = _withSourceHeaders(
+        await worker.getHeaders(source.baseUrl.toString()),
+        headers,
+      );
+    } catch (error) {
+      // The list or pages already loaded; don't lose them over headers.
+      debugPrint('[mangayomi] headers failed · ${source.name} · $error');
+    }
+    return headers.isEmpty
+        ? {'Referer': source.baseUrl.resolve('/').toString()}
+        : headers;
+  }
+
+  /// [own] on top of [fromSource], matching names whatever their case.
+  static Map<String, String> _withSourceHeaders(
+    Map<String, String>? own,
+    Map<String, String> fromSource,
+  ) {
+    final names = {...?own?.keys.map((name) => name.toLowerCase())};
+    return {
+      for (final entry in fromSource.entries)
+        if (!names.contains(entry.key.toLowerCase())) entry.key: entry.value,
+      ...?own,
+    };
+  }
 
   Future<Map<String, Map<String, String>>> _cloudflareHeadersByHost(
     Iterable<String> urls,
@@ -297,13 +342,15 @@ abstract final class MangayomiMapping {
   static MediaItem item(
     MangayomiSource source,
     MManga manga,
-    ProviderType type,
-  ) {
+    ProviderType type, {
+    Map<String, String>? coverHeaders,
+  }) {
     final url = manga.link ?? '';
     return MediaItem(
       id: url,
       title: manga.name ?? '',
       cover: _resolveNullable(source, manga.imageUrl),
+      coverHeaders: coverHeaders,
       url: url,
       type: type,
       sourceId: source.key,
@@ -317,11 +364,13 @@ abstract final class MangayomiMapping {
     MManga manga,
     ProviderType type,
     String requestedUrl,
-    List<Episode> episodes,
-  ) => MediaDetail(
+    List<Episode> episodes, {
+    Map<String, String>? coverHeaders,
+  }) => MediaDetail(
     id: manga.link ?? requestedUrl,
     title: manga.name ?? '',
     cover: _resolveNullable(source, manga.imageUrl),
+    coverHeaders: coverHeaders,
     url: manga.link ?? requestedUrl,
     description: manga.description,
     status: _status(manga.status) ?? MediaStatus.unknown,

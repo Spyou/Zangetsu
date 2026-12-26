@@ -27,6 +27,9 @@ class _FakeWorker extends MangayomiRuntimeWorker {
   final Object? latestFailure;
 
   @override
+  Future<Map<String, String>> getHeaders(String url) async => const {};
+
+  @override
   Future<MPages> getPopular(int page) async {
     final result = popular;
     if (result == null) throw StateError('unavailable');
