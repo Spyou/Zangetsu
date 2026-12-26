@@ -4,9 +4,11 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.Locale
 
 /**
  * Stream-copy remux of a raw / concatenated MPEG-TS file into a real MP4
@@ -38,15 +40,42 @@ object TsRemuxer {
     /** One input file being read: its extractor and extractor-track → muxer-track map. */
     private class Src(val id: Int, val extractor: MediaExtractor) {
         val indexMap = HashMap<Int, Int>()
+        var shiftUs = 0L
+        val timeUs get() = extractor.sampleTime + shiftUs
     }
 
     /**
-     * [audioPath], when given, is a separate audio-only file (an HLS stream whose
-     * master keeps audio in its own rendition). Its first audio track is muxed in
-     * beside the video, the two inputs interleaved by timestamp. If it can't be
-     * read the whole call fails.
+     * [audioPaths] are separate audio-only files (an HLS stream whose master keeps
+     * audio in its own renditions), named `<video>.audio<number>.<language>`. Each
+     * one's first audio track is muxed in beside the video, all the inputs
+     * interleaved by timestamp. If the first can't be read the whole call fails;
+     * another language that can't is left out.
      */
-    fun remux(inputPath: String, outputPath: String, audioPath: String? = null): Boolean {
+    fun remux(inputPath: String, outputPath: String, audioPaths: List<String> = emptyList()): Boolean {
+        // Before Android 8 an MP4 could only hold one audio track.
+        val split = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) null else try {
+            TsAudioSplitter.split(File(inputPath), outputPath)
+        } catch (e: Exception) {
+            Log.w(TAG, "splitting the audio failed: ${e.javaClass.simpleName}")
+            null
+        }
+        try {
+            // One odd language shouldn't cost the whole episode, so a failure is
+            // tried again with less.
+            return mux(inputPath, outputPath, audioPaths, split) ||
+                (split != null && mux(inputPath, outputPath, audioPaths, null)) ||
+                (audioPaths.size > 1 && mux(inputPath, outputPath, audioPaths.take(1), null))
+        } finally {
+            split?.tracks?.forEach { it.file.delete() }
+        }
+    }
+
+    private fun mux(
+        inputPath: String,
+        outputPath: String,
+        audioPaths: List<String>,
+        split: TsAudioSplitter.Split?,
+    ): Boolean {
         val sources = ArrayList<Src>()
         var muxer: MediaMuxer? = null
         var started = false
@@ -54,7 +83,7 @@ object TsRemuxer {
         var samples = 0
         var seams = 0
         try {
-            Log.i(TAG, "remux ${File(inputPath).length()} B audio=${audioPath != null}")
+            Log.i(TAG, "remux ${File(inputPath).length()} B audio=${audioPaths.size} inside=${split?.tracks?.size ?: 1}")
             val main = Src(0, MediaExtractor().apply { setDataSource(inputPath) })
             sources.add(main)
             if (main.extractor.trackCount == 0) return false
@@ -68,9 +97,11 @@ object TsRemuxer {
             for (i in 0 until main.extractor.trackCount) {
                 val format = main.extractor.getTrackFormat(i)
                 val mime = format.getString(MediaFormat.KEY_MIME)
+                if (split != null && mime?.startsWith("audio/") == true) continue
                 if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
                     maxInputSize = maxOf(maxInputSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
                 }
+                if (audioPaths.isNotEmpty() && mime?.startsWith("audio/") == true) nameLanguage(format, null)
                 try {
                     main.indexMap[i] = muxer.addTrack(format)
                     main.extractor.selectTrack(i)
@@ -83,28 +114,49 @@ object TsRemuxer {
             }
             if (main.indexMap.isEmpty()) { Log.w(TAG, "no addable tracks -> keep .ts"); return false }
 
-            // The video file already carries sound (a master that lists an alternate
-            // rendition anyway): keep that, don't add a second audio track.
-            val mainHasAudio = main.indexMap.keys.any {
+            // The video file can carry sound as well (a master that lists it as an
+            // alternate rendition anyway). That is the default track, so a second
+            // copy of it isn't added, only the other languages.
+            val mainHasAudio = split != null || main.indexMap.keys.any {
                 main.extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             }
-            if (audioPath != null && !mainHasAudio) {
-                val audio = Src(1, MediaExtractor().apply { setDataSource(audioPath) })
+            // Each file's times count from its own first timestamp, so a track split
+            // from the video is moved to where it was beside the picture.
+            split?.tracks?.forEachIndexed { i, track ->
+                val audio = Src(sources.size, MediaExtractor())
                 sources.add(audio)
-                var added = false
-                for (i in 0 until audio.extractor.trackCount) {
-                    val format = audio.extractor.getTrackFormat(i)
-                    val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                    if (!mime.startsWith("audio/")) continue
-                    if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                        maxInputSize = maxOf(maxInputSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                    }
-                    audio.indexMap[i] = muxer.addTrack(format)
-                    audio.extractor.selectTrack(i)
-                    added = true
-                    break
+                try {
+                    audio.extractor.setDataSource(track.file.path)
+                    maxInputSize = maxOf(maxInputSize, addAudio(muxer, audio, track.language))
+                    audio.shiftUs = (track.firstPtsUs - audio.extractor.sampleTime) -
+                        (split.videoFirstPtsUs - main.extractor.sampleTime)
+                    while (audio.timeUs < 0 && audio.extractor.advance()) Unit
+                } catch (e: Exception) {
+                    if (i == 0) { Log.w(TAG, "main audio not usable"); return false }
+                    Log.w(TAG, "skipping audio inside $i: ${e.javaClass.simpleName}")
+                    sources.remove(audio)
+                    audio.extractor.release()
                 }
-                if (!added) { Log.w(TAG, "audio file has no audio track"); return false }
+            }
+            var needed = !mainHasAudio
+            for (path in audioPaths) {
+                val name = path.substringAfterLast(".audio")
+                val isDefault = name.substringBefore('.').let { it.isEmpty() || it == "0" }
+                if (mainHasAudio && isDefault) continue
+                // Before Android 8 an MP4 could only hold one audio track.
+                if (!needed && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) break
+                val audio = Src(sources.size, MediaExtractor())
+                sources.add(audio)
+                try {
+                    audio.extractor.setDataSource(path)
+                    maxInputSize = maxOf(maxInputSize, addAudio(muxer, audio, name.substringAfter('.', "")))
+                    needed = false
+                } catch (e: Exception) {
+                    if (needed) { Log.w(TAG, "audio file has no usable audio track"); return false }
+                    Log.w(TAG, "skipping audio $name: ${e.javaClass.simpleName}")
+                    sources.remove(audio)
+                    audio.extractor.release()
+                }
             }
 
             muxer.start()
@@ -138,7 +190,7 @@ object TsRemuxer {
                 var nextUs = Long.MAX_VALUE
                 for (c in sources) {
                     if (c.extractor.sampleTrackIndex < 0) continue
-                    val t = c.extractor.sampleTime.coerceAtLeast(0L)
+                    val t = c.timeUs.coerceAtLeast(0L)
                     if (src == null || t < nextUs) { src = c; nextUs = t }
                 }
                 if (src == null) break
@@ -159,7 +211,7 @@ object TsRemuxer {
                     }
                 }
                 if (size < 0) break
-                val raw = extractor.sampleTime
+                val raw = src.timeUs
                 val pts: Long
                 if (raw < 0) {
                     // Unknown timestamp — keep the timeline moving forward.
@@ -203,5 +255,41 @@ object TsRemuxer {
         }
         Log.i(TAG, "remux ok=$ok samples=$samples seams=$seams out=${File(outputPath).length()} B")
         return ok
+    }
+
+    /** Adds the first audio track of [src] to [muxer] and returns its largest sample size. */
+    private fun addAudio(muxer: MediaMuxer, src: Src, language: String): Int {
+        val index = (0 until src.extractor.trackCount).first {
+            src.extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        }
+        src.extractor.selectTrack(index)
+        // A track without a single sample would make the whole MP4 fail at the end.
+        check(src.extractor.sampleTrackIndex == index)
+        val format = src.extractor.getTrackFormat(index)
+        nameLanguage(format, iso3(language))
+        src.indexMap[index] = muxer.addTrack(format)
+        return if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+        } else {
+            0
+        }
+    }
+
+    /** Left blank, Android would write "English", which is wrong beside other tracks. */
+    private fun nameLanguage(format: MediaFormat, language: String?) {
+        if (language != null || !format.containsKey(MediaFormat.KEY_LANGUAGE)) {
+            format.setString(MediaFormat.KEY_LANGUAGE, language ?: "und")
+        }
+    }
+
+    /** "hi", "hin" or "Hindi" as the three letters an MP4 stores, or null. */
+    internal fun iso3(language: String): String? {
+        if (language.isEmpty()) return null
+        val code = Locale.getISOLanguages().firstOrNull {
+            val locale = Locale(it)
+            it.equals(language, true) || locale.isO3Language.equals(language, true) ||
+                locale.getDisplayLanguage(Locale.ENGLISH).equals(language, true)
+        } ?: return null
+        return Locale(code).isO3Language
     }
 }

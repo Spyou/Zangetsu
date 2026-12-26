@@ -101,7 +101,7 @@ class HlsDownloadService : Service() {
                         "remux" -> {
                             val input = call.argument<String>("input")
                             val output = call.argument<String>("output")
-                            val audio = call.argument<String>("audio")
+                            val audio = call.argument<List<String>>("audio").orEmpty()
                             if (input == null || output == null) {
                                 result.error("BAD_ARGS", "Missing remux paths", null)
                             } else {

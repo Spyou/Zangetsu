@@ -1084,34 +1084,29 @@ class DownloadManager extends ChangeNotifier {
     if (!Platform.isAndroid) return false;
     // A stream that kept its audio in a separate rendition left it beside the
     // video (see HlsDownloader); mux it back in so the episode has sound.
-    final audio = '$input$hlsAudioSuffix';
-    final hasAudio = await File(audio).exists();
+    final audio = [for (final f in await hlsAudioFiles(input)) f.path];
     try {
-      var ok = await _remux(input, output, hasAudio ? audio : null);
-      if (!ok && hasAudio) {
+      var ok = await _remux(input, output, audio);
+      if (!ok && audio.isNotEmpty) {
         // The audio file may be in a form the muxer can't read: a picture
         // without sound still beats losing the remux.
         debugPrint('[dl] remux with separate audio failed, retrying without');
-        ok = await _remux(input, output, null);
+        ok = await _remux(input, output, const []);
       }
       return ok;
     } catch (_) {
       return false;
     } finally {
-      if (hasAudio) {
-        try {
-          await File(audio).delete();
-        } catch (_) {}
-      }
+      await deleteHlsAudioFiles(input);
     }
   }
 
-  Future<bool> _remux(String input, String output, String? audio) async {
+  Future<bool> _remux(String input, String output, List<String> audio) async {
     final ok = await _downloadChannel
         .invokeMethod<bool>('remuxTsToMp4', {
           'input': input,
           'output': output,
-          'audio': ?audio,
+          if (audio.isNotEmpty) 'audio': audio,
         })
         // MediaMuxer can sit forever on a stream it cannot parse, and a
         // native call that never returns is not an error — nothing throws,

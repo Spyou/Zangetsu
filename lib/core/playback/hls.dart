@@ -135,18 +135,19 @@ List<HlsAudioRendition> parseHlsAudioRenditions(
   return out;
 }
 
-/// The separate audio track a master offers for the variant at [variantUrl], or
-/// null when that variant carries its own sound (no `AUDIO` group, or a group
-/// with no `URI` — the audio is then inside the video segments).
+/// The separate audio tracks a master offers for the variant at [variantUrl],
+/// the default one first, or null when that variant carries its own sound (no
+/// `AUDIO` group, or a group with no `URI` — the audio is then inside the video
+/// segments).
 ///
-/// [videoOnly] is true when the variant's `CODECS` names no audio codec at all,
-/// which settles that the video cannot be played without this track. A master
-/// that leaves `CODECS` out gives no such proof, so it stays false.
-({String uri, bool videoOnly})? hlsAudioForVariant(
-  String playlist,
-  String masterUrl,
-  String variantUrl,
-) {
+/// `embedded` is true when the group also lists a track without a `URI`: that
+/// one is in the video, and the rest are other languages for it.
+///
+/// `videoOnly` is true when the variant's `CODECS` names no audio codec at all,
+/// which settles that the video cannot be played without these. A master that
+/// leaves `CODECS` out gives no such proof, so it stays false.
+({List<({String uri, String lang})> tracks, bool embedded, bool videoOnly})?
+hlsAudioForVariant(String playlist, String masterUrl, String variantUrl) {
   final lines = playlist.split(RegExp(r'\r?\n'));
   String? group;
   String? codecs;
@@ -166,7 +167,9 @@ List<HlsAudioRendition> parseHlsAudioRenditions(
     break;
   }
   if (group == null || group.isEmpty) return null;
-  String? pick;
+  final tracks = <({String uri, String lang})>[];
+  var embedded = false;
+  var hasDefault = false;
   for (final raw in lines) {
     final line = raw.trim();
     if (!line.startsWith('#EXT-X-MEDIA:')) continue;
@@ -174,21 +177,37 @@ List<HlsAudioRendition> parseHlsAudioRenditions(
       continue;
     }
     final uri = hlsAttr(line, 'URI');
-    if (uri == null || uri.isEmpty) continue;
-    final resolved = _resolve(uri, masterUrl);
-    final isDefault = (hlsAttr(line, 'DEFAULT') ?? '').toUpperCase() == 'YES';
-    if (isDefault) {
-      pick = resolved;
-      break;
+    if (uri == null || uri.isEmpty) {
+      embedded = true;
+      continue;
     }
-    pick ??= resolved;
+    final resolved = _resolve(uri, masterUrl);
+    if (tracks.any((t) => t.uri == resolved)) continue;
+    // "hi-IN" and "Hindi 5.1" both only need their first word.
+    final language = hlsAttr(line, 'LANGUAGE') ?? '';
+    final name = language.isEmpty ? hlsAttr(line, 'NAME') ?? '' : language;
+    final track = (
+      uri: resolved,
+      lang: RegExp('^[A-Za-z]+').stringMatch(name) ?? '',
+    );
+    final isDefault = (hlsAttr(line, 'DEFAULT') ?? '').toUpperCase() == 'YES';
+    if (isDefault && !hasDefault) {
+      hasDefault = true;
+      tracks.insert(0, track);
+    } else {
+      tracks.add(track);
+    }
   }
-  if (pick == null) return null;
+  if (tracks.isEmpty) return null;
   final hasAudioCodec =
       codecs != null &&
       RegExp(r'mp4a|ac-3|ec-3|opus|flac|vorbis', caseSensitive: false)
           .hasMatch(codecs);
-  return (uri: pick, videoOnly: codecs != null && !hasAudioCodec);
+  return (
+    tracks: tracks,
+    embedded: embedded,
+    videoOnly: codecs != null && !hasAudioCodec,
+  );
 }
 
 /// [playlist] rewritten to keep every video variant but only the audio

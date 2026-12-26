@@ -33,9 +33,10 @@ String _media(String prefix, int n) => [
 /// A tiny HLS host: [master] at master.m3u8, media playlists by name, and any
 /// `.ts` answers with its own name so a test can tell the streams apart.
 class _Host implements HttpClientAdapter {
-  _Host(this.master, {this.failAudio = false});
+  _Host(this.master, {this.failAudio = false, this.failJapanese = false});
   final String master;
   final bool failAudio;
+  final bool failJapanese;
 
   @override
   Future<ResponseBody> fetch(RequestOptions o, a, b) async {
@@ -49,6 +50,9 @@ class _Host implements HttpClientAdapter {
     }
     if (url.endsWith('audio_en.m3u8')) {
       return ResponseBody.fromString(_media('a', 2), 200);
+    }
+    if (url.contains('audio_ja') && failJapanese) {
+      return ResponseBody.fromString('', 500);
     }
     if (url.endsWith('.m3u8')) {
       return ResponseBody.fromString(_media('x', 1), 200);
@@ -66,11 +70,18 @@ class _Host implements HttpClientAdapter {
 Future<(String?, Directory, List<double>)> _run(
   String master, {
   bool failAudio = false,
+  bool failJapanese = false,
+  bool allAudio = true,
 }) async {
   final dir = await Directory.systemTemp.createTemp('hls_audio_test');
-  final dio = Dio()..httpClientAdapter = _Host(master, failAudio: failAudio);
+  final dio = Dio()
+    ..httpClientAdapter = _Host(
+      master,
+      failAudio: failAudio,
+      failJapanese: failJapanese,
+    );
   final progress = <double>[];
-  final err = await HlsDownloader(dio).download(
+  final err = await HlsDownloader(dio, allAudio: allAudio).download(
     url: _master,
     headers: const {},
     outputPath: '${dir.path}/ep.ts',
@@ -81,15 +92,25 @@ Future<(String?, Directory, List<double>)> _run(
   return (err, dir, progress);
 }
 
+/// What was saved beside the video, by the end of its name.
+Future<Map<String, String>> _audio(Directory dir) async => {
+  for (final f in await hlsAudioFiles('${dir.path}/ep.ts'))
+    f.path.split(hlsAudioSuffix).last: await f.readAsString(),
+};
+
 void main() {
   group('hlsAudioForVariant', () {
-    test('picks the default rendition of the variant\'s own group', () {
+    test('lists the variant\'s own group, the default first', () {
       final a = hlsAudioForVariant(
         _masterWith(),
         _master,
         'https://cdn.test/video720.m3u8',
       );
-      expect(a?.uri, 'https://cdn.test/audio_en.m3u8');
+      expect(a?.tracks, [
+        (uri: 'https://cdn.test/audio_en.m3u8', lang: 'en'),
+        (uri: 'https://cdn.test/audio_ja.m3u8', lang: 'ja'),
+      ]);
+      expect(a?.embedded, isFalse);
       expect(a?.videoOnly, isFalse); // no CODECS: not proven
     });
 
@@ -134,15 +155,12 @@ void main() {
   });
 
   group('HlsDownloader with a separate audio rendition', () {
-    test('saves the audio beside the video', () async {
+    test('saves every audio beside the video', () async {
       final (err, dir, progress) = await _run(_masterWith());
       addTearDown(() => dir.delete(recursive: true));
       expect(err, isNull);
       expect(File('${dir.path}/ep.ts').readAsStringSync(), 'v0.tsv1.ts');
-      expect(
-        File('${dir.path}/ep.ts$hlsAudioSuffix').readAsStringSync(),
-        'a0.tsa1.ts',
-      );
+      expect(await _audio(dir), {'0.en': 'a0.tsa1.ts', '1.ja': 'x0.ts'});
       expect(progress.last, closeTo(1, 1e-9));
       expect(progress, orderedEquals([...progress]..sort())); // never goes back
     });
@@ -154,7 +172,38 @@ void main() {
       );
       addTearDown(() => dir.delete(recursive: true));
       expect(err, isNull);
-      expect(File('${dir.path}/ep.ts$hlsAudioSuffix').existsSync(), isFalse);
+      expect(await _audio(dir), isEmpty);
+    });
+
+    test('a language that fails is left out', () async {
+      final (err, dir, progress) = await _run(
+        _masterWith(codecs: ',CODECS="avc1.64001f"'),
+        failJapanese: true,
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      expect(err, isNull);
+      expect((await _audio(dir)).keys, ['0.en']);
+      expect(progress.last, closeTo(1, 1e-9));
+    });
+
+    test('languages besides the one in the video are all extra', () async {
+      final (err, dir, _) = await _run(
+        '#EXTM3U\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Japanese",DEFAULT=YES\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Hindi 5.1",URI="audio_hi.m3u8"\n'
+        '#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720,AUDIO="a"\n'
+        'video720.m3u8',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      expect(err, isNull);
+      expect((await _audio(dir)).keys, ['1.Hindi']);
+    });
+
+    test('only the default where one file cannot hold them all', () async {
+      final (err, dir, _) = await _run(_masterWith(), allAudio: false);
+      addTearDown(() => dir.delete(recursive: true));
+      expect(err, isNull);
+      expect((await _audio(dir)).keys, ['0.en']);
     });
 
     test(
@@ -174,7 +223,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       expect(err, isNull);
       expect(File('${dir.path}/ep.ts').existsSync(), isTrue);
-      expect(File('${dir.path}/ep.ts$hlsAudioSuffix').existsSync(), isFalse);
+      expect((await _audio(dir)).keys, ['1.ja']);
     });
   });
 }

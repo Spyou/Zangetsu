@@ -456,7 +456,7 @@ Future<void> _runDownloadWorker({
         if (path != remuxed) await _deleteIfPresent(File(remuxed));
         await _deleteIfPresent(File('$outputPath.mediastore'));
         await _deleteIfPresent(File('$remuxed.mediastore'));
-        await _deleteIfPresent(File('$outputPath$hlsAudioSuffix'));
+        await deleteHlsAudioFiles(outputPath);
       }
       emit('done', {
         'id': id,
@@ -723,25 +723,24 @@ Future<String> _finalizeAndroid(
   final stem = input.substring(0, input.lastIndexOf('.'));
   final output = '$stem.mp4';
   final partial = File('$output.part');
-  final audio = File('$input$hlsAudioSuffix');
-  final separateAudio = await audio.exists();
+  final audio = await hlsAudioFiles(input);
   var local = input;
   final worker = DownloadService._worker;
   final remuxed = await worker.invokeMethod<bool>('remux', {
     'input': input,
     'output': partial.path,
-    if (separateAudio) 'audio': audio.path,
+    if (audio.isNotEmpty) 'audio': [for (final f in audio) f.path],
   });
   if (canceled()) {
     await _deleteIfPresent(partial);
     await _deleteIfPresent(File(input));
-    await _deleteIfPresent(audio);
+    await deleteHlsAudioFiles(input);
     return input;
   }
   if (remuxed == true) {
     await partial.rename(output);
     local = output;
-  } else if (separateAudio) {
+  } else if (audio.isNotEmpty) {
     throw const FormatException('Could not preserve the separate audio track');
   }
   final customUri = job['customUri'] as String?;

@@ -724,7 +724,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "remuxTsToMp4" -> {
                         val input = call.argument<String>("input")
                         val output = call.argument<String>("output")
-                        val audio = call.argument<String>("audio")?.takeIf { it.isNotEmpty() }
+                        val audio = call.argument<List<String>>("audio").orEmpty()
                         if (input.isNullOrEmpty() || output.isNullOrEmpty()) {
                             result.error("BAD_ARGS", "input/output required", null)
                         } else {

@@ -8,10 +8,44 @@ import '../playback/hls.dart';
 import 'hls_segment_checkpoint.dart';
 import 'webvtt_merge.dart';
 
-/// Added to a download's output path for the separate audio track it saves
-/// beside the video, so the remux can find it again without extra bookkeeping
-/// (including after the app restarts mid-way).
+/// Added to a download's output path for the separate audio tracks it saves
+/// beside the video, so the remux can find them again without extra bookkeeping
+/// (including after the app restarts mid-way). A number and a language follow:
+/// `ep.ts.audio0.hi`, `ep.ts.audio1.ja`. Number 0 is the default track, which
+/// the video sometimes carries as well.
 const String hlsAudioSuffix = '.audio';
+
+/// The audio tracks saved beside [videoPath], the default one first.
+Future<List<File>> hlsAudioFiles(String videoPath) async {
+  final prefix = '$videoPath$hlsAudioSuffix';
+  int number(File f) =>
+      int.tryParse(f.path.substring(prefix.length).split('.').first) ?? 0;
+  try {
+    return [
+      await for (final f in File(videoPath).parent.list())
+        if (f is File && f.path.startsWith(prefix) && !f.path.endsWith('.part'))
+          f,
+    ]..sort((a, b) => number(a).compareTo(number(b)));
+  } on FileSystemException {
+    return [];
+  }
+}
+
+Future<void> deleteHlsAudioFiles(String videoPath) async {
+  for (final f in await hlsAudioFiles(videoPath)) {
+    try {
+      await f.delete();
+    } on FileSystemException {
+      // Already gone.
+    }
+  }
+}
+
+typedef _HlsAudio = ({
+  List<({String uri, String lang})> tracks,
+  bool embedded,
+  bool videoOnly,
+});
 
 /// Downloads an HLS (m3u8) stream to a single local file by fetching every
 /// segment, decrypting AES-128 if needed, and concatenating into one .mp4.
@@ -23,9 +57,13 @@ const String hlsAudioSuffix = '.audio';
 /// background_downloader equivalent for segmented HLS. Progress is reported via
 /// [onProgress]; [canceled] is polled between segments to abort.
 class HlsDownloader {
-  HlsDownloader(this._dio);
+  HlsDownloader(this._dio, {bool? allAudio})
+    : _allAudio = allAudio ?? Platform.isAndroid;
 
   final Dio _dio;
+
+  /// Only Android can put several audio tracks in one file afterwards.
+  final bool _allAudio;
 
   static const int _concurrency = 4; // parallel segment fetches
 
@@ -65,49 +103,50 @@ class HlsDownloader {
     final mediaUrl = media.$1;
     final playlist = media.$2;
 
-    // 1b. A master can keep its audio in a separate rendition, so the video
-    // segments alone are silent. Fetch that track first (it is small) into a
-    // sidecar the remux muxes back in. A master that doesn't ask for one, and
+    // 1b. A master can keep its audio in separate renditions, so the video
+    // segments alone are silent. Fetch those first (they are small) into
+    // sidecars the remux muxes back in. A master that doesn't ask for any, and
     // any audio that is already inside the video, take none of this.
     final audio = media.$3;
-    final audioPath = '$outputPath$hlsAudioSuffix';
-    var hasAudioFile = false;
-    try {
-      if (await File(audioPath).exists()) await File(audioPath).delete();
-    } catch (_) {}
-    if (audio != null) {
+    await deleteHlsAudioFiles(outputPath);
+    Future<void> dropAudio() async {
+      if (audio != null) await deleteHlsAudioFiles(outputPath);
+    }
+
+    final tracks = [...?audio?.tracks.take(_allAudio ? 100 : 1)];
+    // Each track's share of the progress bar, the video having the rest.
+    final share = _audioShare / (1 + (tracks.length - 1) * _audioShare);
+    var audioDone = 0;
+    for (final (i, track) in tracks.indexed) {
+      final number = audio!.embedded ? i + 1 : i;
       final err = await download(
-        url: audio.uri,
+        url: track.uri,
         headers: headers,
-        outputPath: audioPath,
+        outputPath: '$outputPath$hlsAudioSuffix$number.${track.lang}',
         preferredQuality: 'best',
-        onProgress: (p) => onProgress(p * _audioShare),
+        onProgress: (p) => onProgress((audioDone + p) * share),
         canceled: canceled,
         connections: connections,
         onSegmentBytes: onSegmentBytes,
         checkpointDirectory: checkpointDirectory == null
             ? null
-            : Directory('${checkpointDirectory.path}/audio'),
+            : Directory('${checkpointDirectory.path}/audio$number'),
       );
       if (err == null) {
-        hasAudioFile = true;
+        audioDone++;
       } else if (canceled()) {
+        await dropAudio();
         return err;
-      } else if (audio.videoOnly) {
+      } else if (audio.videoOnly && !audio.embedded && i == 0) {
         // The video cannot play without it: fail honestly rather than save a
         // silent episode.
         return 'audio track failed ($err)';
       }
-      // Otherwise it may well be an alternate the video doesn't need: go on.
+      // Otherwise it is one more language, or an alternate the video may not
+      // need: go on.
     }
     void report(double p) =>
-        onProgress(hasAudioFile ? _audioShare + p * (1 - _audioShare) : p);
-    Future<void> dropAudio() async {
-      if (!hasAudioFile) return;
-      try {
-        await File(audioPath).delete();
-      } catch (_) {}
-    }
+        onProgress(audioDone * share + p * (1 - audioDone * share));
 
     // 2. Parse segments + (optional) AES-128 key reference.
     final _MediaPlaylist pl;
@@ -340,18 +379,18 @@ class HlsDownloader {
     return out;
   }
 
-  /// The share of a download's progress bar the audio track takes.
+  /// The share of a download's progress bar a single audio track takes.
   static const double _audioShare = 0.08;
 
   /// (mediaUrl, playlistText, separate audio the master offers for it).
-  Future<(String, String, ({String uri, bool videoOnly})?)?>
+  Future<(String, String, _HlsAudio?)?>
   _resolveMediaPlaylist(
     String url,
     Map<String, String> headers,
     String preferredQuality,
   ) async {
     var current = url;
-    ({String uri, bool videoOnly})? audio;
+    _HlsAudio? audio;
     for (var depth = 0; depth < 3; depth++) {
       final text = await _fetchText(current, headers);
       if (text == null) return null;
