@@ -60,6 +60,10 @@ class DownloadManager extends ChangeNotifier {
   /// out of [DownloadRecord] so it isn't persisted every tick.
   final Map<String, TorrentDownloadProgress> torrentProgress = {};
 
+  /// Bytes fetched and bytes per second for running downloads, for the UI only.
+  /// Kept out of [DownloadRecord] so it isn't persisted every tick.
+  final Map<String, ({int bytes, double speed})> liveStats = {};
+
   static const String boxName = 'downloads';
   static const String _sharedDir = 'Zangetsu';
 
@@ -322,6 +326,10 @@ class DownloadManager extends ChangeNotifier {
             rec.status == DownloadStatus.done)
           return;
         final p = (d?['progress'] as num?)?.toDouble() ?? rec.progress;
+        liveStats[id] = (
+          bytes: (d?['bytes'] as num?)?.toInt() ?? 0,
+          speed: (d?['speed'] as num?)?.toDouble() ?? 0,
+        );
         _put(rec.copyWith(status: DownloadStatus.downloading, progress: p));
         notifyListeners();
       });
@@ -1897,6 +1905,12 @@ class DownloadManager extends ChangeNotifier {
     if (update is TaskProgressUpdate) {
       if (rec.status == DownloadStatus.paused) return;
       if (update.progress >= 0) {
+        liveStats[id] = (
+          bytes: update.expectedFileSize > 0
+              ? (update.expectedFileSize * update.progress).round()
+              : 0,
+          speed: update.networkSpeed > 0 ? update.networkSpeed * 1000000 : 0,
+        );
         final now = DateTime.now().millisecondsSinceEpoch;
         if (now - (_directNotificationAt[id] ?? 0) >= 900) {
           _directNotificationAt[id] = now;

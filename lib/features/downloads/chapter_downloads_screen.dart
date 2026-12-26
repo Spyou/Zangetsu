@@ -22,6 +22,8 @@ import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../../core/ui/poster_card.dart' show posterGridColumns;
 import 'download_library_widgets.dart';
+import 'download_row.dart';
+import 'local_list_ui.dart';
 import 'choose_download_folder.dart';
 
 /// Saved chapters for one reading mode.
@@ -645,90 +647,301 @@ class _DownloadedChaptersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = sl<ChapterDownloadStore>();
     final l10n = context.l10n;
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: floatingGlassPageAppBar(
-        AppBar(
-          backgroundColor: AppColors.bg,
-          surfaceTintColor: Colors.transparent,
-          title: Text(
-            mode == ContentMode.novel
-                ? l10n.novelDownloads
-                : l10n.mangaDownloads,
-            style: AppText.headline,
-          ),
-        ),
-      ),
-      body: ValueListenableBuilder<Box<Map>>(
-        valueListenable: store.listenable(),
-        builder: (context, _, _) {
-          final q = query.trim().toLowerCase();
-          final chapters = _orderedChapters(
-            store
-                .all()
-                .where(
-                  (c) =>
-                      c.sourceId == sourceId &&
-                      c.showId == showId &&
-                      c.mode == mode &&
-                      c.status == ChapterDownloadStatus.done &&
-                      (q.isEmpty ||
-                          c.showTitle.toLowerCase().contains(q) ||
-                          c.chapterTitle.toLowerCase().contains(q)),
-                )
-                .toList(),
-          );
-          if (chapters.isEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (context.mounted &&
-                  ModalRoute.of(context)?.isCurrent == true) {
-                Navigator.of(context).pop();
-              }
-            });
-            return const SizedBox.shrink();
+    // The box only: a chapter is written to it when it's queued and when it
+    // ends, and running rows follow the downloader themselves.
+    return ValueListenableBuilder<Box<Map>>(
+      valueListenable: store.listenable(),
+      builder: (context, _, _) {
+        final q = query.trim().toLowerCase();
+        final live = sl<ChapterDownloader>().inFlight;
+        final saved = <ChapterDownload>[];
+        final pending = <ChapterDownload>[];
+        for (final c in store.all()) {
+          if (c.sourceId != sourceId || c.showId != showId || c.mode != mode) {
+            continue;
           }
-          final head = chapters.first;
-          final bytes = chapters.fold<int>(0, (sum, c) => sum + c.bytes);
-          return CustomScrollView(
+          if (q.isNotEmpty &&
+              !c.showTitle.toLowerCase().contains(q) &&
+              !c.chapterTitle.toLowerCase().contains(q)) {
+            continue;
+          }
+          (c.status == ChapterDownloadStatus.done ? saved : pending).add(c);
+        }
+        if (saved.isEmpty && pending.isEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+              Navigator.of(context).pop();
+            }
+          });
+          return const SizedBox.shrink();
+        }
+        final chapters = _orderedChapters(saved);
+        final waiting = _orderedChapters(pending);
+        final head = chapters.firstOrNull ?? waiting.first;
+        final bytes = chapters.fold<int>(0, (sum, c) => sum + c.bytes);
+        return Scaffold(
+          backgroundColor: AppColors.bg,
+          appBar: floatingGlassPageAppBar(
+            AppBar(
+              backgroundColor: AppColors.bg,
+              surfaceTintColor: Colors.transparent,
+              title: Text(
+                mode == ContentMode.novel
+                    ? l10n.novelDownloads
+                    : l10n.mangaDownloads,
+                style: AppText.headline,
+              ),
+              actions: [
+                if (chapters.isNotEmpty)
+                  IconButton(
+                    tooltip: l10n.deleteAllChaptersTooltip,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () => _confirmDeleteChapters(context, chapters),
+                  ),
+              ],
+            ),
+          ),
+          body: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
                 child: DownloadTitleSummary(
                   title: head.showTitle,
                   heroTag: ('download-chapter', mode, sourceId, showId),
                   cover: head.cover,
-                  subtitle: l10n.chaptersWithSize(
-                    chapters.length,
-                    fmtDownloadSize(bytes),
+                  subtitle: waiting.isEmpty
+                      ? l10n.chaptersWithSize(
+                          chapters.length,
+                          fmtDownloadSize(bytes),
+                        )
+                      : l10n.chaptersDownloadedCount(
+                          chapters.length,
+                          chapters.length + waiting.length,
+                        ),
+                ),
+              ),
+              if (waiting.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: DownloadGroupHeading(
+                    waiting.any((c) => live.containsKey(c.id))
+                        ? l10n.downloadingSection
+                        : l10n.downloadFailedStatus,
                   ),
-                  deleteTooltip: l10n.deleteAllChaptersTooltip,
-                  onDelete: () => _confirmDeleteChapters(context, chapters),
                 ),
-              ),
-              SliverList.separated(
-                itemCount: chapters.length,
-                itemBuilder: (context, index) => _SavedChapterTile(
-                  chapter: chapters[index],
-                  compact: true,
-                  onTap: () => _openReader(context, chapters, chapters[index]),
+                SliverList.builder(
+                  itemCount: waiting.length,
+                  itemBuilder: (context, i) => _PendingChapterRow(
+                    key: ValueKey(waiting[i].id),
+                    fallback: waiting[i],
+                    index: i,
+                    count: waiting.length,
+                  ),
                 ),
-                separatorBuilder: (_, _) => const Divider(
-                  height: 12,
-                  indent: 56,
-                  endIndent: 20,
-                  color: AppColors.hairline,
+              ],
+              if (chapters.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: DownloadGroupHeading(l10n.downloaded),
                 ),
-              ),
+                SliverList.builder(
+                  itemCount: chapters.length,
+                  itemBuilder: (context, i) => _SavedChapterRow(
+                    key: ValueKey(chapters[i].id),
+                    chapter: chapters[i],
+                    index: i,
+                    count: chapters.length,
+                    onTap: () => _openReader(context, chapters, chapters[i]),
+                  ),
+                ),
+              ],
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: MediaQuery.paddingOf(context).bottom + 24,
                 ),
               ),
             ],
-          );
-        },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ChapterPicture extends StatelessWidget {
+  const _ChapterPicture(this.chapter);
+  final ChapterDownload chapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = chapter.thumbnail?.trim() ?? '';
+    final url = own.isNotEmpty ? own : chapter.cover ?? '';
+    final blank = ColoredBox(
+      color: AppColors.surface2,
+      child: Icon(chapterIcon(chapter.mode), color: AppColors.textTertiary),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 52,
+        height: 76,
+        child: url.isEmpty
+            ? blank
+            : CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                memCacheWidth: 156,
+                placeholder: (_, _) => ColoredBox(color: AppColors.surface2),
+                errorWidget: (_, _, _) => blank,
+              ),
       ),
     );
   }
+}
+
+/// A chapter that's running, waiting or failed.
+class _PendingChapterRow extends StatelessWidget {
+  const _PendingChapterRow({
+    super.key,
+    required this.fallback,
+    required this.index,
+    required this.count,
+  });
+
+  /// Shown once the chapter is no longer running.
+  final ChapterDownload fallback;
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: sl<ChapterDownloader>(),
+    builder: (context, _) {
+      final l10n = context.l10n;
+      final running = sl<ChapterDownloader>().inFlight[fallback.id];
+      final chapter = running ?? fallback;
+      final moving = running?.status == ChapterDownloadStatus.downloading;
+      return LocalPiece(
+        index: index,
+        count: count,
+        title: _ChapterProgressTile._titleOf(l10n, chapter),
+        subtitle: running == null
+            ? chapter.error ?? l10n.downloadFailedStatus
+            : !moving
+            ? l10n.downloadQueued
+            : chapter.pageCount > 0
+            ? l10n.chapterPagesProgress(chapter.pagesDone, chapter.pageCount)
+            : l10n.downloadingSection,
+        subtitleColor: running == null ? Colors.redAccent : null,
+        leading: _ChapterPicture(chapter),
+        badge: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 10),
+          child: DownloadRowButton(
+            icon: Icons.close_rounded,
+            tooltip: running != null
+                ? l10n.cancelDownloadTooltip
+                : l10n.removeDownloadTooltip,
+            onPressed: () => unawaited(
+              running != null
+                  ? sl<ChapterDownloader>().cancel(chapter.id)
+                  : sl<ChapterDownloadStore>().remove(chapter.id),
+            ),
+          ),
+        ),
+        // Novels are one piece of text, so there's no percent to show.
+        bottom: moving
+            ? DownloadWave(
+                value: chapter.pageCount > 0 ? chapter.progress : null,
+                moving: true,
+              )
+            : null,
+        onTap: null,
+      );
+    },
+  );
+}
+
+/// One saved chapter. Tapping reads it offline.
+class _SavedChapterRow extends StatelessWidget {
+  const _SavedChapterRow({
+    super.key,
+    required this.chapter,
+    required this.index,
+    required this.count,
+    required this.onTap,
+  });
+
+  final ChapterDownload chapter;
+  final int index;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: _readTick,
+    builder: (context, _, _) {
+      final l10n = context.l10n;
+      final (:read, :mark) = _readState(chapter);
+      return LocalPiece(
+        index: index,
+        count: count,
+        title: _ChapterProgressTile._titleOf(l10n, chapter),
+        subtitle: [
+          if (mark != null)
+            l10n.chapterPagesProgress(mark.pos.clamp(0, mark.total), mark.total)
+          else if (chapter.pageCount > 0)
+            l10n.downloadPageCount(chapter.pageCount),
+          chapter.bytes > 0 ? fmtDownloadSize(chapter.bytes) : l10n.downloaded,
+        ].join(' · '),
+        dimmed: read,
+        leading: _ChapterPicture(chapter),
+        badge: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (read)
+              Icon(
+                Icons.check_circle_rounded,
+                size: 18,
+                color: AppColors.accent,
+              ),
+            PopupMenuButton<void>(
+              icon: const Icon(
+                Icons.more_vert_rounded,
+                color: AppColors.textSecondary,
+              ),
+              color: AppColors.surface2,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  onTap: () =>
+                      unawaited(sl<ChapterDownloadStore>().remove(chapter.id)),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.delete_outline_rounded, size: 20),
+                      const SizedBox(width: 12),
+                      Text(l10n.delete),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        onTap: onTap,
+      );
+    },
+  );
+}
+
+/// Whether [chapter] was read, or how far in it was left (manga only).
+({bool read, ({int pos, int total})? mark}) _readState(ChapterDownload chapter) {
+  // Marks are keyed by the same source + show the reader is opened with.
+  final reads = sl<ReadStore>();
+  final read = reads.finished(
+    chapter.sourceId,
+    chapter.showId,
+    chapter.chapterId,
+  );
+  final mark = read || chapter.mode != ContentMode.manga
+      ? null
+      : reads.get(chapter.sourceId, chapter.showId, chapter.chapterId);
+  return (read: read, mark: mark != null && mark.total > 0 ? mark : null);
 }
 
 /// Opens the reader on this show's saved chapters only. Paging past the last
@@ -784,9 +997,7 @@ class _SavedChapterTile extends StatelessWidget {
   const _SavedChapterTile({
     required this.chapter,
     required this.onTap,
-    this.compact = false,
   });
-  final bool compact;
 
   final ChapterDownload chapter;
   final VoidCallback onTap;
@@ -799,29 +1010,16 @@ class _SavedChapterTile extends StatelessWidget {
 
   Widget _tile(BuildContext context) {
     final l10n = context.l10n;
-    // Marks are keyed by the same source + show the reader is opened with.
-    final reads = sl<ReadStore>();
-    final read = reads.finished(
-      chapter.sourceId,
-      chapter.showId,
-      chapter.chapterId,
-    );
-    final mark = read
-        ? null
-        : reads.get(chapter.sourceId, chapter.showId, chapter.chapterId);
-    final partial =
-        mark != null && mark.total > 0 && chapter.mode == ContentMode.manga;
+    final (:read, :mark) = _readState(chapter);
     return ListTile(
-      dense: compact,
-      minLeadingWidth: compact ? 28 : null,
       onTap: onTap,
       contentPadding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
       leading: (chapter.thumbnail?.trim().isNotEmpty ?? false)
           ? ClipRRect(
               borderRadius: BorderRadius.circular(5),
               child: SizedBox(
-                width: compact ? 30 : 36,
-                height: compact ? 40 : 48,
+                width: 36,
+                height: 48,
                 child: CachedNetworkImage(
                   imageUrl: chapter.thumbnail!,
                   fit: BoxFit.cover,
@@ -835,7 +1033,7 @@ class _SavedChapterTile extends StatelessWidget {
           : Icon(
               chapterIcon(chapter.mode),
               color: AppColors.accent,
-              size: compact ? 21 : 26,
+              size: 26,
             ),
       title: Text(
         chapter.chapterTitle.trim().isEmpty
@@ -843,8 +1041,6 @@ class _SavedChapterTile extends StatelessWidget {
             : chapter.chapterTitle,
         style: AppText.body.copyWith(
           color: read ? AppColors.textTertiary : AppColors.textPrimary,
-          fontSize: compact ? 13 : null,
-          fontWeight: compact ? FontWeight.w600 : null,
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -852,7 +1048,7 @@ class _SavedChapterTile extends StatelessWidget {
       subtitle: Text(
         [
           chapter.bytes > 0 ? fmtDownloadSize(chapter.bytes) : l10n.downloaded,
-          if (partial)
+          if (mark != null)
             l10n.chapterPagesProgress(
               mark.pos.clamp(0, mark.total),
               mark.total,

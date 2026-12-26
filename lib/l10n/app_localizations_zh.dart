@@ -7323,6 +7323,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get historyDeselectAll => '取消全选';
+
+  @override
+  String get downloadPauseAll => '全部暂停';
+
+  @override
+  String get downloadResumeAll => '全部继续';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get downloadNoInternet => '无网络，恢复后继续';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 页',
+    );
+    return '$_temp0';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -13392,4 +13416,28 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get historyDeselectAll => '取消全選';
+
+  @override
+  String get downloadPauseAll => '全部暫停';
+
+  @override
+  String get downloadResumeAll => '全部繼續';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get downloadNoInternet => '沒有網路，恢復後繼續';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 頁',
+    );
+    return '$_temp0';
+  }
 }

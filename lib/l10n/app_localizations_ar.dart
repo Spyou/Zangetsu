@@ -7578,4 +7578,31 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get historyDeselectAll => 'إلغاء تحديد الكل';
+
+  @override
+  String get downloadPauseAll => 'إيقاف الكل مؤقتًا';
+
+  @override
+  String get downloadResumeAll => 'متابعة الكل';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done من $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'لا يوجد إنترنت، سيُستأنف لاحقًا';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count صفحة',
+      few: '$count صفحات',
+      two: 'صفحتان',
+      one: 'صفحة واحدة',
+    );
+    return '$_temp0';
+  }
 }

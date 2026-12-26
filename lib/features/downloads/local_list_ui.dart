@@ -85,6 +85,9 @@ class LocalPiece extends StatelessWidget {
     this.badge,
     required this.onTap,
     this.onMenu,
+    this.onLongPress,
+    this.subtitleColor,
+    this.bottom,
   });
 
   final int index;
@@ -100,10 +103,17 @@ class LocalPiece extends StatelessWidget {
 
   /// Before the menu button.
   final Widget? badge;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// Null leaves the menu button out.
   final VoidCallback? onMenu;
+
+  /// Defaults to [onMenu].
+  final VoidCallback? onLongPress;
+  final Color? subtitleColor;
+
+  /// Under the whole row, across the card.
+  final Widget? bottom;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +129,8 @@ class LocalPiece extends StatelessWidget {
           child: SettingsPieceRow(
             leading: leading,
             onTap: onTap,
-            onLongPress: onMenu,
+            onLongPress: onLongPress ?? onMenu,
+            bottom: bottom,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -154,7 +165,7 @@ class LocalPiece extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.body.copyWith(
-                      color: secondary,
+                      color: subtitleColor ?? secondary,
                       fontSize: 13,
                       height: 1.3,
                     ),

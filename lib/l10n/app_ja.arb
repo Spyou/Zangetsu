@@ -3242,5 +3242,10 @@
 	"historyFinished": "完了",
 	"historyPageOf": "{total}ページ中{page}ページ",
 	"historyRemovedCount": "{count}件を削除しました",
-	"historyDeselectAll": "選択をすべて解除"
+	"historyDeselectAll": "選択をすべて解除",
+	"downloadPauseAll": "すべて一時停止",
+	"downloadResumeAll": "すべて再開",
+	"downloadSizeOf": "{done} / {total}",
+	"downloadNoInternet": "オフラインです。接続後に再開します",
+	"downloadPageCount": "{count, plural, other{{count}ページ}}"
 }

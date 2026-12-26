@@ -3242,5 +3242,10 @@
 	"historyFinished": "已完成",
 	"historyPageOf": "第 {page} 页,共 {total} 页",
 	"historyRemovedCount": "已移除 {count} 个作品",
-	"historyDeselectAll": "取消全选"
+	"historyDeselectAll": "取消全选",
+	"downloadPauseAll": "全部暂停",
+	"downloadResumeAll": "全部继续",
+	"downloadSizeOf": "{done} / {total}",
+	"downloadNoInternet": "无网络，恢复后继续",
+	"downloadPageCount": "{count, plural, other{{count} 页}}"
 }

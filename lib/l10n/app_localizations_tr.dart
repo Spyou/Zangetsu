@@ -7512,4 +7512,29 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get historyDeselectAll => 'Tüm seçimi kaldır';
+
+  @override
+  String get downloadPauseAll => 'Tümünü duraklat';
+
+  @override
+  String get downloadResumeAll => 'Tümünü sürdür';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'İnternet yok, devam edecek';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sayfa',
+      one: '1 sayfa',
+    );
+    return '$_temp0';
+  }
 }

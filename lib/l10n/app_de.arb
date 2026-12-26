@@ -3242,5 +3242,10 @@
 	"historyFinished": "Beendet",
 	"historyPageOf": "Seite {page} von {total}",
 	"historyRemovedCount": "{count} Titel entfernt",
-	"historyDeselectAll": "Auswahl aufheben"
+	"historyDeselectAll": "Auswahl aufheben",
+	"downloadPauseAll": "Alle pausieren",
+	"downloadResumeAll": "Alle fortsetzen",
+	"downloadSizeOf": "{done} von {total}",
+	"downloadNoInternet": "Kein Internet, wird fortgesetzt",
+	"downloadPageCount": "{count, plural, one{1 Seite} other{{count} Seiten}}"
 }

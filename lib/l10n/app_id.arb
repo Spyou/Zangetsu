@@ -3392,5 +3392,10 @@
 	"historyFinished": "Selesai",
 	"historyPageOf": "Halaman {page} dari {total}",
 	"historyRemovedCount": "{count} judul dihapus",
-	"historyDeselectAll": "Batal pilih semua"
+	"historyDeselectAll": "Batal pilih semua",
+	"downloadPauseAll": "Jeda semua",
+	"downloadResumeAll": "Lanjutkan semua",
+	"downloadSizeOf": "{done} dari {total}",
+	"downloadNoInternet": "Tidak ada internet, akan dilanjutkan",
+	"downloadPageCount": "{count, plural, other{{count} halaman}}"
 }

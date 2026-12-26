@@ -7549,4 +7549,29 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get historyDeselectAll => 'Deseleziona tutto';
+
+  @override
+  String get downloadPauseAll => 'Metti tutto in pausa';
+
+  @override
+  String get downloadResumeAll => 'Riprendi tutto';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done di $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'Nessuna connessione, riprenderà';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pagine',
+      one: '1 pagina',
+    );
+    return '$_temp0';
+  }
 }

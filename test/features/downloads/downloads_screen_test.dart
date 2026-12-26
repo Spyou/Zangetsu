@@ -47,8 +47,23 @@ class _Manager extends ChangeNotifier implements DownloadManager {
   Future<List<({String path, String label, bool removable})>>
   listDownloadVolumes() async => const [];
 
+  final paused = <String>[];
+
   @override
-  Future<void> resume(DownloadRecord record) async => resumed = record;
+  final Map<String, ({int bytes, double speed})> liveStats = {};
+
+  @override
+  Future<void> pause(DownloadRecord record) async => paused.add(record.id);
+
+  @override
+  Future<void> resume(DownloadRecord record) async {
+    resumed = record;
+    resumedIds.add(record.id);
+    await onResume?.call();
+  }
+
+  final resumedIds = <String>[];
+  Future<void> Function()? onResume;
 
   @override
   Future<void> retry(DownloadRecord record) async => retried = record;
@@ -74,7 +89,7 @@ class _Manager extends ChangeNotifier implements DownloadManager {
 
 class _ChapterDownloader extends ChangeNotifier implements ChapterDownloader {
   @override
-  Map<String, ChapterDownload> get inFlight => const {};
+  final Map<String, ChapterDownload> inFlight = {};
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -147,7 +162,8 @@ void main() {
     await tester.tap(find.text('Show A'));
     await tester.pumpAndSettle();
     expect(find.byType(DownloadTile), findsNWidgets(2));
-    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    // Unfinished episodes come first.
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Resume'));
     await tester.pumpAndSettle();
@@ -486,11 +502,11 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Show A'));
     await tester.pumpAndSettle();
-    await tester.longPress(find.byType(DownloadTile).last);
+    await tester.longPress(find.byType(DownloadTile).first);
     await tester.pumpAndSettle();
     expect(find.byType(Checkbox), findsNWidgets(2));
-    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isFalse);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, isTrue);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, isFalse);
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
@@ -567,5 +583,143 @@ void main() {
     await tester.pumpAndSettle();
     expect(manager.records.map((record) => record.id), ['a1', 'b1']);
     expect(find.text('No downloads match your search'), findsOneWidget);
+  });
+
+  testWidgets('running rows show size, speed and pause; Pause all takes the '
+      'waiting ones first', (tester) async {
+    manager.records
+      ..clear()
+      ..addAll([
+        _record('a1', 'Show A', DownloadStatus.done),
+        _record(
+          'a2',
+          'Show A',
+          DownloadStatus.downloading,
+        ).copyWith(bytesTotal: 300 * 1024 * 1024, progress: .45),
+        _record(
+          'a3',
+          'Show A',
+          DownloadStatus.downloading,
+        ).copyWith(bytesTotal: 0, progress: .31),
+        _record('a4', 'Show A', DownloadStatus.queued).copyWith(progress: 0),
+        _record('a5', 'Show A', DownloadStatus.finalizing),
+        _record('a6', 'Show A', DownloadStatus.waitingForNetwork),
+      ]);
+    manager.liveStats
+      ..['a2'] = (bytes: 0, speed: 3 * 1024 * 1024)
+      ..['a3'] = (bytes: 88 * 1024 * 1024, speed: 1.2 * 1024 * 1024)
+      // Left over from before it was queued again: must not be counted.
+      ..['a4'] = (bytes: 0, speed: 9 * 1024 * 1024);
+    await open(tester);
+    // A small phone, to catch rows that don't fit.
+    tester.view.physicalSize = const Size(340, 1100);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show A'));
+    // Not pumpAndSettle: the wave never settles while something downloads.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('135 of 300 MB'), findsOneWidget);
+    expect(find.text('45%'), findsOneWidget);
+    expect(find.text('88 MB'), findsOneWidget);
+    expect(find.text('No internet, will continue'), findsOneWidget);
+    expect(find.text('Downloading · 4.2 MB/s', findRichText: true), findsOne);
+
+    await tester.tap(find.byTooltip('Pause').first);
+    expect(manager.paused, ['a2']);
+    manager.paused.clear();
+    await tester.tap(find.text('Pause all'));
+    await tester.pump();
+    expect(manager.paused, ['a4', 'a6', 'a2', 'a3']);
+  });
+
+  testWidgets('a paused row resumes from its button and holds still', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text('Show A'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused'), findsOneWidget);
+    expect(find.text('Resume all'), findsOneWidget);
+    await tester.tap(find.byTooltip('Resume'));
+    expect(manager.resumed?.id, 'a2');
+  });
+
+  testWidgets('manga page lists running chapters above saved ones', (
+    tester,
+  ) async {
+    ChapterDownload chapter(
+      int n,
+      ChapterDownloadStatus status, {
+      int done = 0,
+      String? error,
+    }) => ChapterDownload(
+      id: 'source|/c$n',
+      sourceId: 'source',
+      showId: 'm',
+      showTitle: 'Manga A',
+      chapterId: 'c$n',
+      chapterUrl: '/c$n',
+      chapterTitle: 'Chapter $n',
+      mode: ContentMode.manga,
+      status: status,
+      pageCount: status == ChapterDownloadStatus.queued ? 0 : 40,
+      pagesDone: done,
+      error: error,
+      number: n.toDouble(),
+      createdAt: n,
+    );
+    final running = chapter(98, ChapterDownloadStatus.downloading, done: 12);
+    final queued = chapter(99, ChapterDownloadStatus.queued);
+    final downloader =
+        GetIt.instance<ChapterDownloader>() as _ChapterDownloader;
+    downloader.inFlight.addAll({running.id: running, queued.id: queued});
+    await tester.runAsync(
+      () => GetIt.instance<ChapterDownloadStore>().putAll([
+        chapter(97, ChapterDownloadStatus.done, done: 40),
+        running,
+        queued,
+        chapter(100, ChapterDownloadStatus.failed, error: 'Source is down'),
+      ]),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await open(tester);
+    await tester.tap(find.textContaining('Manga').first);
+    await settle();
+    // The tab's own heading is too wide for the test font; not this page.
+    tester.takeException();
+    await tester.tap(find.text('Manga A').last);
+    await settle();
+    expect(find.text('1 of 4 chapters downloaded'), findsOneWidget);
+    expect(find.text('12/40 pages'), findsOneWidget);
+    expect(find.text('30%'), findsOneWidget);
+    expect(find.text('Queued'), findsOneWidget);
+    expect(find.text('Source is down'), findsOneWidget);
+    expect(find.textContaining('40 pages'), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text('Chapter 98')).dy,
+      lessThan(tester.getTopLeft(find.text('Chapter 97')).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Resume all skips one deleted while it was working', (
+    tester,
+  ) async {
+    manager.records.add(_record('a3', 'Show A', DownloadStatus.paused));
+    manager.onResume = () async =>
+        manager.records.removeWhere((r) => r.id == 'a3');
+    await open(tester);
+    await tester.tap(find.text('Show A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Resume all'));
+    await tester.pumpAndSettle();
+    expect(manager.resumedIds, ['a2']);
   });
 }

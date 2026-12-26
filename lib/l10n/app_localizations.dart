@@ -12975,6 +12975,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deselect all'**
   String get historyDeselectAll;
+
+  /// No description provided for @downloadPauseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause all'**
+  String get downloadPauseAll;
+
+  /// No description provided for @downloadResumeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume all'**
+  String get downloadResumeAll;
+
+  /// No description provided for @downloadSizeOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String downloadSizeOf(String done, String total);
+
+  /// No description provided for @downloadNoInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet, will continue'**
+  String get downloadNoInternet;
+
+  /// No description provided for @downloadPageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 page} other{{count} pages}}'**
+  String downloadPageCount(int count);
 }
 
 class _AppLocalizationsDelegate

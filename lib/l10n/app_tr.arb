@@ -3392,5 +3392,10 @@
 	"historyFinished": "Bitti",
 	"historyPageOf": "Sayfa {page}/{total}",
 	"historyRemovedCount": "{count} başlık kaldırıldı",
-	"historyDeselectAll": "Tüm seçimi kaldır"
+	"historyDeselectAll": "Tüm seçimi kaldır",
+	"downloadPauseAll": "Tümünü duraklat",
+	"downloadResumeAll": "Tümünü sürdür",
+	"downloadSizeOf": "{done} / {total}",
+	"downloadNoInternet": "İnternet yok, devam edecek",
+	"downloadPageCount": "{count, plural, one{1 sayfa} other{{count} sayfa}}"
 }

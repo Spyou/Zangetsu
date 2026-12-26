@@ -7523,4 +7523,28 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get historyDeselectAll => 'Batal pilih semua';
+
+  @override
+  String get downloadPauseAll => 'Jeda semua';
+
+  @override
+  String get downloadResumeAll => 'Lanjutkan semua';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done dari $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'Tidak ada internet, akan dilanjutkan';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count halaman',
+    );
+    return '$_temp0';
+  }
 }

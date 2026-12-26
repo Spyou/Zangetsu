@@ -3936,5 +3936,12 @@
 	"@historyPageOf": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
 	"historyRemovedCount": "Removed {count} titles",
 	"@historyRemovedCount": {"placeholders": {"count": {"type": "int"}}},
-	"historyDeselectAll": "Deselect all"
+	"historyDeselectAll": "Deselect all",
+	"downloadPauseAll": "Pause all",
+	"downloadResumeAll": "Resume all",
+	"downloadSizeOf": "{done} of {total}",
+	"@downloadSizeOf": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+	"downloadNoInternet": "No internet, will continue",
+	"downloadPageCount": "{count, plural, one{1 page} other{{count} pages}}",
+	"@downloadPageCount": {"placeholders": {"count": {"type": "int"}}}
 }

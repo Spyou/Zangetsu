@@ -3392,5 +3392,10 @@
 	"historyFinished": "مكتمل",
 	"historyPageOf": "صفحة {page} من {total}",
 	"historyRemovedCount": "تمت إزالة {count} من العناوين",
-	"historyDeselectAll": "إلغاء تحديد الكل"
+	"historyDeselectAll": "إلغاء تحديد الكل",
+	"downloadPauseAll": "إيقاف الكل مؤقتًا",
+	"downloadResumeAll": "متابعة الكل",
+	"downloadSizeOf": "{done} من {total}",
+	"downloadNoInternet": "لا يوجد إنترنت، سيُستأنف لاحقًا",
+	"downloadPageCount": "{count, plural, one{صفحة واحدة} two{صفحتان} few{{count} صفحات} other{{count} صفحة}}"
 }

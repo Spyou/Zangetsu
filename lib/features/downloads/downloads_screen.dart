@@ -38,6 +38,8 @@ import 'downloaded_episode_playback.dart';
 import 'chapter_downloads_screen.dart';
 import 'downloads_screen_tv.dart';
 import 'download_library_widgets.dart';
+import 'download_row.dart';
+import 'local_list_ui.dart';
 import 'choose_download_folder.dart';
 import 'local_tab.dart';
 
@@ -699,6 +701,92 @@ class _DownloadedShowScreenState extends State<_DownloadedShowScreen> {
     }
   }
 
+  Widget _rows(List<DownloadRecord> records, DownloadManager manager) =>
+      SliverList.builder(
+        itemCount: records.length,
+        itemBuilder: (context, index) {
+          final record = records[index];
+          return DownloadTile(
+            key: ValueKey(record.id),
+            record: record,
+            manager: manager,
+            resume: sl<ResumeStore>(),
+            compact: true,
+            index: index,
+            count: records.length,
+            selected: _selected.contains(record.id),
+            onSelect: _selecting ? () => _toggleSelection(record.id) : null,
+            onLongPress: () => _toggleSelection(record.id),
+          );
+        },
+      );
+
+  /// The speed of everything here, and one button for the lot.
+  Widget _pendingHeading(
+    List<DownloadRecord> pending,
+    DownloadManager manager,
+  ) {
+    final l10n = context.l10n;
+    final running = pending
+        .where(
+          (r) =>
+              r.isActive &&
+              r.status != DownloadStatus.paused &&
+              r.status != DownloadStatus.finalizing,
+        )
+        .toList();
+    final paused = pending
+        .where((r) => r.status == DownloadStatus.paused)
+        .toList();
+    final speed = running
+        .where((r) => r.status == DownloadStatus.downloading)
+        .fold<double>(0, (sum, r) => sum + _speedOf(manager, r));
+    return DownloadGroupHeading(
+      pending.any((r) => r.isActive)
+          ? l10n.downloadingSection
+          : l10n.downloadFailedStatus,
+      detail: speed > 0 ? _speedLabel(l10n, speed) : null,
+      action: _selecting
+          ? null
+          : running.isNotEmpty
+          ? l10n.downloadPauseAll
+          : paused.isNotEmpty
+          ? l10n.downloadResumeAll
+          : null,
+      onAction: () => unawaited(
+        running.isNotEmpty
+            ? _pauseAll(running, manager)
+            : _resumeAll(paused, manager),
+      ),
+    );
+  }
+
+  Future<void> _pauseAll(
+    List<DownloadRecord> running,
+    DownloadManager manager,
+  ) async {
+    // Waiting ones first, or pausing a running one lets the next start.
+    bool waiting(DownloadRecord r) => r.status != DownloadStatus.downloading;
+    for (final r in [
+      ...running.where(waiting),
+      ...running.where((r) => !waiting(r)),
+    ]) {
+      await manager.pause(r);
+    }
+  }
+
+  Future<void> _resumeAll(
+    List<DownloadRecord> paused,
+    DownloadManager manager,
+  ) async {
+    for (final id in paused.map((r) => r.id).toList()) {
+      // Look again each time: it may have been deleted or finished meanwhile,
+      // and resuming an old copy would bring it back.
+      final now = manager.all.where((r) => r.id == id).firstOrNull;
+      if (now?.status == DownloadStatus.paused) await manager.resume(now!);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final manager = sl<DownloadManager>();
@@ -729,6 +817,11 @@ class _DownloadedShowScreenState extends State<_DownloadedShowScreen> {
         final allSelected = chosen.length == episodes.length;
         final done = records.where((r) => r.status == DownloadStatus.done);
         final bytes = done.fold<int>(0, (sum, r) => sum + r.bytesTotal);
+        final pending = <DownloadRecord>[];
+        final saved = <DownloadRecord>[];
+        for (final r in episodes) {
+          (r.status == DownloadStatus.done ? saved : pending).add(r);
+        }
         return PopScope<Object?>(
           canPop: !_selecting && !_busy,
           onPopInvokedWithResult: (didPop, _) {
@@ -736,72 +829,84 @@ class _DownloadedShowScreenState extends State<_DownloadedShowScreen> {
           },
           child: Scaffold(
             backgroundColor: AppColors.bg,
-            appBar: AppBar(
-              backgroundColor: AppColors.bg,
-              surfaceTintColor: Colors.transparent,
-              title: Text(
-                _selecting
-                    ? l10n.selectedEpisodesOfTotal(
-                        chosen.length,
-                        episodes.length,
-                      )
-                    : l10n.downloads,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.headline,
-              ),
-              leading: IconButton(
-                key: const ValueKey('downloads-back-to-grid'),
-                tooltip: _selecting
-                    ? l10n.cancel
-                    : MaterialLocalizations.of(context).backButtonTooltip,
-                icon: Icon(
-                  _selecting ? Icons.close_rounded : Icons.arrow_back_rounded,
+            appBar: floatingGlassPageAppBar(
+              AppBar(
+                backgroundColor: AppColors.bg,
+                surfaceTintColor: Colors.transparent,
+                title: Text(
+                  _selecting
+                      ? l10n.selectedEpisodesOfTotal(
+                          chosen.length,
+                          episodes.length,
+                        )
+                      : l10n.downloads,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.headline,
                 ),
-                onPressed: _busy
-                    ? null
-                    : _selecting
-                    ? _clearSelection
-                    : () => Navigator.of(context).pop(),
-              ),
-              actions: [
-                if (_selecting) ...[
-                  IconButton(
-                    tooltip: allSelected ? l10n.clear : l10n.selectAll,
-                    icon: Icon(
-                      allSelected
-                          ? Icons.deselect_rounded
-                          : Icons.select_all_rounded,
+                // Not an IconButton: the glass header would draw that as Back even
+                // while it's the ✕ of select mode.
+                leading: FloatingGlassCircleButton(
+                  buttonKey: const ValueKey('downloads-back-to-grid'),
+                  tooltip: _selecting
+                      ? l10n.cancel
+                      : MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: _selecting
+                      ? Icons.close_rounded
+                      : Icons.arrow_back_ios_new_rounded,
+                  iconSize: 19,
+                  onPressed: _busy
+                      ? null
+                      : _selecting
+                      ? _clearSelection
+                      : () => Navigator.of(context).pop(),
+                ),
+                actions: [
+                  if (_selecting) ...[
+                    IconButton(
+                      tooltip: allSelected ? l10n.clear : l10n.selectAll,
+                      icon: Icon(
+                        allSelected
+                            ? Icons.deselect_rounded
+                            : Icons.select_all_rounded,
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              if (allSelected) {
+                                _selected.clear();
+                              } else {
+                                _selected.addAll(episodes.map((r) => r.id));
+                              }
+                            }),
                     ),
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            if (allSelected) {
-                              _selected.clear();
-                            } else {
-                              _selected.addAll(episodes.map((r) => r.id));
-                            }
-                          }),
-                  ),
-                  IconButton(
-                    tooltip: l10n.delete,
-                    icon: _busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.delete_outline_rounded),
-                    onPressed: _busy || chosen.isEmpty
-                        ? null
-                        : () => _deleteSelected(chosen, episodes.length),
-                  ),
-                ] else
-                  IconButton(
-                    tooltip: l10n.selectEpisodes,
-                    icon: const Icon(Icons.checklist_rounded),
-                    onPressed: () => setState(() => _selecting = true),
-                  ),
-              ],
+                    IconButton(
+                      tooltip: l10n.delete,
+                      icon: _busy
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.delete_outline_rounded),
+                      onPressed: _busy || chosen.isEmpty
+                          ? null
+                          : () => _deleteSelected(chosen, episodes.length),
+                    ),
+                  ] else ...[
+                    IconButton(
+                      tooltip: l10n.selectEpisodes,
+                      icon: const Icon(Icons.checklist_rounded),
+                      onPressed: () => setState(() => _selecting = true),
+                    ),
+                    IconButton(
+                      tooltip: l10n.deleteAllEpisodesTooltip,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () =>
+                          _confirmDeleteShow(context, records, manager),
+                    ),
+                  ],
+                ],
+              ),
             ),
             body: CustomScrollView(
               slivers: [
@@ -812,42 +917,19 @@ class _DownloadedShowScreenState extends State<_DownloadedShowScreen> {
                     cover: head.cover,
                     coverHeaders: head.coverHeaders,
                     subtitle:
-                        '${l10n.ofTotalDownloaded(done.length, records.length)} · ${fmtDownloadSize(bytes)}',
-                    deleteTooltip: l10n.deleteAllEpisodesTooltip,
-                    onDelete: _selecting || _busy
-                        ? null
-                        : () => _confirmDeleteShow(context, records, manager),
+                        '${l10n.episodesDownloadedOfTotal(done.length, records.length)} · ${fmtDownloadSize(bytes)}',
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
+                if (pending.isNotEmpty) ...[
+                  SliverToBoxAdapter(child: _pendingHeading(pending, manager)),
+                  _rows(pending, manager),
+                ],
+                if (saved.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: DownloadGroupHeading(l10n.downloaded),
                   ),
-                  sliver: SliverToBoxAdapter(
-                    child: Text(
-                      l10n.episodes,
-                      style: AppText.body.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                SliverList.builder(
-                  itemCount: episodes.length,
-                  itemBuilder: (context, index) {
-                    final record = episodes[index];
-                    return DownloadTile(
-                      record: record,
-                      manager: manager,
-                      resume: sl<ResumeStore>(),
-                      compact: true,
-                      selected: _selected.contains(record.id),
-                      onSelect: _selecting
-                          ? () => _toggleSelection(record.id)
-                          : null,
-                      onLongPress: () => _toggleSelection(record.id),
-                    );
-                  },
-                ),
+                  _rows(saved, manager),
+                ],
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: MediaQuery.paddingOf(context).bottom + 24,
@@ -986,6 +1068,19 @@ Future<void> launchDownloadedEpisode(
   );
 }
 
+double _speedOf(DownloadManager manager, DownloadRecord r) => r.isTorrent
+    ? (manager.torrentProgress[r.id]?.downSpeedBps ?? 0).toDouble()
+    : manager.liveStats[r.id]?.speed ?? 0;
+
+String _speedLabel(AppLocalizations l10n, double bytesPerSecond) {
+  final mb = bytesPerSecond / (1024 * 1024);
+  return mb >= 1
+      ? l10n.downloadSpeedMbps(mb.toStringAsFixed(1))
+      : l10n.downloadSpeedKbps((bytesPerSecond / 1024).round());
+}
+
+/// One episode. [compact] is the phone's grouped row; without it, the card TV
+/// uses.
 class DownloadTile extends StatelessWidget {
   const DownloadTile({
     super.key,
@@ -993,11 +1088,17 @@ class DownloadTile extends StatelessWidget {
     required this.manager,
     this.resume,
     this.compact = false,
+    this.index = 0,
+    this.count = 1,
     this.selected = false,
     this.onSelect,
     this.onLongPress,
   });
   final bool compact;
+
+  /// Place in its group, for the rounded ends. [compact] only.
+  final int index;
+  final int count;
   final bool selected;
   final VoidCallback? onSelect;
   final VoidCallback? onLongPress;
@@ -1064,12 +1165,7 @@ class DownloadTile extends StatelessWidget {
     final parts = <String>[];
     if (p.peers > 0) parts.add(l10n.peerCount(p.peers));
     if (p.downSpeedBps > 0) {
-      final mb = p.downSpeedBps / (1024 * 1024);
-      parts.add(
-        mb >= 1
-            ? l10n.downloadSpeedMbps(mb.toStringAsFixed(1))
-            : l10n.downloadSpeedKbps((p.downSpeedBps / 1024).round()),
-      );
+      parts.add(_speedLabel(l10n, p.downSpeedBps.toDouble()));
     }
     return parts.isEmpty ? '' : ' · ${parts.join(' · ')}';
   }
@@ -1091,6 +1187,123 @@ class DownloadTile extends StatelessWidget {
     );
   }
 
+  bool get _copying =>
+      record.isTorrent &&
+      manager.torrentProgress[record.id]?.status == 'copying';
+
+  String _phoneSubtitle(AppLocalizations l10n) {
+    if (_copying) return l10n.savingToYourFolder;
+    final quality = record.quality.trim();
+    return switch (record.status) {
+      DownloadStatus.done => [
+        record.bytesTotal > 0
+            ? fmtDownloadSize(record.bytesTotal)
+            : l10n.downloaded,
+        if (quality.isNotEmpty)
+          quality.toLowerCase() == 'best' ? l10n.best : quality,
+      ].join(' · '),
+      DownloadStatus.downloading => _sizeSoFar(l10n),
+      DownloadStatus.paused => l10n.statusPaused,
+      DownloadStatus.waitingForNetwork => l10n.downloadNoInternet,
+      _ => _subtitle(l10n),
+    };
+  }
+
+  /// "135 of 300 MB", or just "88 MB" while the full size isn't known.
+  String _sizeSoFar(AppLocalizations l10n) {
+    final total = record.bytesTotal;
+    if (total > 0) {
+      final all = fmtDownloadSize(total);
+      final unit = all.substring(all.lastIndexOf(' '));
+      final got = fmtDownloadSize((total * record.progress).round());
+      return l10n.downloadSizeOf(
+        got.endsWith(unit) ? got.substring(0, got.length - unit.length) : got,
+        all,
+      );
+    }
+    final got = record.isTorrent ? 0 : manager.liveStats[record.id]?.bytes ?? 0;
+    return got > 0 ? fmtDownloadSize(got) : l10n.downloadingSection;
+  }
+
+  Widget _phoneRow(BuildContext context, String? thumb) {
+    final l10n = context.l10n;
+    final status = record.status;
+    final isDone = status == DownloadStatus.done;
+    final selecting = onSelect != null;
+    // Work with no measurable end: joining the parts, copying to the folder.
+    final finishing = status == DownloadStatus.finalizing || _copying;
+    final moving = finishing || status == DownloadStatus.downloading;
+    final peers = status == DownloadStatus.downloading && record.isTorrent
+        ? manager.torrentProgress[record.id]?.peers ?? 0
+        : 0;
+    final button = switch (status) {
+      _ when selecting || _copying => null,
+      DownloadStatus.downloading => DownloadRowButton(
+        icon: Icons.pause_rounded,
+        tooltip: l10n.pause,
+        onPressed: () => unawaited(manager.pause(record)),
+      ),
+      DownloadStatus.paused => DownloadRowButton(
+        icon: Icons.play_arrow_rounded,
+        tooltip: l10n.resume,
+        round: true,
+        onPressed: () => unawaited(manager.resume(record)),
+      ),
+      DownloadStatus.failed when !record.isTorrent => DownloadRowButton(
+        icon: Icons.refresh_rounded,
+        tooltip: l10n.retry,
+        onPressed: () => unawaited(manager.retry(record)),
+      ),
+      _ => null,
+    };
+    return LocalPiece(
+      index: index,
+      count: count,
+      title: _epLabel(l10n),
+      subtitle: _phoneSubtitle(l10n),
+      subtitleColor: status == DownloadStatus.failed ? Colors.redAccent : null,
+      leading: _TileThumb(
+        url: thumb,
+        headers: record.coverHeaders,
+        record: record,
+        resume: resume,
+        wide: true,
+        selecting: selecting,
+        selected: selected,
+        onSelect: onSelect,
+      ),
+      below: isDone
+          ? _WatchMeta(record: record, resume: resume, brief: true)
+          : peers > 0
+          ? Text(l10n.peerCount(peers), style: AppText.caption)
+          : null,
+      badge: selecting
+          ? Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                color: selected ? AppColors.accent : AppColors.textTertiary,
+                size: 22,
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (button != null) ...[const SizedBox(width: 8), button],
+                _TileMenu(record: record, manager: manager, small: true),
+              ],
+            ),
+      bottom: moving || (record.isActive && record.progress > 0)
+          ? DownloadWave(
+              value: finishing ? null : record.progress,
+              moving: moving,
+            )
+          : null,
+      onTap: onSelect ?? (isDone ? () => _play(context) : null),
+      onLongPress: onLongPress,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -1102,6 +1315,7 @@ class DownloadTile extends StatelessWidget {
     final thumb = (record.episodeThumbnail?.trim().isNotEmpty ?? false)
         ? record.episodeThumbnail!
         : record.cover;
+    if (compact) return _phoneRow(context, thumb);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -1131,7 +1345,6 @@ class DownloadTile extends StatelessWidget {
                 headers: record.coverHeaders,
                 record: record,
                 resume: resume,
-                width: compact ? 64 : 68,
                 selecting: selecting,
                 selected: selected,
                 onSelect: onSelect,
@@ -1146,7 +1359,7 @@ class DownloadTile extends StatelessWidget {
                       _epLabel(l10n),
                       style: AppText.body.copyWith(
                         color: AppColors.textPrimary,
-                        fontSize: compact ? 13 : 13.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                       ),
                       maxLines: 1,
@@ -1204,7 +1417,7 @@ class DownloadTile extends StatelessWidget {
   }
 }
 
-/// Square episode still with quality and progress pills plus a status veil.
+/// Episode still, square or [wide], with quality and progress pills plus a status veil.
 /// Falls back to the show cover for records saved before stills were
 /// captured; dims when selected.
 class _TileThumb extends StatelessWidget {
@@ -1213,7 +1426,7 @@ class _TileThumb extends StatelessWidget {
     required this.headers,
     required this.record,
     required this.resume,
-    required this.width,
+    this.wide = false,
     required this.selecting,
     required this.selected,
     required this.onSelect,
@@ -1223,7 +1436,7 @@ class _TileThumb extends StatelessWidget {
   final Map<String, String>? headers;
   final DownloadRecord record;
   final ResumeStore? resume;
-  final double width;
+  final bool wide;
   final bool selecting;
   final bool selected;
   final VoidCallback? onSelect;
@@ -1231,11 +1444,13 @@ class _TileThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = record.status == DownloadStatus.done;
+    // Small phones give some of the picture back to the text.
+    final narrow = MediaQuery.sizeOf(context).width < 380;
     return SizedBox(
-      width: width,
-      height: width,
+      width: !wide ? 68 : (narrow ? 88 : 112),
+      height: !wide ? 68 : (narrow ? 52 : 66),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(wide ? 10 : 12),
         child: ColoredBox(
           color: AppColors.surface2,
           child: Stack(
@@ -1247,7 +1462,7 @@ class _TileThumb extends StatelessWidget {
                   cacheManager: AppImageCache.cacheManagerOrDefault,
                   httpHeaders: headers,
                   fit: BoxFit.cover,
-                  memCacheWidth: 260,
+                  memCacheWidth: wide ? 336 : 260,
                   placeholder: (c, u) => ColoredBox(color: AppColors.surface2),
                   errorWidget: (c, u, e) =>
                       ColoredBox(color: AppColors.surface2),
@@ -1258,9 +1473,9 @@ class _TileThumb extends StatelessWidget {
                 ),
               // ponytail: thumbnail owns the status glyph only — the row
               // owns "% + bar". Showing "%" in both doubled every progress.
-              if (!done && !selecting) Center(child: _veil()),
+              if (!done && !selecting && !wide) Center(child: _veil()),
               if (done && !selecting)
-                _ThumbWatchBadge(record: record, resume: resume),
+                _ThumbWatchBadge(record: record, resume: resume, bar: wide),
               if (done && !selecting)
                 _ThumbDuration(record: record, resume: resume),
               if (selecting)
@@ -1309,10 +1524,17 @@ class _TileThumb extends StatelessWidget {
 /// Watch state on a finished thumbnail: red check when done, white play ring
 /// when resumed mid-episode. Reads the same resume box [_WatchMeta] does.
 class _ThumbWatchBadge extends StatelessWidget {
-  const _ThumbWatchBadge({required this.record, required this.resume});
+  const _ThumbWatchBadge({
+    required this.record,
+    required this.resume,
+    this.bar = false,
+  });
 
   final DownloadRecord record;
   final ResumeStore? resume;
+
+  /// Show how far along as a line at the bottom instead of the play ring.
+  final bool bar;
 
   @override
   Widget build(BuildContext context) {
@@ -1350,6 +1572,19 @@ class _ThumbWatchBadge extends StatelessWidget {
         }
         final hasPos = (mark?.duration.inMilliseconds ?? 0) > 0;
         if (!hasPos) return const SizedBox.shrink();
+        if (bar) {
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: LinearProgressIndicator(
+              value:
+                  (mark!.position.inMilliseconds / mark.duration.inMilliseconds)
+                      .clamp(0.0, 1.0),
+              minHeight: 3,
+              color: AppColors.accent,
+              backgroundColor: Colors.white24,
+            ),
+          );
+        }
         return const Center(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -1426,9 +1661,16 @@ class _ThumbDuration extends StatelessWidget {
 /// Reads only — no download/playback logic lives here. The box listenable
 /// refreshes the line as soon as the player saves a position.
 class _WatchMeta extends StatelessWidget {
-  const _WatchMeta({required this.record, required this.resume});
+  const _WatchMeta({
+    required this.record,
+    required this.resume,
+    this.brief = false,
+  });
   final DownloadRecord record;
   final ResumeStore? resume;
+
+  /// Only what the row and its picture don't already say.
+  final bool brief;
 
   @override
   Widget build(BuildContext context) {
@@ -1449,19 +1691,25 @@ class _WatchMeta extends StatelessWidget {
     final finished = mark?.finished ?? false;
     final hasDuration = (mark?.duration.inMilliseconds ?? 0) > 0;
     String? watched;
-    if (mark != null && mark.finished) {
+    if (brief) {
+      final left = hasDuration && !finished && mark!.position > Duration.zero
+          ? (mark.duration - mark.position).inMinutes
+          : 0;
+      if (left > 0) watched = l10n.remainingMinutesLeft(left);
+    } else if (mark != null && mark.finished) {
       watched = hasDuration ? '${_clock(mark.duration)} ✓' : '✓';
     } else if (mark != null && hasDuration) {
       watched = '${_clock(mark.position)} / ${_clock(mark.duration)}';
     }
     final parts = <String>[
-      if (quality.isNotEmpty)
+      if (quality.isNotEmpty && !brief)
         quality.toLowerCase() == 'best' ? l10n.best : quality,
       if (record.subtitles.isNotEmpty) _ccLabel(),
       ?watched,
     ];
     if (parts.isEmpty) return const SizedBox.shrink();
     final showBar =
+        !brief &&
         !finished &&
         mark != null &&
         hasDuration &&
@@ -1587,9 +1835,14 @@ class _StatusGlyph extends StatelessWidget {
 }
 
 class _TileMenu extends StatelessWidget {
-  const _TileMenu({required this.record, required this.manager});
+  const _TileMenu({
+    required this.record,
+    required this.manager,
+    this.small = false,
+  });
   final DownloadRecord record;
   final DownloadManager manager;
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -1598,6 +1851,14 @@ class _TileMenu extends StatelessWidget {
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert_rounded, color: AppColors.textSecondary),
       color: AppColors.surface2,
+      padding: small ? EdgeInsets.zero : const EdgeInsets.all(8),
+      style: small
+          ? IconButton.styleFrom(
+              fixedSize: const Size.square(40),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            )
+          : null,
       onSelected: (v) {
         switch (v) {
           case 'pause':

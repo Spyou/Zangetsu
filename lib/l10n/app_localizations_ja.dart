@@ -7380,4 +7380,28 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get historyDeselectAll => '選択をすべて解除';
+
+  @override
+  String get downloadPauseAll => 'すべて一時停止';
+
+  @override
+  String get downloadResumeAll => 'すべて再開';
+
+  @override
+  String downloadSizeOf(String done, String total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get downloadNoInternet => 'オフラインです。接続後に再開します';
+
+  @override
+  String downloadPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countページ',
+    );
+    return '$_temp0';
+  }
 }

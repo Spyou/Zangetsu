@@ -571,11 +571,15 @@ class SettingsPieceRow extends StatelessWidget {
     this.padding = const EdgeInsetsDirectional.fromSTEB(14, 12, 4, 12),
     this.onTap,
     this.onLongPress,
+    this.bottom,
   });
 
   final Widget? leading;
   final Widget child;
   final Widget? trailing;
+
+  /// Under the row, across its full width.
+  final Widget? bottom;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -587,6 +591,19 @@ class SettingsPieceRow extends StatelessWidget {
       context,
       SettingsPresentation.cardColor(context),
     );
+    final row = Row(
+      children: [
+        if (leading != null) ...[
+          if (piece == null)
+            leading!
+          else
+            ScaleTransition(scale: piece.iconScale, child: leading),
+          const SizedBox(width: 14),
+        ],
+        Expanded(child: child),
+        ?trailing,
+      ],
+    );
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -595,19 +612,7 @@ class SettingsPieceRow extends StatelessWidget {
       highlightColor: accent.withValues(alpha: 0.10),
       child: Padding(
         padding: padding,
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              if (piece == null)
-                leading!
-              else
-                ScaleTransition(scale: piece.iconScale, child: leading),
-              const SizedBox(width: 14),
-            ],
-            Expanded(child: child),
-            ?trailing,
-          ],
-        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [row, ?bottom]),
       ),
     );
   }

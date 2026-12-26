@@ -247,16 +247,12 @@ class DownloadTitleSummary extends StatelessWidget {
     required this.subtitle,
     this.cover,
     this.coverHeaders,
-    required this.onDelete,
-    required this.deleteTooltip,
   });
   final String title;
   final Object heroTag;
   final String subtitle;
   final String? cover;
   final Map<String, String>? coverHeaders;
-  final VoidCallback? onDelete;
-  final String deleteTooltip;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -289,16 +285,6 @@ class DownloadTitleSummary extends StatelessWidget {
             ],
           ),
         ),
-        if (onDelete != null)
-          IconButton(
-            onPressed: onDelete,
-            tooltip: deleteTooltip,
-            icon: const Icon(
-              Icons.delete_outline_rounded,
-              size: 21,
-              color: AppColors.textSecondary,
-            ),
-          ),
       ],
     ),
   );
