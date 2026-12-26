@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "此文件夹中没有 EPUB 图书",
 	"changeFolder": "更改文件夹",
 	"deleteFilesConfirm": "{count, plural, =1{将从手机中删除 1 个文件,无法撤销。} other{将从手机中删除 {count} 个文件,无法撤销。}}",
-	"couldNotDelete": "未能全部删除"
+	"couldNotDelete": "未能全部删除",
+	"historySelect": "选择",
+	"historyFinished": "已完成",
+	"historyPageOf": "第 {page} 页,共 {total} 页",
+	"historyRemovedCount": "已移除 {count} 个作品",
+	"historyDeselectAll": "取消全选"
 }

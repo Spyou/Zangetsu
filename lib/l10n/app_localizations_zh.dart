@@ -7304,6 +7304,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get couldNotDelete => '未能全部删除';
+
+  @override
+  String get historySelect => '选择';
+
+  @override
+  String get historyFinished => '已完成';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return '第 $page 页,共 $total 页';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '已移除 $count 个作品';
+  }
+
+  @override
+  String get historyDeselectAll => '取消全选';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -13354,4 +13373,23 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get couldNotDelete => '未能全部刪除';
+
+  @override
+  String get historySelect => '選取';
+
+  @override
+  String get historyFinished => '已完成';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return '第 $page 頁,共 $total 頁';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '已移除 $count 部作品';
+  }
+
+  @override
+  String get historyDeselectAll => '取消全選';
 }

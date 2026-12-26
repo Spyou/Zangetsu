@@ -7361,4 +7361,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get couldNotDelete => '一部を削除できませんでした';
+
+  @override
+  String get historySelect => '選択';
+
+  @override
+  String get historyFinished => '完了';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return '$totalページ中$pageページ';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count件を削除しました';
+  }
+
+  @override
+  String get historyDeselectAll => '選択をすべて解除';
 }

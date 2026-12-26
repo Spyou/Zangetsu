@@ -7559,4 +7559,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get couldNotDelete => 'تعذّر حذف كل شيء';
+
+  @override
+  String get historySelect => 'تحديد';
+
+  @override
+  String get historyFinished => 'مكتمل';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'صفحة $page من $total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return 'تمت إزالة $count من العناوين';
+  }
+
+  @override
+  String get historyDeselectAll => 'إلغاء تحديد الكل';
 }

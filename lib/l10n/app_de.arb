@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "Keine EPUB-Bücher in diesem Ordner gefunden",
 	"changeFolder": "Ordner ändern",
 	"deleteFilesConfirm": "{count, plural, =1{1 Datei wird von deinem Handy gelöscht. Das kann nicht rückgängig gemacht werden.} other{{count} Dateien werden von deinem Handy gelöscht. Das kann nicht rückgängig gemacht werden.}}",
-	"couldNotDelete": "Es konnte nicht alles gelöscht werden"
+	"couldNotDelete": "Es konnte nicht alles gelöscht werden",
+	"historySelect": "Auswählen",
+	"historyFinished": "Beendet",
+	"historyPageOf": "Seite {page} von {total}",
+	"historyRemovedCount": "{count} Titel entfernt",
+	"historyDeselectAll": "Auswahl aufheben"
 }

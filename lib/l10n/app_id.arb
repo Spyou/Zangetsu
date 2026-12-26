@@ -3387,5 +3387,10 @@
 	"noNovelsInFolder": "Tidak ada buku EPUB di folder ini",
 	"changeFolder": "Ganti folder",
 	"deleteFilesConfirm": "{count, plural, =1{1 file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.} other{{count} file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.}}",
-	"couldNotDelete": "Tidak semuanya bisa dihapus"
+	"couldNotDelete": "Tidak semuanya bisa dihapus",
+	"historySelect": "Pilih",
+	"historyFinished": "Selesai",
+	"historyPageOf": "Halaman {page} dari {total}",
+	"historyRemovedCount": "{count} judul dihapus",
+	"historyDeselectAll": "Batal pilih semua"
 }

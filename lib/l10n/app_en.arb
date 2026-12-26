@@ -3929,5 +3929,12 @@
 			}
 		}
 	},
-	"couldNotDelete": "Couldn't delete everything"
+	"couldNotDelete": "Couldn't delete everything",
+	"historySelect": "Select",
+	"historyFinished": "Finished",
+	"historyPageOf": "Page {page} of {total}",
+	"@historyPageOf": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+	"historyRemovedCount": "Removed {count} titles",
+	"@historyRemovedCount": {"placeholders": {"count": {"type": "int"}}},
+	"historyDeselectAll": "Deselect all"
 }

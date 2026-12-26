@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "此資料夾中沒有 EPUB 書籍",
 	"changeFolder": "變更資料夾",
 	"deleteFilesConfirm": "{count, plural, =1{將從手機刪除 1 個檔案,無法復原。} other{將從手機刪除 {count} 個檔案,無法復原。}}",
-	"couldNotDelete": "未能全部刪除"
+	"couldNotDelete": "未能全部刪除",
+	"historySelect": "選取",
+	"historyFinished": "已完成",
+	"historyPageOf": "第 {page} 頁,共 {total} 頁",
+	"historyRemovedCount": "已移除 {count} 部作品",
+	"historyDeselectAll": "取消全選"
 }

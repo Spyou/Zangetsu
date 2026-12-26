@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "Aucun livre EPUB dans ce dossier",
 	"changeFolder": "Changer de dossier",
 	"deleteFilesConfirm": "{count, plural, =1{1 fichier sera supprimé de votre téléphone. Cette action est irréversible.} other{{count} fichiers seront supprimés de votre téléphone. Cette action est irréversible.}}",
-	"couldNotDelete": "Tout n'a pas pu être supprimé"
+	"couldNotDelete": "Tout n'a pas pu être supprimé",
+	"historySelect": "Sélectionner",
+	"historyFinished": "Terminé",
+	"historyPageOf": "Page {page} sur {total}",
+	"historyRemovedCount": "{count} titres supprimés",
+	"historyDeselectAll": "Tout désélectionner"
 }

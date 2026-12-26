@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "Nessun libro EPUB in questa cartella",
 	"changeFolder": "Cambia cartella",
 	"deleteFilesConfirm": "{count, plural, =1{1 file verrà eliminato dal telefono. Non si può annullare.} other{{count} file verranno eliminati dal telefono. Non si può annullare.}}",
-	"couldNotDelete": "Impossibile eliminare tutto"
+	"couldNotDelete": "Impossibile eliminare tutto",
+	"historySelect": "Seleziona",
+	"historyFinished": "Finito",
+	"historyPageOf": "Pagina {page} di {total}",
+	"historyRemovedCount": "{count} titoli rimossi",
+	"historyDeselectAll": "Deseleziona tutto"
 }

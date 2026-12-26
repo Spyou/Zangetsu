@@ -7493,4 +7493,23 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get couldNotDelete => 'Hepsi silinemedi';
+
+  @override
+  String get historySelect => 'Seç';
+
+  @override
+  String get historyFinished => 'Bitti';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Sayfa $page/$total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count başlık kaldırıldı';
+  }
+
+  @override
+  String get historyDeselectAll => 'Tüm seçimi kaldır';
 }

@@ -440,6 +440,13 @@ class ReadHistory {
     if (IncognitoMode.on) return; // incognito: don't record what's read
     // The user's own files stay on this phone, and this list is synced.
     if (e.sourceId.startsWith('local:')) return;
+    await _store(e, flush: flush);
+  }
+
+  /// See [WatchHistory.restore].
+  Future<void> restore(ReadEntry e) => _store(e, flush: true);
+
+  Future<void> _store(ReadEntry e, {required bool flush}) async {
     final profileId = _profileId;
     final key = _key(e.sourceId, e.showId, profileId);
     await _box.put(key, e.toJson());

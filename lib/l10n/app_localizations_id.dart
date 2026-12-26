@@ -7504,4 +7504,23 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get couldNotDelete => 'Tidak semuanya bisa dihapus';
+
+  @override
+  String get historySelect => 'Pilih';
+
+  @override
+  String get historyFinished => 'Selesai';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Halaman $page dari $total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count judul dihapus';
+  }
+
+  @override
+  String get historyDeselectAll => 'Batal pilih semua';
 }

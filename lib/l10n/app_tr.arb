@@ -3387,5 +3387,10 @@
 	"noNovelsInFolder": "Bu klasörde EPUB kitap bulunamadı",
 	"changeFolder": "Klasörü değiştir",
 	"deleteFilesConfirm": "{count, plural, =1{Telefonundan 1 dosya silinecek. Bu geri alınamaz.} other{Telefonundan {count} dosya silinecek. Bu geri alınamaz.}}",
-	"couldNotDelete": "Hepsi silinemedi"
+	"couldNotDelete": "Hepsi silinemedi",
+	"historySelect": "Seç",
+	"historyFinished": "Bitti",
+	"historyPageOf": "Sayfa {page}/{total}",
+	"historyRemovedCount": "{count} başlık kaldırıldı",
+	"historyDeselectAll": "Tüm seçimi kaldır"
 }

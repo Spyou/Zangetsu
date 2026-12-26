@@ -84,7 +84,7 @@ class LocalPiece extends StatelessWidget {
     this.below,
     this.badge,
     required this.onTap,
-    required this.onMenu,
+    this.onMenu,
   });
 
   final int index;
@@ -101,7 +101,9 @@ class LocalPiece extends StatelessWidget {
   /// Before the menu button.
   final Widget? badge;
   final VoidCallback onTap;
-  final VoidCallback onMenu;
+
+  /// Null leaves the menu button out.
+  final VoidCallback? onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -122,11 +124,12 @@ class LocalPiece extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ?badge,
-                IconButton(
-                  tooltip: context.l10n.more,
-                  icon: Icon(Icons.more_vert_rounded, color: secondary),
-                  onPressed: onMenu,
-                ),
+                if (onMenu != null)
+                  IconButton(
+                    tooltip: context.l10n.more,
+                    icon: Icon(Icons.more_vert_rounded, color: secondary),
+                    onPressed: onMenu,
+                  ),
               ],
             ),
             child: Column(

@@ -3387,5 +3387,10 @@
 	"noNovelsInFolder": "Nenhum livro EPUB nesta pasta",
 	"changeFolder": "Trocar pasta",
 	"deleteFilesConfirm": "{count, plural, =1{1 arquivo será excluído do seu celular. Isso não pode ser desfeito.} other{{count} arquivos serão excluídos do seu celular. Isso não pode ser desfeito.}}",
-	"couldNotDelete": "Não foi possível excluir tudo"
+	"couldNotDelete": "Não foi possível excluir tudo",
+	"historySelect": "Selecionar",
+	"historyFinished": "Terminado",
+	"historyPageOf": "Página {page} de {total}",
+	"historyRemovedCount": "{count} títulos removidos",
+	"historyDeselectAll": "Desmarcar tudo"
 }

@@ -12945,6 +12945,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t delete everything'**
   String get couldNotDelete;
+
+  /// No description provided for @historySelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get historySelect;
+
+  /// No description provided for @historyFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get historyFinished;
+
+  /// No description provided for @historyPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String historyPageOf(int page, int total);
+
+  /// No description provided for @historyRemovedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} titles'**
+  String historyRemovedCount(int count);
+
+  /// No description provided for @historyDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get historyDeselectAll;
 }
 
 class _AppLocalizationsDelegate

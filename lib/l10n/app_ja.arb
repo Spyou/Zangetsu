@@ -3237,5 +3237,10 @@
 	"noNovelsInFolder": "このフォルダにEPUBの本はありません",
 	"changeFolder": "フォルダを変更",
 	"deleteFilesConfirm": "{count, plural, =1{スマホから1個のファイルを削除します。元に戻せません。} other{スマホから{count}個のファイルを削除します。元に戻せません。}}",
-	"couldNotDelete": "一部を削除できませんでした"
+	"couldNotDelete": "一部を削除できませんでした",
+	"historySelect": "選択",
+	"historyFinished": "完了",
+	"historyPageOf": "{total}ページ中{page}ページ",
+	"historyRemovedCount": "{count}件を削除しました",
+	"historyDeselectAll": "選択をすべて解除"
 }

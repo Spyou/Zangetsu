@@ -7542,4 +7542,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get couldNotDelete => 'Tout n\'a pas pu être supprimé';
+
+  @override
+  String get historySelect => 'Sélectionner';
+
+  @override
+  String get historyFinished => 'Terminé';
+
+  @override
+  String historyPageOf(int page, int total) {
+    return 'Page $page sur $total';
+  }
+
+  @override
+  String historyRemovedCount(int count) {
+    return '$count titres supprimés';
+  }
+
+  @override
+  String get historyDeselectAll => 'Tout désélectionner';
 }

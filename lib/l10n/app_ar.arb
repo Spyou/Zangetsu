@@ -3387,5 +3387,10 @@
 	"noNovelsInFolder": "لا توجد كتب EPUB في هذا المجلد",
 	"changeFolder": "تغيير المجلد",
 	"deleteFilesConfirm": "{count, plural, =1{سيتم حذف ملف واحد من هاتفك. لا يمكن التراجع عن ذلك.} other{سيتم حذف {count} من الملفات من هاتفك. لا يمكن التراجع عن ذلك.}}",
-	"couldNotDelete": "تعذّر حذف كل شيء"
+	"couldNotDelete": "تعذّر حذف كل شيء",
+	"historySelect": "تحديد",
+	"historyFinished": "مكتمل",
+	"historyPageOf": "صفحة {page} من {total}",
+	"historyRemovedCount": "تمت إزالة {count} من العناوين",
+	"historyDeselectAll": "إلغاء تحديد الكل"
 }
