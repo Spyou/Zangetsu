@@ -7458,6 +7458,16 @@ class AppLocalizationsFr extends AppLocalizations {
       'Autorisez l\'accès pour voir ici toutes les vidéos de votre téléphone. Rien n\'est envoyé.';
 
   @override
+  String get localVideosBodyFiles =>
+      'Autorisez l’accès pour voir les vidéos de Photos, ou choisissez un dossier dans Fichiers. Rien n’est envoyé.';
+
+  @override
+  String get videosInFiles => 'Vidéos dans Fichiers';
+
+  @override
+  String get photosNotAllowed => 'Les vidéos de Photos ne sont pas affichées.';
+
+  @override
   String get allowAccess => 'Autoriser l\'accès';
 
   @override

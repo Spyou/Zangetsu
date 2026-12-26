@@ -7420,6 +7420,16 @@ class AppLocalizationsId extends AppLocalizations {
       'Izinkan akses untuk melihat semua video di ponselmu di sini. Tidak ada yang diunggah.';
 
   @override
+  String get localVideosBodyFiles =>
+      'Izinkan akses untuk melihat video di Foto, atau pilih folder di File. Tidak ada yang diunggah.';
+
+  @override
+  String get videosInFiles => 'Video di File';
+
+  @override
+  String get photosNotAllowed => 'Video di Foto tidak ditampilkan.';
+
+  @override
   String get allowAccess => 'Izinkan akses';
 
   @override

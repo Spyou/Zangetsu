@@ -7397,6 +7397,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Allow access to see every video on your phone here. Nothing is uploaded.';
 
   @override
+  String get localVideosBodyFiles =>
+      'Allow access to see the videos in Photos, or choose a folder in Files. Nothing is uploaded.';
+
+  @override
+  String get videosInFiles => 'Videos in Files';
+
+  @override
+  String get photosNotAllowed => 'Videos in Photos aren\'t shown.';
+
+  @override
   String get allowAccess => 'Allow access';
 
   @override

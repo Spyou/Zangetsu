@@ -12820,6 +12820,24 @@ abstract class AppLocalizations {
   /// **'Allow access to see every video on your phone here. Nothing is uploaded.'**
   String get localVideosBody;
 
+  /// No description provided for @localVideosBodyFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to see the videos in Photos, or choose a folder in Files. Nothing is uploaded.'**
+  String get localVideosBodyFiles;
+
+  /// No description provided for @videosInFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos in Files'**
+  String get videosInFiles;
+
+  /// No description provided for @photosNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos in Photos aren\'t shown.'**
+  String get photosNotAllowed;
+
   /// No description provided for @allowAccess.
   ///
   /// In en, this message translates to:

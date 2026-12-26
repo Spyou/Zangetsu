@@ -7475,6 +7475,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'اسمح بالوصول لعرض كل مقاطع الفيديو على هاتفك هنا. لا يتم رفع أي شيء.';
 
   @override
+  String get localVideosBodyFiles =>
+      'اسمح بالوصول لعرض مقاطع الفيديو في الصور، أو اختر مجلدًا في الملفات. لا يتم رفع أي شيء.';
+
+  @override
+  String get videosInFiles => 'مقاطع الفيديو في الملفات';
+
+  @override
+  String get photosNotAllowed => 'مقاطع الفيديو في الصور غير معروضة.';
+
+  @override
   String get allowAccess => 'السماح بالوصول';
 
   @override

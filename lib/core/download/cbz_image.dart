@@ -143,6 +143,29 @@ Future<int> cbzPageCount(String path) async {
   }
 }
 
+/// The cover inside a CBZ, ZIP or EPUB: a picture called "cover" if there is
+/// one near the start, else the first.
+Future<Uint8List?> archiveCover(String path) async {
+  final stream = InputFileStream(path);
+  try {
+    final pictures = ZipDecoder()
+        .decodeStream(stream)
+        .files
+        .where((f) => f.isFile && isPagePath(f.name))
+        .take(6)
+        .toList();
+    if (pictures.isEmpty) return null;
+    return pictures
+        .firstWhere(
+          (f) => f.name.toLowerCase().contains('cover'),
+          orElse: () => pictures.first,
+        )
+        .readBytes();
+  } finally {
+    await stream.close();
+  }
+}
+
 /// Drops the cached handle — call before deleting an archive so the file isn't
 /// still open underneath it.
 void releaseCbz() => _closeOpen();

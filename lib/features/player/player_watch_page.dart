@@ -195,7 +195,9 @@ class PlayerWatchPage extends StatefulWidget {
   final ValueChanged<int>? onPlayMirror;
   final Widget Function(WatchPageEpisode)? downloadButton;
   final bool Function(int)? isEpisodeWatched;
-  final VoidCallback onComments;
+
+  /// Null for the user's own files, which have none.
+  final VoidCallback? onComments;
 
   /// Top comment of the playing episode for the card, or null for none.
   final Future<({String name, String text, int count, String? photo})?>
@@ -1450,11 +1452,13 @@ class _PlayerWatchPageState extends State<PlayerWatchPage>
                           child: _descriptionCard(),
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _commentsRow(l10n),
-                      ),
+                      if (widget.onComments != null) ...[
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _commentsRow(l10n),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                     ],
                   ),

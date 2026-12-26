@@ -4098,7 +4098,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         context,
         watched ? context.l10n.markedAsWatched : context.l10n.markedUnwatched,
       );
-      if (watched) {
+      // The user's own files never reach the trackers.
+      if (watched && !widget.sourceId.startsWith('local:')) {
         unawaited(
           phoneScrobbleOnLaunch(
             episode: ep,
@@ -4492,7 +4493,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         setState(() => _watchSeason = seasonOf(_c.episodes[i]));
         _c.openEpisode(i);
       },
-      onComments: _openCommentsSheet,
+      onComments: widget.sourceId.startsWith('local:')
+          ? null
+          : _openCommentsSheet,
       loadCommentPreview: _commentPreview,
       commentsRev: _commentsRev,
       onAutoplayChanged: _setAutoplayNext,

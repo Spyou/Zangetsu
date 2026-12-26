@@ -7226,6 +7226,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get localVideosBody => '允许访问后，手机上的所有视频都会显示在这里。不会上传任何内容。';
 
   @override
+  String get localVideosBodyFiles => '允许访问以查看“照片”中的视频，或在“文件”中选择文件夹。不会上传任何内容。';
+
+  @override
+  String get videosInFiles => '“文件”中的视频';
+
+  @override
+  String get photosNotAllowed => '未显示“照片”中的视频。';
+
+  @override
   String get allowAccess => '允许访问';
 
   @override
@@ -13317,6 +13326,15 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get localVideosBody => '允許存取後，手機上的所有影片都會顯示在這裡。不會上傳任何內容。';
+
+  @override
+  String get localVideosBodyFiles => '允許存取以查看「照片」中的影片，或在「檔案」中選擇資料夾。不會上傳任何內容。';
+
+  @override
+  String get videosInFiles => '「檔案」中的影片';
+
+  @override
+  String get photosNotAllowed => '未顯示「照片」中的影片。';
 
   @override
   String get allowAccess => '允許存取';

@@ -18,7 +18,6 @@ import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
 import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
-import '../settings/download_location_screen.dart' show folderLabelFromUri;
 import '../sources/sources_ui.dart';
 import 'chapter_downloads_screen.dart' show fmtDownloadSize;
 import 'local_list_ui.dart';
@@ -157,7 +156,7 @@ class _LocalBooksTabState extends State<LocalBooksTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  folderLabelFromUri(Uri.parse(folder)).split(' › ').last,
+                  localFolderName(folder),
                   style: AppText.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

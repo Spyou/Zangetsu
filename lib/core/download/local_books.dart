@@ -79,9 +79,10 @@ class LocalBookLibrary {
     required DownloadPrefs prefs,
     required Iterable<String> Function() downloaded,
     this.scan = scanDocumentTree,
-    this.pick = _pickFolder,
+    Future<Uri?> Function()? pick,
     DocumentCache? documents,
-  }) : _prefs = prefs,
+  }) : pick = pick ?? _pickFolder,
+       _prefs = prefs,
        _downloaded = downloaded,
        _documents =
            documents ??
@@ -245,11 +246,23 @@ class LocalBookLibrary {
   Future<String?> cover(LocalBook book) async {
     final from = book.cover;
     if (from == null) return null;
+    final args = {
+      'uri': from.uri,
+      'archive': !isPagePath(from.path),
+      'modified': from.modified,
+    };
     try {
+      final path = await _device.invokeMethod<String>('bookCover', args);
+      if (path != null || !Platform.isIOS || args['archive'] == false) {
+        return path;
+      }
+      // iOS can't look inside an archive itself.
+      final file = from.uri;
+      final bytes = await Isolate.run(() => archiveCover(file));
+      if (bytes == null) return null;
       return await _device.invokeMethod<String>('bookCover', {
-        'uri': from.uri,
-        'archive': !isPagePath(from.path),
-        'modified': from.modified,
+        ...args,
+        'bytes': bytes,
       });
     } catch (_) {
       return null;

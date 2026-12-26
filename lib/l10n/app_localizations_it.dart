@@ -7447,6 +7447,16 @@ class AppLocalizationsIt extends AppLocalizations {
       'Consenti l\'accesso per vedere qui tutti i video del telefono. Non viene caricato nulla.';
 
   @override
+  String get localVideosBodyFiles =>
+      'Consenti l’accesso per vedere i video di Foto oppure scegli una cartella in File. Non viene caricato nulla.';
+
+  @override
+  String get videosInFiles => 'Video in File';
+
+  @override
+  String get photosNotAllowed => 'I video di Foto non vengono mostrati.';
+
+  @override
   String get allowAccess => 'Consenti accesso';
 
   @override

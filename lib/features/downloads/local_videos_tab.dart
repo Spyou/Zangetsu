@@ -58,7 +58,7 @@ class _LocalVideosTabState extends State<LocalVideosTab>
     final library = sl<LocalVideoLibrary>();
     try {
       final access = await library.access(ask: ask);
-      final folders = access == LocalVideoAccess.none
+      final folders = access == LocalVideoAccess.none && library.folder == null
           ? null
           : await library.folders();
       if (!mounted) return;
@@ -77,22 +77,46 @@ class _LocalVideosTabState extends State<LocalVideosTab>
     }
   }
 
+  Future<void> _choose() async {
+    if (await sl<LocalVideoLibrary>().chooseFolder()) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final library = sl<LocalVideoLibrary>();
+    final folder = library.folder;
     final access = _access;
     if (access == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (access == LocalVideoAccess.none) {
+    if (access == LocalVideoAccess.none && folder == null) {
+      final body = library.picksFolder
+          ? l10n.localVideosBodyFiles
+          : l10n.localVideosBody;
+      final ask = EmptyState(
+        icon: Icons.video_library_outlined,
+        message: '${l10n.localVideosTitle}\n\n$body',
+        actionLabel: l10n.allowAccess,
+        onAction: () => _load(ask: true),
+      );
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: EmptyState(
-          icon: Icons.video_library_outlined,
-          message: '${l10n.localVideosTitle}\n\n${l10n.localVideosBody}',
-          actionLabel: l10n.allowAccess,
-          onAction: () => _load(ask: true),
-        ),
+        child: !library.picksFolder
+            ? ask
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ask,
+                  TextButton(
+                    onPressed: _choose,
+                    child: Text(
+                      l10n.chooseFolder,
+                      style: AppText.body.copyWith(color: AppColors.accent),
+                    ),
+                  ),
+                ],
+              ),
       );
     }
 
@@ -116,6 +140,18 @@ class _LocalVideosTabState extends State<LocalVideosTab>
           ]);
 
     final header = <Widget>[
+      if (library.picksFolder)
+        _note(
+          folder == null ? l10n.videosInFiles : localFolderName(folder),
+          action: folder == null ? l10n.chooseFolder : l10n.changeFolder,
+          onTap: _choose,
+        ),
+      if (access == LocalVideoAccess.none)
+        _note(
+          l10n.photosNotAllowed,
+          action: l10n.allowAccess,
+          onTap: () => _load(ask: true),
+        ),
       if (access == LocalVideoAccess.some)
         _note(
           l10n.onlyChosenVideos,
@@ -136,14 +172,23 @@ class _LocalVideosTabState extends State<LocalVideosTab>
         ),
     ];
     final count = found?.length ?? folders.length;
-    if (count == 0 && header.isEmpty && footer.isEmpty) {
-      return EmptyState(
+    if (count == 0 &&
+        footer.isEmpty &&
+        (header.isEmpty || library.picksFolder)) {
+      final empty = EmptyState(
         icon: found == null
             ? Icons.video_library_outlined
             : Icons.search_off_rounded,
         message: found == null
             ? l10n.noVideosOnPhone
             : l10n.noDownloadsMatchYourSearch,
+      );
+      if (header.isEmpty) return empty;
+      return Column(
+        children: [
+          ...header,
+          Expanded(child: empty),
+        ],
       );
     }
     return RefreshIndicator(

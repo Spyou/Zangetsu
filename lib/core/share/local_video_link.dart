@@ -1,8 +1,11 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 import '../../features/player/episode_player_route.dart';
 import '../../features/player/player_screen.dart';
 import '../di/injector.dart';
+import '../download/local_files_ios.dart';
 import '../models/episode.dart';
 import '../models/video_source.dart';
 import '../playback/resume_store.dart';
@@ -97,7 +100,7 @@ class LocalVideoLink {
         // from it and handed libmpv a scheme it doesn't parse.
         resolveSources: (url) async => [
           VideoSource(
-            url: url,
+            url: Platform.isIOS ? await playableVideoIos(url) : url,
             container: SourceContainer.mp4,
             quality: 'Local',
             label: videos.firstWhere((v) => v.uri == url).name,

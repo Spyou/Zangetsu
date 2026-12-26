@@ -7282,6 +7282,16 @@ class AppLocalizationsJa extends AppLocalizations {
       'アクセスを許可すると、スマホ内のすべての動画がここに表示されます。アップロードはされません。';
 
   @override
+  String get localVideosBodyFiles =>
+      'アクセスを許可すると「写真」の動画が表示されます。「ファイル」のフォルダを選ぶこともできます。アップロードはされません。';
+
+  @override
+  String get videosInFiles => '「ファイル」の動画';
+
+  @override
+  String get photosNotAllowed => '「写真」の動画は表示されていません。';
+
+  @override
   String get allowAccess => 'アクセスを許可';
 
   @override

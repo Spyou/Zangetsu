@@ -10,6 +10,7 @@ import '../../core/theme/app_text.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
+import '../settings/download_location_screen.dart' show folderLabelFromUri;
 
 /// [items] in the order picked for the Local lists.
 List<T> sortLocal<T>(
@@ -213,6 +214,25 @@ class _LocalPictureState extends State<LocalPicture> {
       );
     },
   );
+}
+
+/// What to call a picked folder: its own name.
+String localFolderName(String folder) {
+  final uri = Uri.parse(folder);
+  // An iPhone gives a plain path, Android a document id.
+  if (uri.scheme == 'file') {
+    final name = uri.pathSegments.lastWhere(
+      (s) => s.isNotEmpty,
+      orElse: () => '',
+    );
+    // The top of a place in Files has a name only iOS itself uses.
+    return switch (name) {
+      'File Provider Storage' => 'On My iPhone',
+      'com~apple~CloudDocs' => 'iCloud Drive',
+      _ => name,
+    };
+  }
+  return folderLabelFromUri(uri).split(' › ').last;
 }
 
 Future<bool> confirmLocalDelete(BuildContext context, String name, int files) =>

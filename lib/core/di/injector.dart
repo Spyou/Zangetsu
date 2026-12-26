@@ -135,6 +135,7 @@ import '../download/chapter_download_store.dart';
 import '../download/chapter_downloader.dart';
 import '../download/download_folder_importer.dart';
 import '../download/local_books.dart';
+import '../download/local_files_ios.dart';
 import '../download/local_videos.dart';
 import '../download/download_info_writer.dart';
 import '../download/download_manager.dart';
@@ -1395,15 +1396,20 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         markWritten: (id) => sl<DownloadPrefs>().setInfoWritten(id, true),
       ),
     );
+  }
+  // Phones only: a TV has no Local tab.
+  if (!sl<AppMode>().isTv && (Platform.isAndroid || Platform.isIOS)) {
+    Iterable<String> downloaded() =>
+        sl<DownloadManager>().all.map((r) => r.filePath).nonNulls;
     sl.registerSingleton<LocalVideoLibrary>(
-      LocalVideoLibrary(
-        downloaded: () =>
-            sl<DownloadManager>().all.map((r) => r.filePath).nonNulls,
-      ),
+      Platform.isIOS
+          ? IosVideoLibrary(downloaded: downloaded, prefs: sl<DownloadPrefs>())
+          : LocalVideoLibrary(downloaded: downloaded),
     );
     sl.registerSingleton<LocalBookLibrary>(
       LocalBookLibrary(
         prefs: sl<DownloadPrefs>(),
+        pick: Platform.isIOS ? pickFolderIos : null,
         downloaded: () => [
           for (final c in sl<ChapterDownloadStore>().all()) ...[
             ?c.archivePath,
@@ -1412,6 +1418,8 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         ],
       ),
     );
+  }
+  if (sl.isRegistered<DownloadInfoWriter>()) {
     unawaited(
       sl<DownloadInfoWriter>().backfill(
         sl<DownloadManager>().all,

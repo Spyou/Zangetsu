@@ -77,6 +77,13 @@ class LocalVideoLibrary {
   /// What the user allows, asking them first if `ask` is set.
   final Future<LocalVideoAccess> Function({required bool ask}) access;
 
+  /// Whether videos also come from a folder the user picks, and which one.
+  bool get picksFolder => false;
+  String? get folder => null;
+
+  /// Asks for that folder. False when the user backed out.
+  Future<bool> chooseFolder() async => false;
+
   Future<List<LocalVideoFolder>> folders() async {
     final own = {for (final p in _downloaded()) diskPathOf(p)};
     final groups = <String, List<LocalVideo>>{};

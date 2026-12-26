@@ -7411,6 +7411,16 @@ class AppLocalizationsTr extends AppLocalizations {
       'Telefonundaki tüm videoları burada görmek için erişime izin ver. Hiçbir şey yüklenmez.';
 
   @override
+  String get localVideosBodyFiles =>
+      'Fotoğraflar\'daki videoları görmek için erişime izin verin veya Dosyalar\'da bir klasör seçin. Hiçbir şey yüklenmez.';
+
+  @override
+  String get videosInFiles => 'Dosyalar\'daki videolar';
+
+  @override
+  String get photosNotAllowed => 'Fotoğraflar\'daki videolar gösterilmiyor.';
+
+  @override
   String get allowAccess => 'Erişime izin ver';
 
   @override

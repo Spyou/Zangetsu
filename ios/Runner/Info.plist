@@ -85,7 +85,10 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Zangetsu saves player screenshots and manga pages to your photo library when you choose Save.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Zangetsu uses your photo library so you can choose a profile picture and save screenshots or manga pages to Photos.</string>
+	<string>Zangetsu uses your photo library to play your own videos in the Local tab, choose a profile picture, and save screenshots or manga pages to Photos.</string>
+	<!-- The Local tab says itself when only some videos are allowed. -->
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

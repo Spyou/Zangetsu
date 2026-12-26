@@ -10,6 +10,7 @@ import zangetsu_ios_hls
   private var mpvPictureInPicture: AnyObject?
   private var discordPresenceBridge: DiscordPresenceBridge?
   private var seekPreviewBridge: SeekPreviewBridge?
+  private var localFilesBridge: LocalFilesBridge?
 
   override func application(
     _ application: UIApplication,
@@ -77,6 +78,9 @@ import zangetsu_ios_hls
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SeekPreviewBridge") {
       seekPreviewBridge = SeekPreviewBridge(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalFilesBridge") {
+      localFilesBridge = LocalFilesBridge(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PhoneVoiceSearchBridge") {
       phoneVoiceSearchBridge?.dispose()
