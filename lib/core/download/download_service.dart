@@ -308,10 +308,7 @@ Future<void> _runDownloadWorker({
 
       emit('downloading', _notificationData(job));
 
-      final useNativeIos =
-          Platform.isIOS &&
-          job['keepPrivate'] is bool &&
-          job['customUri'] == null;
+      final useNativeIos = Platform.isIOS && job['keepPrivate'] is bool;
       var nativeIosCompleted = useNativeIos && await _attachIosTransfer(id);
       Future<List<OfflineSubtitle>>? subtitles;
       final progressClock = Stopwatch()..start();

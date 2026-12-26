@@ -44,7 +44,7 @@ class DownloadInfoWriter {
        _put = put,
        _fetchArt = fetchArt;
 
-  /// The real thing, for Android.
+  /// The real thing, for phones.
   factory DownloadInfoWriter.device(DownloadPrefs prefs) => DownloadInfoWriter(
     isWritten: prefs.isInfoWritten,
     setWritten: prefs.setInfoWritten,
@@ -78,6 +78,7 @@ class DownloadInfoWriter {
       path.startsWith('content://') ||
       (path.contains('/Zangetsu/') &&
           !path.startsWith('/data/') &&
+          !path.contains('/Containers/Data/') && // the app's own, on iPhone
           !path.contains('/Android/data/'));
 
   Future<void> writeVideo(DownloadRecord r) {
@@ -245,6 +246,11 @@ class DownloadInfoWriter {
     required String mime,
   }) async {
     final show = DownloadInfo.locate(mediaPath, nested: nested)!.show;
+    if (Platform.isIOS) {
+      await File(target).parent.create(recursive: true);
+      await staged.copy(target);
+      return true;
+    }
     if (!isUriPath(mediaPath)) {
       // The media itself can be anywhere on old Android, but only the shared
       // Downloads folder is writable for us now.

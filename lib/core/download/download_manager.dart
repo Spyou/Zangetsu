@@ -24,6 +24,7 @@ import '../zmode/zmode_ids.dart';
 import 'download_info_writer.dart';
 import 'download_prefs.dart';
 import 'hls_downloader.dart';
+import 'local_files_ios.dart';
 import 'download_subtitles.dart';
 import 'hls_download_journal.dart';
 import 'download_record.dart';
@@ -122,6 +123,10 @@ class DownloadManager extends ChangeNotifier {
   Future<void>? _directRecovery;
   Future<void>? _hlsRecovery;
   final _directFinalizing = <String>{};
+
+  /// HLS downloads being moved to the picked folder. Their result arrives both
+  /// live and as a file, and a second move would find nothing left to move.
+  final _finishingIos = <String>{};
   final _directNotificationAt = <String, int>{};
 
   Future<void> _restoreDirectDownloads() =>
@@ -363,12 +368,14 @@ class DownloadManager extends ChangeNotifier {
             rec.status == DownloadStatus.canceled ||
             rec.status == DownloadStatus.done)
           return;
+        if (Platform.isIOS && !_finishingIos.add(id)) return;
         _applyHlsSubtitles(rec, d?['subtitles']);
         _candidates.remove(id);
         var path = d?['filePath'] as String?;
         // The isolate handed back the local .ts temp; remux it to a real .mp4
         // (Android) and move it into shared storage / the user's SAF folder here.
-        if (path != null && d?['needsFinalize'] == true) {
+        if (path != null &&
+            (d?['needsFinalize'] == true || _leavesAppStorageIos)) {
           // Say so. Joining, remuxing and moving rewrite the whole file, and
           // the progress bar only ever measured the fetch — so it has been
           // sitting at 100% through all of it, looking hung.
@@ -378,12 +385,13 @@ class DownloadManager extends ChangeNotifier {
           notifyListeners();
           final finalized = await _finalizeHls(
             path,
-            customUri: d?['customUri'] as String?,
-            subDir: d?['sharedSubDir'] as String?,
+            customUri: d?['customUri'] as String? ?? _folderIos,
+            subDir: d?['sharedSubDir'] as String? ?? _showDirIos(rec),
           );
           if (finalized != null) path = finalized;
         }
         await _markDone(rec, path);
+        _finishingIos.remove(id);
         notifyListeners();
       });
       svc.on('failed').listen((d) async {
@@ -479,11 +487,14 @@ class DownloadManager extends ChangeNotifier {
               rec.status != DownloadStatus.canceled) {
             final status = m['status'] as String?;
             if (status == 'done') {
+              // Already being moved: its file stays for the next look.
+              if (Platform.isIOS && !_finishingIos.add(id!)) continue;
               _applyHlsSubtitles(rec, m['subtitles']);
               _candidates.remove(id);
               var path = m['filePath'] as String?;
               // App was killed before the live finalize ran — remux + move now.
-              if (path != null && m['needsFinalize'] == true) {
+              if (path != null &&
+                  (m['needsFinalize'] == true || _leavesAppStorageIos)) {
                 _put(
                   (_records[id] ?? rec).copyWith(
                     status: DownloadStatus.finalizing,
@@ -492,12 +503,13 @@ class DownloadManager extends ChangeNotifier {
                 notifyListeners();
                 final finalized = await _finalizeHls(
                   path,
-                  customUri: m['customUri'] as String?,
-                  subDir: m['sharedSubDir'] as String?,
+                  customUri: m['customUri'] as String? ?? _folderIos,
+                  subDir: m['sharedSubDir'] as String? ?? _showDirIos(rec),
                 );
                 if (finalized != null) path = finalized;
               }
               await _markDone(rec, path);
+              _finishingIos.remove(id);
             } else if (status == 'canceled') {
               _put(rec.copyWith(status: DownloadStatus.canceled, progress: 0));
             } else if (status == 'failed') {
@@ -638,7 +650,7 @@ class DownloadManager extends ChangeNotifier {
 
   // ── Restore ──────────────────────────────────────────────────────────────
 
-  /// Null off Android phones, where downloads don't outlive the app.
+  /// Null off phones, where downloads don't outlive the app.
   DownloadInfoWriter? get _infoWriter =>
       GetIt.instance.isRegistered<DownloadInfoWriter>()
       ? GetIt.instance<DownloadInfoWriter>()
@@ -1154,6 +1166,16 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
+  // iOS finishes HLS downloads by itself, even while the app is closed. It only
+  // knows the app's own storage, so they still have to move to a picked folder.
+  String? get _folderIos => Platform.isIOS ? _downloadPrefs.locationUri : null;
+
+  bool get _leavesAppStorageIos =>
+      _folderIos != null && !_downloadPrefs.keepPrivate;
+
+  String? _showDirIos(DownloadRecord rec) =>
+      Platform.isIOS ? '$_sharedDir/${_safe(rec.showTitle)}' : null;
+
   /// Finalizes an HLS download the isolate left as a local `.ts` temp: on Android
   /// remux it into a real, seekable `.mp4` (falling back to the `.ts` if the
   /// remux can't handle the stream); iOS keeps the `.ts` (no MediaMuxer, and mpv
@@ -1250,7 +1272,7 @@ class DownloadManager extends ChangeNotifier {
     String subDir,
   ) async {
     try {
-      final dir = Directory('$volumeBase/$subDir');
+      final dir = Directory(pathInFolder(volumeBase, subDir));
       await dir.create(recursive: true);
       final dest = '${dir.path}/${localPath.split('/').last}';
       await File(localPath).copy(dest);
@@ -1334,7 +1356,7 @@ class DownloadManager extends ChangeNotifier {
   /// copy because MX Player's local subtitle scanner expects common sidecar
   /// formats such as SRT.
   Future<void> _publishExternalSubtitles(DownloadRecord rec) async {
-    if (!Platform.isAndroid || isAppleTv) return;
+    if (!(Platform.isAndroid || Platform.isIOS) || isAppleTv) return;
     final current = _records[rec.id] ?? rec;
     if (current.status != DownloadStatus.done ||
         current.filePath == null ||
@@ -1353,6 +1375,11 @@ class DownloadManager extends ChangeNotifier {
         locationUri: _downloadPrefs.locationUri,
       );
       if (destination == ExternalSubtitleDestination.privateStorage) {
+        return;
+      }
+      // An iPhone has no shared Downloads folder, only one the user picked.
+      if (Platform.isIOS &&
+          destination != ExternalSubtitleDestination.besideVideo) {
         return;
       }
       final safTreeUri =
@@ -1841,6 +1868,10 @@ class DownloadManager extends ChangeNotifier {
             if (len != null) measured.add(rec.copyWith(bytesTotal: len));
           }
           continue; // file present → keep
+        }
+        if (Platform.isIOS && inPickedFolderIos(fp)) {
+          if (await deletedFromPickedFolder(fp)) gone.add(rec.id);
+          continue;
         }
         // Storage is "available" if ANY ancestor dir still exists (walk up), so
         // a missing file means it was deleted — not that the volume is unmounted.

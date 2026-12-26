@@ -1652,6 +1652,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get downloadsZangetsu => 'İndirilenler › Zangetsu';
 
   @override
+  String get insideTheApp => 'Uygulamanın içinde';
+
+  @override
   String get removableDrive => 'Çıkarılabilir sürücü';
 
   @override

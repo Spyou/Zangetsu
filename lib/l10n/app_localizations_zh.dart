@@ -1592,6 +1592,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadsZangetsu => '下载 › 斩月';
 
   @override
+  String get insideTheApp => '应用内';
+
+  @override
   String get removableDrive => '可移动存储';
 
   @override
@@ -8696,6 +8699,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get downloadsZangetsu => '下載 › 斬月';
+
+  @override
+  String get insideTheApp => '應用程式內';
 
   @override
   String get removableDrive => '可移除磁碟';

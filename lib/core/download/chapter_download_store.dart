@@ -19,6 +19,7 @@ import 'chapter_download.dart';
 import 'document_cache.dart';
 import 'download_info_writer.dart';
 import 'download_prefs.dart';
+import 'local_files_ios.dart';
 
 /// Hive-backed index of saved manga/novel chapters, plus the on-disk layout
 /// they live in.
@@ -237,6 +238,9 @@ class ChapterDownloadStore {
             ).invokeMethod<bool>('documentExists', {'uri': path}) ==
             false;
       }
+      if (Platform.isIOS) {
+        return inPickedFolderIos(path) && await deletedFromPickedFolder(path);
+      }
       // An unplugged drive isn't a deleted file.
       final volume = volumeOf(path);
       return volume != null &&
@@ -393,7 +397,7 @@ class ChapterDownloadStore {
     final moved = <String>[];
 
     Future<String?> place(File f) async {
-      if (drive != null) return _moveToDrive(f, '$drive/$sub');
+      if (drive != null) return _moveToDrive(f, pathInFolder(drive, sub));
       if (tree != null && (moved.isEmpty || isUriPath(moved.first))) {
         final to = await _putInTree(f, tree, sub.split('/').skip(1).toList());
         if (to != null || moved.isNotEmpty) return to;

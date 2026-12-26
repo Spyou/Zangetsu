@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 import '../mode/content_mode.dart';
@@ -10,6 +12,39 @@ const _device = MethodChannel('com.spyou.watch_app/device');
 Future<Uri?> pickFolderIos() async {
   final folder = await _device.invokeMethod<String>('pickFolder');
   return folder == null ? null : Uri.parse(folder);
+}
+
+/// Opens the folder downloads go to, picked in an earlier run. Gives its path,
+/// which is a new one if it was moved or renamed, or null if it can't be used.
+Future<String?> openFolderIos(String path) async {
+  try {
+    return await _device
+        .invokeMethod<String>('openFolder', {'path': path})
+        .timeout(const Duration(seconds: 3));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Whether an iPhone path is in a folder the user picked, not in the app's own
+/// storage.
+bool inPickedFolderIos(String path) =>
+    path.startsWith('/') && !path.contains('/Containers/Data/');
+
+/// Whether a missing download was really deleted from a picked folder. It
+/// wasn't if the folder can't be opened right now, or the file is in iCloud.
+Future<bool> deletedFromPickedFolder(String path) async {
+  final at = path.lastIndexOf('/Zangetsu/');
+  if (at < 0) return false;
+  final picked = path.substring(0, at);
+  // Either the folder around Zangetsu was picked, or Zangetsu itself.
+  if (!await Directory(picked).exists() &&
+      !await Directory('$picked/Zangetsu').exists()) {
+    return false;
+  }
+  final file = File(path);
+  final waiting = File('${file.parent.path}/.${path.split('/').last}.icloud');
+  return !await file.exists() && !await waiting.exists();
 }
 
 /// The path to play [uri] from. A video in Photos has none of its own, and one

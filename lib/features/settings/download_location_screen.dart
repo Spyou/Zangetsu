@@ -1,4 +1,5 @@
 import 'settings_scaffold.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
@@ -31,6 +32,12 @@ String folderLabelFromUri(Uri treeUri) {
   return [?root, ...parts].join(' › ');
 }
 
+bool get _isIPhone => defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Where downloads go when no folder was chosen.
+String defaultDownloadFolder(AppLocalizations l10n) =>
+    _isIPhone ? l10n.insideTheApp : l10n.downloadsZangetsu;
+
 /// Lets the user choose the one folder downloads go to, or go back to the
 /// default Downloads › Zangetsu.
 class DownloadLocationScreen extends StatefulWidget {
@@ -47,7 +54,9 @@ class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
     final current = prefs.locationUri;
     // Only where a reinstalled app can find its old downloads again.
     final canRestore = sl.isRegistered<DownloadFolderImporter>();
-    final survives = current == null || isUriPath(current);
+    final survives = _isIPhone
+        ? current != null
+        : current == null || isUriPath(current);
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.downloadLocation,
@@ -64,7 +73,8 @@ class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
               SettingsTile(
                 icon: Icons.folder_rounded,
                 searchId: 'chooseFolder',
-                title: prefs.locationLabel ?? context.l10n.downloadsZangetsu,
+                title:
+                    prefs.locationLabel ?? defaultDownloadFolder(context.l10n),
                 // The private switch only moves videos, so chapters still
                 // land here with it on.
                 subtitle: [

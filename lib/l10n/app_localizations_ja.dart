@@ -1603,6 +1603,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get downloadsZangetsu => 'ダウンロード › 斬月';
 
   @override
+  String get insideTheApp => 'アプリ内';
+
+  @override
   String get removableDrive => 'リムーバブルドライブ';
 
   @override

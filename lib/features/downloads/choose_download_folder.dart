@@ -5,23 +5,27 @@ import 'package:flutter/material.dart';
 import '../../core/di/injector.dart';
 import '../../core/download/download_folder_importer.dart';
 import '../../core/download/download_prefs.dart';
+import '../../core/download/local_files_ios.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/states.dart';
 import '../../l10n/l10n.dart';
 import '../settings/download_location_screen.dart' show folderLabelFromUri;
+import 'local_list_ui.dart' show localFolderName;
 
 /// The system folder picker. Swapped out in tests.
 @visibleForTesting
 Future<Uri?> Function() pickDownloadFolder = () =>
-    FileDownloader().uri.pickDirectory(
-      // Android opens at the top of storage otherwise, where no folder can be
-      // used and Zangetsu is hard to find.
-      startLocationUri: defaultTargetPlatform == TargetPlatform.android
-          ? _zangetsuFolder
-          : null,
-      persistedUriPermission: true,
-    );
+    defaultTargetPlatform == TargetPlatform.iOS
+    ? pickFolderIos()
+    : FileDownloader().uri.pickDirectory(
+        // Android opens at the top of storage otherwise, where no folder can
+        // be used and Zangetsu is hard to find.
+        startLocationUri: defaultTargetPlatform == TargetPlatform.android
+            ? _zangetsuFolder
+            : null,
+        persistedUriPermission: true,
+      );
 
 /// Downloads/Zangetsu, where downloads go unless another folder was chosen.
 final Uri _zangetsuFolder = Uri.parse(
@@ -47,15 +51,21 @@ Future<void> chooseDownloadFolder(
   final screen = Scaffold.maybeOf(context)?.context ?? context;
   final uri = await pickDownloadFolder();
   if (uri == null) return;
+  // An iPhone folder is a plain path.
+  final folder = uri.isScheme('file')
+      ? uri.toFilePath().replaceFirst(RegExp(r'/$'), '')
+      : uri.toString();
   await sl<DownloadPrefs>().setLocation(
-    uri.toString(),
-    folderLabelFromUri(uri),
+    folder,
+    uri.isScheme('file')
+        ? localFolderName(uri.toString())
+        : folderLabelFromUri(uri),
   );
   if (!sl.isRegistered<DownloadFolderImporter>()) return;
 
   readingDownloadFolder.value = true;
   try {
-    final found = await sl<DownloadFolderImporter>().importFrom(uri.toString());
+    final found = await sl<DownloadFolderImporter>().importFrom(folder);
     if (!screen.mounted) return;
     if (found.episodes + found.chapters > 0) {
       showAppToast(

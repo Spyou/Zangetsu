@@ -1648,6 +1648,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get downloadsZangetsu => 'Download › Zangetsu';
 
   @override
+  String get insideTheApp => 'All\'interno dell\'app';
+
+  @override
   String get removableDrive => 'Unità rimovibile';
 
   @override

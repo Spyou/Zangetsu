@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -209,6 +210,37 @@ void main() {
       find.textContaining('Uninstalling Zangetsu deletes downloads'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('an iPhone folder is saved as a plain path', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      pickDownloadFolder = () async =>
+          Uri.parse('file:///private/var/My%20Shows%20100%25/');
+      await open(tester, const DownloadLocationScreen());
+      expect(find.text('Inside the app'), findsOneWidget);
+      expect(
+        find.textContaining('Uninstalling Zangetsu deletes downloads'),
+        findsOneWidget,
+      );
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Inside the app'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(prefs.locationUri, '/private/var/My Shows 100%');
+      expect(importer.folders, ['/private/var/My Shows 100%']);
+      expect(find.text('My Shows 100%'), findsOneWidget);
+      expect(
+        find.textContaining('Files stay if you uninstall'),
+        findsOneWidget,
+      );
+      await settleToast(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('only missing downloads are wanted back', () async {

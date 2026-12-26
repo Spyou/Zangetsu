@@ -3147,6 +3147,12 @@ abstract class AppLocalizations {
   /// **'Downloads › Zangetsu'**
   String get downloadsZangetsu;
 
+  /// No description provided for @insideTheApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside the app'**
+  String get insideTheApp;
+
   /// No description provided for @removableDrive.
   ///
   /// In en, this message translates to:

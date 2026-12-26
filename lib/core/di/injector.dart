@@ -267,6 +267,22 @@ void applySimklConventions(RequestOptions options) {
   options.headers['User-Agent'] = '$kAppName/$kAppVersion';
 }
 
+/// iOS gives access to a picked folder back only when asked, once per run.
+/// Returns its new path if the user has moved or renamed it.
+Future<String?> _openDownloadFolderIos(DownloadPrefs prefs) async {
+  final folder = prefs.locationUri;
+  if (folder == null) return null;
+  if (!folder.startsWith('/')) {
+    // Picked in an older version, which could never save there.
+    await prefs.setLocation(null, null);
+    return null;
+  }
+  final now = await openFolderIos(folder);
+  if (now == null || now == folder) return null;
+  await prefs.setLocation(now, now.split('/').last);
+  return now;
+}
+
 Future<void> initDependencies({bool Function()? isOffline}) async {
   // Detect device class first so every subsequent registration can gate on it.
   // Wrapped in try/catch: no native handler (tests, iOS, web) → phone behavior.
@@ -1369,8 +1385,12 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // records and starts listening for task progress/status updates.
   await DownloadManager.init();
   await DownloadService.initialize(); // configure the foreground-service host
+  String? movedFolder;
+  if (Platform.isIOS && !sl<AppMode>().isTv) {
+    movedFolder = await _openDownloadFolderIos(sl<DownloadPrefs>());
+  }
   // Before the manager: setup() can already finish a download.
-  if (Platform.isAndroid && !sl<AppMode>().isTv) {
+  if ((Platform.isAndroid || Platform.isIOS) && !sl<AppMode>().isTv) {
     sl.registerSingleton<DownloadInfoWriter>(
       DownloadInfoWriter.device(sl<DownloadPrefs>()),
     );
@@ -1395,6 +1415,14 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
         chapters: sl<ChapterDownloadStore>(),
         markWritten: (id) => sl<DownloadPrefs>().setInfoWritten(id, true),
       ),
+    );
+  }
+  if (movedFolder != null) {
+    // Point the downloads in it at their new place.
+    unawaited(
+      sl<DownloadFolderImporter>()
+          .importFrom(movedFolder)
+          .then<void>((_) {}, onError: (_) {}),
     );
   }
   // Phones only: a TV has no Local tab.

@@ -608,7 +608,7 @@ extension _MobileSettings on _SettingsScreenState {
     return downloadDestinationLabel(
       keepPrivate: prefs.keepPrivate,
       locationLabel: prefs.locationLabel,
-      publicFallback: context.l10n.downloadsZangetsu,
+      publicFallback: defaultDownloadFolder(context.l10n),
     );
   }
 

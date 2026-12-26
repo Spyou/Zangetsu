@@ -8,6 +8,13 @@ import 'package:watch_app/core/hive/safe_box.dart';
 /// path). Used to route delete through UriUtils instead of dart:io File.
 bool isUriPath(String path) => path.startsWith('content://');
 
+/// [subDir], which starts with Zangetsu, inside a picked folder. Picking the
+/// Zangetsu folder itself doesn't put a second one in it.
+String pathInFolder(String folder, String subDir) =>
+    folder.endsWith('/Zangetsu') && subDir.startsWith('Zangetsu/')
+    ? '$folder/${subDir.substring('Zangetsu/'.length)}'
+    : '$folder/$subDir';
+
 /// What to tell the user their downloads are going to. Private storage has a
 /// name of its own; without this the UI would name a folder the files never
 /// reach.

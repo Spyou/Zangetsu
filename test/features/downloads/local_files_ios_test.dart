@@ -104,6 +104,42 @@ void main() {
     );
   });
 
+  test('a picked Zangetsu folder gets no second one inside it', () {
+    expect(pathInFolder('/a/Files', 'Zangetsu/Show'), '/a/Files/Zangetsu/Show');
+    expect(pathInFolder('/a/Zangetsu', 'Zangetsu/Show'), '/a/Zangetsu/Show');
+  });
+
+  test('knows a picked folder from the app storage', () {
+    expect(inPickedFolderIos('/private/var/Files/Zangetsu/S/e.mp4'), isTrue);
+    expect(
+      inPickedFolderIos(
+        '/var/mobile/Containers/Data/Application/1/Documents/e.mp4',
+      ),
+      isFalse,
+    );
+  });
+
+  test('a folder out of reach never counts as deleted downloads', () async {
+    final dir = await Directory.systemTemp.createTemp('picked');
+    addTearDown(() => dir.delete(recursive: true));
+    final show = '${dir.path}/Zangetsu/Show';
+    await Directory(show).create(recursive: true);
+    await File('$show/here.mp4').writeAsString('v');
+    await File('$show/.cloud.mp4.icloud').writeAsString('');
+
+    expect(await deletedFromPickedFolder('$show/here.mp4'), isFalse);
+    expect(await deletedFromPickedFolder('$show/cloud.mp4'), isFalse);
+    expect(await deletedFromPickedFolder('$show/gone.mp4'), isTrue);
+    expect(
+      await deletedFromPickedFolder('${dir.path}/Zangetsu/Old/gone.mp4'),
+      isTrue,
+    );
+    expect(
+      await deletedFromPickedFolder('/no/such/Zangetsu/Show/e.mp4'),
+      isFalse,
+    );
+  });
+
   test('finds the cover inside an archive', () async {
     final dir = await Directory.systemTemp.createTemp('cover');
     addTearDown(() => dir.delete(recursive: true));

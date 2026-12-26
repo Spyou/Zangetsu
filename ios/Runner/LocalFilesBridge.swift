@@ -7,8 +7,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// The user's own files for the Local tab: videos in Photos, and whatever is in
-/// the folders they pick from Files. Answers the same calls Android does, so the
-/// pages don't differ.
+/// the folders they pick from Files. Downloads can go to a picked folder too.
+/// Answers the same calls Android does, so the pages don't differ.
 ///
 /// A video in Photos is `photos:<id>`. Everything else is a plain path.
 final class LocalFilesBridge: NSObject, UIDocumentPickerDelegate {
@@ -68,6 +68,9 @@ final class LocalFilesBridge: NSObject, UIDocumentPickerDelegate {
       photosAccess(ask: args["ask"] as? Bool == true, reply)
     case "pickFolder":
       pickFolder(result)
+    case "openFolder":
+      let folder = args["path"] as? String ?? ""
+      scanning.async { reply((try? self.open(folder))?.path) }
     case "localVideos":
       let folder = args["folder"] as? String
       scanning.async { reply(self.photoVideos() + self.folderVideos(folder)) }
@@ -145,8 +148,8 @@ final class LocalFilesBridge: NSObject, UIDocumentPickerDelegate {
   }
 
   private static func save(_ bookmark: Data, for path: String) {
-    // Videos, manga and novels have one each; a few more cover changed minds.
-    let kept = savedFolders.filter { $0.path != path }.suffix(7) + [(path, bookmark)]
+    // Older ones are kept: earlier downloads may still be in them.
+    let kept = savedFolders.filter { $0.path != path }.suffix(31) + [(path, bookmark)]
     UserDefaults.standard.set(
       kept.map { ["path": $0.0, "bookmark": $0.1] as [String: Any] }, forKey: foldersKey)
   }
@@ -160,9 +163,16 @@ final class LocalFilesBridge: NSObject, UIDocumentPickerDelegate {
     }
     var stale = false
     let url = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+    // A bookmark follows a deleted folder into Recently Deleted.
+    if url.path.contains("/.Trash/") { throw CocoaError(.fileNoSuchFile) }
     _ = url.startAccessingSecurityScopedResource()
     opened[path] = url
-    if stale, let fresh = try? url.bookmarkData() { Self.save(fresh, for: path) }
+    if stale || url.path != path, let fresh = try? url.bookmarkData() {
+      Self.save(fresh, for: path)
+      // Moved or renamed: it can be asked for by its new path from now on.
+      Self.save(fresh, for: url.path)
+      opened[url.path] = url
+    }
     return url
   }
 

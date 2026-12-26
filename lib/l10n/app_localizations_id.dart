@@ -1648,6 +1648,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get downloadsZangetsu => 'Unduhan › Zangetsu';
 
   @override
+  String get insideTheApp => 'Di dalam aplikasi';
+
+  @override
   String get removableDrive => 'Drive yang bisa dilepas';
 
   @override

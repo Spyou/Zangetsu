@@ -224,7 +224,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     final label = downloadDestinationLabel(
       keepPrivate: prefs.keepPrivate,
       locationLabel: prefs.locationLabel,
-      publicFallback: l10n.downloadsZangetsu,
+      publicFallback: defaultDownloadFolder(l10n),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
@@ -299,7 +299,11 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                   controller: _tabs,
                   tabs: const {0, 1, 2},
                   slide: true,
-                  child: _locationHeader(),
+                  // Changes when a folder is chosen from the empty page too.
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: readingDownloadFolder,
+                    builder: (_, _, _) => _locationHeader(),
+                  ),
                 ),
                 Expanded(
                   child: NotificationListener<ScrollNotification>(
