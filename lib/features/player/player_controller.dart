@@ -19,6 +19,7 @@ import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/discord/discord_presence.dart';
 import '../../core/discord/discord_rpc.dart';
+import '../../core/share/local_video_link.dart';
 import '../../core/share/share_link.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/metadata/episode_metadata_service.dart';
@@ -2176,6 +2177,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     // auto-download at most once per episode.
     final titleForSub = showTitle ?? scrobbleTitle;
     if (!_autoSubDlTried &&
+        !LocalVideoLink.isLocal(sourceId) &&
         sl<PlaybackPrefs>().autoDownloadSubtitles &&
         (imdbId?.isNotEmpty == true ||
             tmdbId != null ||
@@ -4373,6 +4375,7 @@ class PlayerCubit extends Cubit<PlayerState> {
     if (discordTitle == null ||
         discordTitle.isEmpty ||
         _lastDur <= Duration.zero ||
+        LocalVideoLink.isLocal(sourceId) ||
         !sl.isRegistered<DiscordRpc>()) {
       return;
     }

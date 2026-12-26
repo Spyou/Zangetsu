@@ -198,6 +198,7 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             "io.flutter.embedding.android.NormalTheme"
         private const val TV_PLAYER_REQUEST = 7002
         private const val VOICE_SEARCH_REQUEST = 7003
+        private const val DELETE_VIDEOS_REQUEST = 7004
         // Bidirectional bridge to the native TV player: TvPlayerActivity invokes
         // resolveEpisode / saveProgress on Dart through this. Same process + a
         // live FlutterEngine (MainActivity is only paused while the player is up),
@@ -401,6 +402,10 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
     // recognised phrase (TV search fills the field + runs the query with it).
     private var pendingVoiceResult: MethodChannel.Result? = null
     private var phoneVoiceSearch: PhoneVoiceSearchBridge? = null
+    // Waiting for the system's "Allow … to delete?" answer.
+    private var pendingDeleteResult: MethodChannel.Result? = null
+    // Android 10 asks file by file: what is left once this answer is yes.
+    private var pendingDeleteRest: List<android.net.Uri> = emptyList()
 
     // Cached retriever so rapid scrubbing on one title doesn't re-open the
     // source for every frame (setDataSource is expensive, esp. over network).
@@ -1552,14 +1557,19 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                             result.success(true)
                             return@setMethodCallHandler
                         }
-                        val exists = try {
-                            androidx.documentfile.provider.DocumentFile
-                                .fromSingleUri(applicationContext, android.net.Uri.parse(uriStr))
-                                ?.exists() ?: true
-                        } catch (e: Exception) {
-                            true
-                        }
-                        result.success(exists)
+                        // Off the UI thread: Downloads asks once per saved file. Not
+                        // on [executor], where a big file being moved would hold
+                        // up playing a downloaded episode.
+                        Thread {
+                            val exists = try {
+                                androidx.documentfile.provider.DocumentFile
+                                    .fromSingleUri(applicationContext, android.net.Uri.parse(uriStr))
+                                    ?.exists() ?: true
+                            } catch (e: Exception) {
+                                true
+                            }
+                            runOnUiThread { result.success(exists) }
+                        }.start()
                     }
                     // Byte size of a SAF content:// document (-1 if unknown) —
                     // lets the download content-guard reject a tiny stub (e.g. a
@@ -1580,6 +1590,106 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         }
                         result.success(size)
                     }
+                    // Every file under a picked folder, so downloads from an
+                    // earlier install can be recognised again. Off the shared
+                    // executor: a big folder can take a while.
+                    "scanTree" -> {
+                        val treeUri = call.argument<String>("treeUri")
+                        if (treeUri.isNullOrEmpty()) {
+                            result.error("bad_args", "treeUri is required", null)
+                            return@setMethodCallHandler
+                        }
+                        Thread {
+                            try {
+                                val files = com.spyou.watch_app.download.DocumentTree
+                                    .scan(applicationContext, android.net.Uri.parse(treeUri))
+                                runOnUiThread { result.success(files) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("scan_failed", e.message, null) }
+                            }
+                        }.start()
+                    }
+                    // Copy a content:// document to a plain file.
+                    "copyDocument" -> {
+                        val uriStr = call.argument<String>("uri")
+                        val destPath = call.argument<String>("destPath")
+                        if (uriStr.isNullOrEmpty() || destPath.isNullOrEmpty()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        Thread {
+                            val ok = com.spyou.watch_app.download.DocumentTree
+                                .copy(applicationContext, android.net.Uri.parse(uriStr), java.io.File(destPath))
+                            runOnUiThread { result.success(ok) }
+                        }.start()
+                    }
+                    // The phone's own videos, for the Local tab.
+                    "localVideos" -> {
+                        Thread {
+                            try {
+                                val videos = com.spyou.watch_app.download.LocalVideos.list(applicationContext)
+                                runOnUiThread { result.success(videos) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("query_failed", e.message, null) }
+                            }
+                        }.start()
+                    }
+                    "localVideoThumbnail" -> {
+                        val uriStr = call.argument<String>("uri")
+                        val modified = call.argument<Number>("modified")?.toLong() ?: 0L
+                        if (uriStr.isNullOrEmpty()) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        val videos = com.spyou.watch_app.download.LocalVideos
+                        videos.pool.execute {
+                            val path = videos.thumbnail(applicationContext, android.net.Uri.parse(uriStr), modified)
+                            runOnUiThread { result.success(path) }
+                        }
+                    }
+                    // Android 11+ asks the user itself. Before that this answers
+                    // null until `confirmed`, so the app asks instead.
+                    "deleteVideos" -> {
+                        val uris = call.argument<List<String>>("uris").orEmpty()
+                            .map { android.net.Uri.parse(it) }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            try {
+                                val request = android.provider.MediaStore
+                                    .createDeleteRequest(contentResolver, uris)
+                                pendingDeleteResult?.success(false)
+                                pendingDeleteResult = null
+                                startIntentSenderForResult(
+                                    request.intentSender, DELETE_VIDEOS_REQUEST, null, 0, 0, 0,
+                                )
+                                pendingDeleteResult = result
+                            } catch (e: Exception) {
+                                result.error("delete_failed", e.message, null)
+                            }
+                        } else if (call.argument<Boolean>("confirmed") != true) {
+                            result.success(null)
+                        } else {
+                            deleteVideosBefore11(uris, result)
+                        }
+                    }
+                    "deleteDocuments" -> {
+                        val uris = call.argument<List<String>>("uris").orEmpty()
+                            .map { android.net.Uri.parse(it) }
+                        Thread {
+                            val ok = com.spyou.watch_app.download.DocumentTree
+                                .delete(applicationContext, uris)
+                            runOnUiThread { result.success(ok) }
+                        }.start()
+                    }
+                    "bookCover" -> {
+                        val uri = android.net.Uri.parse(call.argument<String>("uri").orEmpty())
+                        val archive = call.argument<Boolean>("archive") == true
+                        val modified = call.argument<Number>("modified")?.toLong() ?: 0L
+                        com.spyou.watch_app.download.LocalVideos.pool.execute {
+                            val path = com.spyou.watch_app.download.BookCover
+                                .of(applicationContext, uri, archive, modified)
+                            runOnUiThread { result.success(path) }
+                        }
+                    }
                     // Move a finished local file into a user-picked SAF tree
                     // folder (persisted permission → works without a foreground
                     // activity). Used by HLS downloads, whose background isolate
@@ -1590,25 +1700,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                         val treeUri = call.argument<String>("treeUri")
                         val filename = call.argument<String>("filename")
                         val mimeType = call.argument<String>("mimeType") ?: "video/mp4"
+                        val folders = call.argument<List<String>>("folders") ?: emptyList()
                         if (localPath.isNullOrEmpty() || treeUri.isNullOrEmpty() || filename.isNullOrEmpty()) {
                             result.success(null)
                             return@setMethodCallHandler
                         }
                         executor.execute {
                             val out: String? = try {
-                                val tree = androidx.documentfile.provider.DocumentFile
-                                    .fromTreeUri(applicationContext, android.net.Uri.parse(treeUri))
-                                tree?.findFile(filename)?.delete() // replace an old copy
-                                val doc = tree?.createFile(mimeType, filename)
-                                if (doc != null) {
-                                    applicationContext.contentResolver.openOutputStream(doc.uri)?.use { os ->
-                                        java.io.File(localPath).inputStream().use { it.copyTo(os) }
-                                    }
-                                    java.io.File(localPath).delete()
-                                    doc.uri.toString()
-                                } else {
-                                    null
-                                }
+                                val tree = com.spyou.watch_app.download.DocumentTree
+                                val dir = tree.folder(applicationContext, android.net.Uri.parse(treeUri), folders)
+                                tree.moveInto(
+                                    applicationContext, java.io.File(localPath), dir, filename, mimeType,
+                                ).toString()
                             } catch (e: Exception) {
                                 null
                             }
@@ -2144,6 +2247,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             pendingVoiceResult = null
             return
         }
+        if (requestCode == DELETE_VIDEOS_REQUEST) {
+            val result = pendingDeleteResult
+            val rest = pendingDeleteRest
+            pendingDeleteResult = null
+            pendingDeleteRest = emptyList()
+            if (result != null && resultCode == RESULT_OK && rest.isNotEmpty()) {
+                deleteVideosBefore11(rest, result)
+            } else {
+                result?.success(resultCode == RESULT_OK)
+            }
+            return
+        }
         if (requestCode != EXT_PLAYER_REQUEST) return
         val pos = if (data != null) longExtra(data, "position", "extra_position") else -1L
         val dur = if (data != null) longExtra(data, "duration", "extra_duration") else -1L
@@ -2162,6 +2277,36 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             } catch (_: Exception) {}
         }
         pendingPlayerResult = null
+    }
+
+    private fun deleteVideosBefore11(uris: List<android.net.Uri>, result: MethodChannel.Result) {
+        Thread {
+            for ((i, uri) in uris.withIndex()) {
+                try {
+                    contentResolver.delete(uri, null, null)
+                } catch (e: Exception) {
+                    val ask = if (android.os.Build.VERSION.SDK_INT == android.os.Build.VERSION_CODES.Q) {
+                        (e as? android.app.RecoverableSecurityException)?.userAction?.actionIntent
+                    } else {
+                        null
+                    }
+                    runOnUiThread {
+                        try {
+                            startIntentSenderForResult(
+                                ask!!.intentSender, DELETE_VIDEOS_REQUEST, null, 0, 0, 0,
+                            )
+                            pendingDeleteResult?.success(false)
+                            pendingDeleteResult = result
+                            pendingDeleteRest = uris.drop(i)
+                        } catch (_: Exception) {
+                            result.error("delete_failed", e.message, null)
+                        }
+                    }
+                    return@Thread
+                }
+            }
+            runOnUiThread { result.success(true) }
+        }.start()
     }
 
     private fun ensureRetriever(

@@ -1,7 +1,6 @@
 // Adapted from PR #232 by Goutam Bohra (frmewtwo).
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
@@ -13,6 +12,7 @@ import '../mangayomi/mangayomi_provider.dart';
 import '../di/injector.dart';
 import '../download/chapter_download.dart';
 import '../download/chapter_download_store.dart';
+import '../download/local_books.dart';
 import '../logging/app_logger.dart';
 import '../mihon/mihon_filters.dart';
 import '../mihon/mihon_manager.dart';
@@ -29,6 +29,7 @@ import '../nuvio/nuvio_provider.dart';
 import '../playback/playback_prefs.dart';
 import '../playback/source_selection.dart' show awaitOrEmpty;
 import '../playback/source_health_store.dart';
+import '../share/local_video_link.dart';
 import '../provider/base_provider.dart';
 import '../i18n/source_languages.dart';
 import '../prefs/source_lang_prefs.dart';
@@ -1129,6 +1130,9 @@ class SourceRepository implements CatalogueRepository {
   /// resolved source isn't a [ReadingProvider] (e.g. CloudStream/Aniyomi) —
   /// unreachable through mode-filtered UI, but a hard guard regardless.
   Future<List<PageImage>> pages(String chapterUrl, {String? sourceId}) async {
+    if (sourceId != null && LocalVideoLink.isLocal(sourceId)) {
+      return sl<LocalBookLibrary>().pages(chapterUrl);
+    }
     // Saved chapter wins, so a download is actually worth having. Local paths
     // come back in `url` with no headers; the reader picks the file loader for
     // anything that isn't http.
@@ -1250,6 +1254,9 @@ class SourceRepository implements CatalogueRepository {
   /// Novel leaf — chapter text for [chapterUrl]. Same no-cache rationale and
   /// [ReadingProvider] guard as [pages].
   Future<ChapterText> chapterText(String chapterUrl, {String? sourceId}) async {
+    if (sourceId != null && LocalVideoLink.isLocal(sourceId)) {
+      return sl<LocalBookLibrary>().text(chapterUrl);
+    }
     if (sl.isRegistered<ChapterDownloadStore>()) {
       try {
         final store = sl<ChapterDownloadStore>();
@@ -1262,9 +1269,7 @@ class SourceRepository implements CatalogueRepository {
             // The chapter's own folder on disk — a downloaded chapter's
             // images (if it has any) sit right next to text.html, and the
             // reader resolves their relative `src` against this.
-            final folder = rec.textPath != null
-                ? File(rec.textPath!).parent.path
-                : (await store.dirFor(rec)).path;
+            final folder = await store.localFolder(rec);
             return ChapterText(html: html, folder: folder);
           }
         }

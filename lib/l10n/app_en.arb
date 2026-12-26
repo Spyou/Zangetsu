@@ -3879,5 +3879,55 @@
 	"stremioNoBrowsable": "No browsable resources",
 	"stremioNeedsCatalogue": "{serves} — add a catalogue addon to browse",
 	"@stremioNeedsCatalogue": {"placeholders": {"serves": {"type": "String"}}},
-	"srcOthers": "Others"
+	"srcOthers": "Others",
+	"haveDownloadsOnPhone": "Already have downloads on this phone? Choose their folder and they will show up here.",
+	"readingFolder": "Reading folder…",
+	"downloadsFound": "Downloads found. Episodes: {episodes} · Chapters: {chapters}",
+	"@downloadsFound": {
+		"placeholders": {
+			"episodes": {
+				"type": "int"
+			},
+			"chapters": {
+				"type": "int"
+			}
+		}
+	},
+	"noDownloadsInFolder": "No Zangetsu downloads found in this folder",
+	"couldNotReadFolder": "Couldn't read this folder. Try choosing it again.",
+	"filesStayAfterUninstall": "Files stay if you uninstall Zangetsu",
+	"uninstallDeletesDownloads": "Uninstalling Zangetsu deletes downloads saved here.",
+	"localTab": "Local",
+	"localVideosTitle": "Watch videos on this phone",
+	"localVideosBody": "Allow access to see every video on your phone here. Nothing is uploaded.",
+	"allowAccess": "Allow access",
+	"allowAll": "Allow all",
+	"onlyChosenVideos": "Only the videos you chose are shown.",
+	"noVideosOnPhone": "No videos found on this phone",
+	"hideFolder": "Hide folder",
+	"showFolder": "Show folder",
+	"showHiddenFolders": "Show hidden folders ({count})",
+	"@showHiddenFolders": {"placeholders": {"count": {"type": "int"}}},
+	"videoCount": "{count, plural, =1{1 video} other{{count} videos}}",
+	"@videoCount": {"placeholders": {"count": {"type": "int"}}},
+	"saveDownloadsTo": "Save downloads to",
+	"videosMangaAndNovels": "Videos, manga and novels",
+	"mangaAndNovels": "Manga and novels",
+	"oldDownloadsComeBack": "If the folder already has Zangetsu downloads, they come back by themselves.",
+	"localVideos": "Videos",
+	"sortLargest": "Largest",
+	"localMangaBody": "Choose the folder with your manga: CBZ or ZIP files, or folders of pictures. Nothing is uploaded.",
+	"localNovelsBody": "Choose the folder with your EPUB books. Nothing is uploaded.",
+	"noMangaInFolder": "No manga found in this folder",
+	"noNovelsInFolder": "No EPUB books found in this folder",
+	"changeFolder": "Change folder",
+	"deleteFilesConfirm": "{count, plural, =1{This deletes 1 file from your phone. It can't be undone.} other{This deletes {count} files from your phone. It can't be undone.}}",
+	"@deleteFilesConfirm": {
+		"placeholders": {
+			"count": {
+				"type": "int"
+			}
+		}
+	},
+	"couldNotDelete": "Couldn't delete everything"
 }

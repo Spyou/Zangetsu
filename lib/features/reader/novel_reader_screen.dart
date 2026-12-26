@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
+import '../../core/share/local_video_link.dart';
 import '../../core/di/injector.dart';
 import '../../core/models/episode.dart';
 import '../../core/reading/chapter_nav.dart';
@@ -1102,12 +1103,14 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                     ),
                   ],
                   const SizedBox(width: 9),
-                  ReaderPillIconButton(
-                    icon: CupertinoIcons.chat_bubble_2,
-                    tooltip: context.l10n.watchComments,
-                    onTap: _openComments,
-                  ),
-                  const SizedBox(width: 9),
+                  if (!LocalVideoLink.isLocal(widget.sourceId)) ...[
+                    ReaderPillIconButton(
+                      icon: CupertinoIcons.chat_bubble_2,
+                      tooltip: context.l10n.watchComments,
+                      onTap: _openComments,
+                    ),
+                    const SizedBox(width: 9),
+                  ],
                   ReaderPillIconButton(
                     icon: Icons.more_vert_rounded,
                     tooltip: context.l10n.readerSettings,

@@ -7437,4 +7437,126 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get srcOthers => 'أخرى';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'لديك تنزيلات على هذا الهاتف؟ اختر مجلدها وستظهر هنا.';
+
+  @override
+  String get readingFolder => 'جارٍ قراءة المجلد…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'تم العثور على تنزيلات. الحلقات: $episodes · الفصول: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'لا توجد تنزيلات Zangetsu في هذا المجلد';
+
+  @override
+  String get couldNotReadFolder =>
+      'تعذّرت قراءة هذا المجلد. حاول اختياره مرة أخرى.';
+
+  @override
+  String get filesStayAfterUninstall => 'تبقى الملفات إذا ألغيت تثبيت Zangetsu';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'يؤدي إلغاء تثبيت Zangetsu إلى حذف التنزيلات المحفوظة هنا.';
+
+  @override
+  String get localTab => 'محلي';
+
+  @override
+  String get localVideosTitle => 'شاهد مقاطع الفيديو على هذا الهاتف';
+
+  @override
+  String get localVideosBody =>
+      'اسمح بالوصول لعرض كل مقاطع الفيديو على هاتفك هنا. لا يتم رفع أي شيء.';
+
+  @override
+  String get allowAccess => 'السماح بالوصول';
+
+  @override
+  String get allowAll => 'السماح بالكل';
+
+  @override
+  String get onlyChosenVideos => 'تظهر فقط مقاطع الفيديو التي اخترتها.';
+
+  @override
+  String get noVideosOnPhone => 'لم يتم العثور على مقاطع فيديو على هذا الهاتف';
+
+  @override
+  String get hideFolder => 'إخفاء المجلد';
+
+  @override
+  String get showFolder => 'إظهار المجلد';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'إظهار المجلدات المخفية ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مقطع فيديو',
+      few: '$count مقاطع فيديو',
+      two: 'مقطعا فيديو',
+      one: 'فيديو واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'حفظ التنزيلات في';
+
+  @override
+  String get videosMangaAndNovels => 'الفيديو والمانجا والروايات';
+
+  @override
+  String get mangaAndNovels => 'المانجا والروايات';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'إذا كان المجلد يحتوي على تنزيلات Zangetsu، فستعود من تلقاء نفسها.';
+
+  @override
+  String get localVideos => 'الفيديوهات';
+
+  @override
+  String get sortLargest => 'الأكبر';
+
+  @override
+  String get localMangaBody =>
+      'اختر المجلد الذي يحتوي على المانجا: ملفات CBZ أو ZIP، أو مجلدات صور. لا يتم رفع أي شيء.';
+
+  @override
+  String get localNovelsBody =>
+      'اختر المجلد الذي يحتوي على كتب EPUB. لا يتم رفع أي شيء.';
+
+  @override
+  String get noMangaInFolder => 'لا توجد مانجا في هذا المجلد';
+
+  @override
+  String get noNovelsInFolder => 'لا توجد كتب EPUB في هذا المجلد';
+
+  @override
+  String get changeFolder => 'تغيير المجلد';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'سيتم حذف $count من الملفات من هاتفك. لا يمكن التراجع عن ذلك.',
+      one: 'سيتم حذف ملف واحد من هاتفك. لا يمكن التراجع عن ذلك.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'تعذّر حذف كل شيء';
 }

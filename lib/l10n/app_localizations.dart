@@ -12759,6 +12759,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Others'**
   String get srcOthers;
+
+  /// No description provided for @haveDownloadsOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have downloads on this phone? Choose their folder and they will show up here.'**
+  String get haveDownloadsOnPhone;
+
+  /// No description provided for @readingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading folder…'**
+  String get readingFolder;
+
+  /// No description provided for @downloadsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads found. Episodes: {episodes} · Chapters: {chapters}'**
+  String downloadsFound(int episodes, int chapters);
+
+  /// No description provided for @noDownloadsInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No Zangetsu downloads found in this folder'**
+  String get noDownloadsInFolder;
+
+  /// No description provided for @couldNotReadFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read this folder. Try choosing it again.'**
+  String get couldNotReadFolder;
+
+  /// No description provided for @filesStayAfterUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Files stay if you uninstall Zangetsu'**
+  String get filesStayAfterUninstall;
+
+  /// No description provided for @uninstallDeletesDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstalling Zangetsu deletes downloads saved here.'**
+  String get uninstallDeletesDownloads;
+
+  /// No description provided for @localTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get localTab;
+
+  /// No description provided for @localVideosTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch videos on this phone'**
+  String get localVideosTitle;
+
+  /// No description provided for @localVideosBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to see every video on your phone here. Nothing is uploaded.'**
+  String get localVideosBody;
+
+  /// No description provided for @allowAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access'**
+  String get allowAccess;
+
+  /// No description provided for @allowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all'**
+  String get allowAll;
+
+  /// No description provided for @onlyChosenVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the videos you chose are shown.'**
+  String get onlyChosenVideos;
+
+  /// No description provided for @noVideosOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos found on this phone'**
+  String get noVideosOnPhone;
+
+  /// No description provided for @hideFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide folder'**
+  String get hideFolder;
+
+  /// No description provided for @showFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Show folder'**
+  String get showFolder;
+
+  /// No description provided for @showHiddenFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden folders ({count})'**
+  String showHiddenFolders(int count);
+
+  /// No description provided for @videoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 video} other{{count} videos}}'**
+  String videoCount(int count);
+
+  /// No description provided for @saveDownloadsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Save downloads to'**
+  String get saveDownloadsTo;
+
+  /// No description provided for @videosMangaAndNovels.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos, manga and novels'**
+  String get videosMangaAndNovels;
+
+  /// No description provided for @mangaAndNovels.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga and novels'**
+  String get mangaAndNovels;
+
+  /// No description provided for @oldDownloadsComeBack.
+  ///
+  /// In en, this message translates to:
+  /// **'If the folder already has Zangetsu downloads, they come back by themselves.'**
+  String get oldDownloadsComeBack;
+
+  /// No description provided for @localVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get localVideos;
+
+  /// No description provided for @sortLargest.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest'**
+  String get sortLargest;
+
+  /// No description provided for @localMangaBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the folder with your manga: CBZ or ZIP files, or folders of pictures. Nothing is uploaded.'**
+  String get localMangaBody;
+
+  /// No description provided for @localNovelsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the folder with your EPUB books. Nothing is uploaded.'**
+  String get localNovelsBody;
+
+  /// No description provided for @noMangaInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No manga found in this folder'**
+  String get noMangaInFolder;
+
+  /// No description provided for @noNovelsInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No EPUB books found in this folder'**
+  String get noNovelsInFolder;
+
+  /// No description provided for @changeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Change folder'**
+  String get changeFolder;
+
+  /// No description provided for @deleteFilesConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This deletes 1 file from your phone. It can\'t be undone.} other{This deletes {count} files from your phone. It can\'t be undone.}}'**
+  String deleteFilesConfirm(int count);
+
+  /// No description provided for @couldNotDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete everything'**
+  String get couldNotDelete;
 }
 
 class _AppLocalizationsDelegate

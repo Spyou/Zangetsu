@@ -116,11 +116,12 @@ class HlsDownloadService : Service() {
                         "saf" -> {
                             val input = call.argument<String>("input")
                             val tree = call.argument<String>("tree")
+                            val folder = call.argument<String>("folder")
                             if (input == null || tree == null) {
                                 result.error("BAD_ARGS", "Missing publication arguments", null)
                             } else {
                                 files.execute {
-                                    val path = publishToTree(applicationContext, input, tree)
+                                    val path = publishToTree(applicationContext, input, tree, folder)
                                     ContextCompat.getMainExecutor(applicationContext).execute {
                                         result.success(path)
                                     }
@@ -362,14 +363,23 @@ class HlsDownloadService : Service() {
             return path ?: uri.toString()
         }
 
-        private fun publishToTree(context: Context, path: String, treeUri: String): String? {
+        private fun publishToTree(
+            context: Context,
+            path: String,
+            treeUri: String,
+            folder: String?,
+        ): String? {
             val input = java.io.File(path)
             var document: androidx.documentfile.provider.DocumentFile? = null
             try {
                 val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(
                     context, android.net.Uri.parse(treeUri),
                 ) ?: return null
-                val pending = tree.createFile("application/octet-stream", "${input.name}.part")
+                // The show's own folder, or the picked one if it can't be made.
+                val target = folder?.let { name ->
+                    tree.findFile(name)?.takeIf { it.isDirectory } ?: tree.createDirectory(name)
+                } ?: tree
+                val pending = target.createFile("application/octet-stream", "${input.name}.part")
                     ?: return null
                 document = pending
                 val stream = context.contentResolver.openOutputStream(pending.uri) ?: return null

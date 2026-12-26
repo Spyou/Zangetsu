@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,30 +15,57 @@ class _DownloadManager extends Fake implements DownloadManager {
 }
 
 void main() {
-  late Directory _dir;
-
   setUp(() async {
-    _dir = await Directory.systemTemp.createTemp();
-    Hive.init(_dir.path);
-    await Hive.openBox(DownloadPrefs.boxName);
+    // In memory: a widget test's fake clock never lets a disk write finish.
+    await Hive.openBox(DownloadPrefs.boxName, bytes: Uint8List(0));
     GetIt.instance.registerSingleton<DownloadPrefs>(DownloadPrefs());
     GetIt.instance.registerSingleton<DownloadManager>(_DownloadManager());
   });
 
   tearDown(() async {
     await GetIt.instance.reset();
-    await Hive.deleteFromDisk();
-    if (_dir.existsSync()) await _dir.delete(recursive: true);
+    await Hive.close();
   });
 
-  testWidgets('renders Choose folder tile and default current-location label',
+  testWidgets('one folder for everything, with a way back to the default',
+      (tester) async {
+    await DownloadPrefs().setLocation(
+      'content://com.android.externalstorage.documents/tree/primary%3AMovies',
+      'Internal storage › Movies',
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: DownloadLocationScreen()),
+    );
+    await tester.pump();
+
+    expect(find.text('Internal storage › Movies'), findsOneWidget);
+    expect(find.text('Available drives'), findsNothing);
+    await tester.tap(find.text('Reset to default'));
+    await tester.pumpAndSettle();
+    expect(find.text('Downloads › Zangetsu'), findsOneWidget);
+    expect(find.text('Reset to default'), findsNothing);
+  });
+
+  testWidgets('the private switch does not hide where chapters go',
+      (tester) async {
+    await DownloadPrefs().setKeepPrivate(true);
+    await tester.pumpWidget(
+      const MaterialApp(home: DownloadLocationScreen()),
+    );
+    await tester.pump();
+
+    expect(find.text('Downloads › Zangetsu'), findsOneWidget);
+    expect(find.text('Manga and novels'), findsOneWidget);
+  });
+
+  testWidgets('shows the default folder and a way to change it',
       (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: DownloadLocationScreen()),
     );
     await tester.pump();
 
-    expect(find.text('Choose folder…'), findsOneWidget);
+    expect(find.text('Change'), findsOneWidget);
     expect(find.text('Downloads › Zangetsu'), findsOneWidget);
   });
 

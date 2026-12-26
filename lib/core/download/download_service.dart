@@ -771,6 +771,7 @@ Future<String> _finalizeAndroid(
         final path = await worker.invokeMethod<String>('saf', {
           'input': local,
           'tree': customUri,
+          'folder': subDir.split('/').last,
         });
         return path ?? local;
       case VideoDestination.publicDownloads:

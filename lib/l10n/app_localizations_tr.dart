@@ -7373,4 +7373,124 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get srcOthers => 'Diğer';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Bu telefonda zaten indirmelerin var mı? Klasörünü seç, burada görünsünler.';
+
+  @override
+  String get readingFolder => 'Klasör okunuyor…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'İndirmeler bulundu. Bölümler: $episodes · Manga/roman bölümleri: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'Bu klasörde Zangetsu indirmesi bulunamadı';
+
+  @override
+  String get couldNotReadFolder => 'Bu klasör okunamadı. Yeniden seçmeyi dene.';
+
+  @override
+  String get filesStayAfterUninstall =>
+      'Zangetsu\'yu kaldırırsan dosyalar kalır';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Zangetsu\'yu kaldırmak buraya kaydedilen indirmeleri siler.';
+
+  @override
+  String get localTab => 'Yerel';
+
+  @override
+  String get localVideosTitle => 'Bu telefondaki videoları izle';
+
+  @override
+  String get localVideosBody =>
+      'Telefonundaki tüm videoları burada görmek için erişime izin ver. Hiçbir şey yüklenmez.';
+
+  @override
+  String get allowAccess => 'Erişime izin ver';
+
+  @override
+  String get allowAll => 'Tümüne izin ver';
+
+  @override
+  String get onlyChosenVideos => 'Yalnızca seçtiğin videolar gösteriliyor.';
+
+  @override
+  String get noVideosOnPhone => 'Bu telefonda video bulunamadı';
+
+  @override
+  String get hideFolder => 'Klasörü gizle';
+
+  @override
+  String get showFolder => 'Klasörü göster';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Gizli klasörleri göster ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count video',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'İndirmeleri şuraya kaydet';
+
+  @override
+  String get videosMangaAndNovels => 'Videolar, manga ve romanlar';
+
+  @override
+  String get mangaAndNovels => 'Manga ve romanlar';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Klasörde zaten Zangetsu indirmeleri varsa kendiliğinden geri gelir.';
+
+  @override
+  String get localVideos => 'Videolar';
+
+  @override
+  String get sortLargest => 'En büyük';
+
+  @override
+  String get localMangaBody =>
+      'Mangalarının olduğu klasörü seç: CBZ veya ZIP dosyaları ya da resim klasörleri. Hiçbir şey yüklenmez.';
+
+  @override
+  String get localNovelsBody =>
+      'EPUB kitaplarının olduğu klasörü seç. Hiçbir şey yüklenmez.';
+
+  @override
+  String get noMangaInFolder => 'Bu klasörde manga bulunamadı';
+
+  @override
+  String get noNovelsInFolder => 'Bu klasörde EPUB kitap bulunamadı';
+
+  @override
+  String get changeFolder => 'Klasörü değiştir';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Telefonundan $count dosya silinecek. Bu geri alınamaz.',
+      one: 'Telefonundan 1 dosya silinecek. Bu geri alınamaz.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Hepsi silinemedi';
 }

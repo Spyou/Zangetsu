@@ -133,6 +133,10 @@ import '../backup/library_backup.dart';
 import '../backup/settings_backup.dart';
 import '../download/chapter_download_store.dart';
 import '../download/chapter_downloader.dart';
+import '../download/download_folder_importer.dart';
+import '../download/local_books.dart';
+import '../download/local_videos.dart';
+import '../download/download_info_writer.dart';
 import '../download/download_manager.dart';
 import '../download/download_prefs.dart';
 import '../download/download_service.dart';
@@ -1364,6 +1368,12 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // records and starts listening for task progress/status updates.
   await DownloadManager.init();
   await DownloadService.initialize(); // configure the foreground-service host
+  // Before the manager: setup() can already finish a download.
+  if (Platform.isAndroid && !sl<AppMode>().isTv) {
+    sl.registerSingleton<DownloadInfoWriter>(
+      DownloadInfoWriter.device(sl<DownloadPrefs>()),
+    );
+  }
   sl.registerSingleton<DownloadManager>(
     DownloadManager(sl<CatalogueRepository>(), sl<DownloadPrefs>())..setup(),
   );
@@ -1377,6 +1387,38 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
     ChapterDownloader(sl<SourceRepository>(), sl<ChapterDownloadStore>()),
   );
   unawaited(sl<ChapterDownloader>().resumeInterrupted());
+  if (sl.isRegistered<DownloadInfoWriter>()) {
+    sl.registerSingleton<DownloadFolderImporter>(
+      DownloadFolderImporter(
+        videos: sl<DownloadManager>(),
+        chapters: sl<ChapterDownloadStore>(),
+        markWritten: (id) => sl<DownloadPrefs>().setInfoWritten(id, true),
+      ),
+    );
+    sl.registerSingleton<LocalVideoLibrary>(
+      LocalVideoLibrary(
+        downloaded: () =>
+            sl<DownloadManager>().all.map((r) => r.filePath).nonNulls,
+      ),
+    );
+    sl.registerSingleton<LocalBookLibrary>(
+      LocalBookLibrary(
+        prefs: sl<DownloadPrefs>(),
+        downloaded: () => [
+          for (final c in sl<ChapterDownloadStore>().all()) ...[
+            ?c.archivePath,
+            ...c.pagePaths,
+          ],
+        ],
+      ),
+    );
+    unawaited(
+      sl<DownloadInfoWriter>().backfill(
+        sl<DownloadManager>().all,
+        sl<ChapterDownloadStore>().all(),
+      ),
+    );
+  }
 
   // Chromecast session controller. Wraps the native zangetsu/cast channel.
   // init() is guarded: if the native side is absent (non-Android, test) the

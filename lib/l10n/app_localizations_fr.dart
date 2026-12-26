@@ -7418,4 +7418,128 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get srcOthers => 'Autres';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Vous avez déjà des téléchargements sur ce téléphone ? Choisissez leur dossier et ils apparaîtront ici.';
+
+  @override
+  String get readingFolder => 'Lecture du dossier…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Téléchargements trouvés. Épisodes : $episodes · Chapitres : $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder =>
+      'Aucun téléchargement Zangetsu dans ce dossier';
+
+  @override
+  String get couldNotReadFolder =>
+      'Impossible de lire ce dossier. Choisissez-le à nouveau.';
+
+  @override
+  String get filesStayAfterUninstall =>
+      'Les fichiers restent si vous désinstallez Zangetsu';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Désinstaller Zangetsu supprime les téléchargements enregistrés ici.';
+
+  @override
+  String get localTab => 'Local';
+
+  @override
+  String get localVideosTitle => 'Regarder les vidéos de ce téléphone';
+
+  @override
+  String get localVideosBody =>
+      'Autorisez l\'accès pour voir ici toutes les vidéos de votre téléphone. Rien n\'est envoyé.';
+
+  @override
+  String get allowAccess => 'Autoriser l\'accès';
+
+  @override
+  String get allowAll => 'Tout autoriser';
+
+  @override
+  String get onlyChosenVideos => 'Seules les vidéos choisies sont affichées.';
+
+  @override
+  String get noVideosOnPhone => 'Aucune vidéo trouvée sur ce téléphone';
+
+  @override
+  String get hideFolder => 'Masquer le dossier';
+
+  @override
+  String get showFolder => 'Afficher le dossier';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Afficher les dossiers masqués ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vidéos',
+      one: '1 vidéo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Enregistrer les téléchargements dans';
+
+  @override
+  String get videosMangaAndNovels => 'Vidéos, mangas et romans';
+
+  @override
+  String get mangaAndNovels => 'Mangas et romans';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Si le dossier contient déjà des téléchargements Zangetsu, ils réapparaissent tout seuls.';
+
+  @override
+  String get localVideos => 'Vidéos';
+
+  @override
+  String get sortLargest => 'Plus volumineux';
+
+  @override
+  String get localMangaBody =>
+      'Choisissez le dossier de vos mangas : fichiers CBZ ou ZIP, ou dossiers d\'images. Rien n\'est envoyé.';
+
+  @override
+  String get localNovelsBody =>
+      'Choisissez le dossier de vos livres EPUB. Rien n\'est envoyé.';
+
+  @override
+  String get noMangaInFolder => 'Aucun manga dans ce dossier';
+
+  @override
+  String get noNovelsInFolder => 'Aucun livre EPUB dans ce dossier';
+
+  @override
+  String get changeFolder => 'Changer de dossier';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count fichiers seront supprimés de votre téléphone. Cette action est irréversible.',
+      one:
+          '1 fichier sera supprimé de votre téléphone. Cette action est irréversible.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Tout n\'a pas pu être supprimé';
 }

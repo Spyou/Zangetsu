@@ -242,7 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose folder…'), findsOneWidget);
+    expect(find.text('Save downloads to'), findsOneWidget);
   });
 
   testWidgets('grid fits a narrow phone with larger text', (tester) async {

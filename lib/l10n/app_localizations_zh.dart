@@ -7192,6 +7192,118 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get srcOthers => '其他';
+
+  @override
+  String get haveDownloadsOnPhone => '这部手机上已有下载内容？选择其所在文件夹，即可在此显示。';
+
+  @override
+  String get readingFolder => '正在读取文件夹…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return '已找到下载内容。剧集：$episodes · 章节：$chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => '此文件夹中没有 Zangetsu 下载内容';
+
+  @override
+  String get couldNotReadFolder => '无法读取此文件夹，请重新选择。';
+
+  @override
+  String get filesStayAfterUninstall => '卸载 Zangetsu 后文件仍会保留';
+
+  @override
+  String get uninstallDeletesDownloads => '卸载 Zangetsu 会删除保存在此处的下载内容。';
+
+  @override
+  String get localTab => '本地';
+
+  @override
+  String get localVideosTitle => '观看此手机上的视频';
+
+  @override
+  String get localVideosBody => '允许访问后，手机上的所有视频都会显示在这里。不会上传任何内容。';
+
+  @override
+  String get allowAccess => '允许访问';
+
+  @override
+  String get allowAll => '全部允许';
+
+  @override
+  String get onlyChosenVideos => '仅显示你选择的视频。';
+
+  @override
+  String get noVideosOnPhone => '此手机上没有找到视频';
+
+  @override
+  String get hideFolder => '隐藏文件夹';
+
+  @override
+  String get showFolder => '显示文件夹';
+
+  @override
+  String showHiddenFolders(int count) {
+    return '显示隐藏的文件夹 ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个视频',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => '下载保存到';
+
+  @override
+  String get videosMangaAndNovels => '视频、漫画和小说';
+
+  @override
+  String get mangaAndNovels => '漫画和小说';
+
+  @override
+  String get oldDownloadsComeBack => '如果文件夹里已有 Zangetsu 的下载，它们会自动恢复。';
+
+  @override
+  String get localVideos => '视频';
+
+  @override
+  String get sortLargest => '最大';
+
+  @override
+  String get localMangaBody => '选择存放漫画的文件夹:CBZ 或 ZIP 文件,或图片文件夹。不会上传任何内容。';
+
+  @override
+  String get localNovelsBody => '选择存放 EPUB 图书的文件夹。不会上传任何内容。';
+
+  @override
+  String get noMangaInFolder => '此文件夹中没有漫画';
+
+  @override
+  String get noNovelsInFolder => '此文件夹中没有 EPUB 图书';
+
+  @override
+  String get changeFolder => '更改文件夹';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '将从手机中删除 $count 个文件,无法撤销。',
+      one: '将从手机中删除 1 个文件,无法撤销。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => '未能全部删除';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -13130,4 +13242,116 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get srcOthers => '其他';
+
+  @override
+  String get haveDownloadsOnPhone => '這支手機上已有下載內容？選擇其所在資料夾，即可在此顯示。';
+
+  @override
+  String get readingFolder => '正在讀取資料夾…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return '已找到下載內容。劇集：$episodes · 章節：$chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => '此資料夾中沒有 Zangetsu 下載內容';
+
+  @override
+  String get couldNotReadFolder => '無法讀取此資料夾，請重新選擇。';
+
+  @override
+  String get filesStayAfterUninstall => '解除安裝 Zangetsu 後檔案仍會保留';
+
+  @override
+  String get uninstallDeletesDownloads => '解除安裝 Zangetsu 會刪除儲存在此處的下載內容。';
+
+  @override
+  String get localTab => '本機';
+
+  @override
+  String get localVideosTitle => '觀看這支手機上的影片';
+
+  @override
+  String get localVideosBody => '允許存取後，手機上的所有影片都會顯示在這裡。不會上傳任何內容。';
+
+  @override
+  String get allowAccess => '允許存取';
+
+  @override
+  String get allowAll => '全部允許';
+
+  @override
+  String get onlyChosenVideos => '只顯示你選擇的影片。';
+
+  @override
+  String get noVideosOnPhone => '這支手機上找不到影片';
+
+  @override
+  String get hideFolder => '隱藏資料夾';
+
+  @override
+  String get showFolder => '顯示資料夾';
+
+  @override
+  String showHiddenFolders(int count) {
+    return '顯示隱藏的資料夾 ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 部影片',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => '下載儲存到';
+
+  @override
+  String get videosMangaAndNovels => '影片、漫畫和小說';
+
+  @override
+  String get mangaAndNovels => '漫畫和小說';
+
+  @override
+  String get oldDownloadsComeBack => '如果資料夾裡已有 Zangetsu 的下載，它們會自動恢復。';
+
+  @override
+  String get localVideos => '影片';
+
+  @override
+  String get sortLargest => '最大';
+
+  @override
+  String get localMangaBody => '選擇存放漫畫的資料夾:CBZ 或 ZIP 檔案,或圖片資料夾。不會上傳任何內容。';
+
+  @override
+  String get localNovelsBody => '選擇存放 EPUB 書籍的資料夾。不會上傳任何內容。';
+
+  @override
+  String get noMangaInFolder => '此資料夾中沒有漫畫';
+
+  @override
+  String get noNovelsInFolder => '此資料夾中沒有 EPUB 書籍';
+
+  @override
+  String get changeFolder => '變更資料夾';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '將從手機刪除 $count 個檔案,無法復原。',
+      one: '將從手機刪除 1 個檔案,無法復原。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => '未能全部刪除';
 }

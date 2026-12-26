@@ -77,7 +77,9 @@ class ResumeStore {
       'durationMs': duration.inMilliseconds,
       if (manuallyWatched) 'markedWatched': true,
     });
-    if (!manuallyWatched &&
+    // The user's own files aren't episodes, so they stay out of Stats.
+    if (!sourceId.startsWith('local:') &&
+        !manuallyWatched &&
         !wasFinished &&
         _playedThrough(position.inMilliseconds, duration.inMilliseconds)) {
       onEpisodeFinished?.call(duration);
@@ -114,9 +116,10 @@ class ResumeStore {
       if (!_playedThrough((m['positionMs'] as num?)?.toInt() ?? 0, dur)) {
         continue;
       }
+      final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.first.startsWith('local:')) continue;
       count++;
       ms += dur;
-      final parts = (key as String).substring(prefix.length).split('::');
       if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
     }
     return (count: count, ms: ms, shows: shows);

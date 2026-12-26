@@ -89,7 +89,10 @@ class ReadStore {
       if (wasMarkedRead) 'read': true,
       'sentenceIndex': ?sentence,
     });
-    if (!wasMarkedRead && !wasFinished && _countsAsRead(pos, total)) {
+    if (!sourceId.startsWith('local:') &&
+        !wasMarkedRead &&
+        !wasFinished &&
+        _countsAsRead(pos, total)) {
       onChapterFinished?.call();
     }
   }
@@ -177,8 +180,9 @@ class ReadStore {
       )) {
         continue;
       }
-      count++;
       final parts = (key as String).substring(prefix.length).split('::');
+      if (parts.first.startsWith('local:')) continue; // the user's own files
+      count++;
       if (parts.length >= 3) shows.add('${parts[0]}::${parts[1]}');
     }
     return (count: count, shows: shows);

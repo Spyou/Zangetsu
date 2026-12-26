@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:hive/hive.dart';
 import 'package:watch_app/core/hive/safe_box.dart';
 
@@ -15,8 +18,7 @@ String downloadDestinationLabel({
 }) =>
     keepPrivate ? 'Private (app storage)' : (locationLabel ?? publicFallback);
 
-/// Persists the user's chosen download folder (a SAF tree URI) for MP4
-/// downloads. Null = the default Downloads/Zangetsu location.
+/// Persists the user's chosen download folder (a SAF tree URI). Null = the default Downloads/Zangetsu location.
 class DownloadPrefs {
   static const String boxName = 'download_prefs';
 
@@ -54,6 +56,37 @@ class DownloadPrefs {
       _box.get('keepPrivate', defaultValue: false) as bool;
 
   Future<void> setKeepPrivate(bool value) => _box.put('keepPrivate', value);
+
+  /// Folders of the phone's own videos the user doesn't want listed.
+  Set<String> get hiddenVideoFolders =>
+      {...?(_box.get('hiddenVideoFolders') as List?)?.cast<String>()};
+
+  Future<void> setVideoFolderHidden(String path, bool hidden) {
+    final folders = hiddenVideoFolders;
+    hidden ? folders.add(path) : folders.remove(path);
+    return _box.put('hiddenVideoFolders', folders.toList());
+  }
+
+  /// How the Local lists are ordered: 'name', 'newest' or 'largest'.
+  String get localSort => _box.get('localSort') as String? ?? 'name';
+
+  Future<void> setLocalSort(String value) => _box.put('localSort', value);
+
+  /// The folder with the user's own manga or novels, as a SAF tree URI.
+  String? bookFolder(String mode) => _box.get('bookFolder:$mode') as String?;
+
+  Future<void> setBookFolder(String mode, String uri) =>
+      _box.put('bookFolder:$mode', uri);
+
+  // Which downloads already have an info file beside them. Hashed because
+  // record ids embed urls, and a Hive key can't pass 255 bytes.
+  static String _infoKey(String id) =>
+      'info:${crypto.sha1.convert(utf8.encode(id))}';
+
+  bool isInfoWritten(String id) => _box.get(_infoKey(id)) == true;
+
+  Future<void> setInfoWritten(String id, bool value) =>
+      value ? _box.put(_infoKey(id), true) : _box.delete(_infoKey(id));
 
   // ── Parallel downloads (CloudStream-style) ────────────────────────────────
   // Only the HLS path was serial (one episode at a time); MP4 already runs

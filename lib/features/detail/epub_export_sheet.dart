@@ -188,14 +188,13 @@ class _EpubExportBodyState extends State<_EpubExportBody> {
   /// `<img src>` already uses (`img_0.jpg`, …) — the exact layout
   /// `ChapterDownloader._downloadImages` wrote them in, beside `text.html`.
   Future<Map<String, String>> _imagesFor(ChapterDownload rec) async {
-    final dir = rec.textPath != null
-        ? File(rec.textPath!).parent
-        : await sl<ChapterDownloadStore>().dirFor(rec);
+    final dir = Directory(await sl<ChapterDownloadStore>().localFolder(rec));
     if (!await dir.exists()) return const {};
     final out = <String, String>{};
     await for (final f in dir.list()) {
-      if (f is File && f.path != rec.textPath && !f.path.endsWith('.html')) {
-        out[f.uri.pathSegments.last] = f.path;
+      final name = f.uri.pathSegments.last;
+      if (f is File && !name.startsWith('.') && !name.endsWith('.html')) {
+        out[name] = f.path;
       }
     }
     return out;

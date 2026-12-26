@@ -438,6 +438,8 @@ class ReadHistory {
   /// the cloud push is throttled unless [flush] is true.
   Future<void> save(ReadEntry e, {bool flush = false}) async {
     if (IncognitoMode.on) return; // incognito: don't record what's read
+    // The user's own files stay on this phone, and this list is synced.
+    if (e.sourceId.startsWith('local:')) return;
     final profileId = _profileId;
     final key = _key(e.sourceId, e.showId, profileId);
     await _box.put(key, e.toJson());

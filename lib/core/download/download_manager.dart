@@ -21,6 +21,7 @@ import '../torrent/torrent_download_service.dart';
 import '../torrent/torrent_prefs.dart';
 import '../zmode/metadata_repository.dart';
 import '../zmode/zmode_ids.dart';
+import 'download_info_writer.dart';
 import 'download_prefs.dart';
 import 'hls_downloader.dart';
 import 'download_subtitles.dart';
@@ -627,6 +628,28 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
+  // ── Restore ──────────────────────────────────────────────────────────────
+
+  /// Null off Android phones, where downloads don't outlive the app.
+  DownloadInfoWriter? get _infoWriter =>
+      GetIt.instance.isRegistered<DownloadInfoWriter>()
+      ? GetIt.instance<DownloadInfoWriter>()
+      : null;
+
+  /// Whether a download found on disk is missing here. False while the same
+  /// episode is downloading, or when its saved file still opens.
+  Future<bool> wantsRestored(String id) async {
+    final current = _records[id];
+    if (current == null) return true;
+    return !current.isActive && !await filePresent(current);
+  }
+
+  void addRestored(List<DownloadRecord> records) {
+    if (records.isEmpty) return;
+    records.forEach(_put);
+    notifyListeners();
+  }
+
   // ── Enqueue ───────────────────────────────────────────────────────────────
 
   /// Persist a [DownloadStatus.queued] record for each episode, then resolve +
@@ -958,7 +981,13 @@ class DownloadManager extends ChangeNotifier {
     // Mark it waiting ("Queued"); the queue enqueues it when a parallel slot is
     // free (→ enqueued/running in _onUpdate). Start failures come back via
     // _mp4Queue.enqueueErrors + _onUpdate's failed case.
-    _put(rec.copyWith(status: DownloadStatus.queued, progress: 0));
+    // From the current record: subtitles may have been saved since [rec].
+    _put(
+      (_records[rec.id] ?? rec).copyWith(
+        status: DownloadStatus.queued,
+        progress: 0,
+      ),
+    );
     notifyListeners();
     _mp4Queue.add(task);
   }
@@ -1468,6 +1497,9 @@ class DownloadManager extends ChangeNotifier {
         latest.status == DownloadStatus.done &&
         latest.subtitles.any((s) => !processedPaths.contains(s.path))) {
       await _publishExternalSubtitles(latest);
+    } else if (latest != null) {
+      // Last, so the info file can name the public subtitles too.
+      unawaited(_infoWriter?.writeVideo(latest));
     }
   }
 
@@ -1652,6 +1684,18 @@ class DownloadManager extends ChangeNotifier {
       } catch (_) {}
     }
     _tasks.remove(rec.id);
+    final siblings = _records.values.where(
+      (r) => r.id != rec.id && r.showTitle == rec.showTitle,
+    );
+    unawaited(
+      _infoWriter?.remove(
+        rec.id,
+        rec.filePath,
+        unusedArt: {?rec.cover, ?rec.episodeThumbnail}.difference({
+          for (final r in siblings) ...{?r.cover, ?r.episodeThumbnail},
+        }),
+      ),
+    );
     // Remove any saved subtitle sidecar files too.
     for (final s in rec.subtitles) {
       try {

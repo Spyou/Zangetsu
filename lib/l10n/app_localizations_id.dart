@@ -7382,4 +7382,126 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get srcOthers => 'Lainnya';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Sudah punya unduhan di ponsel ini? Pilih foldernya dan unduhan akan muncul di sini.';
+
+  @override
+  String get readingFolder => 'Membaca folder…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Unduhan ditemukan. Episode: $episodes · Bab: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'Tidak ada unduhan Zangetsu di folder ini';
+
+  @override
+  String get couldNotReadFolder =>
+      'Folder ini tidak dapat dibaca. Coba pilih lagi.';
+
+  @override
+  String get filesStayAfterUninstall => 'File tetap ada jika Zangetsu dihapus';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Menghapus Zangetsu akan menghapus unduhan yang disimpan di sini.';
+
+  @override
+  String get localTab => 'Lokal';
+
+  @override
+  String get localVideosTitle => 'Tonton video di ponsel ini';
+
+  @override
+  String get localVideosBody =>
+      'Izinkan akses untuk melihat semua video di ponselmu di sini. Tidak ada yang diunggah.';
+
+  @override
+  String get allowAccess => 'Izinkan akses';
+
+  @override
+  String get allowAll => 'Izinkan semua';
+
+  @override
+  String get onlyChosenVideos =>
+      'Hanya video yang kamu pilih yang ditampilkan.';
+
+  @override
+  String get noVideosOnPhone => 'Tidak ada video di ponsel ini';
+
+  @override
+  String get hideFolder => 'Sembunyikan folder';
+
+  @override
+  String get showFolder => 'Tampilkan folder';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Tampilkan folder tersembunyi ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count video',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Simpan unduhan ke';
+
+  @override
+  String get videosMangaAndNovels => 'Video, manga, dan novel';
+
+  @override
+  String get mangaAndNovels => 'Manga dan novel';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Jika folder sudah berisi unduhan Zangetsu, unduhan itu muncul kembali sendiri.';
+
+  @override
+  String get localVideos => 'Video';
+
+  @override
+  String get sortLargest => 'Terbesar';
+
+  @override
+  String get localMangaBody =>
+      'Pilih folder manga Anda: file CBZ atau ZIP, atau folder gambar. Tidak ada yang diunggah.';
+
+  @override
+  String get localNovelsBody =>
+      'Pilih folder buku EPUB Anda. Tidak ada yang diunggah.';
+
+  @override
+  String get noMangaInFolder => 'Tidak ada manga di folder ini';
+
+  @override
+  String get noNovelsInFolder => 'Tidak ada buku EPUB di folder ini';
+
+  @override
+  String get changeFolder => 'Ganti folder';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.',
+      one: '1 file akan dihapus dari ponsel Anda. Tidak dapat dibatalkan.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Tidak semuanya bisa dihapus';
 }

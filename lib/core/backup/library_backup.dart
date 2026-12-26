@@ -26,12 +26,19 @@ class LibraryBackup {
     'profileMyList': _dumpProfileRows(_myListBox),
     'profileHistory': _dumpProfileRows(_historyBox),
     'readHistory': _dumpKeyed(_readHistoryBox, asMap: true),
-    'readPositions': _dumpKeyed(_readPositionsBox, asMap: true),
+    'readPositions': _withoutLocal(_readPositionsBox, asMap: true),
     'listStatus': _dumpKeyed(_listStatusBox, asMap: false),
-    'resumePositions': _dumpKeyed(_resumeBox, asMap: true),
+    'resumePositions': _withoutLocal(_resumeBox, asMap: true),
     'trackerBindings': _dumpKeyed(_trackerBindingsBox, asMap: false),
-    'readerOverrides': _dumpKeyed(_readerOverridesBox, asMap: false),
+    'readerOverrides': _withoutLocal(_readerOverridesBox, asMap: false),
     'statsActivity': _dumpKeyed(_statsBox, asMap: false),
+  };
+
+  /// Anything about the user's own files only means something on this phone.
+  Map<String, dynamic> _withoutLocal(String box, {required bool asMap}) => {
+    for (final e in _dumpKeyed(box, asMap: asMap).entries)
+      if (!RegExp(r'(^|:)local:(file|manga|novel)').hasMatch(e.key))
+        e.key: e.value,
   };
 
   List<Map<String, dynamic>> _dump(String box) {

@@ -7245,4 +7245,120 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get srcOthers => 'その他';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'この端末にダウンロード済みのファイルがありますか？フォルダを選ぶと、ここに表示されます。';
+
+  @override
+  String get readingFolder => 'フォルダを読み込み中…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'ダウンロードが見つかりました。エピソード: $episodes · チャプター: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'このフォルダに Zangetsu のダウンロードはありません';
+
+  @override
+  String get couldNotReadFolder => 'このフォルダを読み込めませんでした。もう一度選んでください。';
+
+  @override
+  String get filesStayAfterUninstall => 'Zangetsu をアンインストールしてもファイルは残ります';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Zangetsu をアンインストールすると、ここに保存したダウンロードは削除されます。';
+
+  @override
+  String get localTab => 'ローカル';
+
+  @override
+  String get localVideosTitle => 'このスマホの動画を見る';
+
+  @override
+  String get localVideosBody =>
+      'アクセスを許可すると、スマホ内のすべての動画がここに表示されます。アップロードはされません。';
+
+  @override
+  String get allowAccess => 'アクセスを許可';
+
+  @override
+  String get allowAll => 'すべて許可';
+
+  @override
+  String get onlyChosenVideos => '選んだ動画だけが表示されています。';
+
+  @override
+  String get noVideosOnPhone => 'このスマホに動画が見つかりません';
+
+  @override
+  String get hideFolder => 'フォルダーを非表示';
+
+  @override
+  String get showFolder => 'フォルダーを表示';
+
+  @override
+  String showHiddenFolders(int count) {
+    return '非表示のフォルダーを表示 ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '動画 $count 本',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'ダウンロードの保存先';
+
+  @override
+  String get videosMangaAndNovels => '動画、マンガ、小説';
+
+  @override
+  String get mangaAndNovels => 'マンガと小説';
+
+  @override
+  String get oldDownloadsComeBack => 'フォルダーに Zangetsu のダウンロードがあれば、自動で元に戻ります。';
+
+  @override
+  String get localVideos => '動画';
+
+  @override
+  String get sortLargest => '大きい順';
+
+  @override
+  String get localMangaBody =>
+      'マンガのフォルダを選んでください(CBZ・ZIPファイル、または画像フォルダ)。アップロードはされません。';
+
+  @override
+  String get localNovelsBody => 'EPUBの本があるフォルダを選んでください。アップロードはされません。';
+
+  @override
+  String get noMangaInFolder => 'このフォルダにマンガはありません';
+
+  @override
+  String get noNovelsInFolder => 'このフォルダにEPUBの本はありません';
+
+  @override
+  String get changeFolder => 'フォルダを変更';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'スマホから$count個のファイルを削除します。元に戻せません。',
+      one: 'スマホから1個のファイルを削除します。元に戻せません。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => '一部を削除できませんでした';
 }

@@ -12,6 +12,7 @@ import '../models/page_content.dart';
 import '../repository/source_repository.dart';
 import 'chapter_download.dart';
 import 'chapter_download_store.dart';
+import 'download_info_writer.dart';
 import 'download_prefs.dart';
 
 /// Fetches manga pages / novel text for offline reading.
@@ -270,6 +271,9 @@ class ChapterDownloader extends ChangeNotifier {
       rec = rec.copyWith(status: ChapterDownloadStatus.done);
       _live.remove(id);
       await _store.put(rec);
+      if (sl.isRegistered<DownloadInfoWriter>()) {
+        unawaited(sl<DownloadInfoWriter>().writeChapter(rec));
+      }
       notifyListeners();
     } catch (e) {
       if (_cancelled.contains(id)) return;

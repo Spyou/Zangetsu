@@ -7419,4 +7419,127 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get srcOthers => 'Outros';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Já tem downloads neste telefone? Escolha a pasta deles e eles aparecerão aqui.';
+
+  @override
+  String get readingFolder => 'Lendo a pasta…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Downloads encontrados. Episódios: $episodes · Capítulos: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder => 'Nenhum download do Zangetsu nesta pasta';
+
+  @override
+  String get couldNotReadFolder =>
+      'Não foi possível ler esta pasta. Tente escolhê-la novamente.';
+
+  @override
+  String get filesStayAfterUninstall =>
+      'Os arquivos permanecem se você desinstalar o Zangetsu';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Desinstalar o Zangetsu apaga os downloads salvos aqui.';
+
+  @override
+  String get localTab => 'Local';
+
+  @override
+  String get localVideosTitle => 'Assista aos vídeos deste celular';
+
+  @override
+  String get localVideosBody =>
+      'Permita o acesso para ver aqui todos os vídeos do seu celular. Nada é enviado.';
+
+  @override
+  String get allowAccess => 'Permitir acesso';
+
+  @override
+  String get allowAll => 'Permitir todos';
+
+  @override
+  String get onlyChosenVideos => 'Só os vídeos que você escolheu aparecem.';
+
+  @override
+  String get noVideosOnPhone => 'Nenhum vídeo encontrado neste celular';
+
+  @override
+  String get hideFolder => 'Ocultar pasta';
+
+  @override
+  String get showFolder => 'Mostrar pasta';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Mostrar pastas ocultas ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vídeos',
+      one: '1 vídeo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Salvar downloads em';
+
+  @override
+  String get videosMangaAndNovels => 'Vídeos, mangá e novels';
+
+  @override
+  String get mangaAndNovels => 'Mangá e novels';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'Se a pasta já tiver downloads do Zangetsu, eles voltam sozinhos.';
+
+  @override
+  String get localVideos => 'Vídeos';
+
+  @override
+  String get sortLargest => 'Maiores';
+
+  @override
+  String get localMangaBody =>
+      'Escolha a pasta com seus mangás: arquivos CBZ ou ZIP, ou pastas de imagens. Nada é enviado.';
+
+  @override
+  String get localNovelsBody =>
+      'Escolha a pasta com seus livros EPUB. Nada é enviado.';
+
+  @override
+  String get noMangaInFolder => 'Nenhum mangá nesta pasta';
+
+  @override
+  String get noNovelsInFolder => 'Nenhum livro EPUB nesta pasta';
+
+  @override
+  String get changeFolder => 'Trocar pasta';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count arquivos serão excluídos do seu celular. Isso não pode ser desfeito.',
+      one:
+          '1 arquivo será excluído do seu celular. Isso não pode ser desfeito.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Não foi possível excluir tudo';
 }

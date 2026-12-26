@@ -22,6 +22,7 @@ import '../reader/manga_reader_screen.dart';
 import '../reader/novel_reader_screen.dart';
 import '../../core/ui/poster_card.dart' show posterGridColumns;
 import 'download_library_widgets.dart';
+import 'choose_download_folder.dart';
 
 /// Saved chapters for one reading mode.
 ///
@@ -83,7 +84,7 @@ class _ChapterDownloadsScreenState extends State<ChapterDownloadsScreen> {
       builder: (context, box, _) {
         final all = store.all();
         if (!all.any((c) => c.mode == widget.mode)) {
-          return EmptyState(
+          return EmptyDownloads(
             icon: isNovel ? Icons.article_outlined : Icons.menu_book_outlined,
             message: isNovel
                 ? l10n.novelChaptersYouDownloadAppearHere

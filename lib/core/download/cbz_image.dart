@@ -6,6 +6,8 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'natural_compare.dart';
+
 /// Marks a page that lives inside a `.cbz` rather than as a loose file:
 /// `cbz:/path/to/Chapter 1.cbz#3`.
 ///
@@ -78,8 +80,24 @@ class CbzImage extends ImageProvider<CbzImage> {
 /// its central directory on every page. One entry is enough — a reader only
 /// ever has one chapter open.
 String? _openPath;
-Archive? _openArchive;
+List<ArchiveFile>? _openPages;
 InputFileStream? _openStream;
+
+final _image = RegExp(
+  r'\.(jpe?g|png|webp|gif|bmp|avif|heic)$',
+  caseSensitive: false,
+);
+
+/// Whether [path] is a picture, and not one a computer left behind.
+bool isPagePath(String path) =>
+    _image.hasMatch(path) &&
+    !path.split('/').any((s) => s.startsWith('.') || s == '__MACOSX');
+
+/// The pictures in [archive], in page order. An archive made elsewhere also
+/// holds things like ComicInfo.xml, and may not number its pages 001, 002.
+List<ArchiveFile> _pagesOf(Archive archive) =>
+    archive.files.where((f) => f.isFile && isPagePath(f.name)).toList()
+      ..sort((a, b) => naturalCompare(a.name, b.name));
 
 /// Pulls one page's bytes out of a `.cbz` by index: a seek and a copy, not a
 /// decompress, since pages are stored uncompressed. Shared with
@@ -91,7 +109,7 @@ Future<Uint8List?> readCbzArchiveEntry(String path, int index) async {
     if (!File(path).existsSync()) return null;
     final stream = InputFileStream(path);
     try {
-      _openArchive = ZipDecoder().decodeStream(stream);
+      _openPages = _pagesOf(ZipDecoder().decodeStream(stream));
       _openStream = stream;
       _openPath = path;
     } catch (_) {
@@ -99,20 +117,15 @@ Future<Uint8List?> readCbzArchiveEntry(String path, int index) async {
       return null;
     }
   }
-  final archive = _openArchive;
-  if (archive == null) return null;
-  // Zip order is the order they were added, which is page order — but sort
-  // defensively so a rewritten archive can't shuffle the chapter.
-  final files = archive.files.where((f) => f.isFile).toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
-  if (index < 0 || index >= files.length) return null;
+  final files = _openPages;
+  if (files == null || index < 0 || index >= files.length) return null;
   return files[index].readBytes();
 }
 
 void _closeOpen() {
   _openStream?.closeSync();
   _openStream = null;
-  _openArchive = null;
+  _openPages = null;
   _openPath = null;
 }
 
@@ -122,11 +135,7 @@ Future<int> cbzPageCount(String path) async {
   if (!await File(path).exists()) return 0;
   final stream = InputFileStream(path);
   try {
-    return ZipDecoder()
-        .decodeStream(stream)
-        .files
-        .where((f) => f.isFile)
-        .length;
+    return _pagesOf(ZipDecoder().decodeStream(stream)).length;
   } catch (_) {
     return 0;
   } finally {

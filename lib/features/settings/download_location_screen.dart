@@ -1,15 +1,15 @@
 import 'settings_scaffold.dart';
-import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/di/injector.dart';
-import '../../core/download/download_manager.dart';
+import '../../core/download/download_folder_importer.dart';
 import '../../core/download/download_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
+import '../downloads/choose_download_folder.dart';
 
 /// A clear, human folder name derived from a SAF directory tree URI — the
 /// SAME uri downloads are written into — so the label can never misname the
@@ -31,8 +31,8 @@ String folderLabelFromUri(Uri treeUri) {
   return [?root, ...parts].join(' › ');
 }
 
-/// Lets the user pick a custom SAF directory for MP4 downloads, or reset
-/// back to the default Downloads › Zangetsu location.
+/// Lets the user choose the one folder downloads go to, or go back to the
+/// default Downloads › Zangetsu.
 class DownloadLocationScreen extends StatefulWidget {
   const DownloadLocationScreen({super.key});
 
@@ -41,25 +41,13 @@ class DownloadLocationScreen extends StatefulWidget {
 }
 
 class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
-  // Detected drives (internal + any SD/USB/SSD) — the CloudStream-style list
-  // that works without the SAF picker. Loaded from the native side.
-  List<({String path, String label, bool removable})> _volumes = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadVolumes();
-  }
-
-  Future<void> _loadVolumes() async {
-    final v = await sl<DownloadManager>().listDownloadVolumes();
-    if (mounted) setState(() => _volumes = v);
-  }
-
   @override
   Widget build(BuildContext context) {
     final prefs = sl<DownloadPrefs>();
     final current = prefs.locationUri;
+    // Only where a reinstalled app can find its old downloads again.
+    final canRestore = sl.isRegistered<DownloadFolderImporter>();
+    final survives = current == null || isUriPath(current);
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.downloadLocation,
@@ -67,7 +55,7 @@ class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
         padding: const EdgeInsets.only(top: 4, bottom: 28),
         children: [
           SettingsSectionLabel(
-            context.l10n.currentLocation,
+            context.l10n.saveDownloadsTo,
             first: true,
             searchId: 'currentLocation',
           ),
@@ -75,78 +63,64 @@ class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
             children: [
               SettingsTile(
                 icon: Icons.folder_rounded,
-                title: downloadDestinationLabel(
-                  keepPrivate: prefs.keepPrivate,
-                  locationLabel: prefs.locationLabel,
-                  publicFallback: context.l10n.downloadsZangetsu,
-                ),
-              ),
-            ],
-          ),
-          // While the private toggle is on, a picked folder is OVERRIDDEN — the
-          // file never leaves app storage. Offering the drive list and the
-          // folder picker then is a lie: they look actionable but change
-          // nothing. Hide them instead, so the screen states one truth.
-          if (!prefs.keepPrivate && _volumes.isNotEmpty) ...[
-            SettingsSectionLabel(context.l10n.availableDrives),
-            SettingsCard(
-              children: [
-                for (final v in _volumes)
-                  SettingsTile(
-                    icon: v.removable
-                        ? Icons.sd_storage_rounded
-                        : Icons.smartphone_rounded,
-                    title: v.label,
-                    subtitle: v.removable
-                        ? context.l10n.removableDrive
-                        : context.l10n.onThisDevice,
-                    iconAccent: current == v.path,
-                    trailing: current == v.path
-                        ? Icon(
-                            Icons.check_rounded,
+                searchId: 'chooseFolder',
+                title: prefs.locationLabel ?? context.l10n.downloadsZangetsu,
+                // The private switch only moves videos, so chapters still
+                // land here with it on.
+                subtitle: [
+                  prefs.keepPrivate
+                      ? context.l10n.mangaAndNovels
+                      : context.l10n.videosMangaAndNovels,
+                  if (canRestore)
+                    survives
+                        ? context.l10n.filesStayAfterUninstall
+                        : context.l10n.uninstallDeletesDownloads,
+                ].join('\n'),
+                subtitleMaxLines: null,
+                trailing: ValueListenableBuilder<bool>(
+                  valueListenable: readingDownloadFolder,
+                  builder: (context, reading, _) => reading
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          context.l10n.change,
+                          style: AppText.body.copyWith(
                             color: AppColors.accent,
-                            size: 20,
-                          )
-                        : null,
-                    onTap: () async {
-                      await sl<DownloadPrefs>().setLocation(v.path, v.label);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-              ],
-            ),
-          ],
-          if (!prefs.keepPrivate)
-            SettingsCard(
-              children: [
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+                onTap: () async {
+                  await chooseDownloadFolder(context);
+                  if (mounted) setState(() {});
+                },
+              ),
+              if (current != null)
                 SettingsTile(
-                  icon: Icons.folder_open_outlined,
-                  searchId: 'chooseFolder',
-                  title: context.l10n.chooseFolder,
+                  icon: Icons.restore_rounded,
+                  searchId: 'resetToDefault',
+                  title: context.l10n.resetToDefault,
                   onTap: () async {
-                    final uri = await FileDownloader().uri.pickDirectory(
-                      persistedUriPermission: true,
-                    );
-                    if (uri == null) return; // canceled
-                    await sl<DownloadPrefs>().setLocation(
-                      uri.toString(),
-                      folderLabelFromUri(uri),
-                    );
+                    await sl<DownloadPrefs>().setLocation(null, null);
                     if (mounted) setState(() {});
                   },
                 ),
-                if (prefs.locationUri != null)
-                  SettingsTile(
-                    icon: Icons.restore_rounded,
-                    searchId: 'resetToDefault',
-                    title: context.l10n.resetToDefault,
-                    onTap: () async {
-                      await sl<DownloadPrefs>().setLocation(null, null);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-              ],
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Text(
+              [
+                context.l10n.newDownloadsSaveHere,
+                if (canRestore) context.l10n.oldDownloadsComeBack,
+              ].join('\n'),
+              style: AppText.caption.copyWith(
+                color: SettingsPresentation.subtitleColor(context),
+              ),
             ),
+          ),
           // Its own section label, like every other group on this screen: without
           // one the toggle card butts straight against the folder card above and
           // reads as part of it. This is the gap that separates them.
@@ -174,17 +148,6 @@ class _DownloadLocationScreenState extends State<DownloadLocationScreen> {
                 ),
               ),
             ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            child: Text(
-              context.l10n.newDownloadsSaveHere,
-              style: AppText.caption.copyWith(
-                color: useMobileSettings
-                    ? SettingsPresentation.subtitleColor(context)
-                    : AppColors.textTertiary,
-              ),
-            ),
           ),
         ],
       ),

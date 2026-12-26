@@ -7358,4 +7358,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get srcOthers => 'Others';
+
+  @override
+  String get haveDownloadsOnPhone =>
+      'Already have downloads on this phone? Choose their folder and they will show up here.';
+
+  @override
+  String get readingFolder => 'Reading folder…';
+
+  @override
+  String downloadsFound(int episodes, int chapters) {
+    return 'Downloads found. Episodes: $episodes · Chapters: $chapters';
+  }
+
+  @override
+  String get noDownloadsInFolder =>
+      'No Zangetsu downloads found in this folder';
+
+  @override
+  String get couldNotReadFolder =>
+      'Couldn\'t read this folder. Try choosing it again.';
+
+  @override
+  String get filesStayAfterUninstall => 'Files stay if you uninstall Zangetsu';
+
+  @override
+  String get uninstallDeletesDownloads =>
+      'Uninstalling Zangetsu deletes downloads saved here.';
+
+  @override
+  String get localTab => 'Local';
+
+  @override
+  String get localVideosTitle => 'Watch videos on this phone';
+
+  @override
+  String get localVideosBody =>
+      'Allow access to see every video on your phone here. Nothing is uploaded.';
+
+  @override
+  String get allowAccess => 'Allow access';
+
+  @override
+  String get allowAll => 'Allow all';
+
+  @override
+  String get onlyChosenVideos => 'Only the videos you chose are shown.';
+
+  @override
+  String get noVideosOnPhone => 'No videos found on this phone';
+
+  @override
+  String get hideFolder => 'Hide folder';
+
+  @override
+  String get showFolder => 'Show folder';
+
+  @override
+  String showHiddenFolders(int count) {
+    return 'Show hidden folders ($count)';
+  }
+
+  @override
+  String videoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count videos',
+      one: '1 video',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saveDownloadsTo => 'Save downloads to';
+
+  @override
+  String get videosMangaAndNovels => 'Videos, manga and novels';
+
+  @override
+  String get mangaAndNovels => 'Manga and novels';
+
+  @override
+  String get oldDownloadsComeBack =>
+      'If the folder already has Zangetsu downloads, they come back by themselves.';
+
+  @override
+  String get localVideos => 'Videos';
+
+  @override
+  String get sortLargest => 'Largest';
+
+  @override
+  String get localMangaBody =>
+      'Choose the folder with your manga: CBZ or ZIP files, or folders of pictures. Nothing is uploaded.';
+
+  @override
+  String get localNovelsBody =>
+      'Choose the folder with your EPUB books. Nothing is uploaded.';
+
+  @override
+  String get noMangaInFolder => 'No manga found in this folder';
+
+  @override
+  String get noNovelsInFolder => 'No EPUB books found in this folder';
+
+  @override
+  String get changeFolder => 'Change folder';
+
+  @override
+  String deleteFilesConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'This deletes $count files from your phone. It can\'t be undone.',
+      one: 'This deletes 1 file from your phone. It can\'t be undone.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get couldNotDelete => 'Couldn\'t delete everything';
 }

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/share/local_video_link.dart';
 import '../../core/reading/reader_image_budget.dart';
 import '../../core/reading/crop_borders.dart';
 import '../../core/reading/reader_page_queue.dart';
@@ -3693,12 +3694,14 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                     ),
                   ),
                   const SizedBox(width: 9),
-                  ReaderPillIconButton(
-                    icon: CupertinoIcons.chat_bubble_2,
-                    tooltip: context.l10n.watchComments,
-                    onTap: _openComments,
-                  ),
-                  const SizedBox(width: 9),
+                  if (!LocalVideoLink.isLocal(widget.sourceId)) ...[
+                    ReaderPillIconButton(
+                      icon: CupertinoIcons.chat_bubble_2,
+                      tooltip: context.l10n.watchComments,
+                      onTap: _openComments,
+                    ),
+                    const SizedBox(width: 9),
+                  ],
                   ReaderPillIconButton(
                     key: _menuButtonKey,
                     icon: Icons.more_vert_rounded,

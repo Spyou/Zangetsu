@@ -15,6 +15,7 @@ import '../../core/download/chapter_download_store.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/download/download_prefs.dart';
 import '../../core/download/download_record.dart';
+import '../../core/download/local_videos.dart';
 import '../../core/mode/content_mode.dart';
 import '../../core/models/episode.dart';
 import '../../core/models/video_source.dart';
@@ -32,10 +33,13 @@ import '../settings/download_settings_screen.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
 import '../player/tv_playback_launch.dart';
+import '../sources/sources_ui.dart' show SourcesTabReveal;
 import 'downloaded_episode_playback.dart';
 import 'chapter_downloads_screen.dart';
 import 'downloads_screen_tv.dart';
 import 'download_library_widgets.dart';
+import 'choose_download_folder.dart';
+import 'local_tab.dart';
 
 /// Poster library for saved shows, opening the existing episode controls.
 class DownloadsScreen extends StatefulWidget {
@@ -53,14 +57,18 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   bool _searching = false;
-  ContentMode _kind = ContentMode.anime;
+  int _tab = 0;
+
+  /// The phone's own videos. Only Android phones have the tab.
+  final bool _hasLocal = sl.isRegistered<LocalVideoLibrary>();
   late final TabController _tabs;
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this)..addListener(_onTabChanged);
+    _tabs = TabController(length: _hasLocal ? 4 : 3, vsync: this)
+      ..addListener(_onTabChanged);
     WidgetsBinding.instance.addObserver(this);
     _prune();
   }
@@ -88,7 +96,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   }
 
   /// Drop downloads whose file was deleted outside the app. Non-blocking.
-  void _prune() => unawaited(sl<DownloadManager>().pruneMissing());
+  void _prune() {
+    unawaited(sl<DownloadManager>().pruneMissing());
+    if (sl.isRegistered<ChapterDownloadStore>()) {
+      unawaited(sl<ChapterDownloadStore>().pruneMissing());
+    }
+  }
 
   void _toggleSearch() => setState(() {
     _searching = !_searching;
@@ -279,7 +292,13 @@ class _DownloadsScreenState extends State<DownloadsScreen>
               children: [
                 _header(),
                 _chapterLinks(store),
-                _locationHeader(),
+                // Local files aren't saved there.
+                SourcesTabReveal(
+                  controller: _tabs,
+                  tabs: const {0, 1, 2},
+                  slide: true,
+                  child: _locationHeader(),
+                ),
                 Expanded(
                   child: NotificationListener<ScrollNotification>(
                     onNotification: (notification) {
@@ -301,7 +320,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                           children: [
                             DownloadEntrance(
                               child: groups.isEmpty
-                                  ? EmptyState(
+                                  ? EmptyDownloads(
                                       icon: Icons.download_outlined,
                                       message: context
                                           .l10n
@@ -321,6 +340,10 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                                   embedded: true,
                                   query: _query,
                                 ),
+                              ),
+                            if (_hasLocal)
+                              DownloadEntrance(
+                                child: LocalTab(query: _query),
                               ),
                           ],
                         ),
@@ -398,18 +421,17 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+            if (_hasLocal) Tab(height: 34, text: context.l10n.localTab),
           ],
         ),
       ),
     );
   }
 
-  void _onTabChanged() => _selectKind(ContentMode.values[_tabs.index]);
-
-  void _selectKind(ContentMode mode) {
-    if (_kind == mode) return;
+  void _onTabChanged() {
+    if (_tab == _tabs.index) return;
     setState(() {
-      _kind = mode;
+      _tab = _tabs.index;
       _query = '';
       _searchCtrl.clear();
     });

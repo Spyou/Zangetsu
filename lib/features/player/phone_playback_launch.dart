@@ -27,6 +27,7 @@ import '../downloads/episode_download_source_sheet.dart'
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/discord/discord_rpc.dart';
 import '../../core/discord/discord_presence.dart';
+import '../../core/share/local_video_link.dart';
 import '../../core/share/share_link.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/models/episode.dart';
@@ -1184,6 +1185,7 @@ class PhoneNativePlayer {
         'still': PerformancePrefs.enabled,
         ...?cardHandoff?.call(),
         'coverHeaders': _coverHeaders ?? const <String, String>{},
+        'comments': !LocalVideoLink.isLocal(_sourceId),
         'canDownload':
             _allowDownloads &&
             (_showUrl?.isNotEmpty ?? false) &&
@@ -2250,7 +2252,8 @@ class PhoneNativePlayer {
           if (session != _sessionId || _closed?.isCompleted != false) {
             return false;
           }
-          if (watched) {
+          // The user's own files never reach the trackers.
+          if (watched && !LocalVideoLink.isLocal(_sourceId)) {
             unawaited(
               phoneScrobbleOnLaunch(
                 episode: ep,
@@ -2607,6 +2610,7 @@ class PhoneNativePlayer {
     if (_closed?.isCompleted != false ||
         _peek ||
         args == null ||
+        LocalVideoLink.isLocal(_sourceId) ||
         !sl.isRegistered<DiscordRpc>()) {
       return;
     }

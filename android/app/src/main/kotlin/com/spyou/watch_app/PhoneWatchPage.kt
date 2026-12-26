@@ -100,6 +100,8 @@ internal class PhoneWatchPage(
         for (id in listOf(R.id.watch_description_card, R.id.watch_comments)) {
             header.findViewById<View>(id).background = shape(20, 0x16FFFFFF)
         }
+        // The user's own videos have nothing to comment on.
+        if (data["comments"] == false) header.findViewById<View>(R.id.watch_comments).visibility = View.GONE
         header.findViewById<TextView>(R.id.watch_see_more).setTextColor(accent)
         val actions = listOf("server", "audio", "subtitles", "moreHorizontal")
         listOf(R.id.watch_action_server, R.id.watch_action_audio, R.id.watch_action_subtitles, R.id.watch_action_more)

@@ -69,6 +69,98 @@ void main() {
     },
   );
 
+  group('a folder chosen with the system picker', () {
+    const tree =
+        'content://com.android.externalstorage.documents/tree/primary%3AMovies';
+    late List<String> put;
+
+    Future<Directory> staged(List<String> names) async {
+      final d = await Directory('${dir.path}/staged').create(recursive: true);
+      for (final n in names) {
+        File('${d.path}/$n').writeAsStringSync(n);
+      }
+      return d;
+    }
+
+    ChapterDownloadStore treeStore({String? failOn}) => ChapterDownloadStore(
+      putInTree: (file, into, folders) async {
+        expect(into, tree);
+        final name = file.uri.pathSegments.last;
+        if (name == failOn) return null;
+        final path = [...folders, name].join('/');
+        put.add(path);
+        return '$tree/document/${Uri.encodeComponent('primary:Movies/$path')}';
+      },
+      deleteDocument: (uri) async => put.remove(
+        Uri.parse(uri).pathSegments.last.replaceFirst('primary:Movies/', ''),
+      ),
+    );
+
+    setUp(() async {
+      put = [];
+      await DownloadPrefs().setLocation(tree, 'Movies');
+    });
+
+    test('manga goes in its show folder', () async {
+      final rec = ChapterDownload(
+        id: 'm',
+        sourceId: 'src',
+        showId: 'show',
+        showTitle: 'Show',
+        chapterId: 'c1',
+        chapterUrl: 'u',
+        chapterTitle: 'Chapter 1',
+        mode: ContentMode.manga,
+        status: ChapterDownloadStatus.downloading,
+      );
+      final done = await treeStore().publish(rec, await staged(['001.jpg']));
+      expect(put, ['Show/Chapter 1.cbz']);
+      expect(done.archivePath, startsWith('$tree/document/'));
+    });
+
+    test('a novel keeps its text and pictures apart', () async {
+      final done = await treeStore().publish(
+        novelRec(),
+        await staged(['img_0.jpg', ChapterDownloadStore.textFile]),
+      );
+      expect(put, ['Show/Chapter 1/img_0.jpg', 'Show/Chapter 1/text.html']);
+      expect(done.textPath, endsWith('text.html'));
+      expect(done.pagePaths, hasLength(1));
+      expect(done.pagePaths.single, endsWith('img_0.jpg'));
+    });
+
+    test('a half-saved chapter is rolled back', () async {
+      final done = await treeStore(failOn: ChapterDownloadStore.textFile)
+          .publish(
+            novelRec(),
+            await staged(['img_0.jpg', ChapterDownloadStore.textFile]),
+          );
+      expect(put, isEmpty);
+      expect(done.textPath, isNull);
+    });
+
+    test('deleting a novel takes its folder, never the chosen one', () {
+      ChapterDownload at(String root, String doc) => novelRec().copyWith(
+        textPath:
+            'content://x/tree/${Uri.encodeComponent(root)}'
+            '/document/${Uri.encodeComponent(doc)}',
+      );
+      expect(
+        ChapterDownloadStore.ownedDocument(
+          at('primary:Movies', 'primary:Movies/Show/Chapter 1/text.html'),
+        ),
+        'content://x/tree/primary%3AMovies/document/'
+        'primary%3AMovies%2FShow%2FChapter%201',
+      );
+      expect(
+        ChapterDownloadStore.ownedDocument(
+          at('primary:Show/Chapter 1', 'primary:Show/Chapter 1/text.html'),
+        ),
+        isNull,
+      );
+    });
+  });
+
   // Deleting a downloaded chapter has to take a novel's whole folder (html +
   // the images saved beside it) but must NEVER take a manga's, whose parent is
   // the show folder shared with every other chapter of that series.

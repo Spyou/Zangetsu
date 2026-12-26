@@ -560,6 +560,59 @@ class _SettingsPieceState extends State<SettingsPiece>
   );
 }
 
+/// The inside of a [SettingsPiece] laid out by hand, with the same press as a
+/// [SettingsTile]: the corners round and [leading] pops.
+class SettingsPieceRow extends StatelessWidget {
+  const SettingsPieceRow({
+    super.key,
+    this.leading,
+    required this.child,
+    this.trailing,
+    this.padding = const EdgeInsetsDirectional.fromSTEB(14, 12, 4, 12),
+    this.onTap,
+    this.onLongPress,
+  });
+
+  final Widget? leading;
+  final Widget child;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final piece = SettingsPiece._of(context);
+    final accent = SettingsPresentation.accent(
+      context,
+      SettingsPresentation.cardColor(context),
+    );
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      onHighlightChanged: piece?.press,
+      splashColor: accent.withValues(alpha: 0.12),
+      highlightColor: accent.withValues(alpha: 0.10),
+      child: Padding(
+        padding: padding,
+        child: Row(
+          children: [
+            if (leading != null) ...[
+              if (piece == null)
+                leading!
+              else
+                ScaleTransition(scale: piece.iconScale, child: leading),
+              const SizedBox(width: 14),
+            ],
+            Expanded(child: child),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PieceScope extends InheritedWidget {
   const _PieceScope({required this.piece, required super.child});
 
