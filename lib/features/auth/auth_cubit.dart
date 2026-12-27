@@ -14,6 +14,14 @@ import '../../core/supabase/supabase_service.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
+/// Whether going from [before] to [after] is a real login or logout.
+///
+/// The first check at launch finding nobody signed in is neither. A logout
+/// clears My List and history, which people without an account must keep.
+bool isLoginOrLogout(AuthStatus before, AuthStatus after) =>
+    before != after &&
+    !(before == AuthStatus.unknown && after == AuthStatus.unauthenticated);
+
 /// Auth view-state. [user] is the app-owned [AuthUser] when authenticated;
 /// [avatarUrl] is derived from the `avatar_path` stored in the profile row.
 class AuthState extends Equatable {

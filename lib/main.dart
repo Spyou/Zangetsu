@@ -1238,7 +1238,7 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         BlocProvider<AuthCubit>.value(value: sl<AuthCubit>()),
       ],
       child: BlocListener<AuthCubit, AuthState>(
-        listenWhen: (p, c) => p.status != c.status,
+        listenWhen: (p, c) => isLoginOrLogout(p.status, c.status),
         listener: _onAuthChange,
         child: app,
       ),
