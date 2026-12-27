@@ -51,6 +51,13 @@ void main() {
     },
   );
 
+  test('TorBox filters come back, but not switched on', () async {
+    final torbox = await Hive.openBox('torbox_prefs');
+    await torbox.putAll({'enabled': true, 'minQuality': '1080p'});
+    final data = SettingsBackup().build();
+    expect(data['torbox_prefs'], {'minQuality': '1080p'});
+  });
+
   test('backs up viewer profile metadata', () async {
     final profile = {
       'id': 'default',
@@ -138,6 +145,8 @@ void _driftGuard() {
       'logo_cache': 'cache',
       'provider_js_cache': 'cache',
       'episode_meta': 'cache',
+      'stats_genres': 'cache',
+      'stremio_home_cache': 'cache',
       'cf_clearance': 'cache',
       'genre_catalog': 'cache',
       // Icon URLs picked back up the next time a repo index is read.

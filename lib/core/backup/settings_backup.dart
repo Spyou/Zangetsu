@@ -79,6 +79,7 @@ class SettingsBackup {
     'zmode_source_order', // Source Priority: which source Auto Resolve tries first
     'viewer_profiles', // per-account profile names and Kids-mode preference
     'remote_prefs', // phone remote: show button names or icons only
+    'torbox_prefs', // TorBox filters and link names; the key is stored apart
   ];
 
   /// Returns a map of `{boxName: {key: value, ...}}` for every open box.
@@ -95,6 +96,11 @@ class SettingsBackup {
         (out[name] as Map<String, dynamic>).removeWhere(
           (key, _) => _isOtherAccountsKey(key),
         );
+      }
+      // The key isn't in the backup, and TorBox switched on without one can
+      // still hide torrent links.
+      if (name == 'torbox_prefs') {
+        (out[name] as Map<String, dynamic>).remove('enabled');
       }
     }
     return out;
