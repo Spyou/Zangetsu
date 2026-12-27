@@ -91,7 +91,7 @@ Get the latest version from the **[GitHub Releases](https://github.com/Spyou/Zan
 | 🟢 `Zangetsu-vX.Y.Z-arm64-v8a.apk`   | Modern 64-bit Android devices — **Recommended**            |
 | 🟡 `Zangetsu-vX.Y.Z-armeabi-v7a.apk` | Older 32-bit Android devices                               |
 | 🔵 `Zangetsu-vX.Y.Z-universal.apk`   | Not sure which one to use? Works on everything, but larger |
-| 📺 `Zangetsu-vX.Y.Z-tv.apk`          | Android TV devices                                         |
+| 📺 `Zangetsu-vX.Y.Z-tv-beta.apk`     | Android TV devices (beta)                                  |
 
 </div>
 
