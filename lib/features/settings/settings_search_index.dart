@@ -1268,7 +1268,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       (
         'settingsNavigationStyle',
         l.settingsNavigationStyle,
-        'dock liquid glass',
+        'dock liquid glass material3 pill vibrate haptic',
       ),
       ('settingsGlassQuality', l.settingsGlassQuality, 'premium standard'),
       ('settingsGlassBlur', l.settingsGlassBlur, 'blur background'),

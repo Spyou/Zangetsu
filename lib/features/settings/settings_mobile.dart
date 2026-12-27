@@ -91,7 +91,7 @@ extension _MobileSettings on _SettingsScreenState {
             return PopScope(
               canPop: !searchActive,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
+                if (didPop || shellTookBack) return;
                 if (_mobileSearchFocus.hasFocus) {
                   _mobileSearchFocus.unfocus();
                 } else {

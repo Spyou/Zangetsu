@@ -29,7 +29,7 @@ enum DockTab {
   bool get isPinned => this == DockTab.profile;
 }
 
-enum NavBarStyle { dock, liquid }
+enum NavBarStyle { dock, liquid, pill }
 
 /// Which tabs the phone dock shows, and in what order.
 ///
@@ -41,6 +41,8 @@ class NavPrefs extends ChangeNotifier {
   static const String _startKey = 'start';
   static const String _keepDockExpandedKey = 'keepDockExpanded';
   static const String _styleKey = 'style';
+  static const String _newUserKey = 'newUserDefaults';
+  static const String _pillHapticsKey = 'pillHaptics';
   static const String _glassTintKey = 'glassTint';
   static const String _glassQualityKey = 'glassQuality';
   static const String _glassBlurKey = 'glassBlur';
@@ -134,10 +136,32 @@ class NavPrefs extends ChangeNotifier {
       NavBarStyle.values
           .where((value) => value.name == _box?.get(_styleKey))
           .firstOrNull ??
-      NavBarStyle.liquid;
+      defaultStyle;
+
+  /// Pill for people who started with it. Everyone from before keeps the
+  /// liquid bar they never had to choose, so an update doesn't swap it.
+  NavBarStyle get defaultStyle => _box?.get(_newUserKey) == true
+      ? NavBarStyle.pill
+      : NavBarStyle.liquid;
+
+  /// Call at startup while onboarding isn't finished. Kept by [reset]: it says
+  /// who the user is, not what they picked.
+  Future<void> startAsNewUser() async {
+    if (_box?.get(_newUserKey) == true) return;
+    await _box?.put(_newUserKey, true);
+    notifyListeners();
+  }
 
   Future<void> setStyle(NavBarStyle value) async {
     await _box?.put(_styleKey, value.name);
+    notifyListeners();
+  }
+
+  /// Whether the Pill bar vibrates when touched. No other bar reads this.
+  bool get pillHaptics => _box?.get(_pillHapticsKey) != false;
+
+  Future<void> setPillHaptics(bool value) async {
+    await _box?.put(_pillHapticsKey, value);
     notifyListeners();
   }
 
@@ -196,6 +220,7 @@ class NavPrefs extends ChangeNotifier {
     await _box?.delete(_startKey);
     await _box?.delete(_keepDockExpandedKey);
     await _box?.delete(_styleKey);
+    await _box?.delete(_pillHapticsKey);
     await _box?.delete(_glassTintKey);
     await _box?.delete(_glassQualityKey);
     await _box?.delete(_glassBlurKey);
@@ -207,7 +232,8 @@ class NavPrefs extends ChangeNotifier {
       listEquals(tabs, defaultTabs) &&
       startTab == defaultTabs.first &&
       !keepDockExpanded &&
-      style == NavBarStyle.liquid &&
+      style == defaultStyle &&
+      pillHaptics &&
       glassTint == defaultGlassTint &&
       glassQuality == defaultGlassQuality &&
       glassBlurEnabled &&

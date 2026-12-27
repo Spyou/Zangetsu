@@ -7550,4 +7550,13 @@ class AppLocalizationsTr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'Dokununca titret';
+
+  @override
+  String get pillVibrateSubtitle => 'Çubuğu kullanırken hafif bir titreşim';
+
+  @override
+  String get changeContentMode => 'İçerik modunu değiştir';
 }

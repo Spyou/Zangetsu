@@ -138,10 +138,39 @@ void main() {
     expect(NavPrefs().glassVisibility, 0.65);
   });
 
+  testWidgets('Pill can be picked and is previewed', (tester) async {
+    await tester.runAsync(() => ZModePrefs.setEnabled(true));
+    await tester.pumpWidget(const MaterialApp(home: NavTabsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pillDock')), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Material3 pill'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+
+    expect(navPrefs.style, NavBarStyle.pill);
+    expect(find.byKey(const ValueKey('pillDock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('glass-blur-switch')), findsNothing);
+
+    final haptics = find.byKey(const ValueKey('pill-haptics-switch'));
+    expect(tester.widget<Switch>(haptics).value, isTrue);
+    await tester.runAsync(() async {
+      tester.widget<Switch>(haptics).onChanged!(false);
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(haptics).value, isFalse);
+    expect(navPrefs.pillHaptics, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('classic dock does not offer navbar visibility', (tester) async {
     await tester.runAsync(() => NavPrefs().setStyle(NavBarStyle.dock));
     await tester.pumpWidget(const MaterialApp(home: NavTabsScreen()));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('glass-visibility-slider')), findsNothing);
+    expect(find.byKey(const ValueKey('pill-haptics-switch')), findsNothing);
   });
 }

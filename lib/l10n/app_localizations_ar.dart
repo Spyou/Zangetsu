@@ -7618,4 +7618,13 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'الاهتزاز عند اللمس';
+
+  @override
+  String get pillVibrateSubtitle => 'اهتزاز خفيف عند استخدام الشريط';
+
+  @override
+  String get changeContentMode => 'تغيير وضع المحتوى';
 }

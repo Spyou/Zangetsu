@@ -7602,4 +7602,14 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'Vibration bei Berührung';
+
+  @override
+  String get pillVibrateSubtitle =>
+      'Leichte Vibration beim Benutzen der Leiste';
+
+  @override
+  String get changeContentMode => 'Inhaltsmodus wechseln';
 }

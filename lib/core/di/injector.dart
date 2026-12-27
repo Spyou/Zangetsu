@@ -1206,6 +1206,11 @@ Future<void> initDependencies({bool Function()? isOffline}) async {
   // Hive box and restores it on launch. On phones, installed JS sources
   // can be selected before their runtime has loaded.
   await ActiveSourceCubit.init();
+  // Not onboarded yet means a new install. Read here because this is the box
+  // the flag lives in.
+  if (Hive.box(ActiveSourceCubit.boxName).get('onboarded') != true) {
+    await sl<NavPrefs>().startAsNewUser();
+  }
   sl.registerSingleton<ActiveSourceCubit>(
     ActiveSourceCubit(
       box: Hive.box(ActiveSourceCubit.boxName),

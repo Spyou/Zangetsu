@@ -3401,5 +3401,8 @@
 	"downloadResumeAll": "Lanjutkan semua",
 	"downloadSizeOf": "{done} dari {total}",
 	"downloadNoInternet": "Tidak ada internet, akan dilanjutkan",
-	"downloadPageCount": "{count, plural, other{{count} halaman}}"
+	"downloadPageCount": "{count, plural, other{{count} halaman}}",
+	"pillVibrate": "Getar saat disentuh",
+	"pillVibrateSubtitle": "Getaran ringan saat memakai bilah",
+	"changeContentMode": "Ganti mode konten"
 }

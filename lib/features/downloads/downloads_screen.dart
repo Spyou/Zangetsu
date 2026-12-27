@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/cache/app_image_cache.dart';
+import '../../core/ui/dock_visibility.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/ui/settings_widgets.dart';
@@ -829,7 +830,7 @@ class _DownloadedShowScreenState extends State<_DownloadedShowScreen> {
         return PopScope<Object?>(
           canPop: !_selecting && !_busy,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _clearSelection();
+            if (!didPop && !shellTookBack) _clearSelection();
           },
           child: Scaffold(
             backgroundColor: AppColors.bg,

@@ -47,6 +47,7 @@ import '../home/search_screen.dart';
 import '../settings/settings_screen.dart';
 import 'dock_icons.dart';
 import 'mode_bar.dart';
+import 'pill_dock.dart';
 import '../../core/ui/dock_visibility.dart';
 import 'root_shell_tv.dart';
 
@@ -143,7 +144,12 @@ class _RootShellState extends State<RootShell>
   /// Whether the floating mode bar (Anime / Movie/TV / Manga / Novel) is
   /// showing above the dock. Z Mode only — the centre button that toggles it
   /// doesn't exist otherwise.
-  bool _modeBarOpen = false;
+  ///
+  /// A notifier, not setState: only the bar and the dimming need it, and
+  /// rebuilding the shell takes every mounted tab along.
+  final _modesOpen = ValueNotifier(false);
+  bool get _modeBarOpen => _modesOpen.value;
+  set _modeBarOpen(bool open) => _modesOpen.value = open;
 
   /// Falls back to an unregistered instance rather than throwing.
   ///
@@ -192,6 +198,7 @@ class _RootShellState extends State<RootShell>
     );
     _switch = CurvedAnimation(parent: _switchCtrl, curve: Curves.easeOutCubic);
     _navPrefs.addListener(_onTabsChanged);
+    PerformancePrefs.revision.addListener(_closeModes);
     ZModePrefs.revision.addListener(_onZMode);
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.addListener(_onProfileChanged);
@@ -264,9 +271,7 @@ class _RootShellState extends State<RootShell>
     }
     await playInkSlash(
       context,
-      label: modeChoices
-          .firstWhere((c) => isOn(c.mode, c.kind))
-          .label(context),
+      label: modeChoices.firstWhere((c) => isOn(c.mode, c.kind)).label(context),
       onCovered: change,
     );
   }
@@ -284,10 +289,14 @@ class _RootShellState extends State<RootShell>
     });
   }
 
+  /// The bar's style may have changed, and the next one must not start open.
+  void _closeModes() => _modeBarOpen = false;
+
   /// The dock was edited in Settings. If the tab we're on just got hidden,
   /// land somewhere that still exists instead of showing a page with no item.
   void _onTabsChanged() {
     if (!mounted) return;
+    _closeModes();
     final keepDockExpanded = _navPrefs.keepDockExpanded;
     if (keepDockExpanded != _keepDockExpanded) {
       _keepDockExpanded = keepDockExpanded;
@@ -307,6 +316,7 @@ class _RootShellState extends State<RootShell>
   @override
   void dispose() {
     _navPrefs.removeListener(_onTabsChanged);
+    PerformancePrefs.revision.removeListener(_closeModes);
     ZModePrefs.revision.removeListener(_onZMode);
     if (sl.isRegistered<ViewerProfileStore>()) {
       sl<ViewerProfileStore>().active.removeListener(_onProfileChanged);
@@ -316,6 +326,7 @@ class _RootShellState extends State<RootShell>
     }
     _switchCtrl.dispose();
     _selectedTab.dispose();
+    _modesOpen.dispose();
     _searchFocusSignal.dispose();
     super.dispose();
   }
@@ -337,6 +348,12 @@ class _RootShellState extends State<RootShell>
   /// Only reached when Back would otherwise close the app — deep screens
   /// (detail, player, …) are pushed above this shell and pop normally.
   void _onBack() {
+    // Before the tab's own handler: the modes are on top of the tab.
+    if (_modeBarOpen && _effectiveNavStyle == NavBarStyle.pill) {
+      _modeBarOpen = false;
+      takeShellBack();
+      return;
+    }
     // A sub-page inside the current tab (an open Settings section, an active
     // search) owns this Back — its own PopScope handles it in the same event.
     // Both PopScopes share this route, so Flutter fires ours too; bail so we
@@ -417,7 +434,9 @@ class _RootShellState extends State<RootShell>
                   ),
                   DockTab.search => _searchPage,
                   DockTab.myList => MyListScreen(activeDockTab: _selectedTab),
-                  DockTab.profile => const SettingsScreen(showBackButton: false),
+                  DockTab.profile => const SettingsScreen(
+                    showBackButton: false,
+                  ),
                   // Both normally get pushed with a back button; as tabs they own the
                   // whole screen, so their own back affordance is suppressed.
                   DockTab.downloads => const DownloadsScreen(showBack: false),
@@ -461,61 +480,75 @@ class _RootShellState extends State<RootShell>
           // Content runs under the floating dock (screens keep their own bottom
           // padding so the last row scrolls clear of it).
           extendBody: true,
-          body: NotificationListener<ScrollNotification>(
-            // One place, so no screen has to know the dock exists. Returns
-            // false throughout — it reads the scroll, never eats it.
-            onNotification: (notification) => DockScrollCollapse.onNotification(
-              notification,
-              enabled: !_keepDockExpanded,
-            ),
-            child: Builder(
-              builder: (context) {
-                final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
-                  context,
-                );
-                final visible = _visibleTabs();
-                return AnimatedBuilder(
-                  animation: _switch,
-                  builder: (context, child) {
-                    final v = _switch.value;
-                    // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
-                    return Opacity(
-                      opacity: 0.4 + 0.6 * v,
-                      child: Transform.translate(
-                        offset: Offset(0, (1 - v) * 20),
-                        child: child,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              NotificationListener<ScrollNotification>(
+                // One place, so no screen has to know the dock exists. Returns
+                // false throughout — it reads the scroll, never eats it.
+                onNotification: (notification) =>
+                    DockScrollCollapse.onNotification(
+                      notification,
+                      enabled: !_keepDockExpanded,
+                    ),
+                child: Builder(
+                  builder: (context) {
+                    final deferInactiveTabs = ProfileShellScope.shouldDeferTabs(
+                      context,
+                    );
+                    final visible = _visibleTabs();
+                    return AnimatedBuilder(
+                      animation: _switch,
+                      builder: (context, child) {
+                        final v = _switch.value;
+                        // Incoming tab fades in from 0.4 and slides up 20px. Never blanks.
+                        return Opacity(
+                          opacity: 0.4 + 0.6 * v,
+                          child: Transform.translate(
+                            offset: Offset(0, (1 - v) * 20),
+                            child: child,
+                          ),
+                        );
+                      },
+                      // RepaintBoundary → the page is a single cached layer the transition
+                      // just composites (opacity + translate), so no repaint per frame.
+                      child: RepaintBoundary(
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _selectedTab,
+                            ThemeController.revision,
+                          ]),
+                          builder: (context, _) => IndexedStack(
+                            // indexOf can be -1 for one frame if the mode flipped before
+                            // the listener ran; clamp rather than throw.
+                            index: math.max(0, visible.indexOf(_tab)),
+                            children: _pagesFor(
+                              visible,
+                              sl.isRegistered<ViewerProfileStore>()
+                                  ? sl<ViewerProfileStore>().dataProfileId
+                                  : 'default',
+                              deferInactiveTabs: deferInactiveTabs,
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },
-                  // RepaintBoundary → the page is a single cached layer the transition
-                  // just composites (opacity + translate), so no repaint per frame.
-                  child: RepaintBoundary(
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _selectedTab,
-                        ThemeController.revision,
-                      ]),
-                      builder: (context, _) => IndexedStack(
-                        // indexOf can be -1 for one frame if the mode flipped before
-                        // the listener ran; clamp rather than throw.
-                        index: math.max(0, visible.indexOf(_tab)),
-                        children: _pagesFor(
-                          visible,
-                          sl.isRegistered<ViewerProfileStore>()
-                              ? sl<ViewerProfileStore>().dataProfileId
-                              : 'default',
-                          deferInactiveTabs: deferInactiveTabs,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: _modesOpen,
+                builder: (context, open, _) => _PillModesBarrier(
+                  shown: open && _effectiveNavStyle == NavBarStyle.pill,
+                  onDismiss: () => _modeBarOpen = false,
+                ),
+              ),
+            ],
           ),
           bottomNavigationBar: ListenableBuilder(
             listenable: Listenable.merge([
               _selectedTab,
+              _modesOpen,
               dockHiddenBySection,
               HomeCataloguePrefs.revision,
               PerformancePrefs.revision,
@@ -540,7 +573,7 @@ class _RootShellState extends State<RootShell>
                           open: _modeBarOpen,
                           current: (mode, ZModePrefs.streamKind),
                           onPicked: (m, k) {
-                            setState(() => _modeBarOpen = false);
+                            _modeBarOpen = false;
                             unawaited(_pickMode(m, k));
                           },
                         ),
@@ -613,6 +646,35 @@ class _RootShellState extends State<RootShell>
                                     unawaited(_pickMode(mode, kind)),
                               );
                             }
+                            if (_effectiveNavStyle == NavBarStyle.pill) {
+                              return BlocBuilder<ContentModeCubit, ContentMode>(
+                                bloc: sl<ContentModeCubit>(),
+                                builder: (context, mode) => PillDock(
+                                  tabs: tabs,
+                                  active: _tab,
+                                  collapsed: effectiveCollapsed,
+                                  iconBuilder: _dockTabIcon,
+                                  onSelected: (tab) {
+                                    // The tabs stay usable under the open modes.
+                                    _modeBarOpen = false;
+                                    _onTabSelected(tab);
+                                  },
+                                  onProfileLongPress: () =>
+                                      unawaited(openProfileSwitcher(context)),
+                                  mode: modesEnabled
+                                      ? (mode, ZModePrefs.streamKind)
+                                      : null,
+                                  modesOpen: _modeBarOpen,
+                                  haptics: _navPrefs.pillHaptics,
+                                  onModeButton: () =>
+                                      _modeBarOpen = !_modeBarOpen,
+                                  onModeSelected: (m, k) {
+                                    _modeBarOpen = false;
+                                    unawaited(_pickMode(m, k));
+                                  },
+                                ),
+                              );
+                            }
                             return _FloatingDock(
                               collapsed: effectiveCollapsed,
                               tabs: tabs,
@@ -627,9 +689,8 @@ class _RootShellState extends State<RootShell>
                                           mode,
                                           ZModePrefs.streamKind,
                                         ),
-                                        onTap: () => setState(() {
-                                          _modeBarOpen = !_modeBarOpen;
-                                        }),
+                                        onTap: () =>
+                                            _modeBarOpen = !_modeBarOpen,
                                       ),
                                     )
                                   : null,
@@ -647,6 +708,84 @@ class _RootShellState extends State<RootShell>
       ),
     );
   }
+}
+
+/// Dims the page while the pill bar's mode picker is open. A tap or a swipe on
+/// it only closes the picker, so it can't open the poster underneath.
+class _PillModesBarrier extends StatelessWidget {
+  const _PillModesBarrier({required this.shown, required this.onDismiss});
+
+  final bool shown;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => BlockSemantics(
+    // A screen reader shouldn't read on into the page that is dimmed.
+    blocking: shown,
+    child: IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          child: Semantics(
+            button: true,
+            label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onDismiss,
+              onVerticalDragStart: (_) => onDismiss(),
+              child: const ColoredBox(color: Color(0x73000000)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A tab's icon, or the profile's avatar. Shared by the glass and pill bars.
+///
+/// [hero] must be off for all but one copy of the avatar on screen.
+Widget _dockTabIcon(
+  DockTab tab, {
+  required bool selected,
+  required Color color,
+  bool hero = true,
+}) {
+  if (tab == DockTab.profile) {
+    final profile = sl.isRegistered<ViewerProfileStore>()
+        ? sl<ViewerProfileStore>().activeProfile
+        : null;
+    if (profile != null) {
+      final avatar = ClipOval(
+        child: ProfileAvatarFace(
+          profile: profile,
+          photoUrl: profilePhotoForFace(
+            profile: profile,
+            accountPhotoUrl: sl.isRegistered<AuthCubit>()
+                ? sl<AuthCubit>().state.avatarUrl
+                : null,
+          ),
+          iconSize: 18,
+          photoDiameter: 26,
+        ),
+      );
+      return hero
+          ? Hero(tag: viewerProfileHeroTag(profile.id), child: avatar)
+          : avatar;
+    }
+    return Icon(Icons.person_outline_rounded, color: color);
+  }
+  final glyph = dockGlyphFor(tab);
+  if (glyph != null) {
+    return DockIcon(glyph, color: color, filled: selected, size: 23);
+  }
+  final icons = _iconFor(tab)!;
+  return Icon(selected ? icons.$2 : icons.$1, color: color);
 }
 
 /// Liquid-glass navigation tabs with a Cue mode menu on the right.
@@ -675,40 +814,13 @@ class _LiquidNavDock extends StatelessWidget {
   final bool modesEnabled;
   final void Function(ContentMode, StreamKind) onModeSelected;
 
-  Widget _icon(DockTab tab, {bool selected = false}) {
-    final color = selected ? AppColors.accent : AppColors.textPrimary;
-    if (tab == DockTab.profile) {
-      final profile = sl.isRegistered<ViewerProfileStore>()
-          ? sl<ViewerProfileStore>().activeProfile
-          : null;
-      if (profile != null) {
-        final avatar = ClipOval(
-          child: ProfileAvatarFace(
-            profile: profile,
-            photoUrl: profilePhotoForFace(
-              profile: profile,
-              accountPhotoUrl: sl.isRegistered<AuthCubit>()
-                  ? sl<AuthCubit>().state.avatarUrl
-                  : null,
-            ),
-            iconSize: 18,
-            photoDiameter: 26,
-          ),
-        );
-        // The glass indicator renders a second, selected copy of nearby tabs.
-        return selected
-            ? avatar
-            : Hero(tag: viewerProfileHeroTag(profile.id), child: avatar);
-      }
-      return Icon(Icons.person_outline_rounded, color: color);
-    }
-    final glyph = dockGlyphFor(tab);
-    if (glyph != null) {
-      return DockIcon(glyph, color: color, filled: selected, size: 23);
-    }
-    final icons = _iconFor(tab)!;
-    return Icon(selected ? icons.$2 : icons.$1, color: color);
-  }
+  Widget _icon(DockTab tab, {bool selected = false}) => _dockTabIcon(
+    tab,
+    selected: selected,
+    color: selected ? AppColors.accent : AppColors.textPrimary,
+    // The glass indicator renders a second, selected copy of nearby tabs.
+    hero: !selected,
+  );
 
   Widget _profileIconTab(
     BuildContext context,

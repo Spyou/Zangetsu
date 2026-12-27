@@ -7560,4 +7560,13 @@ class AppLocalizationsId extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'Getar saat disentuh';
+
+  @override
+  String get pillVibrateSubtitle => 'Getaran ringan saat memakai bilah';
+
+  @override
+  String get changeContentMode => 'Ganti mode konten';
 }

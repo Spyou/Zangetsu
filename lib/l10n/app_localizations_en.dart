@@ -7536,4 +7536,13 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'Vibrate on touch';
+
+  @override
+  String get pillVibrateSubtitle => 'A light tap when you use the bar';
+
+  @override
+  String get changeContentMode => 'Change content mode';
 }

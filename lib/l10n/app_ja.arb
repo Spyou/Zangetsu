@@ -3251,5 +3251,8 @@
 	"downloadResumeAll": "すべて再開",
 	"downloadSizeOf": "{done} / {total}",
 	"downloadNoInternet": "オフラインです。接続後に再開します",
-	"downloadPageCount": "{count, plural, other{{count}ページ}}"
+	"downloadPageCount": "{count, plural, other{{count}ページ}}",
+	"pillVibrate": "タッチ時に振動",
+	"pillVibrateSubtitle": "バーの操作時に軽く振動します",
+	"changeContentMode": "コンテンツモードを変更"
 }

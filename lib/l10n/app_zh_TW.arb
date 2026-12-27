@@ -3251,5 +3251,8 @@
 	"downloadResumeAll": "全部繼續",
 	"downloadSizeOf": "{done} / {total}",
 	"downloadNoInternet": "沒有網路，恢復後繼續",
-	"downloadPageCount": "{count, plural, other{{count} 頁}}"
+	"downloadPageCount": "{count, plural, other{{count} 頁}}",
+	"pillVibrate": "觸控時震動",
+	"pillVibrateSubtitle": "使用導覽列時輕微震動",
+	"changeContentMode": "切換內容模式"
 }

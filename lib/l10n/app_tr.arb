@@ -3401,5 +3401,8 @@
 	"downloadResumeAll": "Tümünü sürdür",
 	"downloadSizeOf": "{done} / {total}",
 	"downloadNoInternet": "İnternet yok, devam edecek",
-	"downloadPageCount": "{count, plural, one{1 sayfa} other{{count} sayfa}}"
+	"downloadPageCount": "{count, plural, one{1 sayfa} other{{count} sayfa}}",
+	"pillVibrate": "Dokununca titret",
+	"pillVibrateSubtitle": "Çubuğu kullanırken hafif bir titreşim",
+	"changeContentMode": "İçerik modunu değiştir"
 }

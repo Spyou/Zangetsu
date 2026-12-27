@@ -7599,4 +7599,14 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'Vibrer au toucher';
+
+  @override
+  String get pillVibrateSubtitle =>
+      'Une légère vibration quand vous utilisez la barre';
+
+  @override
+  String get changeContentMode => 'Changer de mode de contenu';
 }

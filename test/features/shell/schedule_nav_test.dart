@@ -27,6 +27,8 @@ import 'package:watch_app/core/mode/content_mode.dart';
 import 'package:watch_app/core/mode/content_mode_cubit.dart';
 import 'package:watch_app/core/models/home_section.dart';
 import 'package:watch_app/core/models/media_item.dart';
+import 'package:watch_app/core/playback/resume_store.dart';
+import 'package:watch_app/core/playback/series_groups.dart';
 import 'package:watch_app/core/playback/list_status_store.dart';
 import 'package:watch_app/core/playback/my_list.dart';
 import 'package:watch_app/core/playback/playback_prefs.dart';
@@ -324,6 +326,18 @@ class _FakeAnnouncementService extends AnnouncementService {
   Future<List<Announcement>> check() async => const [];
 }
 
+/// Stands in for a tab's own PopScope.
+class _BackProbe implements PopEntry<Object?> {
+  _BackProbe(this.onBack);
+  final VoidCallback onBack;
+  @override
+  final canPopNotifier = ValueNotifier(false);
+  @override
+  void onPopInvoked(bool didPop) {}
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) => onBack();
+}
+
 // ── Test ─────────────────────────────────────────────────────────────────
 
 void main() {
@@ -394,6 +408,10 @@ void main() {
     sl.registerSingleton<SearchPrefs>(_FakeSearchPrefs());
     sl.registerSingleton<SearchSourcePrefs>(_FakeSearchSourcePrefs());
     sl.registerSingleton<ListStatusStore>(ListStatusStore());
+    await ResumeStore.init();
+    sl.registerSingleton<ResumeStore>(ResumeStore());
+    await SeriesGroupStore.init();
+    sl.registerSingleton<SeriesGroupStore>(SeriesGroupStore());
     sl.registerSingleton<ViewerProfileStore>(ViewerProfileStore());
     sl.registerSingleton<DownloadManager>(DownloadManager(fakeRepo));
     sl.registerSingleton<ProviderRegistry>(_FakeProviderRegistry());
@@ -443,6 +461,86 @@ void main() {
     matching: find.text(label),
   );
 
+  testWidgets('Back and a tap on the page only close the pill modes', (
+    tester,
+  ) async {
+    sl.registerSingleton<AppMode>(const AppMode(isTv: false));
+    final nav = NavPrefs();
+    sl.registerSingleton<NavPrefs>(nav);
+    await tester.runAsync(() async {
+      await Hive.openBox(HomeCataloguePrefs.boxName);
+      await HomeCataloguePrefs.setCatalogue(
+        ContentMode.anime,
+        HomeCatalogueKind.metadata,
+      );
+      await NavPrefs.init();
+      await nav.setStyle(NavBarStyle.pill);
+      await nav.setStartTab(DockTab.myList);
+      await ZModePrefs.setEnabled(true);
+    });
+    var pageBacks = 0;
+    await tester.pumpWidget(wrap(const RootShell()));
+    await tester.pump(const Duration(seconds: 5));
+    final bar = find.byKey(const ValueKey('pillDock'));
+    final closed = tester.getSize(bar).height;
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> open() async {
+      await tester.tap(find.byKey(const ValueKey('pillMode')));
+      await settle();
+      expect(tester.getSize(bar).height, greaterThan(closed));
+    }
+
+    await open();
+    // The page behind is out of a screen reader's reach.
+    Finder blocker() => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_PillModesBarrier',
+      ),
+      matching: find.byType(BlockSemantics),
+    );
+    expect(tester.widget<BlockSemantics>(blocker()).blocking, isTrue);
+    await tester.tapAt(const Offset(200, 200));
+    await settle();
+    expect(tester.getSize(bar).height, closed);
+    expect(tester.widget<BlockSemantics>(blocker()).blocking, isFalse);
+
+    // A tab with a selection wants Back as well: the modes go first.
+    shellBackIntercepted.value = true;
+    addTearDown(() => shellBackIntercepted.value = false);
+    await open();
+    final route = ModalRoute.of(tester.element(bar))!;
+    final page = _BackProbe(() {
+      if (!shellTookBack) pageBacks++;
+    });
+    route.registerPopEntry(page);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(tester.getSize(bar).height, closed);
+    expect(pageBacks, 0);
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(pageBacks, 1);
+    route.unregisterPopEntry(page);
+
+    // Left open in Dock, they must not carry over to the pill.
+    await tester.runAsync(() => nav.setStyle(NavBarStyle.dock));
+    await settle();
+    await tester.tap(find.byType(ModeFab));
+    await settle();
+    expect(tester.widget<ModeBar>(find.byType(ModeBar)).open, isTrue);
+    await tester.runAsync(() => nav.setStyle(NavBarStyle.pill));
+    await settle();
+    expect(tester.getSize(bar).height, closed);
+    // This suite keeps its Hive folder between runs.
+    await tester.runAsync(nav.reset);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   for (final style in NavBarStyle.values) {
     testWidgets('Stremio hides only the mode dock (${style.name})', (
       tester,
@@ -466,10 +564,14 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       final modes = style == NavBarStyle.liquid
           ? find.byType(GlassMenu)
+          : style == NavBarStyle.pill
+          ? find.byKey(const ValueKey('pillMode'))
           : find.byType(ModeFab);
       final navigation = style == NavBarStyle.liquid
           ? find.byType(GlassTabBar)
-          : find.byKey(const ValueKey('dockPill'));
+          : find.byKey(
+              ValueKey(style == NavBarStyle.pill ? 'pillDock' : 'dockPill'),
+            );
       expect(modes, findsOneWidget);
       expect(navigation, findsOneWidget);
       final expandedWidth = tester.getSize(navigation).width;

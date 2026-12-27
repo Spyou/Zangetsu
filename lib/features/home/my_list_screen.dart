@@ -487,7 +487,7 @@ class _MyListViewState extends State<_MyListView> with WidgetsBindingObserver {
       // Back leaves select mode first, instead of leaving the screen.
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exitSelect();
+        if (!didPop && !shellTookBack) _exitSelect();
       },
       child: Scaffold(
         backgroundColor: AppColors.bg,

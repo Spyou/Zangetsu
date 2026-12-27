@@ -13029,6 +13029,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one{1 page} other{{count} pages}}'**
   String downloadPageCount(int count);
+
+  /// No description provided for @pillVibrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate on touch'**
+  String get pillVibrate;
+
+  /// No description provided for @pillVibrateSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A light tap when you use the bar'**
+  String get pillVibrateSubtitle;
+
+  /// No description provided for @changeContentMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Change content mode'**
+  String get changeContentMode;
 }
 
 class _AppLocalizationsDelegate

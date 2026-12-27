@@ -1665,7 +1665,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // (leaves + sections); this one must not also fire cubit.back().
               canPop: !_isTv && section == null && query.isEmpty,
               onPopInvokedWithResult: (didPop, _) {
-                if (didPop || _isTv) return;
+                if (didPop || _isTv || shellTookBack) return;
                 if (section != null) {
                   _settingsCubit.back();
                 } else if (query.isNotEmpty) {

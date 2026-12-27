@@ -205,6 +205,20 @@ void main() {
       expect(NavPrefs().style, NavBarStyle.liquid);
     });
 
+    test('new users start on the pill, and still can pick another', () async {
+      await NavPrefs().startAsNewUser();
+      expect(NavPrefs().style, NavBarStyle.pill);
+      expect(NavPrefs().pillHaptics, isTrue);
+      expect(NavPrefs().isDefault, isTrue);
+
+      await NavPrefs().setStyle(NavBarStyle.liquid);
+      expect(NavPrefs().style, NavBarStyle.liquid);
+      expect(NavPrefs().isDefault, isFalse);
+
+      await NavPrefs().reset();
+      expect(NavPrefs().style, NavBarStyle.pill);
+    });
+
     test('a chosen landing tab survives a restart', () async {
       await NavPrefs().setStartTab(DockTab.myList);
 

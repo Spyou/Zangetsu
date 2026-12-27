@@ -1,3 +1,5 @@
+import 'dart:async' show scheduleMicrotask;
+
 import 'package:flutter/widgets.dart';
 
 /// Bottom offset for an overlay positioned from the SCREEN edge — the root
@@ -22,6 +24,18 @@ final ValueNotifier<bool> dockHiddenBySection = ValueNotifier<bool>(false);
 /// Flutter fires the shell's callback too; the shell checks this to stand down
 /// and not flash "Press BACK again to exit" over a normal in-tab back-out.
 final ValueNotifier<bool> shellBackIntercepted = ValueNotifier<bool>(false);
+
+/// True while the shell has already used the current Back press, to close the
+/// pill bar's modes. A tab's own handler fires for the same press, after the
+/// shell's, and must leave its selection or search alone.
+bool get shellTookBack => _shellTookBack;
+bool _shellTookBack = false;
+
+void takeShellBack() {
+  _shellTookBack = true;
+  // Every handler of one press runs before this does.
+  scheduleMicrotask(() => _shellTookBack = false);
+}
 
 /// True while the dock is collapsed to icons — labels faded out and the pill
 /// pulled in — because the page underneath is being scrolled down.

@@ -3947,5 +3947,8 @@
 	"@downloadSizeOf": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
 	"downloadNoInternet": "No internet, will continue",
 	"downloadPageCount": "{count, plural, one{1 page} other{{count} pages}}",
-	"@downloadPageCount": {"placeholders": {"count": {"type": "int"}}}
+	"@downloadPageCount": {"placeholders": {"count": {"type": "int"}}},
+	"pillVibrate": "Vibrate on touch",
+	"pillVibrateSubtitle": "A light tap when you use the bar",
+	"changeContentMode": "Change content mode"
 }

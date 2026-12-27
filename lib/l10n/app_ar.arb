@@ -3401,5 +3401,8 @@
 	"downloadResumeAll": "متابعة الكل",
 	"downloadSizeOf": "{done} من {total}",
 	"downloadNoInternet": "لا يوجد إنترنت، سيُستأنف لاحقًا",
-	"downloadPageCount": "{count, plural, one{صفحة واحدة} two{صفحتان} few{{count} صفحات} other{{count} صفحة}}"
+	"downloadPageCount": "{count, plural, one{صفحة واحدة} two{صفحتان} few{{count} صفحات} other{{count} صفحة}}",
+	"pillVibrate": "الاهتزاز عند اللمس",
+	"pillVibrateSubtitle": "اهتزاز خفيف عند استخدام الشريط",
+	"changeContentMode": "تغيير وضع المحتوى"
 }

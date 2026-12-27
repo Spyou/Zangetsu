@@ -19,6 +19,7 @@ import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/ui_strings.dart';
 import '../shell/dock_icons.dart';
 import '../shell/mode_bar.dart' show iconForMode;
+import '../shell/pill_dock.dart';
 
 /// Choose which tabs the bottom bar shows, and in what order.
 ///
@@ -48,6 +49,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
   late DockTab _start = _prefs.startTab;
   late bool _keepDockExpanded = _prefs.keepDockExpanded;
   late NavBarStyle _style = _prefs.style;
+  late bool _pillHaptics = _prefs.pillHaptics;
   late double _glassTint = _prefs.glassTint;
   late GlassQuality _glassQuality = _prefs.glassQuality;
   late bool _glassBlurEnabled = _prefs.glassBlurEnabled;
@@ -71,6 +73,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
       // The app-bar Reset action reads the persisted preference too.
       setState(() => _keepDockExpanded = _prefs.keepDockExpanded);
     }
+  }
+
+  Future<void> _setPillHaptics(bool value) async {
+    setState(() => _pillHaptics = value);
+    await _prefs.setPillHaptics(value);
   }
 
   Future<void> _setStyle(NavBarStyle value) async {
@@ -131,6 +138,7 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
       _start = _prefs.startTab;
       _keepDockExpanded = _prefs.keepDockExpanded;
       _style = _prefs.style;
+      _pillHaptics = _prefs.pillHaptics;
       _glassTint = _prefs.glassTint;
       _glassQuality = _prefs.glassQuality;
       _glassBlurEnabled = _prefs.glassBlurEnabled;
@@ -185,13 +193,17 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                     final accent = SettingsPresentation.accent(ctx, cardBg);
                     final selected = _style == style;
                     return SettingsTile(
-                      icon: style == NavBarStyle.dock
-                          ? Icons.dock_rounded
-                          : Icons.blur_on_rounded,
+                      icon: switch (style) {
+                        NavBarStyle.dock => Icons.dock_rounded,
+                        NavBarStyle.liquid => Icons.blur_on_rounded,
+                        NavBarStyle.pill => Icons.toggle_on_outlined,
+                      },
                       iconAccent: selected,
-                      title: style == NavBarStyle.dock
-                          ? 'Dock'
-                          : 'Liquid glass',
+                      title: switch (style) {
+                        NavBarStyle.dock => 'Dock',
+                        NavBarStyle.liquid => 'Liquid glass',
+                        NavBarStyle.pill => 'Material3 pill',
+                      },
                       trailing: Icon(
                         selected
                             ? Icons.radio_button_checked_rounded
@@ -203,6 +215,18 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
                       onTap: () => _setStyle(style),
                     );
                   },
+                ),
+              if (_style == NavBarStyle.pill)
+                SettingsTile(
+                  icon: Icons.vibration_rounded,
+                  title: l10n.pillVibrate,
+                  subtitle: l10n.pillVibrateSubtitle,
+                  onTap: () => _setPillHaptics(!_pillHaptics),
+                  trailing: Switch.adaptive(
+                    key: const ValueKey('pill-haptics-switch'),
+                    value: _pillHaptics,
+                    onChanged: _setPillHaptics,
+                  ),
                 ),
               if (_style == NavBarStyle.liquid)
                 SettingsAnchoredRow(
@@ -380,9 +404,11 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: _style == NavBarStyle.liquid
-                ? _liquidPreview()
-                : _dockPreview(),
+            child: switch (_style) {
+              NavBarStyle.dock => _dockPreview(),
+              NavBarStyle.liquid => _liquidPreview(),
+              NavBarStyle.pill => _pillPreview(),
+            },
           ),
         ),
       ),
@@ -478,6 +504,39 @@ class _NavTabsScreenState extends State<NavTabsScreen> {
             for (final t in _shown.skip(_shown.length ~/ 2))
               Expanded(child: _previewItem(t, t == _start)),
           ],
+        ),
+      ),
+    ),
+  );
+
+  /// The real bar, scaled to fit. Not tappable, and without the space it keeps
+  /// for the gesture bar.
+  Widget _pillPreview() => IgnorePointer(
+    child: MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          width: 360,
+          child: PillDock(
+            tabs: _shown,
+            active: _start,
+            iconBuilder: (tab, {required selected, required color}) {
+              final glyph = dockGlyphFor(tab);
+              return glyph == null
+                  ? Icon(_iconFor(tab, selected), size: 23, color: color)
+                  : DockIcon(glyph, color: color, filled: selected);
+            },
+            onSelected: (_) {},
+            reserveModes: false,
+            mode: _hasSwitcher
+                ? (sl.isRegistered<ContentModeCubit>()
+                      ? sl<ContentModeCubit>().state
+                      : ContentMode.anime, ZModePrefs.streamKind)
+                : null,
+          ),
         ),
       ),
     ),

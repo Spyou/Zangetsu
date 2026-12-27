@@ -7417,4 +7417,13 @@ class AppLocalizationsJa extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => 'タッチ時に振動';
+
+  @override
+  String get pillVibrateSubtitle => 'バーの操作時に軽く振動します';
+
+  @override
+  String get changeContentMode => 'コンテンツモードを変更';
 }

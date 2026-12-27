@@ -7359,6 +7359,15 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => '触摸时振动';
+
+  @override
+  String get pillVibrateSubtitle => '使用导航栏时轻微振动';
+
+  @override
+  String get changeContentMode => '切换内容模式';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -13464,4 +13473,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
     );
     return '$_temp0';
   }
+
+  @override
+  String get pillVibrate => '觸控時震動';
+
+  @override
+  String get pillVibrateSubtitle => '使用導覽列時輕微震動';
+
+  @override
+  String get changeContentMode => '切換內容模式';
 }

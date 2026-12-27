@@ -3251,5 +3251,8 @@
 	"downloadResumeAll": "Alle fortsetzen",
 	"downloadSizeOf": "{done} von {total}",
 	"downloadNoInternet": "Kein Internet, wird fortgesetzt",
-	"downloadPageCount": "{count, plural, one{1 Seite} other{{count} Seiten}}"
+	"downloadPageCount": "{count, plural, one{1 Seite} other{{count} Seiten}}",
+	"pillVibrate": "Vibration bei Berührung",
+	"pillVibrateSubtitle": "Leichte Vibration beim Benutzen der Leiste",
+	"changeContentMode": "Inhaltsmodus wechseln"
 }
