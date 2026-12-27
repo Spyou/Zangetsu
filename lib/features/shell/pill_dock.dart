@@ -13,6 +13,7 @@ import '../../core/ui/nav_prefs.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
+import 'dock_icons.dart';
 import 'mode_bar.dart';
 
 /// The Pill navbar: a floating blurred bar where only the open tab shows its
@@ -469,7 +470,7 @@ class _PillDockState extends State<PillDock> with TickerProviderStateMixin {
         ? null
         : _ModeButton(
             open: _open,
-            icon: iconForMode(mode.$1, mode.$2),
+            glyph: iconForMode(mode.$1, mode.$2),
             color: idle,
             duration: duration,
             onTap: () => _tapped(widget.onModeButton),
@@ -679,14 +680,14 @@ class _PillDockState extends State<PillDock> with TickerProviderStateMixin {
 class _ModeButton extends StatelessWidget {
   const _ModeButton({
     required this.open,
-    required this.icon,
+    required this.glyph,
     required this.color,
     required this.duration,
     required this.onTap,
   });
 
   final bool open;
-  final IconData icon;
+  final DockGlyph glyph;
   final Color color;
   final Duration duration;
   final VoidCallback? onTap;
@@ -719,12 +720,14 @@ class _ModeButton extends StatelessWidget {
                 child: child,
               ),
             ),
-            child: Icon(
-              open ? Icons.close_rounded : icon,
-              key: ValueKey(open ? 'close' : icon.codePoint),
-              size: open ? 20 : 23,
-              color: open ? AppColors.textPrimary : color,
-            ),
+            child: open
+                ? Icon(
+                    Icons.close_rounded,
+                    key: const ValueKey('close'),
+                    size: 20,
+                    color: AppColors.textPrimary,
+                  )
+                : DockIcon(glyph, key: ValueKey(glyph), color: color, size: 24),
           ),
         ),
       ),

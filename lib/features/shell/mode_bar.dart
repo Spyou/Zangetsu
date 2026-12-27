@@ -7,10 +7,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/zmode/zmode_prefs.dart';
 import '../../l10n/l10n.dart';
+import 'dock_icons.dart';
 
 typedef ModeChoice = ({
   String Function(BuildContext) label,
-  IconData icon,
+  DockGlyph icon,
   ContentMode mode,
   StreamKind kind,
 });
@@ -20,31 +21,31 @@ typedef ModeChoice = ({
 final List<ModeChoice> modeChoices = [
   (
     label: (c) => c.l10n.modeAnime,
-    icon: Icons.play_circle_outline_rounded,
+    icon: DockGlyph.anime,
     mode: ContentMode.anime,
     kind: StreamKind.anime,
   ),
   (
     label: (c) => c.l10n.modeMovieTv,
-    icon: Icons.movie_outlined,
+    icon: DockGlyph.movie,
     mode: ContentMode.anime,
     kind: StreamKind.movie,
   ),
   (
     label: (c) => c.l10n.modeManga,
-    icon: Icons.auto_stories_outlined,
+    icon: DockGlyph.manga,
     mode: ContentMode.manga,
     kind: StreamKind.anime,
   ),
   (
     label: (c) => c.l10n.modeNovel,
-    icon: Icons.menu_book_outlined,
+    icon: DockGlyph.novel,
     mode: ContentMode.novel,
     kind: StreamKind.anime,
   ),
 ];
 
-IconData iconForMode(ContentMode mode, StreamKind kind) => modeChoices
+DockGlyph iconForMode(ContentMode mode, StreamKind kind) => modeChoices
     .firstWhere(
       (c) => c.mode == mode && (mode != ContentMode.anime || c.kind == kind),
     )
@@ -123,7 +124,7 @@ class _Choice extends StatelessWidget {
     required this.onTap,
   });
   final String label;
-  final IconData icon;
+  final DockGlyph icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -145,7 +146,7 @@ class _Choice extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 19, color: color),
+            DockIcon(icon, size: 19, color: color, filled: selected),
             const SizedBox(height: 2),
             Text(
               label,
@@ -173,7 +174,7 @@ class ModeFab extends StatelessWidget {
     required this.onTap,
   });
   final bool open;
-  final IconData icon;
+  final DockGlyph icon;
   final VoidCallback onTap;
 
   @override
@@ -199,11 +200,9 @@ class ModeFab extends StatelessWidget {
         child: AnimatedRotation(
           turns: open ? 0.125 : 0,
           duration: const Duration(milliseconds: 220),
-          child: Icon(
-            open ? Icons.add_rounded : icon,
-            color: Colors.black,
-            size: 24,
-          ),
+          child: open
+              ? const Icon(Icons.add_rounded, color: Colors.black, size: 24)
+              : DockIcon(icon, color: Colors.black, size: 24),
         ),
       ),
     );
