@@ -21,6 +21,7 @@
 library;
 
 import '../../core/playback/playback_prefs.dart';
+import '../../core/update/update_service.dart';
 import '../../l10n/app_localizations.dart';
 import 'settings_hierarchy.dart';
 import 'settings_provider_search.dart';
@@ -1240,8 +1241,10 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
     null,
     [
       ('howItWorks', l.howItWorks, ''),
-      ('checkForUpdates', l.checkForUpdates, ''),
-      ('betaUpdates', l.betaUpdates, ''),
+      if (UpdateService.isSupported) ...[
+        ('checkForUpdates', l.checkForUpdates, ''),
+        ('betaUpdates', l.betaUpdates, ''),
+      ],
       ('supportTheApp', l.supportTheApp, ''),
       ('contributors', l.contributors, ''),
       ('website', l.website, ''),

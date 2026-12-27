@@ -3,7 +3,8 @@ import 'package:watch_app/core/hive/safe_box.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:hive/hive.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -64,11 +65,17 @@ class UpdateService {
 
   final Dio _dio;
 
+  /// Releases are installed as APKs, so only Android can update itself. An
+  /// iPhone would download one it can't open.
+  static bool get isSupported =>
+      defaultTargetPlatform == TargetPlatform.android;
+
   /// Query GitHub for the latest release. Returns an [UpdateInfo] when it is
   /// newer than the installed version (and, when [respectSkip] is true, not the
   /// version the user chose to skip). Returns null on no-update or any error —
   /// callers must treat null as "nothing to do" (never throws).
   Future<UpdateInfo?> checkForUpdate({bool respectSkip = false}) async {
+    if (!isSupported) return null;
     try {
       final beta = await betaOptIn();
       final release = beta

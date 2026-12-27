@@ -117,40 +117,44 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
                       _push(const HowItWorksScreen(), rowContext: rowContext),
                 ),
               ),
-              SettingsTile(
-                icon: Icons.system_update_rounded,
-                searchId: 'checkForUpdates',
-                title: context.l10n.checkForUpdates,
-                subtitle: context.l10n.checkForUpdatesSubtitle,
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(context.l10n.checkingForUpdates)),
-                  );
-                  maybeShowUpdateDialog(context, manual: true);
-                },
-              ),
-              SettingsTile(
-                icon: Icons.science_outlined,
-                searchId: 'betaUpdates',
-                title: context.l10n.betaUpdates,
-                subtitle: context.l10n.betaUpdatesSubtitle,
-                subtitleMaxLines: null,
-                trailing: Switch.adaptive(
-                  value: _betaUpdates,
-                  activeThumbColor: useMobileSettings ? null : AppColors.accent,
-                  onChanged: (v) async {
-                    // Turning it on: confirm first so it's never a silent opt-in.
-                    if (v && !await confirmJoinBeta(context)) return;
-                    await _updateService.setBetaOptIn(v);
-                    if (!mounted) return;
-                    setState(() => _betaUpdates = v);
-                    // Then check right away so a waiting beta shows up.
-                    if (v && context.mounted) {
-                      maybeShowUpdateDialog(context, manual: true);
-                    }
+              if (UpdateService.isSupported) ...[
+                SettingsTile(
+                  icon: Icons.system_update_rounded,
+                  searchId: 'checkForUpdates',
+                  title: context.l10n.checkForUpdates,
+                  subtitle: context.l10n.checkForUpdatesSubtitle,
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(context.l10n.checkingForUpdates)),
+                    );
+                    maybeShowUpdateDialog(context, manual: true);
                   },
                 ),
-              ),
+                SettingsTile(
+                  icon: Icons.science_outlined,
+                  searchId: 'betaUpdates',
+                  title: context.l10n.betaUpdates,
+                  subtitle: context.l10n.betaUpdatesSubtitle,
+                  subtitleMaxLines: null,
+                  trailing: Switch.adaptive(
+                    value: _betaUpdates,
+                    activeThumbColor: useMobileSettings
+                        ? null
+                        : AppColors.accent,
+                    onChanged: (v) async {
+                      // Turning it on: confirm first so it's never a silent opt-in.
+                      if (v && !await confirmJoinBeta(context)) return;
+                      await _updateService.setBetaOptIn(v);
+                      if (!mounted) return;
+                      setState(() => _betaUpdates = v);
+                      // Then check right away so a waiting beta shows up.
+                      if (v && context.mounted) {
+                        maybeShowUpdateDialog(context, manual: true);
+                      }
+                    },
+                  ),
+                ),
+              ],
               Builder(
                 builder: (rowContext) => SettingsTile(
                   icon: Icons.favorite_border_rounded,
