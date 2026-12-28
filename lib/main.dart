@@ -829,6 +829,10 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
         );
         // Serves the phone keyboard for TV text boxes (TV builds only).
         TvKeyboardBridge.instance.start();
+        // Flutter hides focus marks until a physical key arrives, and keys sent
+        // by a phone remote don't count. On TV they must always show.
+        FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.alwaysTraditional;
       } else {
         unawaited(RemoteSession.instance.start());
       }

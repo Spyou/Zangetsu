@@ -16,6 +16,7 @@ import '../../core/ui/global_messenger.dart';
 import '../../core/update/update_service.dart';
 import '../../l10n/l10n.dart';
 import 'repo_sources_view.dart';
+import '../../core/tv/tv_adapt.dart';
 
 /// Hive box name for persisted LNReader repo index URLs — the novel twin of
 /// `kMihonReposBoxName` (`lib/features/sources/mihon_repo_tab.dart`).
@@ -300,16 +301,18 @@ class _LnReaderAddRepoDialogState extends State<LnReaderAddRepoDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: _urlCtrl,
-              autofocus: false,
-              keyboardType: TextInputType.url,
-              cursorColor: AppColors.accent,
-              style: AppText.body.copyWith(color: AppColors.textPrimary),
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: context.l10n.pluginIndexUrl,
-                hintText: context.l10n.pluginIndexUrlHint,
+            tvTextField(
+              TextField(
+                controller: _urlCtrl,
+                autofocus: false,
+                keyboardType: TextInputType.url,
+                cursorColor: AppColors.accent,
+                style: AppText.body.copyWith(color: AppColors.textPrimary),
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  labelText: context.l10n.pluginIndexUrl,
+                  hintText: context.l10n.pluginIndexUrlHint,
+                ),
               ),
             ),
             const SizedBox(height: 10),

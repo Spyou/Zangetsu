@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../tracker/tracker.dart';
 import 'global_messenger.dart';
+import '../tv/tv_adapt.dart';
 
 /// Ask for a name and create it on AniList. Returns the new full set of list
 /// names, or null when cancelled or the write failed.
@@ -28,13 +29,13 @@ Future<List<String>?> _promptNewList(
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
       title: Text('New AniList list', style: AppText.title),
-      content: TextField(
+      content: tvTextField(TextField(
         controller: controller,
         autofocus: true,
         style: AppText.body.copyWith(color: AppColors.textPrimary),
         decoration: const InputDecoration(hintText: 'Rewatching, Favourites, …'),
         onSubmitted: (v) => Navigator.pop(ctx, v),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),

@@ -5,6 +5,7 @@ import '../models/media_item.dart';
 import '../playback/category_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import '../tv/tv_adapt.dart';
 
 /// Tick which of the user's categories [item] belongs to.
 ///
@@ -97,13 +98,13 @@ Future<ListCategory?> _promptNewCategory(
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
       title: Text('New category', style: AppText.title),
-      content: TextField(
+      content: tvTextField(TextField(
         controller: controller,
         autofocus: true,
         style: AppText.body.copyWith(color: AppColors.textPrimary),
         decoration: const InputDecoration(hintText: 'Persona, Gym, …'),
         onSubmitted: (v) => Navigator.pop(ctx, v),
-      ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),

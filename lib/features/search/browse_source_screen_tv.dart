@@ -7,6 +7,7 @@ import '../../core/models/media_item.dart';
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
@@ -115,24 +116,26 @@ class _BrowseSourceScreenTvViewState extends State<_BrowseSourceScreenTvView> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _searching
-                        ? TextField(
-                            controller: _controller,
-                            focusNode: _fieldFocus,
-                            autofocus: true,
-                            textInputAction: TextInputAction.search,
-                            style: AppText.title.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                            cursorColor: Colors.white,
-                            decoration: InputDecoration(
-                              hintText: l10n.search2,
-                              hintStyle: AppText.title.copyWith(
-                                color: AppColors.textTertiary,
+                        ? tvTextField(
+                            TextField(
+                              controller: _controller,
+                              focusNode: _fieldFocus,
+                              autofocus: true,
+                              textInputAction: TextInputAction.search,
+                              style: AppText.title.copyWith(
+                                color: AppColors.textPrimary,
                               ),
-                              border: InputBorder.none,
+                              cursorColor: Colors.white,
+                              decoration: InputDecoration(
+                                hintText: l10n.search2,
+                                hintStyle: AppText.title.copyWith(
+                                  color: AppColors.textTertiary,
+                                ),
+                                border: InputBorder.none,
+                              ),
+                              onSubmitted: (q) =>
+                                  context.read<BrowseSourceCubit>().search(q),
                             ),
-                            onSubmitted: (q) =>
-                                context.read<BrowseSourceCubit>().search(q),
                           )
                         : Text(
                             widget.title,

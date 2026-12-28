@@ -13,6 +13,7 @@ import 'anilist_custom_lists_sheet.dart';
 import '../tracker/tracker.dart';
 import '../tracker/tracker_binding_store.dart';
 import '../tracker/tracker_hub.dart';
+import '../tv/tv_adapt.dart';
 import '../tv/tv_focusable.dart';
 import 'global_messenger.dart';
 import 'sized_cached_image.dart';
@@ -839,7 +840,7 @@ class _TrackerMatchPickerState extends State<_TrackerMatchPicker> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: tvTextField(TextField(
                         controller: _controller,
                         autofocus: !_isTv,
                         style: AppText.body.copyWith(
@@ -861,7 +862,7 @@ class _TrackerMatchPickerState extends State<_TrackerMatchPicker> {
                             borderSide: BorderSide.none,
                           ),
                         ),
-                      ),
+                      )),
                     ),
                     const SizedBox(width: 8),
                     _searchButton(),

@@ -6,6 +6,7 @@ import '../../core/playback/series_groups.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
+import '../../core/tv/tv_adapt.dart';
 
 /// "Add to series" picker: existing groups as a single-select list (a title
 /// belongs to at most one) + an inline "New series" field that creates and
@@ -126,32 +127,34 @@ class _SeriesSheetState extends State<SeriesSheet> {
                   color: AppColors.surface2,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: TextField(
-                  controller: _newGroupController,
-                  style: AppText.body.copyWith(color: AppColors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: context.l10n.newSeries,
-                    hintStyle: AppText.body.copyWith(
-                      color: AppColors.textSecondary,
+                child: tvTextField(
+                  TextField(
+                    controller: _newGroupController,
+                    style: AppText.body.copyWith(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: context.l10n.newSeries,
+                      hintStyle: AppText.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.add_rounded,
+                        color: AppColors.accent,
+                      ),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.check_rounded),
+                        color: AppColors.accent,
+                        tooltip: context.l10n.newSeries,
+                        onPressed: _create,
+                      ),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                     ),
-                    prefixIcon: Icon(
-                      Icons.add_rounded,
-                      color: AppColors.accent,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.check_rounded),
-                      color: AppColors.accent,
-                      tooltip: context.l10n.newSeries,
-                      onPressed: _create,
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _create(),
                   ),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _create(),
                 ),
               ),
             ),

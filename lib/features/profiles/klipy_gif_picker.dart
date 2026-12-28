@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/profiles/klipy_gif_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/tv/tv_adapt.dart';
 
 Future<KlipyGif?> showProfileKlipyGifPicker(
   BuildContext context,
@@ -118,22 +119,25 @@ class _KlipyGifPickerState extends State<_KlipyGifPicker> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  key: const ValueKey('profile-gif-search'),
-                  controller: _query,
-                  autofocus: true,
-                  enabled:
-                      widget.service.isConfigured && widget.service.isSignedIn,
-                  onChanged: _search,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Search KLIPY',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    filled: true,
-                    fillColor: AppColors.settingsCard,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      borderSide: BorderSide.none,
+                tvTextField(
+                  TextField(
+                    key: const ValueKey('profile-gif-search'),
+                    controller: _query,
+                    autofocus: true,
+                    enabled:
+                        widget.service.isConfigured &&
+                        widget.service.isSignedIn,
+                    onChanged: _search,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search KLIPY',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      filled: true,
+                      fillColor: AppColors.settingsCard,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),

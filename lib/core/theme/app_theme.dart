@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import '../app_mode.dart';
+import '../di/injector.dart';
 import '../ui/performance_prefs.dart';
 import 'app_colors.dart';
 import 'app_text.dart';
@@ -18,7 +20,21 @@ class _InstantTransitions extends PageTransitionsBuilder {
   ) => child;
 }
 
+/// TV only: a white outline on the focused button. The stock focus tint is too
+/// faint to see from the sofa, most of all on filled buttons.
+ButtonStyle? _tvFocusOutline() {
+  if (!sl.isRegistered<AppMode>() || !sl<AppMode>().isTv) return null;
+  return ButtonStyle(
+    side: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? const BorderSide(color: Colors.white, width: 2.5)
+          : null,
+    ),
+  );
+}
+
 ThemeData buildAppTheme() {
+  final tvFocus = _tvFocusOutline();
   final scheme = ColorScheme.dark(
     surface: AppColors.bg,
     primary: AppColors.textPrimary, // white primary actions
@@ -58,6 +74,18 @@ ThemeData buildAppTheme() {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
     ),
+    filledButtonTheme: tvFocus == null
+        ? null
+        : FilledButtonThemeData(style: tvFocus),
+    elevatedButtonTheme: tvFocus == null
+        ? null
+        : ElevatedButtonThemeData(style: tvFocus),
+    outlinedButtonTheme: tvFocus == null
+        ? null
+        : OutlinedButtonThemeData(style: tvFocus),
+    textButtonTheme: tvFocus == null
+        ? null
+        : TextButtonThemeData(style: tvFocus),
     dividerTheme: const DividerThemeData(
       color: AppColors.hairline,
       thickness: 0.5,

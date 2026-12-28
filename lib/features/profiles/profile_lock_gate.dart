@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../l10n/l10n.dart';
 import '../auth/auth_screens.dart' show LoginScreen;
+import '../../core/tv/tv_adapt.dart';
 
 /// Reuses authentication only for the active profile. Switching back to a
 /// locked profile requires biometric/PIN verification again.
@@ -265,27 +266,29 @@ Widget _pinField({
   bool numeric = true,
   bool newPin = false,
 }) {
-  return TextField(
-    controller: controller,
-    autofocus: autofocus,
-    obscureText: true,
-    enableSuggestions: false,
-    autocorrect: false,
-    keyboardType: numeric
-        ? TextInputType.number
-        : TextInputType.visiblePassword,
-    inputFormatters: newPin ? [FilteringTextInputFormatter.digitsOnly] : null,
-    maxLength: newPin ? 6 : 32,
-    textInputAction: TextInputAction.done,
-    onSubmitted: onSubmitted,
-    decoration: InputDecoration(
-      hintText: hint,
-      counterText: '',
-      filled: true,
-      fillColor: AppColors.surface2,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
+  return tvTextField(
+    TextField(
+      controller: controller,
+      autofocus: autofocus,
+      obscureText: true,
+      enableSuggestions: false,
+      autocorrect: false,
+      keyboardType: numeric
+          ? TextInputType.number
+          : TextInputType.visiblePassword,
+      inputFormatters: newPin ? [FilteringTextInputFormatter.digitsOnly] : null,
+      maxLength: newPin ? 6 : 32,
+      textInputAction: TextInputAction.done,
+      onSubmitted: onSubmitted,
+      decoration: InputDecoration(
+        hintText: hint,
+        counterText: '',
+        filled: true,
+        fillColor: AppColors.surface2,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
       ),
     ),
   );

@@ -16,6 +16,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/ui/settings_widgets.dart';
+import '../../core/tv/tv_adapt.dart';
 
 const _previewItem = MediaItem(
   id: 'tmdb:tv:76479',
@@ -594,23 +595,25 @@ class CustomPosterSourceSectionState extends State<CustomPosterSourceSection> {
               id: 'customPosterUrlLabel',
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: TextField(
-                  controller: _controller,
-                  onChanged: _onPatternChanged,
-                  maxLines: 2,
-                  style: AppText.body.copyWith(
-                    fontFamily: 'monospace',
-                    color: mobile ? scheme.onSurface : AppColors.textPrimary,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: l10n.customPosterUrlLabel,
-                    hintText:
-                        'https://example.com/poster?id={imdb_id}&type={type}',
-                    errorText: _validationError,
-                    border: const OutlineInputBorder(),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                child: tvTextField(
+                  TextField(
+                    controller: _controller,
+                    onChanged: _onPatternChanged,
+                    maxLines: 2,
+                    style: AppText.body.copyWith(
+                      fontFamily: 'monospace',
+                      color: mobile ? scheme.onSurface : AppColors.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: l10n.customPosterUrlLabel,
+                      hintText:
+                          'https://example.com/poster?id={imdb_id}&type={type}',
+                      errorText: _validationError,
+                      border: const OutlineInputBorder(),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
                   ),
                 ),

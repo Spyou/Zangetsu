@@ -34,6 +34,7 @@ class TvTextField extends StatefulWidget {
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
     this.enableSuggestions = true,
+    this.enableIMEPersonalizedLearning = true,
     this.inputFormatters,
     this.maxLines = 1,
     this.minLines,
@@ -60,6 +61,7 @@ class TvTextField extends StatefulWidget {
   final TextCapitalization textCapitalization;
   final bool autocorrect;
   final bool enableSuggestions;
+  final bool enableIMEPersonalizedLearning;
   final List<TextInputFormatter>? inputFormatters;
   final int? maxLines;
   final int? minLines;
@@ -265,10 +267,10 @@ class _TvTextFieldState extends State<TvTextField> implements TvKeyboardTarget {
     if (direction == null) return KeyEventResult.ignored;
 
     // Single-line: Up/Down leave the field (and close the IME). Left/Right
-    // stay with the caret / leanback keyboard. Multi-line: leave all arrows
-    // to the IME / caret while editing.
+    // stay with the caret / leanback keyboard. Multi-line: the arrows stay
+    // with the caret only while the keyboard is open, or focus gets stuck.
     final leave =
-        _singleLine &&
+        (_singleLine || View.of(context).viewInsets.bottom == 0) &&
         (direction == TraversalDirection.up ||
             direction == TraversalDirection.down);
     if (!leave) return KeyEventResult.ignored;
@@ -342,6 +344,7 @@ class _TvTextFieldState extends State<TvTextField> implements TvKeyboardTarget {
             textCapitalization: widget.textCapitalization,
             autocorrect: widget.autocorrect,
             enableSuggestions: widget.enableSuggestions,
+            enableIMEPersonalizedLearning: widget.enableIMEPersonalizedLearning,
             inputFormatters: widget.inputFormatters,
             maxLines: widget.obscureText ? 1 : widget.maxLines,
             minLines: widget.minLines,

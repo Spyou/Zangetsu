@@ -114,6 +114,7 @@ import 'connected_services_screen.dart';
 import 'settings_route.dart';
 import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_focusable.dart';
 
 import 'torbox_settings_screen.dart';

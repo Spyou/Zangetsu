@@ -129,6 +129,7 @@ import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/trailer/trailer_service.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_art.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_smooth_scroll.dart';

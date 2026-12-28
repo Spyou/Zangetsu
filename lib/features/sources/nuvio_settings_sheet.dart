@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_mode.dart';
+import '../../core/di/injector.dart';
 import '../../core/nuvio/nuvio_manager.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../l10n/l10n.dart';
 
 class NuvioSettingsSheet extends StatefulWidget {
@@ -24,6 +27,53 @@ class _NuvioSettingsSheetState extends State<NuvioSettingsSheet> {
   late final _values = widget.manager.settingsOf(widget.scraper.uid);
   bool _saving = false;
   bool _failed = false;
+
+  bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+
+  /// The TV text box has no form version, so its text is kept here.
+  final _tvText = <String, TextEditingController>{};
+
+  @override
+  void dispose() {
+    for (final controller in _tvText.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  /// [field] with the TV text box, keeping its validation and saving.
+  Widget _tvFormField(
+    String key,
+    TextFormField field,
+    InputDecoration decoration,
+    Object? type,
+  ) {
+    final secret = type == 'password';
+    final controller = _tvText.putIfAbsent(
+      key,
+      () => TextEditingController(text: field.initialValue),
+    );
+    return FormField<String>(
+      validator: (_) => field.validator?.call(controller.text),
+      onSaved: (_) => field.onSaved?.call(controller.text),
+      builder: (state) => tvTextField(
+        TextField(
+          controller: controller,
+          decoration: decoration.copyWith(errorText: state.errorText),
+          enabled: !_saving,
+          obscureText: secret,
+          autocorrect: !secret,
+          enableSuggestions: !secret,
+          keyboardType: type == 'number'
+              ? const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                )
+              : null,
+        ),
+      ),
+    );
+  }
 
   Future<void> _save() async {
     final form = _form.currentState!;
@@ -98,7 +148,7 @@ class _NuvioSettingsSheetState extends State<NuvioSettingsSheet> {
       case 'password':
       case 'number':
         final numeric = type == 'number';
-        return TextFormField(
+        final formField = TextFormField(
           initialValue: initial is String || initial is num ? '$initial' : '',
           decoration: decoration,
           enabled: !_saving,
@@ -132,6 +182,9 @@ class _NuvioSettingsSheetState extends State<NuvioSettingsSheet> {
             }
           },
         );
+        return _isTv
+            ? _tvFormField(key, formField, decoration, type)
+            : formField;
       default:
         return const SizedBox.shrink();
     }

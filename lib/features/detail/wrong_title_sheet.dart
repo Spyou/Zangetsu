@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/models/media_item.dart';
@@ -855,7 +856,7 @@ class _WrongTitleViewState extends State<_WrongTitleView> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: TextField(
+                            child: tvTextField(TextField(
                               controller: _ctrl,
                               onSubmitted: cubit.search,
                               textInputAction: TextInputAction.search,
@@ -872,7 +873,7 @@ class _WrongTitleViewState extends State<_WrongTitleView> {
                                   vertical: 11,
                                 ),
                               ),
-                            ),
+                            )),
                           ),
                           // The field opens pre-filled with the title, so
                           // searching for something else means clearing it

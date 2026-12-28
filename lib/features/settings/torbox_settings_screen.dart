@@ -11,6 +11,7 @@ import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 import 'settings_controls.dart';
 import 'settings_scaffold.dart';
+import '../../core/tv/tv_adapt.dart';
 
 class TorboxSettingsScreen extends StatefulWidget {
   const TorboxSettingsScreen({super.key});
@@ -423,7 +424,7 @@ class _StreamTemplateSheetState extends State<_StreamTemplateSheet> {
     return _TorboxSheetSurface(
       title: title,
       children: [
-        TextField(
+        tvTextField(TextField(
           controller: _editor,
           style: mono,
           minLines: widget.name ? 1 : 3,
@@ -431,7 +432,7 @@ class _StreamTemplateSheetState extends State<_StreamTemplateSheet> {
           autocorrect: false,
           enableSuggestions: false,
           decoration: const InputDecoration(border: OutlineInputBorder()),
-        ),
+        )),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -487,7 +488,7 @@ class _ApiKeySheetState extends State<_ApiKeySheet> {
     return _TorboxSheetSurface(
       title: l10n.torboxEnterKey,
       children: [
-        TextField(
+        tvTextField(TextField(
           controller: _key,
           autofocus: true,
           obscureText: true,
@@ -495,7 +496,7 @@ class _ApiKeySheetState extends State<_ApiKeySheet> {
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           onSubmitted: (_) => submit(),
-        ),
+        )),
       ],
       actions: [
         TextButton(

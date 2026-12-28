@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/media_item.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_back_button.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_poster_tile.dart';
@@ -81,6 +82,7 @@ class _SeeAllScreenTvState extends State<SeeAllScreenTv> {
   int _queryGeneration = 0;
   late MetaFilters _filters;
   final TextEditingController _queryController = TextEditingController();
+  final FocusNode _queryFocus = FocusNode();
 
   @override
   void initState() {
@@ -98,6 +100,7 @@ class _SeeAllScreenTvState extends State<SeeAllScreenTv> {
   void dispose() {
     _controller.dispose();
     _queryController.dispose();
+    _queryFocus.dispose();
     super.dispose();
   }
 
@@ -220,11 +223,13 @@ class _SeeAllScreenTvState extends State<SeeAllScreenTv> {
   void _toggleSearch() {
     if (!_searching) {
       setState(() => _searching = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _queryFocus.requestFocus();
+      });
       return;
     }
     final hadQuery = _queryController.text.trim().isNotEmpty;
     _queryController.clear();
-    FocusScope.of(context).unfocus();
     setState(() => _searching = false);
     if (hadQuery) _runQuery('');
   }
@@ -245,23 +250,26 @@ class _SeeAllScreenTvState extends State<SeeAllScreenTv> {
             const SizedBox(width: 16),
             Expanded(
               child: _searching
-                  ? TextField(
-                      key: const ValueKey('tv-see-all-search-field'),
-                      controller: _queryController,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      style: AppText.headline.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: context.l10n.search2,
-                        hintStyle: AppText.headline.copyWith(
-                          color: AppColors.textTertiary,
+                  ? tvTextField(
+                      TextField(
+                        key: const ValueKey('tv-see-all-search-field'),
+                        controller: _queryController,
+                        focusNode: _queryFocus,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        style: AppText.headline.copyWith(
+                          color: AppColors.textPrimary,
                         ),
-                        border: InputBorder.none,
-                        isDense: true,
+                        decoration: InputDecoration(
+                          hintText: context.l10n.search2,
+                          hintStyle: AppText.headline.copyWith(
+                            color: AppColors.textTertiary,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                        onSubmitted: _runQuery,
                       ),
-                      onSubmitted: _runQuery,
                     )
                   : Text(
                       widget.title,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 import 'onboarding_screen.dart';
@@ -158,7 +159,7 @@ class HowItWorksScreen extends StatelessWidget {
     body: SafeArea(
       child: Column(
         children: [
-          const Expanded(child: HowItWorksView()),
+          const Expanded(child: TvScrollArea(child: HowItWorksView())),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: OutlinedButton.icon(

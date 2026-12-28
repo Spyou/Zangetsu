@@ -58,7 +58,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text(ctx.l10n.searchEpisodes),
-        content: TextField(
+        content: tvTextField(TextField(
           controller: ctrl,
           autofocus: true,
           style: AppText.body,
@@ -68,7 +68,7 @@ class _DetailScreenTvState extends State<DetailScreenTv> {
             hintStyle: AppText.body.copyWith(color: AppColors.textSecondary),
           ),
           onSubmitted: (q) => Navigator.pop(ctx, q),
-        ),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, ''),

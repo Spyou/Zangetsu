@@ -6,6 +6,7 @@ import '../../core/ui/settings_search_target.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/theme/app_font_prefs.dart';
@@ -53,10 +54,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   );
 
   Future<void> _pickCustom() async {
-    final result = await _showColourPicker(
-      title: context.l10n.customColour,
-      initial: AppColors.accent,
-    );
+    final result = useMobileSettings
+        ? await _showColourPicker(
+            title: context.l10n.customColour,
+            initial: AppColors.accent,
+          )
+        : await _showBackgroundPicker(forAccent: true);
     if (result != null) {
       await _updateProfileTheme(accentColor: result.toARGB32());
     }
@@ -122,10 +125,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// paints the whole range no matter what. Here the slider simply ends at
   /// [ThemeController.maxBackgroundValue] — the top IS the readable maximum,
   /// so nothing the picker offers gets silently darkened afterwards.
-  Future<Color?> _showBackgroundPicker() {
-    var hsv = HSVColor.fromColor(AppColors.bg);
-    if (hsv.value > ThemeController.maxBackgroundValue) {
-      hsv = hsv.withValue(ThemeController.maxBackgroundValue);
+  ///
+  /// TV also picks the accent here ([forAccent], full brightness): a remote
+  /// can't drag the wheel.
+  Future<Color?> _showBackgroundPicker({bool forAccent = false}) {
+    final maxValue = forAccent ? 1.0 : ThemeController.maxBackgroundValue;
+    var hsv = HSVColor.fromColor(forAccent ? AppColors.accent : AppColors.bg);
+    if (hsv.value > maxValue) {
+      hsv = hsv.withValue(maxValue);
     }
 
     String hueName(double h) => const [
@@ -213,7 +220,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   alignment: Alignment.center,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: useMobileSettings ? 11 : 17,
+                      ),
                       child: Container(
                         height: 12,
                         decoration: BoxDecoration(
@@ -228,17 +237,27 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                         trackHeight: 12,
                         activeTrackColor: Colors.transparent,
                         inactiveTrackColor: Colors.transparent,
-                        overlayShape: SliderComponentShape.noOverlay,
+                        // The overlay is the only focus mark a TV remote gets.
+                        overlayShape: useMobileSettings
+                            ? SliderComponentShape.noOverlay
+                            : const RoundSliderOverlayShape(overlayRadius: 17),
+                        overlayColor: useMobileSettings
+                            ? null
+                            : Colors.white.withValues(alpha: 0.45),
                         thumbShape: const RoundSliderThumbShape(
                           enabledThumbRadius: 11,
                           elevation: 5,
                         ),
                         thumbColor: Colors.white,
                       ),
-                      child: Slider(
-                        value: value,
-                        max: max,
-                        onChanged: (v) => setDialogState(() => hsv = apply(v)),
+                      child: tvSlider(
+                        context,
+                        Slider(
+                          value: value,
+                          max: max,
+                          onChanged: (v) =>
+                              setDialogState(() => hsv = apply(v)),
+                        ),
                       ),
                     ),
                   ],
@@ -264,7 +283,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Background colour',
+                      forAccent
+                          ? context.l10n.customColour
+                          : 'Background colour',
                       style: AppText.headline.copyWith(color: onSheet),
                     ),
                     const SizedBox(height: 16),
@@ -353,22 +374,28 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     ),
                     trackRow(
                       'Brightness',
-                      brightName(hsv.value),
+                      forAccent
+                          ? '${(hsv.value * 100).round()}%'
+                          : brightName(hsv.value),
                       [
                         const Color(0xFF050507),
                         Color.lerp(Colors.black, colour, 0.55)!,
                         colour,
                       ],
                       hsv.value,
-                      ThemeController.maxBackgroundValue,
+                      maxValue,
                       (v) => hsv.withValue(v),
                     ),
                     const SizedBox(height: 2),
                     Row(
                       children: [
                         TextButton(
-                          onPressed: () =>
-                              Navigator.pop(ctx, AppColors.defaultBg),
+                          onPressed: () => Navigator.pop(
+                            ctx,
+                            forAccent
+                                ? AppColors.defaultAccent
+                                : AppColors.defaultBg,
+                          ),
                           child: Text('Reset', style: TextStyle(color: muted)),
                         ),
                         const Spacer(),
@@ -459,7 +486,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           // and tapping one takes you back to picking by hand.
           opacity: ThemeController.materialYou ? 0.4 : 1,
           child: SizedBox(
-            height: 100,
+            height: mobile ? 100 : 104,
             child: SettingsSearchList(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -969,40 +996,43 @@ class _AccentCard extends StatelessWidget {
         ? SettingsPresentation.subtitleColor(context)
         : AppColors.textSecondary;
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 98,
-        child: Container(
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? selectedBorder : border,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(height: 58, child: _preview(context, color, selected)),
-              const SizedBox(height: 8),
-              Text(
-                isDefault ? context.l10n.defaultLabel : name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(
-                  color: selected ? titleColor : mutedColor,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
+    return tvTapTarget(
+      GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 98,
+          child: Container(
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? selectedBorder : border,
+                width: selected ? 2 : 1,
               ),
-            ],
+            ),
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: 58, child: _preview(context, color, selected)),
+                const SizedBox(height: 8),
+                Text(
+                  isDefault ? context.l10n.defaultLabel : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    color: selected ? titleColor : mutedColor,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+      label: isDefault ? context.l10n.defaultLabel : name,
     );
   }
 }
@@ -1034,74 +1064,79 @@ class _CustomCard extends StatelessWidget {
         ? SettingsPresentation.subtitleColor(context)
         : AppColors.textSecondary;
 
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 98,
-        child: Container(
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? currentColor : border,
-              width: selected ? 2 : 1,
+    return tvTapTarget(
+      GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 98,
+          child: Container(
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? currentColor : border,
+                width: selected ? 2 : 1,
+              ),
             ),
-          ),
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 58,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    gradient: const SweepGradient(
-                      colors: [
-                        Color(0xFFFF4D57),
-                        Color(0xFFFFB020),
-                        Color(0xFF32D583),
-                        Color(0xFF3DD6D0),
-                        Color(0xFF4D8DFF),
-                        Color(0xFF9B6DFF),
-                        Color(0xFFFF5FA2),
-                        Color(0xFFFF4D57),
-                      ],
-                    ),
-                  ),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        shape: BoxShape.circle,
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 58,
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      gradient: const SweepGradient(
+                        colors: [
+                          Color(0xFFFF4D57),
+                          Color(0xFFFFB020),
+                          Color(0xFF32D583),
+                          Color(0xFF3DD6D0),
+                          Color(0xFF4D8DFF),
+                          Color(0xFF9B6DFF),
+                          Color(0xFFFF5FA2),
+                          Color(0xFFFF4D57),
+                        ],
                       ),
-                      child: Icon(
-                        selected ? Icons.check_rounded : Icons.colorize_rounded,
-                        color: titleColor,
-                        size: 18,
+                    ),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          selected
+                              ? Icons.check_rounded
+                              : Icons.colorize_rounded,
+                          color: titleColor,
+                          size: 18,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                context.l10n.custom,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption.copyWith(
-                  color: selected ? titleColor : mutedColor,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                const SizedBox(height: 8),
+                Text(
+                  context.l10n.custom,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    color: selected ? titleColor : mutedColor,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
+      label: context.l10n.custom,
     );
   }
 }

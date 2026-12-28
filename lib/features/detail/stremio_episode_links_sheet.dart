@@ -23,6 +23,7 @@ import '../../core/stremio/stremio_torbox.dart';
 import '../../l10n/l10n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_adapt.dart';
 
 import 'package:watch_app/core/ui/sized_cached_image.dart';
 import 'package:watch_app/core/cache/app_image_cache.dart';
@@ -930,7 +931,7 @@ class _BestCard extends StatelessWidget {
         : null;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: InkWell(
+      child: tvInkWell(InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         onLongPress: canCopy
@@ -1011,7 +1012,7 @@ class _BestCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1210,7 +1211,7 @@ class _LinkCard extends StatelessWidget {
     final hasSize = size > 0;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: InkWell(
+      child: tvInkWell(InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         onLongPress: canCopy
@@ -1270,7 +1271,7 @@ class _LinkCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

@@ -272,16 +272,18 @@ class _ApiKeyDialogState extends State<_ApiKeyDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            cursorColor: accent,
-            style: AppText.body.copyWith(color: primary),
-            decoration: InputDecoration(
-              labelText: context.l10n.apiKeyLabel,
-              hintText: context.l10n.pasteYourKey,
+          tvTextField(
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              cursorColor: accent,
+              style: AppText.body.copyWith(color: primary),
+              decoration: InputDecoration(
+                labelText: context.l10n.apiKeyLabel,
+                hintText: context.l10n.pasteYourKey,
+              ),
+              onSubmitted: (v) => Navigator.pop(context, v.trim()),
             ),
-            onSubmitted: (v) => Navigator.pop(context, v.trim()),
           ),
           const SizedBox(height: 10),
           Text(

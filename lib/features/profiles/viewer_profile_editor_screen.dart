@@ -28,6 +28,7 @@ import '../comments/comments_gate.dart';
 import '../comments/comments_models.dart';
 import 'klipy_gif_picker.dart';
 import 'package:watch_app/core/ui/sized_cached_image.dart';
+import '../../core/tv/tv_adapt.dart';
 
 /// Move [profileId] on or off the main profile's source list. Leaving it gives
 /// the profile a list of its own, which starts empty; going back keeps that list
@@ -757,32 +758,36 @@ class _ViewerProfileEditorScreenState extends State<ViewerProfileEditorScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    TextField(
-                      key: const ValueKey('profile-editor-name'),
-                      controller: _name,
-                      maxLength: ViewerProfileStore.maxNameLength,
-                      textCapitalization: TextCapitalization.words,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) => setState(() {}),
-                      decoration: _fieldDecoration(label: 'Name'),
+                    tvTextField(
+                      TextField(
+                        key: const ValueKey('profile-editor-name'),
+                        controller: _name,
+                        maxLength: ViewerProfileStore.maxNameLength,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) => setState(() {}),
+                        decoration: _fieldDecoration(label: 'Name'),
+                      ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      key: const ValueKey('profile-editor-bio'),
-                      controller: _bio,
-                      maxLength: ViewerProfileStore.maxBioLength,
-                      maxLines: 3,
-                      minLines: 2,
-                      onChanged: (_) => setState(() {}),
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: _fieldDecoration(
-                        label: 'Bio',
-                        hint: 'Add a short bio',
-                        errorText:
-                            _bio.text.trim().runes.length >
-                                ViewerProfileStore.maxBioLength
-                            ? 'Bio is too long'
-                            : null,
+                    tvTextField(
+                      TextField(
+                        key: const ValueKey('profile-editor-bio'),
+                        controller: _bio,
+                        maxLength: ViewerProfileStore.maxBioLength,
+                        maxLines: 3,
+                        minLines: 2,
+                        onChanged: (_) => setState(() {}),
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: _fieldDecoration(
+                          label: 'Bio',
+                          hint: 'Add a short bio',
+                          errorText:
+                              _bio.text.trim().runes.length >
+                                  ViewerProfileStore.maxBioLength
+                              ? 'Bio is too long'
+                              : null,
+                        ),
                       ),
                     ),
                   ],

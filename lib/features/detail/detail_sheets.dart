@@ -1107,42 +1107,44 @@ class _DownloadSheetState extends State<_DownloadSheet> {
   }
 
   Widget _episodeSearchField() {
-    return TextField(
-      controller: _searchCtrl,
-      focusNode: _searchFocus,
-      onChanged: (v) => setState(() => _query = v),
-      style: AppText.body.copyWith(color: AppColors.textPrimary),
-      cursorColor: AppColors.accent,
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: context.l10n.searchEpisodes,
-        hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
-        prefixIcon: const Icon(
-          Icons.search_rounded,
-          color: AppColors.textTertiary,
-          size: 20,
-        ),
-        suffixIcon: _query.isEmpty
-            ? null
-            : IconButton(
-                icon: const Icon(
-                  Icons.close_rounded,
-                  color: AppColors.textTertiary,
-                  size: 20,
+    return tvTextField(
+      TextField(
+        controller: _searchCtrl,
+        focusNode: _searchFocus,
+        onChanged: (v) => setState(() => _query = v),
+        style: AppText.body.copyWith(color: AppColors.textPrimary),
+        cursorColor: AppColors.accent,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: context.l10n.searchEpisodes,
+          hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: AppColors.textTertiary,
+            size: 20,
+          ),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textTertiary,
+                    size: 20,
+                  ),
+                  tooltip: context.l10n.clear,
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _query = '');
+                  },
                 ),
-                tooltip: context.l10n.clear,
-                onPressed: () {
-                  _searchCtrl.clear();
-                  setState(() => _query = '');
-                },
-              ),
-        filled: true,
-        fillColor: AppColors.surface2,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          filled: true,
+          fillColor: AppColors.surface2,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
         ),
       ),
     );

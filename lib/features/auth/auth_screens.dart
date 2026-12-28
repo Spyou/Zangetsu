@@ -19,6 +19,7 @@ import '../../core/supabase/supabase_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/buttons.dart';
+import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_focusable.dart';
 import 'auth_cubit.dart';
 import 'auth_screens_tv.dart';
@@ -499,14 +500,16 @@ class _ProfileAccountSectionState extends State<ProfileAccountSection> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.editName),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          maxLength: 40,
-          decoration: InputDecoration(hintText: context.l10n.yourName),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        content: tvTextField(
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            maxLength: 40,
+            decoration: InputDecoration(hintText: context.l10n.yourName),
+            onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          ),
         ),
         actions: [
           TextButton(
