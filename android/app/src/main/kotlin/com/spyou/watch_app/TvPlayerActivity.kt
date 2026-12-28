@@ -553,6 +553,12 @@ class TvPlayerActivity : Activity() {
     private var textUiLabel: String? = null
 
     private var controlsVisible = false
+        set(value) {
+            if (field == value) return
+            field = value
+            // Once laid out, lift the subtitles over the controls (or let them back down).
+            playerView.post { refreshCues() }
+        }
     private var focusZone = 0 // 0 = none (OK=play/pause, ◀▶=seek), 1 = top actions, 2 = bottom
     private val rowFocused get() = focusZone != 0
     /** True while the user is dragging the time bar — blocks auto-hide + progress fight. */
@@ -716,7 +722,7 @@ class TvPlayerActivity : Activity() {
         playerView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                 updateAspectRatioButtonVisibility()
-                player?.currentCues?.let { playerView.subtitleView?.setCues(repositionCues(it.cues)) }
+                refreshCues()
             }
         }
 
@@ -2534,7 +2540,22 @@ class TvPlayerActivity : Activity() {
             invalidate()
         }
         // Re-apply current cues so a Position change takes effect immediately.
+        refreshCues()
+    }
+
+    private fun refreshCues() {
         player?.currentCues?.let { playerView.subtitleView?.setCues(repositionCues(it.cues)) }
+    }
+
+    /** The user's position, or just above the controls when they would cover it. */
+    private fun subtitlePosition(view: View): Int {
+        if (!controlsVisible || view.height <= 0 || bottomBlock.height <= 0) return subPositionPref
+        val viewLoc = IntArray(2)
+        val blockLoc = IntArray(2)
+        view.getLocationInWindow(viewLoc)
+        bottomBlock.getLocationInWindow(blockLoc)
+        val clear = (blockLoc[1] - viewLoc[1]) * 100 / view.height
+        return minOf(subPositionPref, clear.coerceIn(0, 100))
     }
 
     /**
@@ -2548,7 +2569,7 @@ class TvPlayerActivity : Activity() {
         val view = playerView.subtitleView ?: return cues
         return TvSubtitleCuePositioning.position(
             cues,
-            positionPercent = subPositionPref,
+            positionPercent = subtitlePosition(view),
             textSizeFraction = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale,
             width = view.width - view.paddingLeft - view.paddingRight,
             height = view.height - view.paddingTop - view.paddingBottom,
@@ -3285,7 +3306,7 @@ class TvPlayerActivity : Activity() {
         positionText.translationX = (w * (pos.toFloat() / dur) - half).coerceIn(0f, maxX)
     }
 
-    /** Label of the focused round button, centred under it (null = hidden). */
+    /** Label of the focused round button, centred over it (null = hidden). */
     private fun updateHint(v: View?) {
         if (v == null || actionRow.alpha < 0.5f) {
             btnHint.visibility = View.INVISIBLE
@@ -3297,6 +3318,8 @@ class TvPlayerActivity : Activity() {
             val center = actionRow.left + buttonRow.left + v.left + v.width / 2f
             val max = (bottomBlock.width - btnHint.width).coerceAtLeast(0).toFloat()
             btnHint.translationX = (center - btnHint.width / 2f).coerceIn(0f, max)
+            // A filler badge makes the title side taller than the buttons.
+            btnHint.translationY = buttonRow.top.toFloat()
         }
     }
 

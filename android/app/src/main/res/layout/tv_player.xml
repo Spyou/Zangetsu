@@ -52,6 +52,10 @@
 
         <LinearLayout android:id="@+id/bottom_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginHorizontal="30dp" android:layout_marginBottom="26dp" android:clipChildren="false" android:clipToPadding="false" android:orientation="vertical">
 
+            <!-- Label of the focused round button (positioned over it in code). Above the row,
+                 so the title and buttons can sit close to the timeline. -->
+            <TextView android:id="@+id/btn_hint" android:layout_width="wrap_content" android:layout_height="18dp" android:layout_marginBottom="4dp" android:gravity="center" android:textColor="#CCFFFFFF" android:textSize="11sp" android:visibility="invisible" />
+
             <!-- Title (left) + round buttons (right). Fades out while scrubbing. -->
             <LinearLayout android:id="@+id/action_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:clipChildren="false" android:clipToPadding="false" android:gravity="bottom" android:orientation="horizontal">
 
@@ -75,9 +79,6 @@
                     <ImageView android:id="@+id/btn_more" style="@style/TvCircleButton" android:layout_marginStart="9dp" android:contentDescription="@string/tv_btn_settings" android:src="@drawable/ic_tv_more" tools:ignore="HardcodedText" />
                 </LinearLayout>
             </LinearLayout>
-
-            <!-- Label of the focused round button (positioned under it in code). -->
-            <TextView android:id="@+id/btn_hint" android:layout_width="wrap_content" android:layout_height="18dp" android:layout_marginTop="4dp" android:gravity="center" android:textColor="#CCFFFFFF" android:textSize="11sp" android:visibility="invisible" />
 
             <!-- Timeline: full-width bar, then elapsed (rides the playhead) and -remaining below it. -->
             <com.spyou.watch_app.RoundedTimeBar android:id="@+id/time_bar" android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginTop="10dp" />
