@@ -1,11 +1,10 @@
-// Continue Watching rail and the landscape progress card it (and the tracker
-// rails) build from.
+// Continue Watching rail: the phone's card, made D-pad focusable.
 part of 'home_screen_tv.dart';
 
 // ── Continue Watching Rail ──────────────────────────────────────────────────
 
-/// A labelled row of D-pad-focusable Continue Watching cards (poster + progress
-/// bar). OK resumes the episode at its saved position. Mirrors the phone home's
+/// A labelled row of D-pad-focusable Continue Watching cards, drawn with the
+/// phone's own [ContinueCard] so both homes look the same. OK resumes the episode at its saved position. Mirrors the phone home's
 /// Continue Watching row; fed by local [WatchHistory.recent] history.
 class _TvContinueRail extends StatelessWidget {
   const _TvContinueRail({
@@ -43,14 +42,16 @@ class _TvContinueRail extends StatelessWidget {
   /// [TvRail.focusScrollAlignment].
   final double focusScrollAlignment;
 
-  // Landscape (16:9) art reads better than the phone's portrait ContinueCard on
-  // a TV row — it's what Netflix/Disney+ TV apps do too.
   // Sized with the home's other rows (see [kTvHomeCardScale]).
   static const double _cardWidth = 300 * kTvHomeCardScale;
-  static const double _cardHeight = _cardWidth * 9 / 16;
 
   @override
   Widget build(BuildContext context) {
+    // 16:9 until a larger text size needs more room for the labels.
+    final cardHeight = math.max(
+      _cardWidth * 9 / 16,
+      ContinueCard.minimumHeight(MediaQuery.textScalerOf(context)),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Column(
@@ -88,11 +89,10 @@ class _TvContinueRail extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          // Landscape art only (the title shows in the home backdrop); snug
-          // headroom for the focused card's scale-up (Clip.none lets it
+          // Snug headroom for the focused card's scale-up (Clip.none lets it
           // spill, so no crop).
           SizedBox(
-            height: _cardHeight + 14,
+            height: cardHeight + 14,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
@@ -103,14 +103,11 @@ class _TvContinueRail extends StatelessWidget {
                 final sub = e.episodeNumber != null
                     ? context.l10n.continueDotEpisode(e.episodeNumber!.toInt())
                     : context.l10n.continueLabel;
-                final card = _TvLandscapeCard(
-                  title: e.showTitle,
-                  sub: sub,
-                  cover: e.cover,
-                  headers: e.coverHeaders,
-                  progress: e.progress,
-                  width: _cardWidth,
+                final card = TvFocusable(
                   autofocus: firstAutofocus && index == 0,
+                  variant: TvFocusVariant.float,
+                  scale: 1.05,
+                  borderRadius: 14,
                   focusScrollAlignment: focusScrollAlignment,
                   focusScrollCurve: focusScrollCurve,
                   focusScrollDuration: focusScrollDuration,
@@ -119,10 +116,45 @@ class _TvContinueRail extends StatelessWidget {
                   onLongPress: onLongPress == null
                       ? null
                       : () => onLongPress!(e),
+                  semanticLabel: '${e.showTitle}, $sub',
+                  // TvFocusable owns OK, touch and the spoken label.
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: SizedBox(
+                        height: cardHeight,
+                        child: ValueListenableBuilder<int>(
+                          valueListenable: CustomPosterPrefs.revision,
+                          builder: (context, _, _) {
+                            final art = e.thumbnail ?? e.cover;
+                            return ContinueCard(
+                              title: e.showTitle,
+                              imageUrl:
+                                  CustomPosterSource.urlForHistory(
+                                    e,
+                                    surface:
+                                        CustomPosterSurface.continueWatching,
+                                    shape: 'landscape',
+                                  ) ??
+                                  art,
+                              fallbackImageUrl: art,
+                              headers: e.coverHeaders,
+                              progress: e.progress,
+                              position: e.position,
+                              duration: e.duration,
+                              episodeNumber: e.episodeNumber,
+                              cellWidth: _cardWidth,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
                 );
                 final report = onFocusEntry;
-                return Padding(
+                return Container(
+                  width: _cardWidth + 16,
                   padding: const EdgeInsetsDirectional.only(end: 16),
+                  alignment: Alignment.topCenter,
                   child: SizedBox(
                     width: _cardWidth,
                     child: report == null
@@ -187,149 +219,4 @@ class _TvEntryFocusState extends State<_TvEntryFocus> {
     },
     child: widget.child,
   );
-}
-
-/// TV-only LANDSCAPE progress card (16:9 art with the episode label and
-/// progress bar on it; the title shows in the home backdrop) — the data-agnostic card the local Continue
-/// Watching rail AND the tracker rows build from. Landscape reads better on
-/// TV than the shared portrait ContinueCard; that shared widget is left
-/// untouched for the phone.
-class _TvLandscapeCard extends StatelessWidget {
-  const _TvLandscapeCard({
-    required this.title,
-    required this.sub,
-    required this.progress,
-    required this.width,
-    required this.onTap,
-    this.cover,
-    this.headers,
-    this.onLongPress,
-    this.autofocus = false,
-    this.focusScrollAlignment = 0.5,
-    this.focusScrollCurve = Curves.ease,
-    this.focusScrollDuration = const Duration(milliseconds: 200),
-    this.focusScrollEdgeMargin,
-  });
-
-  final String title;
-
-  /// Slide the row only near its edges.
-  final double? focusScrollEdgeMargin;
-
-  /// Where the focused card lands in its scroll views.
-  final double focusScrollAlignment;
-
-  /// Curve of that scroll.
-  final Curve focusScrollCurve;
-
-  /// Duration of that scroll.
-  final Duration focusScrollDuration;
-  final String sub;
-
-  /// Resume progress in [0, 1], drawn as the bar pinned to the art's base.
-  final double progress;
-  final double width;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-  final bool autofocus;
-  final String? cover;
-  final Map<String, String>? headers;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Only the 16:9 ART gets the float focus (white outline hugs it).
-          TvFocusable(
-            autofocus: autofocus,
-            variant: TvFocusVariant.float,
-            scale: 1.05,
-            focusScrollAlignment: focusScrollAlignment,
-            focusScrollCurve: focusScrollCurve,
-            focusScrollDuration: focusScrollDuration,
-            focusScrollEdgeMargin: focusScrollEdgeMargin,
-            onTap: onTap,
-            onLongPress: onLongPress,
-            semanticLabel: '$title, $sub',
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if ((cover ?? '').isNotEmpty)
-                      CachedNetworkImage(
-                        imageUrl: cover!,
-                        cacheManager: AppImageCache.manager,
-                        httpHeaders: headers,
-                        fit: BoxFit.cover,
-                        memCacheWidth: 600,
-                        placeholder: (_, _) =>
-                            ColoredBox(color: AppColors.surface2),
-                        errorWidget: (_, _, _) =>
-                            ColoredBox(color: AppColors.surface2),
-                      )
-                    else
-                      ColoredBox(color: AppColors.surface2),
-                    // Episode label on the art, over a soft scrim.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0),
-                              Colors.black.withValues(alpha: 0.7),
-                            ],
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 18, 10, 11),
-                          child: ExcludeSemantics(
-                            child: Text(
-                              sub,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        height: 5,
-                        color: Colors.black.withValues(alpha: 0.55),
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FractionallySizedBox(
-                          widthFactor: progress.clamp(0.0, 1.0),
-                          child: Container(color: AppColors.accent),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
