@@ -1734,6 +1734,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get continueWatching => 'Lanjutkan Menonton';
 
   @override
+  String get holdOkForOptions => 'Tahan OK untuk opsi';
+
+  @override
   String get continueReading => 'Lanjutkan Membaca';
 
   @override

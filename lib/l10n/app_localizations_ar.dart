@@ -1737,6 +1737,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get continueWatching => 'متابعة المشاهدة';
 
   @override
+  String get holdOkForOptions => 'اضغط مطولاً على OK للخيارات';
+
+  @override
   String get continueReading => 'متابعة القراءة';
 
   @override

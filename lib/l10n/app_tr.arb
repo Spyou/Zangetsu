@@ -564,6 +564,7 @@
 	"autoSync": "Otomatik eşitleme",
 	"disconnectingHereOnlySignsThisTrackerOutOnTheTVYourPhoneStaysConnected": "Buradan bağlantıyı kesmek bu izleyiciyi yalnızca TV'de oturumu kapatır — telefonun bağlı kalır.",
 	"continueWatching": "İzlemeye Devam Et",
+	"holdOkForOptions": "Seçenekler için OK tuşunu basılı tutun",
 	"continueReading": "Okumaya Devam Et",
 	"seeAll": "Tümünü gör",
 	"libraryLabel": "Kitaplık",

@@ -1734,6 +1734,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get continueWatching => 'Continua a guardare';
 
   @override
+  String get holdOkForOptions => 'Tieni premuto OK per le opzioni';
+
+  @override
   String get continueReading => 'Continua a leggere';
 
   @override

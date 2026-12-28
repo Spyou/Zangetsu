@@ -1738,6 +1738,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get continueWatching => 'İzlemeye Devam Et';
 
   @override
+  String get holdOkForOptions => 'Seçenekler için OK tuşunu basılı tutun';
+
+  @override
   String get continueReading => 'Okumaya Devam Et';
 
   @override

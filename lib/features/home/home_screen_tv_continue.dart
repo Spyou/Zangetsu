@@ -58,13 +58,33 @@ class _TvContinueRail extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: 12, right: 48),
-            child: Text(
-              context.l10n.continueWatching,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.86),
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  context.l10n.continueWatching,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.86),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                if (onLongPress != null) ...[
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      context.l10n.holdOkForOptions,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 10),
@@ -107,12 +127,9 @@ class _TvContinueRail extends StatelessWidget {
                     width: _cardWidth,
                     child: report == null
                         ? card
-                        : Focus(
-                            canRequestFocus: false,
-                            skipTraversal: true,
-                            onFocusChange: (focused) {
-                              if (focused) report(e);
-                            },
+                        : _TvEntryFocus(
+                            entry: e,
+                            onFocusEntry: report,
                             child: card,
                           ),
                   ),
@@ -124,6 +141,52 @@ class _TvContinueRail extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Reports [entry] when the card inside takes focus, and again when a removal
+/// slides another show under the focus, so the backdrop follows it.
+class _TvEntryFocus extends StatefulWidget {
+  const _TvEntryFocus({
+    required this.entry,
+    required this.onFocusEntry,
+    required this.child,
+  });
+
+  final HistoryEntry entry;
+  final void Function(HistoryEntry) onFocusEntry;
+  final Widget child;
+
+  @override
+  State<_TvEntryFocus> createState() => _TvEntryFocusState();
+}
+
+class _TvEntryFocusState extends State<_TvEntryFocus> {
+  bool _focused = false;
+
+  @override
+  void didUpdateWidget(_TvEntryFocus old) {
+    super.didUpdateWidget(old);
+    if (!_focused ||
+        (old.entry.showId == widget.entry.showId &&
+            old.entry.sourceId == widget.entry.sourceId)) {
+      return;
+    }
+    // After the frame: the backdrop can't be told to rebuild during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focused) widget.onFocusEntry(widget.entry);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) {
+      _focused = focused;
+      if (focused) widget.onFocusEntry(widget.entry);
+    },
+    child: widget.child,
+  );
 }
 
 /// TV-only LANDSCAPE progress card (16:9 art with the episode label and

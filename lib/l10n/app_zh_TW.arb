@@ -544,6 +544,7 @@
 	"autoSync": "自動同步",
 	"disconnectingHereOnlySignsThisTrackerOutOnTheTVYourPhoneStaysConnected": "此處中斷只會登出電視上的追蹤帳號 — 手機仍保持連線。",
 	"continueWatching": "繼續觀看",
+	"holdOkForOptions": "長按 OK 鍵查看選項",
 	"continueReading": "繼續閱讀",
 	"seeAll": "查看全部",
 	"libraryLabel": "收藏庫",

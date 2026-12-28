@@ -1747,6 +1747,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get continueWatching => 'Continuar assistindo';
 
   @override
+  String get holdOkForOptions => 'Segure OK para ver opções';
+
+  @override
   String get continueReading => 'Continuar lendo';
 
   @override

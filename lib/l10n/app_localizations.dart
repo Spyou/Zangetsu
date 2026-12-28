@@ -3310,6 +3310,12 @@ abstract class AppLocalizations {
   /// **'Continue Watching'**
   String get continueWatching;
 
+  /// No description provided for @holdOkForOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold OK for options'**
+  String get holdOkForOptions;
+
   /// No description provided for @continueReading.
   ///
   /// In en, this message translates to:

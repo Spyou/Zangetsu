@@ -544,6 +544,7 @@
 	"autoSync": "自動同期",
 	"disconnectingHereOnlySignsThisTrackerOutOnTheTVYourPhoneStaysConnected": "ここでの切断は TV 側のトラッカーのみ。スマホは接続したままです。",
 	"continueWatching": "続きから見る",
+	"holdOkForOptions": "OKを長押しでオプション",
 	"continueReading": "続きから読む",
 	"seeAll": "すべて見る",
 	"libraryLabel": "ライブラリ",

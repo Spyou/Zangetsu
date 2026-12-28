@@ -1677,6 +1677,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get continueWatching => '继续观看';
 
   @override
+  String get holdOkForOptions => '长按 OK 键查看选项';
+
+  @override
   String get continueReading => '继续阅读';
 
   @override
@@ -8793,6 +8796,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get continueWatching => '繼續觀看';
+
+  @override
+  String get holdOkForOptions => '長按 OK 鍵查看選項';
 
   @override
   String get continueReading => '繼續閱讀';

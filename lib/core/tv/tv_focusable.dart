@@ -209,19 +209,24 @@ class _TvFocusableState extends State<TvFocusable> {
       return KeyEventResult.handled;
     }
 
-    if (!waitForUp) return KeyEventResult.ignored;
-
     if (event is KeyRepeatEvent) {
-      // Swallow repeats so they cannot be treated as extra taps.
+      // Swallow repeats so they cannot be treated as extra taps. An ignored one
+      // reaches the app's OK shortcut and taps whatever is focused: holding OK
+      // on a card opened its menu and then pressed the menu's first button.
       return KeyEventResult.handled;
     }
+
+    if (!waitForUp) return KeyEventResult.ignored;
 
     if (event is KeyUpEvent) {
       final receivedPress = _okHeld;
       _okHeld = false;
       _cancelLongPressTimer();
-      if (widget.requireKeyDown && !receivedPress)
+      // Focus can land here while OK is still down (a hold menu closed, or the
+      // card it belonged to was removed); that release isn't a tap.
+      if ((longPress != null || widget.requireKeyDown) && !receivedPress) {
         return KeyEventResult.handled;
+      }
       if (!_longPressFired) _activate();
       return KeyEventResult.handled;
     }

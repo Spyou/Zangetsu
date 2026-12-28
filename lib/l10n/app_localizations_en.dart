@@ -1720,6 +1720,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get continueWatching => 'Continue Watching';
 
   @override
+  String get holdOkForOptions => 'Hold OK for options';
+
+  @override
   String get continueReading => 'Continue Reading';
 
   @override

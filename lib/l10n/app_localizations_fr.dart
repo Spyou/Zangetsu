@@ -1737,6 +1737,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get continueWatching => 'Reprendre';
 
   @override
+  String get holdOkForOptions => 'Maintenez OK pour les options';
+
+  @override
   String get continueReading => 'Continuer la lecture';
 
   @override

@@ -1688,6 +1688,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get continueWatching => '続きから見る';
 
   @override
+  String get holdOkForOptions => 'OKを長押しでオプション';
+
+  @override
   String get continueReading => '続きから読む';
 
   @override
