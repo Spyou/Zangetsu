@@ -36,6 +36,7 @@ import '../home/home_screen.dart' show readerFor;
 import '../player/native_mpv_route.dart';
 import '../player/episode_player_route.dart';
 import '../player/player_screen.dart';
+import '../player/tv_resume_launch.dart';
 
 /// Full history, newest-first and grouped by day (Today / Yesterday / date),
 /// split into three tabs: Anime (watch history, [WatchHistory]) and Manga /
@@ -415,6 +416,11 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 
   Future<void> _resume(HistoryEntry e) async {
+    if (_isTv) {
+      await resumeOnTv(context, e);
+      if (mounted) _reloadAnime();
+      return;
+    }
     await Navigator.push(
       context,
       episodePlayerRoute(

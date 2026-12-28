@@ -29,7 +29,6 @@ import '../../core/models/media_detail.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/playback/tv_playback_helpers.dart';
-import '../../core/playback/tv_resume_episodes.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/resume_store.dart';
@@ -58,6 +57,7 @@ import '../../core/mode/content_mode_cubit.dart';
 import '../../core/ui/source_switcher.dart';
 import '../detail/detail_screen.dart';
 import '../player/tv_playback_launch.dart';
+import '../player/tv_resume_launch.dart';
 import '../search/browse_sources_screen.dart';
 import '../sources/providers_hub_screen.dart';
 import '../sources/source_picker_row_actions.dart';
@@ -146,7 +146,6 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     ];
   }
 
-  bool _resuming = false;
   late final ValueNotifier<bool> _sourceCatalogueSelection;
   bool _sourceCatalogueSelected = false;
   String? _sourceCatalogueSourceId;
@@ -498,125 +497,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
   /// ExoPlayer player at the saved episode (it seeks to the stored position on
   /// load via ResumeStore).
   Future<void> _resume(HistoryEntry e) async {
-    if (_resuming) return;
-    _resuming = true;
-    try {
-      await _resumeOnce(e);
-    } finally {
-      _resuming = false;
-    }
-  }
-
-  Future<void> _resumeOnce(HistoryEntry e) async {
-    debugPrint(
-      '[tv-home] _resume · sourceId=${e.sourceId} '
-      'showUrl=${e.showUrl} episodeId=${e.episodeId}',
-    );
-    // On TV the QuickJS runtime is empty at boot (loadAll is skipped), so use
-    // the source-aware loader: it loads JS providers and leaves native sources
-    // to their own managers.
-    // Metadata pseudo-sources (zm) don't live in the runtime — they resolve
-    // through CatalogueRouter → PlaybackResolver, so skip the check for them.
-    if (e.sourceId != ZmodeIds.sourceId &&
-        !await sl<SourceRepository>().ensureSourceLoaded(e.sourceId)) {
-      debugPrint('[tv-home] _resume · source load FAILED for ${e.sourceId}');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not load ${e.sourceId} — skipping resume'),
-          ),
-        );
-      }
-      return;
-    }
-    // The sub/dub the viewer picked for this show, else the Default audio
-    // setting. The history entry only says which version was watched last, so
-    // using it kept a show on sub after Default audio was changed to Dub.
-    final picked = sl.isRegistered<TitlePrefsStore>()
-        ? sl<TitlePrefsStore>().category(e.sourceId, e.showUrl)
-        : null;
-    final category =
-        picked ??
-        (sl.isRegistered<PlaybackPrefs>()
-            ? sl<PlaybackPrefs>().defaultCategory
-            : e.category);
-    List<Episode> episodes;
-    try {
-      debugPrint('[tv-home] _resume · fetching episodes ...');
-      episodes = await tvResumeEpisodes(e, category: category);
-      debugPrint(
-        '[tv-home] _resume · episodes fetched · count=${episodes.length}',
-      );
-    } catch (err, st) {
-      debugPrint('[tv-home] _resume · episodes FETCH FAILED · $err\n$st');
-      episodes = const [];
-    }
-    if (!mounted || episodes.isEmpty) {
-      debugPrint(
-        '[tv-home] _resume · aborting · mounted=$mounted '
-        'episodesEmpty=${episodes.isEmpty}',
-      );
-      return;
-    }
-    var idx = episodes.indexWhere((ep) => ep.id == e.episodeId);
-    // Episode ids differ between sub and dub (and between catalogue refreshes
-    // on some sources), so an id miss used to drop the viewer on episode 1 at
-    // 0:00. Fall back to the episode number before giving up.
-    // Only a number that appears once: sources that restart numbering each
-    // season would otherwise send the viewer to season 1's episode N.
-    if (idx < 0 && e.episodeNumber != null) {
-      final hits = [
-        for (var j = 0; j < episodes.length; j++)
-          if (episodes[j].number == e.episodeNumber) j,
-      ];
-      if (hits.length == 1) idx = hits.first;
-    }
-    debugPrint(
-      '[tv-home] _resume · episodeId=${e.episodeId} '
-      'matchedIdx=$idx episodeCount=${episodes.length}',
-    );
-    final matched = idx >= 0;
-    if (idx < 0) idx = 0;
-    resolveSources(String u) =>
-        sl<CatalogueRepository>().sources(u, sourceId: e.sourceId, fast: true);
-    debugPrint(
-      '[tv-home] _resume · launching playback · idx=$idx '
-      'showTitle=${e.showTitle}',
-    );
-    await launchTvPlayback(
-      context: context,
-      sourceId: e.sourceId,
-      episodes: episodes,
-      startIndex: idx,
-      resume: sl<ResumeStore>(),
-      resolveSources: resolveSources,
-      pollSources: (url) async =>
-          (await sl<CatalogueRepository>().polledSources(
-            url,
-            sourceId: e.sourceId,
-          )).sources,
-      showUrl: e.showUrl,
-      showTitle: e.showTitle,
-      cover: e.cover,
-      coverHeaders: e.coverHeaders,
-      category: category,
-      malId: e.malId,
-      scrobbleTitle: e.malId != null ? e.showTitle : null,
-      skipOverlay: true, // source already worked — skip the "Finding…" cover
-      // The history entry is where the viewer actually stopped; the player
-      // only finds it on its own when the episode id still matches.
-      startPosition: matched && !e.finished ? e.position : null,
-      startDuration: e.duration,
-      listItem: mediaItemForPlayback(
-        sourceId: e.sourceId,
-        showUrl: e.showUrl,
-        showTitle: e.showTitle,
-        cover: e.cover,
-        coverHeaders: e.coverHeaders,
-        malId: e.malId,
-      ),
-    );
-    debugPrint('[tv-home] _resume · launch complete');
+    await resumeOnTv(context, e);
     if (mounted) setState(() {});
   }
 
