@@ -51,6 +51,7 @@ class TvPlaybackTracker {
   void liveProgress({
     required int index,
     required Episode episode,
+    int? seasonEpisode,
     required int positionMs,
     required int durationMs,
     bool playing = true,
@@ -74,6 +75,7 @@ class TvPlaybackTracker {
           ? epNum.toInt()
           : null,
       season: episode.season,
+      seasonEpisode: seasonEpisode,
     );
     _live?.update(
       positionMs: positionMs,
@@ -109,6 +111,7 @@ class TvPlaybackTracker {
   void maybeScrobble({
     required int index,
     required Episode episode,
+    int? seasonEpisode,
     required int positionMs,
     required int durationMs,
     bool force = false,
@@ -138,10 +141,10 @@ class TvPlaybackTracker {
       // Simkl already has the live session for this episode; a second
       // history write would double-count it.
       simklLive: _live != null && durationMs > 0,
-      // No episode list here, so the position inside the season is unknown
-      // and the source's own number can't stand in for it — see
-      // SimklService.watchedBody. Falls back to the flat shape.
+      // [seasonEpisode] is the place inside the season; without it Simkl gets
+      // the flat number (see SimklService.watchedBody).
       season: episode.season,
+      seasonEpisode: seasonEpisode,
     );
   }
 }

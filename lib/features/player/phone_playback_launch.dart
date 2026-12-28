@@ -1506,7 +1506,7 @@ class PhoneNativePlayer {
 
   /// The text of a subtitle the native player is showing: a cached file, or a
   /// web address.
-  static Future<String> _readSubtitleText(String url) async {
+  static Future<String> readSubtitleText(String url) async {
     final uri = Uri.parse(url);
     if (uri.scheme == 'file') return File(uri.toFilePath()).readAsString();
     final response = await sl<Dio>().get<String>(
@@ -1523,7 +1523,7 @@ class PhoneNativePlayer {
   /// (null when it can't be read).
   static Future<String?> _shiftedSubtitle(String url, int deltaMs) async {
     try {
-      final shifted = shiftSubtitle(await _readSubtitleText(url), deltaMs);
+      final shifted = shiftSubtitle(await readSubtitleText(url), deltaMs);
       if (shifted.trim().isEmpty) return null;
       final dir = await getTemporaryDirectory();
       final path = Uri.parse(url).path;
@@ -1551,7 +1551,7 @@ class PhoneNativePlayer {
   }) async {
     final String content;
     try {
-      content = await _readSubtitleText(url);
+      content = await readSubtitleText(url);
     } catch (_) {
       await _toastNative(sessionId, "Couldn't load the subtitle");
       return;

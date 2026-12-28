@@ -27,6 +27,7 @@ import '../../core/playback/title_prefs.dart';
 import '../../core/playback/tv_playback_tracker.dart';
 import '../../core/playback/tv_track_helpers.dart';
 import '../../core/playback/watch_history.dart';
+import '../../core/privacy/incognito_mode.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/tv/tv_playback_failure.dart';
@@ -349,6 +350,7 @@ class TvAvNativePlayer {
           _tracker?.liveProgress(
             index: index,
             episode: _episodes[index],
+            seasonEpisode: seasonEpisodeOf(_episodes, _episodes[index]),
             positionMs: posMs,
             durationMs: durMs,
             playing: args['playing'] as bool? ?? true,
@@ -371,6 +373,7 @@ class TvAvNativePlayer {
         _tracker?.liveProgress(
           index: index,
           episode: _episodes[index],
+          seasonEpisode: seasonEpisodeOf(_episodes, _episodes[index]),
           positionMs: (args['positionMs'] as num?)?.toInt() ?? 0,
           durationMs: (args['durationMs'] as num?)?.toInt() ?? 0,
           playing: args['playing'] as bool? ?? true,
@@ -403,6 +406,7 @@ class TvAvNativePlayer {
         final choice = (call.arguments as Map)['choice'] as String?;
         if (choice != null &&
             choice.isNotEmpty &&
+            !IncognitoMode.on &&
             _showUrl != null &&
             _showUrl!.isNotEmpty) {
           await sl<TitlePrefsStore>().setSubtitleChoice(
@@ -785,6 +789,7 @@ class TvAvNativePlayer {
     _tracker?.maybeScrobble(
       index: index,
       episode: ep,
+      seasonEpisode: seasonEpisodeOf(_episodes, ep),
       positionMs: posMs,
       durationMs: durMs,
       force: completed,

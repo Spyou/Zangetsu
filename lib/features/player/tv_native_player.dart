@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/discord/discord_presence.dart';
@@ -19,6 +21,10 @@ import '../../core/playback/title_prefs.dart';
 import '../../core/playback/resume_store.dart';
 import '../../core/playback/skip_service.dart';
 import '../../core/playback/source_selection.dart';
+import '../../core/playback/subtitle_download_service.dart';
+import '../../core/privacy/incognito_mode.dart';
+import '../../core/playback/subtitle_language.dart';
+import '../../core/playback/subtitle_translate_service.dart';
 import '../../core/playback/subtitle_encode_skew.dart';
 import '../../core/playback/subtitle_font_stage.dart';
 import '../../core/playback/subtitle_search_service.dart';
@@ -38,6 +44,8 @@ import '../../core/torrent/torrent_service.dart';
 import '../../core/torrent/torrent_util.dart';
 import '../../core/ui/performance_prefs.dart';
 import '../detail/cubit/detail_cubit.dart' show seasonOf;
+import 'phone_playback_launch.dart'
+    show PhoneNativePlayer, autoDownloadedPhoneSubtitle, phoneQualityHeight;
 import 'playback_loading_title.dart' show playbackArtworkHeaders;
 import 'subtitle_font_service.dart';
 import 'tv_progressive_sources.dart';
@@ -162,6 +170,7 @@ class TvNativePlayer {
     lastPlaybackErrorIndex = null;
 
     final session = ++_session;
+    _subtitleLookups.clear();
     _stopProgressiveSources();
     _resolve = resolveSources;
     _episodes = episodes;
@@ -300,7 +309,16 @@ class TvNativePlayer {
       'subtitlePositionPref': prefs.subtitlePosition,
       'subtitleBgOpacity': prefs.subtitleBgOpacity,
       'subtitleFontPath': ?subFontPath,
+      // What this show starts with: its own saved pick, else the setting.
+      'subtitlePreference': _subtitlePreference(),
+      'audioPreference':
+          _titlePref((t, show) => t.audioTrack(_sourceId, show)) ?? '',
+      'preferredQuality': phoneQualityHeight(_preferredQuality()),
+      'autoTranslateTo': prefs.autoTranslateSubtitles
+          ? prefs.translateSubtitleTo
+          : '',
       'subtitleApiKeySet': prefs.subtitleApiKey.trim().isNotEmpty,
+      'autoplayNext': prefs.autoplayNext,
       'megaSkip': prefs.megaSkip,
       'megaSkipSeconds': prefs.megaSkipSeconds,
       'skipIntro': prefs.skipIntro,
@@ -387,7 +405,10 @@ class TvNativePlayer {
         final ep = _episodes[epIndex];
         final picked = await _resolveSource(ep, category: category);
         if (_session != session || picked == null) return null;
-        final src = await _withSkewedSubtitles(picked);
+        final src = await _withDownloadedSubtitle(
+          await _withSkewedSubtitles(picked),
+          ep,
+        );
         if (_session != session) return null;
         final playUrl = await _playableUrl(src.url);
         if (_session != session || playUrl == null) return null;
@@ -418,6 +439,7 @@ class TvNativePlayer {
           _tracker?.liveProgress(
             index: index,
             episode: _episodes[index],
+            seasonEpisode: seasonEpisodeOf(_episodes, _episodes[index]),
             positionMs: posMs,
             durationMs: durMs,
             playing: args['playing'] as bool? ?? true,
@@ -460,6 +482,7 @@ class TvNativePlayer {
         _tracker?.liveProgress(
           index: index,
           episode: _episodes[index],
+          seasonEpisode: seasonEpisodeOf(_episodes, _episodes[index]),
           positionMs: (args['positionMs'] as num?)?.toInt() ?? 0,
           durationMs: (args['durationMs'] as num?)?.toInt() ?? 0,
           playing: args['playing'] as bool? ?? true,
@@ -496,6 +519,7 @@ class TvNativePlayer {
         final choice = (call.arguments as Map)['choice'] as String?;
         if (choice != null &&
             choice.isNotEmpty &&
+            !IncognitoMode.on &&
             _showUrl != null &&
             _showUrl!.isNotEmpty) {
           await sl<TitlePrefsStore>().setSubtitleChoice(
@@ -505,6 +529,36 @@ class TvNativePlayer {
           );
         }
         return null;
+      case 'rememberAudio':
+        final choice = (call.arguments as Map)['choice'] as String?;
+        if (choice != null && !IncognitoMode.on) {
+          await _titlePref<Future<void>>(
+            (t, show) => t.setAudioTrack(_sourceId, show, choice),
+          );
+        }
+        return null;
+      case 'rememberQuality':
+        // For this show, and as the default for new ones, like the phone.
+        final height = ((call.arguments as Map)['quality'] as num?)?.toInt();
+        if (height == null || height < 0 || IncognitoMode.on) return null;
+        final label = height == 0 ? 'auto' : '${height}p';
+        await _titlePref<Future<void>>(
+          (t, show) => t.setQuality(_sourceId, show, label),
+        );
+        await sl<PlaybackPrefs>().setDefaultQuality(label);
+        return null;
+      case 'findSubtitle':
+        final index = ((call.arguments as Map)['index'] as num?)?.toInt() ?? -1;
+        if (index < 0 || index >= _episodes.length) return null;
+        final found = await _findSubtitle(_episodes[index]);
+        return found == null ? null : _subtitleMap(found);
+      case 'translateSubtitle':
+        final args = (call.arguments as Map).cast<String, dynamic>();
+        return _translateSubtitle(
+          args['url'] as String? ?? '',
+          args['to'] as String? ?? '',
+          (args['index'] as num?)?.toInt() ?? 0,
+        );
       case 'setSubtitleScale':
         // In-player subtitle-size change — persist so it sticks next launch.
         final s = (call.arguments as Map)['scale'] as num?;
@@ -544,10 +598,7 @@ class TvNativePlayer {
       case 'searchSubtitles':
         // OpenSubtitles search for the current show; results cached for download.
         // The show's own pick beats the global preference for the search lang.
-        final showSub = (_showUrl != null && _showUrl!.isNotEmpty)
-            ? sl<TitlePrefsStore>().subtitleChoice(_sourceId, _showUrl!)
-            : null;
-        final pref = showSub ?? sl<PlaybackPrefs>().subtitlePreference;
+        final pref = _subtitlePreference();
         final lang = (pref.isEmpty || pref == 'off') ? 'en' : pref;
         try {
           _subResults = await SubtitleSearchService().search(
@@ -610,7 +661,15 @@ class TvNativePlayer {
               sources = mergeSourcesByUrl(sources, fresh);
             }
           }
-          final prepared = await _prepareSources(sources);
+          var prepared = await _prepareSources(sources);
+          // The playing server got its subtitle from a lookup: the others keep it.
+          final ep = _episodes[index];
+          if (_subtitleLookups.keys.any((k) => k.startsWith('${ep.id}|'))) {
+            prepared = await Future.wait([
+              for (final source in prepared)
+                _withDownloadedSubtitle(source, ep),
+            ]);
+          }
           if (stale()) return const <Map>[];
           return [
             for (var i = 0; i < prepared.length; i++)
@@ -803,6 +862,103 @@ class TvNativePlayer {
     }
   }
 
+  /// What this show has saved, or null when there is no show to look up.
+  static T? _titlePref<T>(T? Function(TitlePrefsStore t, String show) read) {
+    final show = _showUrl;
+    return show != null && show.isNotEmpty && sl.isRegistered<TitlePrefsStore>()
+        ? read(sl<TitlePrefsStore>(), show)
+        : null;
+  }
+
+  /// '' for Auto, 'off', or a language. The show's own pick beats the setting.
+  static String _subtitlePreference() =>
+      _titlePref((t, show) => t.subtitleChoice(_sourceId, show)) ??
+      sl<PlaybackPrefs>().subtitlePreference;
+
+  static String _preferredQuality() =>
+      _titlePref((t, show) => t.quality(_sourceId, show)) ??
+      sl<PlaybackPrefs>().defaultQuality;
+
+  /// How long a subtitle lookup may hold up the start of an episode. A slower
+  /// one is added by the native player once it's found.
+  static const Duration _subtitleLookupWait = Duration(seconds: 2);
+
+  /// Lookups made in this session, by episode and language.
+  static final Map<String, Future<Subtitle?>> _subtitleLookups = {};
+
+  @visibleForTesting
+  static SubtitleDownloadService subtitleDownloads = SubtitleDownloadService();
+
+  /// The subtitle found online for [ep], as the phone player does. Asked once
+  /// per episode, so another server gets the same one.
+  static Future<Subtitle?> _findSubtitle(Episode ep) {
+    final pref = _subtitlePreference();
+    final lang = pref == 'off' ? null : languageByPref(pref);
+    if (lang == null) return Future.value();
+    return _subtitleLookups['${ep.id}|${lang.iso2}'] ??=
+        autoDownloadedPhoneSubtitle(
+          existing: const [],
+          autoDownload: sl<PlaybackPrefs>().autoDownloadSubtitles,
+          hasIdentifiers:
+              (_skipImdbId?.isNotEmpty ?? false) ||
+              _skipTmdbId != null ||
+              _showTitle.isNotEmpty,
+          iso2: lang.iso2,
+          label: lang.name,
+          fetch: () => subtitleDownloads.find(
+            imdbId: _skipImdbId,
+            tmdbId: _skipTmdbId,
+            isTv: _skipIsTv,
+            season: _skipIsTv ? (seasonOf(ep) ?? 1) : null,
+            episode: _skipIsTv
+                ? seasonEpisodeOf(_episodes, ep) ?? ep.number?.toInt()
+                : null,
+            title: _showTitle.isNotEmpty ? _showTitle : null,
+            iso2: lang.iso2,
+            iso1: lang.iso1,
+          ),
+        );
+  }
+
+  /// [src] with a subtitle found online, when it has none of its own.
+  static Future<VideoSource> _withDownloadedSubtitle(
+    VideoSource src,
+    Episode ep,
+  ) async {
+    final scheme = Uri.tryParse(src.url)?.scheme;
+    if (src.subtitles.isNotEmpty || (scheme != 'http' && scheme != 'https')) {
+      return src;
+    }
+    final found = await _findSubtitle(
+      ep,
+    ).timeout(_subtitleLookupWait, onTimeout: () => null);
+    return found == null ? src : src.withSubtitles([found]);
+  }
+
+  /// Translates the subtitle file at [url]. Null when it can't be done.
+  static Future<Map<String, String>?> _translateSubtitle(
+    String url,
+    String to,
+    int index,
+  ) async {
+    final session = _session;
+    try {
+      final text = await PhoneNativePlayer.readSubtitleText(url);
+      if (text.trim().isEmpty) return null;
+      final srt = await SubtitleTranslateService.instance.translate(text, to);
+      final dir = await getTemporaryDirectory();
+      final out = File('${dir.path}/tv_translated_${to}_${session}_$index.srt');
+      await out.writeAsString(srt, flush: true);
+      return {
+        'path': out.path,
+        'label': 'Translated (${languageByPref(to)?.name ?? to})',
+      };
+    } catch (e) {
+      debugPrint('[TvNativePlayer] subtitle translate failed · $e');
+      return null;
+    }
+  }
+
   static Future<List<VideoSource>> _prepareSources(List<VideoSource> sources) =>
       // In parallel: the native mirror walk waits at most 30 s on this list,
       // and each skewed mirror may download several subtitle files.
@@ -876,10 +1032,15 @@ class TvNativePlayer {
     // native TV player builds an ExoPlayer clearkey session when present.
     if (src.isDrm) 'drmKid': src.drmKid,
     if (src.isDrm) 'drmKey': src.drmKey,
-    'subtitles': [
-      for (final s in src.subtitles)
-        {'url': s.url, 'lang': s.lang, 'label': s.label ?? s.lang},
-    ],
+    'subtitles': [for (final s in src.subtitles) _subtitleMap(s)],
+  };
+
+  static Map<String, dynamic> _subtitleMap(Subtitle s) => {
+    'url': s.url,
+    'lang': s.lang,
+    'label': s.label ?? s.lang,
+    'format': s.format ?? '',
+    'isDefault': s.isDefault,
   };
 
   /// Swap `_episodes` to [category] when URL rewrite can't express the cut.
@@ -935,11 +1096,7 @@ class TvNativePlayer {
           pickDefault(
             sources,
             prefer: cat == 'dub' ? AudioKind.dub : AudioKind.sub,
-            preferQuality:
-                (_showUrl != null && sl.isRegistered<TitlePrefsStore>()
-                    ? sl<TitlePrefsStore>().quality(_sourceId, _showUrl!)
-                    : null) ??
-                sl<PlaybackPrefs>().defaultQuality,
+            preferQuality: _preferredQuality(),
           );
       if (picked == null && sources.isEmpty) {
         lastFailure ??= const TvPlaybackLoadFailure(
@@ -1054,14 +1211,16 @@ class TvNativePlayer {
     int durMs, {
     bool completed = false,
   }) {
-    if (index < 0 || index >= _episodes.length || durMs <= 0 || posMs <= 0) {
-      return;
-    }
+    if (index < 0 || index >= _episodes.length) return;
+    // Played to its end counts even when the stream never gave its length;
+    // [_saveLocal] still needs one to store a position.
+    if (!completed && (durMs <= 0 || posMs <= 0)) return;
     final ep = _episodes[index];
     _saveLocal(index, posMs, durMs);
     _tracker?.maybeScrobble(
       index: index,
       episode: ep,
+      seasonEpisode: seasonEpisodeOf(_episodes, ep),
       positionMs: posMs,
       durationMs: durMs,
       force: completed,

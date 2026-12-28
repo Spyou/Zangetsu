@@ -2092,6 +2092,18 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
             )
             call.argument<String>("subtitleFontPath")?.let { intent.putExtra(TvPlayerActivity.EXTRA_SUB_FONT, it) }
             intent.putExtra(TvPlayerActivity.EXTRA_SUB_HAS_KEY, call.argument<Boolean>("subtitleApiKeySet") ?: false)
+            for (key in listOf(
+                TvPlayerActivity.EXTRA_SUB_PREFERENCE,
+                TvPlayerActivity.EXTRA_AUDIO_PREFERENCE,
+                TvPlayerActivity.EXTRA_AUTO_TRANSLATE_TO,
+            )) {
+                call.argument<String>(key)?.let { intent.putExtra(key, it) }
+            }
+            intent.putExtra(
+                TvPlayerActivity.EXTRA_PREFERRED_QUALITY,
+                (call.argument<Number>("preferredQuality") ?: QUALITY_AUTO).toInt(),
+            )
+            intent.putExtra(TvPlayerActivity.EXTRA_AUTOPLAY_NEXT, call.argument<Boolean>("autoplayNext") ?: true)
             intent.putExtra(TvPlayerActivity.EXTRA_MEGASKIP, call.argument<Boolean>("megaSkip") ?: true)
             intent.putExtra(TvPlayerActivity.EXTRA_MEGASKIP_SECS, (call.argument<Number>("megaSkipSeconds") ?: 85).toInt())
             intent.putExtra(TvPlayerActivity.EXTRA_SKIP_INTRO, call.argument<Boolean>("skipIntro") ?: true)

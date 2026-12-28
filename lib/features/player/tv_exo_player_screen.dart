@@ -280,6 +280,7 @@ class _TvExoPlayerScreenState extends State<TvExoPlayerScreen> {
     _tracker.maybeScrobble(
       index: _index,
       episode: ep,
+      seasonEpisode: seasonEpisodeOf(_episodes, ep),
       positionMs: c.position.value,
       durationMs: c.duration.value,
       force: force,

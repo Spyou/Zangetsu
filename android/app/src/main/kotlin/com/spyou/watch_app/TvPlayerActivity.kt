@@ -111,6 +111,10 @@ class TvPlayerActivity : Activity() {
         const val EXTRA_SUB_BG_OPACITY = "subtitleBgOpacity"
         const val EXTRA_SUB_FONT = "subtitleFontPath"
         const val EXTRA_SUB_HAS_KEY = "subtitleApiKeySet"
+        const val EXTRA_SUB_PREFERENCE = "subtitlePreference"
+        const val EXTRA_AUDIO_PREFERENCE = "audioPreference"
+        const val EXTRA_PREFERRED_QUALITY = "preferredQuality"
+        const val EXTRA_AUTO_TRANSLATE_TO = "autoTranslateTo"
         const val EXTRA_EP_LABELS = "episodeLabels"
         const val EXTRA_EP_THUMBS = "episodeThumbs"  // up-next card pictures ("" = none)
         const val EXTRA_EP_COUNT = "episodeCount"
@@ -124,6 +128,7 @@ class TvPlayerActivity : Activity() {
         const val EXTRA_AUTO_SKIP_ED = "autoSkipEd"
         const val EXTRA_AUTO_SKIP_RECAP = "autoSkipRecap"
         const val EXTRA_AUTO_SKIP_FILLER = "autoSkipFiller"
+        const val EXTRA_AUTOPLAY_NEXT = "autoplayNext"
         const val EXTRA_FILLER_FLAGS = "fillerFlags"
         const val ENABLE_SEEK_BUTTONS = "enableSeekButtons"
         const val SEEK_BUTTON_DURATION = "seekButtonDuration"
@@ -235,7 +240,11 @@ class TvPlayerActivity : Activity() {
     fun companionCommand(command: org.json.JSONObject) {
         val p = player ?: error("Player is not ready")
         when (command.getString("action")) {
-            "toggle" -> { userPaused = p.playWhenReady; if (userPaused) p.pause() else p.play(); reportTiming(playing = !userPaused) }
+            "toggle" -> {
+                userPaused = p.playWhenReady && p.playbackState != Player.STATE_ENDED
+                if (userPaused) p.pause() else resumePlayback()
+                reportTiming(playing = !userPaused)
+            }
             "rewind", "forward" -> seekBy(if (command.getString("action") == "rewind") -10000 else 10000)
             "previous", "next" -> {
                 check(!switching) { "An episode is already loading" }
@@ -247,7 +256,7 @@ class TvPlayerActivity : Activity() {
             "playing" -> {
                 val playing = command.getBoolean("value")
                 userPaused = !playing
-                if (playing) p.play() else p.pause()
+                if (playing) resumePlayback() else p.pause()
                 reportTiming(playing = playing)
             }
             "seek", "seekBy" -> {
@@ -291,11 +300,12 @@ class TvPlayerActivity : Activity() {
                 if (index < 0) {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                         .clearOverridesOfType(type).setTrackTypeDisabled(type, type == C.TRACK_TYPE_TEXT).build()
+                    rememberTrack(type, null)
                 } else {
                     val group = p.currentTracks.groups.getOrNull(index) ?: error("Track list changed")
                     val track = command.getInt("track")
                     require(group.type == type && track in 0 until group.length && group.isTrackSupported(track))
-                    applyOverride(type, group, track)
+                    pickTrack(type, group, track)
                 }
             }
             else -> error("Unknown playback command")
@@ -419,6 +429,23 @@ class TvPlayerActivity : Activity() {
     private var currentDrmKey: String? = null
     private val currentSubs = mutableListOf<MediaItem.SubtitleConfiguration>()
     private var subtitleApiKeySet = false
+
+    // What this show starts with. A pick in the menus replaces it, so the next
+    // episode opens the same way.
+    private var subtitlePreference = "" // "" = auto, "off", or a language
+    private var audioPreference = ""    // AudioName.key, "" = the stream's own
+    private var preferredQuality = QUALITY_AUTO
+    private var autoTranslateTo = ""
+    // Each is applied once per stream (loadStream re-arms them).
+    private var subtitlePreferenceApplied = false
+    private var qualityPreferenceApplied = false
+    private var autoTranslateTried = false
+    private var subtitleLookupTried = false
+    // The viewer chose a subtitle (or Off) in this episode: automatic ones keep out.
+    private var subtitlePicked = false
+    private var audioTried: TrackSelectionOverride? = null
+    /** A subtitle just added to this stream, to be shown once its track is there. */
+    private var pendingSubtitleId: String? = null
     private var seekButtonsEnabled = true
     private var seekButtonDurationMs = 10_000L
     private val failedMirrors = mutableSetOf<String>()
@@ -487,6 +514,7 @@ class TvPlayerActivity : Activity() {
     private var autoSkipRecap = false
     // Auto-skip filler episodes on binge advance (Settings toggle).
     private var autoSkipFiller = false
+    private var autoplayNext = true
     // Per-index filler flags from Jikan (via Dart). Empty until launch / update.
     private var fillerFlags: BooleanArray = BooleanArray(0)
     // Interval starts already auto-skipped for the current episode, so seeking
@@ -622,6 +650,7 @@ class TvPlayerActivity : Activity() {
         autoSkipEd = intent.getBooleanExtra(EXTRA_AUTO_SKIP_ED, false)
         autoSkipRecap = intent.getBooleanExtra(EXTRA_AUTO_SKIP_RECAP, false)
         autoSkipFiller = intent.getBooleanExtra(EXTRA_AUTO_SKIP_FILLER, false)
+        autoplayNext = intent.getBooleanExtra(EXTRA_AUTOPLAY_NEXT, true)
         fillerFlags = intent.getBooleanArrayExtra(EXTRA_FILLER_FLAGS) ?: BooleanArray(0)
         seekButtonsEnabled = intent.getBooleanExtra(ENABLE_SEEK_BUTTONS, true)
         seekButtonDurationMs = intent.getLongExtra(SEEK_BUTTON_DURATION, 10L) * 1000L
@@ -650,6 +679,10 @@ class TvPlayerActivity : Activity() {
         subFontPath = intent.getStringExtra(EXTRA_SUB_FONT)
         subFontFamily = intent.getStringExtra(EXTRA_SUB_FONT_FAMILY) ?: ""
         subtitleApiKeySet = intent.getBooleanExtra(EXTRA_SUB_HAS_KEY, false)
+        subtitlePreference = intent.getStringExtra(EXTRA_SUB_PREFERENCE).orEmpty()
+        audioPreference = intent.getStringExtra(EXTRA_AUDIO_PREFERENCE).orEmpty()
+        preferredQuality = intent.getIntExtra(EXTRA_PREFERRED_QUALITY, QUALITY_AUTO)
+        autoTranslateTo = intent.getStringExtra(EXTRA_AUTO_TRANSLATE_TO).orEmpty()
 
         setContentView(R.layout.tv_player)
         bindViews()
@@ -770,8 +803,20 @@ class TvPlayerActivity : Activity() {
                 // it's obvious playback is stopped; resume re-arms the auto-hide.
                 if (isPlaying) bumpControls() else { showControls(); cancelAutoHide() }
             }
+            override fun onTracksChanged(tracks: Tracks) {
+                if (player !== exo) return
+                applyQualityPreference(tracks)
+                applyAudioPreference(tracks)
+                if (showPendingSubtitle(tracks)) return
+                applySubtitlePreference(tracks)
+                maybeFindSubtitle(tracks)
+                maybeAutoTranslate(tracks)
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 if (player !== exo) return
+                // Natural end: counts as watched even when the stream never
+                // told us its length.
+                if (state == Player.STATE_ENDED && !switching) reportEnded()
                 syncKeepScreenOn()
                 updatePlayPauseIcon()
                 if (state == Player.STATE_READY &&
@@ -788,13 +833,18 @@ class TvPlayerActivity : Activity() {
                 // Duration is known once ready → fetch AniSkip for this episode.
                 if (state == Player.STATE_READY && skipsFetchedFor != currentIndex) fetchSkips()
                 if (state == Player.STATE_READY) reportTimingIfNeeded()
-                // Autoplay the next episode when this one finishes. Honour
+                // Autoplay the next episode when this one finishes, if the
+                // setting is on; else stop with the controls up. Honour
                 // auto-skip filler the same way the Flutter player does.
                 // A remote "end of episode" sleep timer stops here instead of autoplaying.
                 if (state == Player.STATE_ENDED && sleepEndOfEpisode) {
                     sleepEndOfEpisode = false
-                } else if (state == Player.STATE_ENDED && !switching && currentIndex < episodeCount - 1) {
-                    loadEpisode(nextAutoplayIndex())
+                } else if (state == Player.STATE_ENDED && !switching) {
+                    if (autoplayNext && currentIndex < episodeCount - 1) {
+                        loadEpisode(nextAutoplayIndex())
+                    } else {
+                        bumpControls()
+                    }
                 }
             }
             // PlayerView also writes cues; we register after it so this wins and
@@ -943,9 +993,16 @@ class TvPlayerActivity : Activity() {
         positionMs: Long,
         drmKid: String? = null,
         drmKey: String? = null,
+        showSubtitleId: String? = null,
     ) {
         val p = player ?: return
         userPaused = false
+        subtitlePreferenceApplied = false
+        qualityPreferenceApplied = false
+        autoTranslateTried = false
+        subtitleLookupTried = false
+        audioTried = null
+        pendingSubtitleId = showSubtitleId
         clearTextUiOverride() // new stream → trust Exo again
         currentUrl = url
         currentHeaders = headers
@@ -1132,6 +1189,7 @@ class TvPlayerActivity : Activity() {
         timeBar.setSegments(emptyList())
         skipsFetchedFor = -1
         timingReportedFor = -1
+        subtitlePicked = false
         autoSkipped.clear() // new episode → its OP/ED may auto-skip again
         hideSkip()
         loadStream(
@@ -1150,12 +1208,15 @@ class TvPlayerActivity : Activity() {
         @Suppress("UNCHECKED_CAST")
         val list = raw as? List<Map<String, Any?>> ?: return null
         if (list.isEmpty()) return null
-        return list.mapNotNull { s ->
-            val u = s["url"] as? String ?: return@mapNotNull null
+        // The source's own default, else the first one: what "Auto" shows.
+        val default = list.indexOfFirst { it["isDefault"] == true }.coerceAtLeast(0)
+        return list.mapIndexedNotNull { i, s ->
+            val u = s["url"] as? String ?: return@mapIndexedNotNull null
             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(u))
-                .setMimeType(if (u.lowercase().contains(".srt")) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
+                .setMimeType(subtitleMimeType(s["format"] as? String ?: "", u))
                 .setLanguage(s["lang"] as? String)
                 .setLabel(s["label"] as? String)
+                .setSelectionFlags(if (i == default) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
     }
@@ -1239,6 +1300,20 @@ class TvPlayerActivity : Activity() {
                 "positionMs" to (positionMs ?: p.currentPosition).coerceAtLeast(0L),
                 "durationMs" to p.duration,
                 "playing" to (playing ?: !userPaused),
+            ),
+        )
+    }
+
+    private fun reportEnded() {
+        val p = player ?: return
+        MainActivity.tvBridge?.invokeMethod(
+            "saveProgress",
+            mapOf(
+                "index" to currentIndex,
+                "positionMs" to p.currentPosition.coerceAtLeast(0L),
+                "durationMs" to p.duration.coerceAtLeast(0L),
+                "playing" to false,
+                "completed" to true,
             ),
         )
     }
@@ -2042,12 +2117,13 @@ class TvPlayerActivity : Activity() {
             option("Auto", selected = !overridden) {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+                rememberTrack(C.TRACK_TYPE_VIDEO, null)
             }
             for ((g, i) in videoTracks.sortedByDescending { (g, i) -> g.getTrackFormat(i).height }) {
                 val h = g.getTrackFormat(i).height
                 option(if (h > 0) "${h}p" else "Track ${i + 1}",
                     selected = overridden && g.isTrackSelected(i)) {
-                    applyOverride(C.TRACK_TYPE_VIDEO, g, i)
+                    pickTrack(C.TRACK_TYPE_VIDEO, g, i)
                 }
             }
         } else {
@@ -2221,7 +2297,7 @@ class TvPlayerActivity : Activity() {
                 val group = g
                 val trackIndex = i
                 option(label, selected = g.isTrackSelected(i), closeOnSelect = false) {
-                    applyOverride(C.TRACK_TYPE_AUDIO, group, trackIndex)
+                    pickTrack(C.TRACK_TYPE_AUDIO, group, trackIndex)
                     rebuildAvMenuDeferred()
                 }
             }
@@ -2261,6 +2337,7 @@ class TvPlayerActivity : Activity() {
             p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            rememberTrack(C.TRACK_TYPE_TEXT, null)
             rebuildAvMenuDeferred()
         }
         textTracks.forEachIndexed { index, (g, i) ->
@@ -2278,7 +2355,7 @@ class TvPlayerActivity : Activity() {
                 textUiForcedOff = false
                 textUiLabel = label
                 lastFocusLabel = label
-                applyOverride(C.TRACK_TYPE_TEXT, group, trackIndex)
+                pickTrack(C.TRACK_TYPE_TEXT, group, trackIndex)
                 rebuildAvMenuDeferred()
             }
         }
@@ -2563,7 +2640,7 @@ class TvPlayerActivity : Activity() {
             val group = g
             val trackIndex = i
             option(label(g.getTrackFormat(i), i), selected = g.isTrackSelected(i), closeOnSelect = closeOnSelect) {
-                applyOverride(type, group, trackIndex)
+                pickTrack(type, group, trackIndex)
                 if (!closeOnSelect) rebuildAvMenuDeferred()
             }
         }
@@ -2575,6 +2652,196 @@ class TvPlayerActivity : Activity() {
             .setTrackTypeDisabled(type, false)
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, trackIndex))
             .build()
+    }
+
+    // ── Saved track choices (same rules as the phone player) ─────────────────
+    /** A track the viewer picked: play it and remember it for this show. */
+    private fun pickTrack(type: Int, g: Tracks.Group, trackIndex: Int) {
+        applyOverride(type, g, trackIndex)
+        rememberTrack(type, g.getTrackFormat(trackIndex))
+    }
+
+    /** [format] null = the viewer turned it off (subtitles) or back to automatic. */
+    private fun rememberTrack(type: Int, format: androidx.media3.common.Format?) {
+        val bridge = MainActivity.tvBridge
+        when (type) {
+            C.TRACK_TYPE_TEXT -> {
+                subtitlePicked = true
+                pendingSubtitleId = null
+                subtitlePreferenceApplied = true
+                // A track that names no language has nothing to be remembered by.
+                val choice = if (format == null) "off"
+                    else format.language?.takeIf { it.isNotBlank() && it != "und" } ?: return
+                subtitlePreference = choice
+                bridge?.invokeMethod("rememberSubtitle", mapOf("choice" to choice))
+            }
+            C.TRACK_TYPE_AUDIO -> {
+                audioPreference = format?.let { AudioName(it.language, it.label).key }.orEmpty()
+                if (format == null || audioPreference.isNotEmpty()) {
+                    bridge?.invokeMethod("rememberAudio", mapOf("choice" to audioPreference))
+                }
+            }
+            C.TRACK_TYPE_VIDEO -> {
+                qualityPreferenceApplied = true
+                preferredQuality = format?.let { VideoRung(it.width, it.height, it.bitrate).quality } ?: QUALITY_AUTO
+                bridge?.invokeMethod("rememberQuality", mapOf("quality" to preferredQuality))
+            }
+        }
+    }
+
+    private fun supportedTracks(tracks: Tracks, type: Int): List<Pair<Tracks.Group, Int>> =
+        tracks.groups.filter { it.type == type }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+
+    /** Starts the stream on the saved quality, once. Never changes the server. */
+    private fun applyQualityPreference(tracks: Tracks) {
+        if (qualityPreferenceApplied || tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }) return
+        qualityPreferenceApplied = true
+        val choices = supportedTracks(tracks, C.TRACK_TYPE_VIDEO)
+        val rungs = choices.map { (g, i) -> g.getTrackFormat(i).let { VideoRung(it.width, it.height, it.bitrate) } }
+        val (group, index) = choices[pickVideoRung(rungs, preferredQuality) ?: return]
+        applyOverride(C.TRACK_TYPE_VIDEO, group, index)
+    }
+
+    /** Keeps the show's saved audio track. Each track is asked for once, so one that can't play isn't retried. */
+    private fun applyAudioPreference(tracks: Tracks) {
+        if (audioPreference.isEmpty()) return
+        val choices = supportedTracks(tracks, C.TRACK_TYPE_AUDIO)
+        val names = choices.map { (g, i) -> g.getTrackFormat(i).let { AudioName(it.language, it.label) } }
+        val playing = choices.indexOfFirst { (g, i) -> g.isTrackSelected(i) }
+        val (group, index) = choices[pickAudio(names, playing, audioPreference) ?: return]
+        val pick = TrackSelectionOverride(group.mediaTrackGroup, index)
+        if (pick == audioTried) return
+        audioTried = pick
+        applyOverride(C.TRACK_TYPE_AUDIO, group, index)
+    }
+
+    private fun applySubtitlePreference(tracks: Tracks) {
+        if (subtitlePreferenceApplied) return
+        val p = player ?: return
+        when (subtitlePreference) {
+            "" -> subtitlePreferenceApplied = true
+            "off" -> {
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                subtitlePreferenceApplied = true
+            }
+            else -> {
+                val (group, index) = textTrackChoices(tracks.groups).firstOrNull { (g, i) ->
+                    trackLanguageMatches(g.getTrackFormat(i).language, subtitlePreference)
+                } ?: return
+                subtitlePreferenceApplied = true
+                applyOverride(C.TRACK_TYPE_TEXT, group, index)
+            }
+        }
+    }
+
+    /** True while a subtitle that was just added still has to be shown, or was shown now. */
+    private fun showPendingSubtitle(tracks: Tracks): Boolean {
+        val id = pendingSubtitleId ?: return false
+        val (group, index) = textTrackChoices(tracks.groups).firstOrNull { (g, i) ->
+            // Merged sources put their own number in front of the id ("1:file://…").
+            g.getTrackFormat(i).id?.let { it == id || it.endsWith(":$id") } == true
+        } ?: return true
+        pendingSubtitleId = null
+        subtitlePreferenceApplied = true
+        applyOverride(C.TRACK_TYPE_TEXT, group, index)
+        return true
+    }
+
+    /**
+     * Translates the subtitle file on its own when Settings asks for it and the
+     * stream doesn't already have that language. Subtitles built into the video
+     * aren't separate files, so they can't be translated.
+     */
+    private fun maybeAutoTranslate(tracks: Tracks) {
+        val to = autoTranslateTo
+        if (autoTranslateTried || subtitlePicked || to.isEmpty() || subtitlePreference == "off") return
+        val text = textTrackChoices(tracks.groups).map { (g, i) -> g to g.getTrackFormat(i) }
+        if (text.isEmpty()) return
+        val name = java.util.Locale.forLanguageTag(to).getDisplayLanguage(java.util.Locale.ENGLISH)
+        fun wanted(language: String?, label: String?) =
+            trackLanguageMatches(language, to) || label?.contains(name, ignoreCase = true) == true
+        if (currentSubs.any { wanted(it.language, it.label) } || text.any { (_, f) -> wanted(f.language, f.label) }) return
+        val source = currentSubs.firstOrNull {
+            subtitlePreference.isNotEmpty() && trackLanguageMatches(it.language, subtitlePreference)
+        } ?: currentSubs.firstOrNull() ?: return
+        autoTranslateTried = true
+        val index = currentIndex
+        val url = currentUrl
+        toast("Translating subtitles…")
+        MainActivity.tvBridge?.invokeMethod(
+            "translateSubtitle",
+            mapOf("index" to index, "url" to source.uri.toString(), "to" to to),
+            object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    if (isFinishing || isDestroyed || index != currentIndex || url != currentUrl || switching) return
+                    val path = (result as? Map<*, *>)?.get("path") as? String
+                        ?: return toast("Couldn't translate subtitles")
+                    // Another subtitle, or Off, was picked while it was working.
+                    if (subtitlePicked) return
+                    attachSubtitle(fileUri(path), to, result["label"] as? String, "srt")
+                    toast("Subtitles translated")
+                }
+                override fun error(code: String, msg: String?, details: Any?) {}
+                override fun notImplemented() {}
+            },
+        )
+    }
+
+    /**
+     * A stream with no subtitles of its own: ask Dart for the one it looks up.
+     * Dart gives the lookup a moment before an episode starts; a slower answer,
+     * or a server switched to later, gets its subtitle here while playing.
+     */
+    private fun maybeFindSubtitle(tracks: Tracks) {
+        if (subtitleLookupTried || subtitlePicked || tracks.groups.isEmpty()) return
+        subtitleLookupTried = true
+        if (currentSubs.isNotEmpty() || textTrackChoices(tracks.groups).isNotEmpty()) return
+        if (currentSourceUrl?.startsWith("http") != true || player?.isCurrentMediaItemLive == true) return
+        val index = currentIndex
+        val url = currentUrl
+        MainActivity.tvBridge?.invokeMethod(
+            "findSubtitle",
+            mapOf("index" to index),
+            object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    if (isFinishing || isDestroyed || index != currentIndex || url != currentUrl || switching) return
+                    if (subtitlePicked || currentSubs.isNotEmpty()) return
+                    val found = result as? Map<*, *> ?: return
+                    val uri = android.net.Uri.parse(found["url"] as? String ?: return)
+                    attachSubtitle(uri, found["lang"] as? String, found["label"] as? String, found["format"] as? String)
+                }
+                override fun error(code: String, msg: String?, details: Any?) {}
+                override fun notImplemented() {}
+            },
+        )
+    }
+
+    private fun fileUri(path: String) = android.net.Uri.fromFile(java.io.File(path))
+
+    /** Adds a subtitle file to the playing stream and shows it, at the same spot. */
+    private fun attachSubtitle(uri: android.net.Uri, lang: String?, label: String?, format: String?) {
+        val p = player ?: return
+        val url = currentUrl ?: return
+        val subtitle = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setId(uri.toString())
+            .setMimeType(subtitleMimeType(format.orEmpty(), uri.toString()))
+            .setLanguage(lang)
+            .setLabel(label)
+            .build()
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        val playing = p.playWhenReady
+        val paused = userPaused
+        loadStream(
+            url, currentHeaders, currentSubs.filter { it.uri != uri } + subtitle, currentMime,
+            p.currentPosition, currentDrmKid, currentDrmKey, showSubtitleId = uri.toString(),
+        )
+        p.playWhenReady = playing
+        userPaused = paused
     }
 
     // ── Online subtitle search (OpenSubtitles, via the native→Dart bridge) ────
@@ -2640,22 +2907,14 @@ class TvPlayerActivity : Activity() {
         )
     }
 
-    /** Add a downloaded subtitle to the current stream and reload it in place
-     *  (same position). SELECTION_FLAG_DEFAULT makes ExoPlayer show it at once. */
+    /** A subtitle the viewer picked from the online search. */
     private fun addDownloadedSubtitle(path: String, lang: String?, label: String?, format: String?) {
-        val uri = android.net.Uri.fromFile(java.io.File(path))
-        val isSrt = (format ?: "").contains("srt", true) || path.lowercase().endsWith(".srt")
-        val cfg = MediaItem.SubtitleConfiguration.Builder(uri)
-            .setMimeType(if (isSrt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
-            .setLanguage(lang)
-            .setLabel(label ?: "OpenSubtitles")
-            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-            .build()
-        currentSubs.add(cfg)
-        val url = currentUrl ?: return
-        val pos = player?.currentPosition ?: 0L
-        loadStream(url, currentHeaders, currentSubs.toList(), currentMime, pos,
-            currentDrmKid, currentDrmKey)
+        subtitlePicked = true
+        attachSubtitle(fileUri(path), lang, label ?: "OpenSubtitles", format)
+        if (!lang.isNullOrBlank()) {
+            subtitlePreference = lang
+            MainActivity.tvBridge?.invokeMethod("rememberSubtitle", mapOf("choice" to lang))
+        }
         toast("Subtitle added")
     }
 
@@ -3225,7 +3484,8 @@ class TvPlayerActivity : Activity() {
     /** "Up next" info card for the last few seconds of an episode. */
     private fun updateNextCard(pos: Long, dur: Long) {
         val remaining = dur - pos
-        val show = dur > 0 && currentIndex < episodeCount - 1 && remaining in 1..(UP_NEXT_SECS * 1000) &&
+        val show = autoplayNext && !sleepEndOfEpisode &&
+            dur > 0 && currentIndex < episodeCount - 1 && remaining in 1..(UP_NEXT_SECS * 1000) &&
             !menuOpen && pauseSheet.visibility != View.VISIBLE && skipButton.visibility != View.VISIBLE
         if (!show) {
             if (nextCard.visibility == View.VISIBLE) {
@@ -3249,14 +3509,21 @@ class TvPlayerActivity : Activity() {
     }
 
     // ── Playback actions ─────────────────────────────────────────────────────
+    /** Plays; an episode that finished and stopped here starts again. */
+    private fun resumePlayback() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0L)
+        p.play()
+    }
+
     private fun togglePlayPause() {
         val p = player ?: return
-        if (p.playWhenReady) {
+        if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
             p.pause()
             userPaused = true
             reportTiming(playing = false)
         } else {
-            p.play()
+            resumePlayback()
             userPaused = false
             reportTiming(playing = true)
         }
@@ -3613,7 +3880,7 @@ class TvPlayerActivity : Activity() {
 
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
             { if (down) togglePlayPause(); return true }
-            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) { player?.play(); bumpControls() }; return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) { resumePlayback(); bumpControls() }; return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) { player?.pause(); bumpControls() }; return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) seekBy(SEEK_MS); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) seekBy(-SEEK_MS); return true }
@@ -3647,7 +3914,7 @@ class TvPlayerActivity : Activity() {
         if (urls.isEmpty()) return null
         return urls.mapIndexed { i, u ->
             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(u))
-                .setMimeType(if (u.lowercase().contains(".srt")) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
+                .setMimeType(subtitleMimeType("", u))
                 .setLanguage(langs?.getOrNull(i))
                 .setLabel(labels?.getOrNull(i))
                 .build()
