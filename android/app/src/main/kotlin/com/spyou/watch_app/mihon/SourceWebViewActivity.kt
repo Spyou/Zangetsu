@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Message
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -110,6 +111,8 @@ class SourceWebViewActivity : AppCompatActivity() {
     private var siteHost = ""
     private lateinit var targetUrl: String
     private lateinit var webView: WebView
+    /** TV, Cloudflare mode only: null everywhere else. */
+    private var tvPointer: TvPointer? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -194,9 +197,16 @@ class SourceWebViewActivity : AppCompatActivity() {
             )
         }
         setContentView(root)
+        if (!stayOpen && isTelevision(this)) {
+            tvPointer = TvPointer(this, web)
+            toolbar.subtitle = "$siteHost · Move with the arrows, press OK to tick the box"
+        }
 
         web.loadUrl(url)
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        tvPointer?.onKey(event) == true || super.dispatchKeyEvent(event)
 
     /** Closes the screen as soon as a fresh `cf_clearance` cookie is present. */
     private fun maybeFinishIfSolved() {
