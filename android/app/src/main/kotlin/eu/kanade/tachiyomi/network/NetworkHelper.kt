@@ -2,10 +2,16 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import android.webkit.WebSettings
+import com.spyou.watch_app.aniyomi.AniyomiSourceManager
+import com.spyou.watch_app.isTelevision
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.CloudflareRequiredException
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -156,9 +162,31 @@ class NetworkHelper(
                         "wireUA=$wireUa\nsolveUA=$solveUa\ncookie=${tail(cookie)}",
                 )
             }
+            // TV: no hidden solving for a source's own site. It holds the search
+            // for up to 40s and usually fails; stopping here, below the
+            // extension's interceptors, skips its hidden attempt as well as ours
+            // and lets the app open the visible screen right away.
+            if (isTv && res.header("cf-mitigated") == "challenge" && isAnimeSite(req.url)) {
+                res.close()
+                challengeUserAgent = req.header("User-Agent")
+                rememberSolveUa(req.url.host, challengeUserAgent)
+                throw CloudflareRequiredException(req.url.toString())
+            }
             res
         }
         .build()
+
+    private val isTv by lazy { isTelevision(context) }
+
+    /** Whether [url] is an anime source's own site, not a video host it uses:
+     *  extensions solve those themselves on the way to the stream. */
+    private fun isAnimeSite(url: HttpUrl): Boolean {
+        val site = url.topPrivateDomain() ?: return false
+        return AniyomiSourceManager.all().any {
+            runCatching { (it as? AnimeHttpSource)?.baseUrl?.toHttpUrlOrNull()?.topPrivateDomain() }
+                .getOrNull() == site
+        }
+    }
 
     /**
      * @deprecated Since extension-lib 1.5 — the regular [client] handles Cloudflare.

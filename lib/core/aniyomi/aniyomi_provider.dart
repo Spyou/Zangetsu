@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../app_mode.dart';
+import '../di/injector.dart';
 import '../models/episode.dart';
 import '../models/home_section.dart';
 import '../models/media_detail.dart';
@@ -13,6 +15,7 @@ import '../models/provider_info.dart';
 import '../models/video_source.dart';
 import '../error/exceptions.dart';
 import '../provider/base_provider.dart';
+import '../provider/cf_solve_needed.dart';
 import 'aniyomi_filters.dart';
 import 'aniyomi_source_info.dart';
 import 'aniyomi_mapping.dart';
@@ -50,6 +53,8 @@ class AniyomiProvider implements BaseProvider {
 
   /// The native source descriptor this provider wraps.
   final AniyomiSourceInfo info;
+
+  static bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
   @override
   String get sourceId => 'ani:${info.id}';
@@ -166,7 +171,18 @@ class AniyomiProvider implements BaseProvider {
     if (filtersJson != null && filtersJson.isNotEmpty) {
       args['filters'] = filtersJson;
     }
-    return _invokeAnimeList('search', args);
+    // TV: say it was Cloudflare, so the matcher stops retrying other titles
+    // and the source row offers the solve.
+    final items = await _invokeAnimeList(
+      'search',
+      args,
+      surfaceCloudflare: _isTv,
+    );
+    if (_isTv && items.isNotEmpty) {
+      final solved = Uri.tryParse(CfSolveNeeded.urlFor(sourceId) ?? '')?.host;
+      if (solved != null) CfSolveNeeded.clear(solved);
+    }
+    return items;
   }
 
   /// Returns the typed filter schema for this source, or an empty list when
@@ -327,6 +343,16 @@ class AniyomiProvider implements BaseProvider {
     try {
       return await _aniChannel.invokeMethod<String>(method, args);
     } on PlatformException catch (e) {
+      final url = e.message ?? '';
+      if (e.code == 'CLOUDFLARE' && _isTv && url.isNotEmpty) {
+        // Details and episodes swallow the block below; the TV source row
+        // still has to know, so it can open the solve.
+        CfSolveNeeded.needsSolve(
+          Uri.tryParse(url)?.host ?? url,
+          url,
+          sourceId: sourceId,
+        );
+      }
       if (surfaceCloudflare && e.code == 'CLOUDFLARE') {
         throw CloudflareRequiredException(
           (e.message?.isNotEmpty ?? false) ? e.message! : info.baseUrl,

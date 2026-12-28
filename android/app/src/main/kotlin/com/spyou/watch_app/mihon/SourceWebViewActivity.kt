@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import com.spyou.watch_app.isTelevision
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
@@ -56,6 +57,17 @@ internal fun shouldCloseOnPageFinished(
     if (alreadySolved) return false
     return cookie.contains("cf_clearance")
 }
+
+/**
+ * Whether the loaded page is still Cloudflare's own check.
+ *
+ * Cloudflare sets a `cf_clearance` at every step of the check and refuses all
+ * but the last, so a cookie turning up doesn't mean it passed. The site's own
+ * page loading does.
+ */
+private const val CHALLENGE_PAGE_JS =
+    "typeof window._cf_chl_opt !== 'undefined' || " +
+        "!!document.querySelector('script[src*=\"/cdn-cgi/challenge-platform/\"][src*=\"/orchestrate/\"]')"
 
 /**
  * When this screen was last closed, PER HOST.
@@ -153,6 +165,13 @@ class SourceWebViewActivity : AppCompatActivity() {
                     if (!com.spyou.watch_app.cloudstream.SourceHttpProxy.answerProxyAuth(handler, host)) super.onReceivedHttpAuthRequest(view, handler, host, realm)
                 }
                 override fun onPageFinished(view: WebView, pageUrl: String) {
+                    if (!stayOpen && isTelevision(this@SourceWebViewActivity)) {
+                        // An old or half-way cookie would close this mid-check.
+                        view.evaluateJavascript(CHALLENGE_PAGE_JS) { onChallenge ->
+                            if (onChallenge == "false" && !isDestroyed) maybeFinishIfSolved()
+                        }
+                        return
+                    }
                     maybeFinishIfSolved()
                 }
             }

@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
+import '../../core/mihon/mihon_extension_service.dart';
 import '../../core/tv/tv_adapt.dart';
 import '../../core/tv/tv_focusable.dart';
 import '../../core/ui/app_toast.dart';
@@ -14,6 +15,7 @@ import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/ui/poster_card.dart';
 import '../../core/poster_source/custom_poster_prefs.dart';
+import '../../core/provider/cf_solve_needed.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/ui/reveal_item.dart';
 import '../../core/ui/states.dart';
@@ -73,7 +75,32 @@ class _MatchLineState extends State<MatchLine> {
     altTitle: widget.altTitle,
     malId: widget.malId,
     metadataAliases: widget.metadataAliases,
-  )..load();
+  );
+
+  /// Sources whose Cloudflare screen already opened by itself on this page, so
+  /// backing out of it doesn't bring it straight back.
+  final _autoSolved = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit.load().then((_) => _solveIfBlocked());
+  }
+
+  /// TV: when Cloudflare blocks the source this title plays from, open the
+  /// visible solve right away and load again once it closes.
+  Future<void> _solveIfBlocked() async {
+    if (!_isTv || !mounted) return;
+    final id = _cubit.state.selectedId;
+    if (id == null || _cubit.state.loading || !id.startsWith('ani:')) return;
+    final url = CfSolveNeeded.urlFor(id);
+    if (url == null || ModalRoute.of(context)?.isCurrent == false) return;
+    if (!_autoSolved.add(id)) return;
+    await MihonExtensionService.solveCloudflare(url);
+    if (!mounted) return;
+    await _cubit.load();
+    if (mounted) _refreshAfterMatchChange();
+  }
 
   @override
   void dispose() {
@@ -131,8 +158,10 @@ class _MatchLineState extends State<MatchLine> {
       },
       onPick: (id) async {
         if (!state.auto && id == state.selectedId) return;
+        _autoSolved.remove(id);
         await _cubit.selectSource(id);
         if (mounted) _refreshAfterMatchChange();
+        await _solveIfBlocked();
       },
     );
   }
@@ -322,7 +351,7 @@ class _MatchLineState extends State<MatchLine> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocProvider.value(
+    final row = BlocProvider.value(
       value: _cubit,
       child: BlocBuilder<SourceSelectCubit, SourceSelectState>(
         builder: (context, state) {
@@ -620,6 +649,11 @@ class _MatchLineState extends State<MatchLine> {
                               : Text(
                                   state.match?.showTitle.isNotEmpty == true
                                       ? state.match!.showTitle
+                                      : _isTv &&
+                                            CfSolveNeeded.sourceFlagged(
+                                              selectedId,
+                                            )
+                                      ? l10n.solveCloudflare
                                       : l10n.noEpisodesAvailableFromThisSource,
                                   style: AppText.caption.copyWith(
                                     color: AppColors.textSecondary,
@@ -676,6 +710,13 @@ class _MatchLineState extends State<MatchLine> {
           );
         },
       ),
+    );
+    if (!_isTv) return row;
+    // A remembered match skips the search, so a block can also first show up
+    // while the page loads its episodes.
+    return BlocListener<DetailCubit, DetailState>(
+      listener: (_, _) => _solveIfBlocked(),
+      child: row,
     );
   }
 }

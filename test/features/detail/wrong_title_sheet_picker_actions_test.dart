@@ -2,6 +2,7 @@
 // Harness mirrors wrong_title_sheet_test.dart's fakes; this file only adds
 // the per-source-settings channel mock.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/picker_deps.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/app_mode.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/provider/cf_solve_needed.dart';
 import 'package:watch_app/core/models/media_item.dart';
@@ -226,6 +228,52 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Solve Cloudflare'), findsOneWidget);
   });
+
+  for (final isTv in [true, false]) {
+    testWidgets('a blocked source opens the solve once, on TV only '
+        '(isTv: $isTv)', (t) async {
+      if (sl.isRegistered<AppMode>()) sl.unregister<AppMode>();
+      sl.registerSingleton<AppMode>(AppMode(isTv: isTv));
+      void block() =>
+          CfSolveNeeded.needsSolve('x.test', 'https://x.test', sourceId: 'ani:1');
+      final opened = <Object?>[];
+      const solver = MethodChannel('zangetsu/mihon');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(solver, (call) async {
+        if (call.method == 'solveCloudflare') {
+          opened.add((call.arguments as Map)['url']);
+          // Backed out: the next load is blocked again.
+          scheduleMicrotask(() => Future<void>.delayed(Duration.zero, block));
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(solver, null);
+        CfSolveNeeded.clear('x.test');
+      });
+      block();
+      await t.runAsync(
+        () => sl<SourceMatcher>().pinTitleToSource(
+          fma,
+          'ani:1',
+          title: 'Not On This Source',
+        ),
+      );
+      await t.pumpWidget(
+        harness(const MatchLine(canonical: fma, title: 'Not On This Source')),
+      );
+      await t.pumpAndSettle();
+      await t.pumpAndSettle();
+
+      expect(opened, isTv ? ['https://x.test'] : isEmpty);
+      expect(find.byIcon(Icons.shield_rounded), findsOneWidget);
+      expect(
+        find.text('Solve Cloudflare'),
+        isTv ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 
   // Task 20: a source CfSolveNeeded flagged gets a visually distinct control —
   // otherwise there's nothing telling the user THIS one actually needs a

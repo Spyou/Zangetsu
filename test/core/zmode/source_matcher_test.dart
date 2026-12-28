@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:watch_app/core/error/exceptions.dart';
 import 'package:watch_app/core/models/media_item.dart';
 import 'package:watch_app/core/models/provider_info.dart';
+import 'package:watch_app/core/provider/cf_solve_needed.dart';
 import 'package:watch_app/core/repository/source_repository.dart';
 import 'package:watch_app/core/zmode/match_store.dart';
 import 'package:watch_app/core/zmode/zmode_source_prefs.dart';
@@ -56,6 +58,20 @@ class _FakeSources implements SourceRepository {
     final r = bySource[sourceId];
     if (r == null) throw StateError('dead');
     return r;
+  }
+}
+
+class _BlockedFakeSources extends _FakeSources {
+  _BlockedFakeSources() : super({}, candidates: {'ani:1'});
+
+  @override
+  Future<List<MediaItem>> search(
+    String query, {
+    String category = 'sub',
+    String? sourceId,
+  }) async {
+    searched.add(sourceId!);
+    throw const CloudflareRequiredException('https://blocked.test/search');
   }
 }
 
@@ -671,6 +687,29 @@ void main() {
         reason: 'later sources must never be searched once the viewer left',
       );
     });
+  });
+
+  test('a Cloudflare block stops at one search and flags the source', () async {
+    addTearDown(() => CfSolveNeeded.clear('blocked.test'));
+    final src = _BlockedFakeSources();
+    final m = SourceMatcher(
+      sources: src,
+      store: store,
+      prefs: prefs,
+      candidates: (_) => const [(id: 'ani:1', name: 'Blocked')],
+    );
+
+    final hit = await m.resolveOn(
+      const ZCanonical(ZKind.anime, 'mal:1'),
+      'ani:1',
+      title: 'One',
+      altTitle: 'Two',
+      metadataAliases: const ['Three', 'Four'],
+    );
+
+    expect(hit, isNull);
+    expect(src.searched, ['ani:1']);
+    expect(CfSolveNeeded.sourceFlagged('ani:1'), isTrue);
   });
 }
 
