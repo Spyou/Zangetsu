@@ -29,6 +29,7 @@ import '../../core/models/media_detail.dart';
 import '../../core/models/media_item.dart';
 import '../../core/models/provider_info.dart';
 import '../../core/playback/tv_playback_helpers.dart';
+import '../../core/playback/tv_resume_episodes.dart';
 import '../../core/playback/my_list.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../../core/playback/resume_store.dart';
@@ -542,11 +543,7 @@ class _HomeScreenTvState extends State<HomeScreenTv> {
     List<Episode> episodes;
     try {
       debugPrint('[tv-home] _resume · fetching episodes ...');
-      episodes = await sl<CatalogueRepository>().episodes(
-        e.showUrl,
-        category: category,
-        sourceId: e.sourceId,
-      );
+      episodes = await tvResumeEpisodes(e, category: category);
       debugPrint(
         '[tv-home] _resume · episodes fetched · count=${episodes.length}',
       );
