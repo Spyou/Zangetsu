@@ -186,6 +186,10 @@
 	"privacySubtitle": "NSFW 來源",
 	"shareLogs": "分享紀錄檔",
 	"shareLogsSubtitle": "傳送診斷紀錄檔以協助排除問題",
+	"flickerFix": "修正螢幕閃爍",
+	"flickerFixSubtitle": "如果螢幕閃爍或顯示異常，請嘗試此選項",
+	"flickerFixRestart": "應用程式將重新啟動以套用變更。",
+	"flickerFixRestartNow": "重新啟動",
 	"about": "關於",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

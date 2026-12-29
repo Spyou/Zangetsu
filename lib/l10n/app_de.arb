@@ -186,6 +186,10 @@
 	"privacySubtitle": "NSFW-Quellen",
 	"shareLogs": "Logs teilen",
 	"shareLogsSubtitle": "Diagnose-Log senden, um ein Problem zu beheben",
+	"flickerFix": "Bildschirmflackern beheben",
+	"flickerFixSubtitle": "Hilft, wenn der Bildschirm flackert oder fehlerhaft aussieht",
+	"flickerFixRestart": "Die App wird neu gestartet, um dies zu übernehmen.",
+	"flickerFixRestartNow": "Neu starten",
 	"about": "Info",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

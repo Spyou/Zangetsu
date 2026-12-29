@@ -651,6 +651,20 @@ class AppLocalizationsDe extends AppLocalizations {
       'Diagnose-Log senden, um ein Problem zu beheben';
 
   @override
+  String get flickerFix => 'Bildschirmflackern beheben';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Hilft, wenn der Bildschirm flackert oder fehlerhaft aussieht';
+
+  @override
+  String get flickerFixRestart =>
+      'Die App wird neu gestartet, um dies zu übernehmen.';
+
+  @override
+  String get flickerFixRestartNow => 'Neu starten';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

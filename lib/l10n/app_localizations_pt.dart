@@ -660,6 +660,20 @@ class AppLocalizationsPt extends AppLocalizations {
       'Envie um log de diagnóstico para ajudar a corrigir um problema';
 
   @override
+  String get flickerFix => 'Corrigir tela piscando';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Tente isto se a tela piscar ou parecer quebrada';
+
+  @override
+  String get flickerFixRestart =>
+      'O app será reiniciado para aplicar a mudança.';
+
+  @override
+  String get flickerFixRestartNow => 'Reiniciar';
+
+  @override
   String get sendingReport => 'Enviando relatório…';
 
   @override

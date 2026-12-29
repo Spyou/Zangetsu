@@ -186,6 +186,10 @@
 	"privacySubtitle": "Fuentes NSFW",
 	"shareLogs": "Compartir registros",
 	"shareLogsSubtitle": "Envía un registro de diagnóstico para ayudar a arreglar un problema",
+	"flickerFix": "Corregir parpadeo de pantalla",
+	"flickerFixSubtitle": "Pruébalo si la pantalla parpadea o se ve mal",
+	"flickerFixRestart": "La app se reiniciará para aplicar el cambio.",
+	"flickerFixRestartNow": "Reiniciar",
 	"about": "Acerca de",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

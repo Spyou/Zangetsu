@@ -186,6 +186,10 @@
 	"privacySubtitle": "Sources NSFW",
 	"shareLogs": "Partager les journaux",
 	"shareLogsSubtitle": "Envoie un journal de diag pour aider à corriger un souci",
+	"flickerFix": "Corriger le scintillement de l’écran",
+	"flickerFixSubtitle": "À essayer si l’écran scintille ou s’affiche mal",
+	"flickerFixRestart": "L’application va redémarrer pour appliquer ce changement.",
+	"flickerFixRestartNow": "Redémarrer",
 	"about": "À propos",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

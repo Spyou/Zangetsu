@@ -186,6 +186,10 @@
 	"privacySubtitle": "NSFW ソース",
 	"shareLogs": "ログを共有",
 	"shareLogsSubtitle": "不具合調査用の診断ログを送信",
+	"flickerFix": "画面のちらつきを修正",
+	"flickerFixSubtitle": "画面がちらつく、または表示が崩れる場合にお試しください",
+	"flickerFixRestart": "適用するためアプリを再起動します。",
+	"flickerFixRestartNow": "再起動",
 	"about": "このアプリについて",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

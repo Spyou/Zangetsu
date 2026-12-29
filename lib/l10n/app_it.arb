@@ -186,6 +186,10 @@
 	"privacySubtitle": "Sorgenti NSFW",
 	"shareLogs": "Condividi i log",
 	"shareLogsSubtitle": "Invia un log di diagnostica per aiutare a risolvere un problema",
+	"flickerFix": "Correggi sfarfallio dello schermo",
+	"flickerFixSubtitle": "Provalo se lo schermo sfarfalla o appare danneggiato",
+	"flickerFixRestart": "L’app verrà riavviata per applicare la modifica.",
+	"flickerFixRestartNow": "Riavvia",
 	"about": "Informazioni",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

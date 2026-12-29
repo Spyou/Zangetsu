@@ -638,6 +638,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get shareLogsSubtitle => '不具合調査用の診断ログを送信';
 
   @override
+  String get flickerFix => '画面のちらつきを修正';
+
+  @override
+  String get flickerFixSubtitle => '画面がちらつく、または表示が崩れる場合にお試しください';
+
+  @override
+  String get flickerFixRestart => '適用するためアプリを再起動します。';
+
+  @override
+  String get flickerFixRestartNow => '再起動';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

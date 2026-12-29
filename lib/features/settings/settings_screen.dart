@@ -32,6 +32,7 @@ import '../../core/reading/reader_prefs.dart';
 import '../../core/discord/discord_rpc.dart';
 import 'download_settings_screen.dart';
 import '../../core/platform/apple_tv.dart';
+import '../../core/platform/flicker_fix.dart';
 import '../../core/playback/external_player.dart';
 import '../../core/playback/playback_prefs.dart';
 import '../home/home_catalogue_prefs.dart';
@@ -157,6 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Opt-in in-app DNS-over-HTTPS for CloudStream sources (Android-only). Loaded
   // from native on open; CsDns.off (default) until then.
   int _dnsChoice = CsDns.off;
+  bool _flickerFix = false;
   bool _wallpaperSupported = false;
 
   final TextEditingController _searchCtrl = TextEditingController();
@@ -218,6 +220,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ThemeController.supported().then((supported) {
         if (!mounted) return;
         _wallpaperSupported = supported;
+        _refreshSettings();
+      });
+    }
+    if (_isTv && Platform.isAndroid) {
+      FlickerFix.read().then((fix) {
+        if (!mounted) return;
+        _flickerFix = fix.enabled;
         _refreshSettings();
       });
     }
@@ -1424,6 +1433,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _dnsChoice == CsDns.off ? l10n.off : CsDns.labelFor(_dnsChoice),
         ),
         onTap: _pickDns,
+      ),
+    if (_isTv && Platform.isAndroid)
+      _SettingsEntry(
+        mobileId: 'flickerFix',
+        section: SettingsSection.advanced,
+        icon: Icons.tv_rounded,
+        title: l10n.flickerFix,
+        subtitle: l10n.flickerFixSubtitle,
+        keywords: 'flicker glitch broken screen tearing skia impeller',
+        trailing: Switch.adaptive(
+          value: _flickerFix,
+          activeThumbColor: AppColors.accent,
+          onChanged: (v) async {
+            final ok = await AppDialog.confirm(
+              context,
+              title: l10n.flickerFix,
+              message: l10n.flickerFixRestart,
+              confirmLabel: l10n.flickerFixRestartNow,
+            );
+            if (ok) await FlickerFix.setAndRestart(v);
+          },
+        ),
       ),
     // Links are for playing video; manga and novels open in the reader.
     if (!sl.isRegistered<ContentModeCubit>() ||

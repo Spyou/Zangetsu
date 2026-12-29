@@ -186,6 +186,10 @@
 	"privacySubtitle": "NSFW 来源",
 	"shareLogs": "分享日志",
 	"shareLogsSubtitle": "发送诊断日志以协助排查问题",
+	"flickerFix": "修复屏幕闪烁",
+	"flickerFixSubtitle": "如果屏幕闪烁或显示异常，请尝试此选项",
+	"flickerFixRestart": "应用将重新启动以生效。",
+	"flickerFixRestartNow": "重新启动",
 	"about": "关于",
 	"versionLabel": "v{version}",
 	"@versionLabel": {

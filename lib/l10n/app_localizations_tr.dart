@@ -655,6 +655,20 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bir sorunu çözmeye yardımcı olması için tanılama günlüğü gönder';
 
   @override
+  String get flickerFix => 'Ekran titremesini düzelt';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Ekran titriyorsa veya bozuk görünüyorsa bunu deneyin';
+
+  @override
+  String get flickerFixRestart =>
+      'Uygulamak için uygulama yeniden başlatılacak.';
+
+  @override
+  String get flickerFixRestartNow => 'Yeniden başlat';
+
+  @override
   String get sendingReport => 'Rapor gönderiliyor…';
 
   @override

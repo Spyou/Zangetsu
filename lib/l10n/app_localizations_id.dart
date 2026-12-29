@@ -653,6 +653,20 @@ class AppLocalizationsId extends AppLocalizations {
       'Kirim log diagnostik untuk membantu memperbaiki masalah';
 
   @override
+  String get flickerFix => 'Perbaiki layar berkedip';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Coba ini jika layar berkedip atau tampak rusak';
+
+  @override
+  String get flickerFixRestart =>
+      'Aplikasi akan dimulai ulang untuk menerapkannya.';
+
+  @override
+  String get flickerFixRestartNow => 'Mulai ulang';
+
+  @override
   String get sendingReport => 'Mengirim laporan…';
 
   @override

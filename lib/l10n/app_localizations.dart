@@ -1347,6 +1347,30 @@ abstract class AppLocalizations {
   /// **'Send a diagnostic log to help fix an issue'**
   String get shareLogsSubtitle;
 
+  /// No description provided for @flickerFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix screen flickering'**
+  String get flickerFix;
+
+  /// No description provided for @flickerFixSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Try this if the screen flickers or looks broken'**
+  String get flickerFixSubtitle;
+
+  /// No description provided for @flickerFixRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The app will restart to apply this.'**
+  String get flickerFixRestart;
+
+  /// No description provided for @flickerFixRestartNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get flickerFixRestartNow;
+
   /// No description provided for @sendingReport.
   ///
   /// In en, this message translates to:

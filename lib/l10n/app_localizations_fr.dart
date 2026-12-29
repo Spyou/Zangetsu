@@ -655,6 +655,20 @@ class AppLocalizationsFr extends AppLocalizations {
       'Envoie un journal de diag pour aider à corriger un souci';
 
   @override
+  String get flickerFix => 'Corriger le scintillement de l’écran';
+
+  @override
+  String get flickerFixSubtitle =>
+      'À essayer si l’écran scintille ou s’affiche mal';
+
+  @override
+  String get flickerFixRestart =>
+      'L’application va redémarrer pour appliquer ce changement.';
+
+  @override
+  String get flickerFixRestartNow => 'Redémarrer';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

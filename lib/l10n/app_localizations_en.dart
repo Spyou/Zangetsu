@@ -645,6 +645,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareLogsSubtitle => 'Send a diagnostic log to help fix an issue';
 
   @override
+  String get flickerFix => 'Fix screen flickering';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Try this if the screen flickers or looks broken';
+
+  @override
+  String get flickerFixRestart => 'The app will restart to apply this.';
+
+  @override
+  String get flickerFixRestartNow => 'Restart';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

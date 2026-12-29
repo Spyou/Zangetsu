@@ -230,7 +230,9 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
         // for "audio_service_engine". In a fresh process nothing has put it there
         // yet, so the app crashed on reopen ("The requested cached FlutterEngine
         // did not exist"). getFlutterEngine only needs the application context.
+        FlickerFix.screenStarting(applicationContext)
         val engine = AudioServicePlugin.getFlutterEngine(this)
+        FlickerFix.watchFirstFrame(applicationContext, engine.renderer)
         super.onCreate(savedInstanceState)
         // Tracks which of our screens are resumed so the TV can tell a phone
         // remote whether the app / player is on screen.
@@ -1539,6 +1541,15 @@ class MainActivity : AppCompatActivity(), FlutterEngineConfigurator {
                     "sensorLandscape" -> {
                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         result.success(null)
+                    }
+                    "flickerFix" -> result.success(mapOf(
+                        "enabled" to FlickerFix.of(this).enabled,
+                        "active" to FlickerFix.active,
+                    ))
+                    "setFlickerFix" -> {
+                        FlickerFix.of(this).enabled = call.argument<Boolean>("enabled") == true
+                        result.success(null)
+                        FlickerFix.restartApp(this)
                     }
                     "isTv" -> {
                         val uiModeManager = getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager

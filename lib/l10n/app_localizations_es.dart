@@ -655,6 +655,20 @@ class AppLocalizationsEs extends AppLocalizations {
       'Envía un registro de diagnóstico para ayudar a arreglar un problema';
 
   @override
+  String get flickerFix => 'Corregir parpadeo de pantalla';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Pruébalo si la pantalla parpadea o se ve mal';
+
+  @override
+  String get flickerFixRestart =>
+      'La app se reiniciará para aplicar el cambio.';
+
+  @override
+  String get flickerFixRestartNow => 'Reiniciar';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

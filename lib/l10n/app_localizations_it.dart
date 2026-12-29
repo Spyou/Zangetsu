@@ -654,6 +654,20 @@ class AppLocalizationsIt extends AppLocalizations {
       'Invia un log di diagnostica per aiutare a risolvere un problema';
 
   @override
+  String get flickerFix => 'Correggi sfarfallio dello schermo';
+
+  @override
+  String get flickerFixSubtitle =>
+      'Provalo se lo schermo sfarfalla o appare danneggiato';
+
+  @override
+  String get flickerFixRestart =>
+      'L’app verrà riavviata per applicare la modifica.';
+
+  @override
+  String get flickerFixRestartNow => 'Riavvia';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override

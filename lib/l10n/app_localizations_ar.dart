@@ -648,6 +648,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get shareLogsSubtitle => 'أرسل سجل تشخيصي للمساعدة في حل المشكلة';
 
   @override
+  String get flickerFix => 'إصلاح وميض الشاشة';
+
+  @override
+  String get flickerFixSubtitle =>
+      'جرّب هذا إذا كانت الشاشة تومض أو تظهر بشكل معطوب';
+
+  @override
+  String get flickerFixRestart => 'سيُعاد تشغيل التطبيق لتطبيق هذا التغيير.';
+
+  @override
+  String get flickerFixRestartNow => 'إعادة التشغيل';
+
+  @override
   String get sendingReport => 'جارٍ إرسال التقرير…';
 
   @override

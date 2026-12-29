@@ -41,6 +41,7 @@ import 'core/logging/crash_reports.dart';
 import 'core/notify/home_in_app_messaging.dart';
 import 'core/platform/apple_tv.dart';
 import 'core/platform/android_mpv.dart';
+import 'core/platform/flicker_fix.dart';
 import 'core/platform/trusted_certificates.dart';
 import 'core/notify/cs_notify.dart';
 import 'core/notify/notification_service.dart';
@@ -853,6 +854,12 @@ class _WatchAppState extends State<WatchApp> with WidgetsBindingObserver {
       AppLogger.instance.log(
         '===== session started · v${info.version} (build ${info.buildNumber}) =====',
       );
+      if (Platform.isAndroid && sl<AppMode>().isTv) {
+        final fix = await FlickerFix.read();
+        AppLogger.instance.log(
+          '[render] flicker fix enabled=${fix.enabled} active=${fix.active}',
+        );
+      }
     } catch (_) {}
     // Restore cached identity and profiles before mounting the profile/PIN gate.
     // Remote profile and library requests run after the splash is dismissed.

@@ -635,6 +635,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareLogsSubtitle => '发送诊断日志以协助排查问题';
 
   @override
+  String get flickerFix => '修复屏幕闪烁';
+
+  @override
+  String get flickerFixSubtitle => '如果屏幕闪烁或显示异常，请尝试此选项';
+
+  @override
+  String get flickerFixRestart => '应用将重新启动以生效。';
+
+  @override
+  String get flickerFixRestartNow => '重新启动';
+
+  @override
   String get sendingReport => 'Sending report…';
 
   @override
@@ -7878,6 +7890,18 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get shareLogsSubtitle => '傳送診斷紀錄檔以協助排除問題';
+
+  @override
+  String get flickerFix => '修正螢幕閃爍';
+
+  @override
+  String get flickerFixSubtitle => '如果螢幕閃爍或顯示異常，請嘗試此選項';
+
+  @override
+  String get flickerFixRestart => '應用程式將重新啟動以套用變更。';
+
+  @override
+  String get flickerFixRestartNow => '重新啟動';
 
   @override
   String get about => '關於';
