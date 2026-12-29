@@ -588,6 +588,7 @@ class TvPlayerActivity : Activity() {
         }
     }
     private val hideRunnable = Runnable { hideControls() }
+    private var stalled = false // playback stopped only to buffer
     private val engage2x = Runnable { engageSpeed() }
     // The scrub preview + faded-out button row come back a moment after the last ◀▶.
     private val endScrubUi = Runnable {
@@ -807,7 +808,16 @@ class TvPlayerActivity : Activity() {
                 updatePlayPauseIcon()
                 // Keep the controls (and the pause glyph) on screen while paused so
                 // it's obvious playback is stopped; resume re-arms the auto-hide.
-                if (isPlaying) bumpControls() else { showControls(); cancelAutoHide() }
+                // Buffering is not a pause: leave the controls as they are, or every
+                // stall brings them back and Back can never get past them to exit.
+                val wasStalled = stalled
+                stalled = !isPlaying && exo.playWhenReady &&
+                    exo.playbackState == Player.STATE_BUFFERING
+                when {
+                    stalled -> Unit
+                    !isPlaying -> { showControls(); cancelAutoHide() }
+                    !wasStalled || controls.visibility == View.VISIBLE -> bumpControls()
+                }
             }
             override fun onTracksChanged(tracks: Tracks) {
                 if (player !== exo) return
