@@ -80,6 +80,11 @@ class SpyouZPlayer implements ZPlayer {
         'sub-ass': libass ? 'yes' : 'no',
         'sub-visibility': libass ? 'yes' : 'no',
         'secondary-sub-visibility': libass ? 'yes' : 'no',
+        // The audio-only player plays Piper clips for read-aloud, where
+        // SystemTts already holds audio focus through audio_session. mpv's own
+        // focus request would take it away, audio_session would report a loss
+        // and the reader would pause itself on the first clip.
+        if (audioOnly && Platform.isAndroid) 'audioFocus': 'false',
       },
     );
     _p = p;
