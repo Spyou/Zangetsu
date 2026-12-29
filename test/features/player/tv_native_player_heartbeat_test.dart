@@ -93,6 +93,23 @@ void main() {
     expect(history.recent(), isEmpty);
     expect(resume.saved, 0);
   });
+
+  test("the user's own file resumes but stays out of history", () async {
+    unawaited(
+      TvNativePlayer.play(
+        sourceId: 'local:file',
+        episodes: const [Episode(id: 'f', title: 'a.mkv', url: 'content://f')],
+        startIndex: 0,
+        resume: resume,
+        resolveSources: (_) async => const [VideoSource(url: 'content://f')],
+        showTitle: 'a.mkv',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await tick(playing: true);
+    expect(resume.saved, 1);
+    expect(history.recent(), isEmpty);
+  });
 }
 
 class _Resume implements ResumeStore {

@@ -30,6 +30,7 @@ import '../../core/playback/subtitle_font_stage.dart';
 import '../../core/playback/subtitle_search_service.dart';
 import '../../core/repository/catalogue_repository.dart';
 import '../../core/repository/source_repository.dart';
+import '../../core/share/local_video_link.dart';
 import '../../core/stremio/stremio_ref.dart';
 import '../../core/tv/tv_playback_failure.dart';
 import '../../core/zmode/playback_resolver.dart';
@@ -1184,6 +1185,7 @@ class TvNativePlayer {
       Duration(milliseconds: posMs),
       Duration(milliseconds: durMs),
     );
+    if (LocalVideoLink.isLocal(_sourceId)) return; // the user's own file
     sl<WatchHistory>().save(
       HistoryEntry(
         sourceId: _sourceId,
@@ -1240,6 +1242,7 @@ class TvNativePlayer {
     bool playing = true,
   }) {
     if (_showTitle.isEmpty || !sl.isRegistered<DiscordRpc>()) return;
+    if (LocalVideoLink.isLocal(_sourceId)) return;
     if (durationMs <= 0) return;
     unawaited(
       sl<DiscordRpc>().setWatching(

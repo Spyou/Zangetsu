@@ -117,7 +117,7 @@ class OpenLinkService {
       }
       return;
     }
-    nav.push(LocalVideoLink.route(uri));
+    unawaited(LocalVideoLink.open(nav, uri));
   }
 
   /// Open the phone's "Pair a TV" screen prefilled with the scanned code.

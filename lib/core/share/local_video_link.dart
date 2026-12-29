@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../features/player/episode_player_route.dart';
 import '../../features/player/player_screen.dart';
+import '../../features/player/tv_native_player.dart';
+import '../app_mode.dart';
 import '../di/injector.dart';
 import '../download/local_files_ios.dart';
 import '../models/episode.dart';
 import '../models/video_source.dart';
+import '../playback/playback_prefs.dart';
 import '../playback/resume_store.dart';
 
 /// A video file handed to the app from outside — a file manager, Downloads, a
@@ -64,6 +67,41 @@ class LocalVideoLink {
     final slash = last.lastIndexOf('/');
     final name = slash >= 0 ? last.substring(slash + 1) : last;
     return name.isEmpty ? 'Video' : name;
+  }
+
+  /// Plays [uri]. Android TV uses the same player as episodes there, and the
+  /// mpv one only for files it can't play.
+  static Future<void> open(NavigatorState nav, Uri uri) async {
+    if (Platform.isAndroid &&
+        sl<AppMode>().isTv &&
+        sl<PlaybackPrefs>().nativeTvPlayer) {
+      final url = uri.toString();
+      final title = titleFor(uri);
+      var played = false;
+      try {
+        played = await TvNativePlayer.play(
+          sourceId: sourceId,
+          episodes: [Episode(id: url, title: title, url: url)],
+          startIndex: 0,
+          resume: sl<ResumeStore>(),
+          resolveSources: (url) async => [
+            VideoSource(
+              url: url,
+              container: SourceContainer.mp4,
+              quality: 'Local',
+              label: title,
+            ),
+          ],
+          showTitle: title,
+          isMovie: true,
+        );
+      } catch (e) {
+        debugPrint('[local-video] TV player failed · $e');
+      }
+      if (played && TvNativePlayer.lastPlaybackErrorCode == null) return;
+      if (!nav.mounted) return;
+    }
+    await nav.push(route(uri));
   }
 
   /// The player, wired to play exactly this one file.
