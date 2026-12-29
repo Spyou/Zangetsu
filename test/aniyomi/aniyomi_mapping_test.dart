@@ -39,6 +39,14 @@ void main() {
       expect(src.subtitles, isEmpty);
     });
 
+    test('a magnet is a torrent, with its file choice left in the url', () {
+      const magnet = 'magnet:?xt=urn:btih:abc&dn=abc&tr=udp://t.test:1&index=3';
+      final src = videoSourceFromVideo({'videoUrl': magnet});
+
+      expect(src.container, SourceContainer.torrent);
+      expect(src.url, magnet);
+    });
+
     test('null headers produce null on VideoSource', () {
       final src = videoSourceFromVideo({
         'videoUrl': 'https://cdn.test/video.mp4',

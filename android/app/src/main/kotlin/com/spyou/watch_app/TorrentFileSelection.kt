@@ -6,6 +6,18 @@ internal object TorrentFileSelection {
         ".mp4", ".mkv", ".avi", ".webm", ".mov", ".m4v", ".ts", ".flv",
     )
 
+    private val INDEX_PARAM = Regex("[?&](?:index|so)=(\\d+)(?=&|$)")
+    private val HASH_PARAM = Regex("urn:btih:([a-z0-9]+)")
+
+    /** The file a magnet asks for (`index=` from extensions, `so=` from Stremio), if any. */
+    fun indexFromMagnet(uri: String): Int? =
+        if (!uri.startsWith("magnet:", ignoreCase = true)) null
+        else INDEX_PARAM.find(uri)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** Same value for every link into the same torrent, whichever file it asks for. */
+    fun torrentKey(uri: String): String =
+        HASH_PARAM.find(uri.lowercase())?.groupValues?.get(1) ?: uri
+
     fun select(
         fileCount: Int,
         requestedIndex: Int?,

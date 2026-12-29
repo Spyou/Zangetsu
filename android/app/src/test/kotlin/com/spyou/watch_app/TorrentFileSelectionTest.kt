@@ -72,4 +72,24 @@ class TorrentFileSelectionTest {
         }.exceptionOrNull()
         assertEquals("no_video_in_torrent", threw?.message)
     }
+
+    @Test
+    fun indexFromMagnet_readsTheRequestedFile() {
+        val base = "magnet:?xt=urn:btih:abc&dn=abc&tr=http://t.test/announce"
+        assertEquals(0, TorrentFileSelection.indexFromMagnet("$base&index=0"))
+        assertEquals(12, TorrentFileSelection.indexFromMagnet("$base&index=12"))
+        assertEquals(3, TorrentFileSelection.indexFromMagnet("$base&so=3"))
+        assertEquals(null, TorrentFileSelection.indexFromMagnet(base))
+        assertEquals(null, TorrentFileSelection.indexFromMagnet("$base&so=0-3"))
+        assertEquals(null, TorrentFileSelection.indexFromMagnet("https://x.test/a.torrent?index=2"))
+    }
+
+    @Test
+    fun torrentKey_isSharedByEpisodesOfOneBatch() {
+        val one = TorrentFileSelection.torrentKey("magnet:?xt=urn:btih:ABC123&index=0")
+        val two = TorrentFileSelection.torrentKey("magnet:?xt=urn:btih:abc123&index=1")
+        assertEquals("abc123", one)
+        assertEquals(one, two)
+        assertEquals("https://x.test/a.torrent", TorrentFileSelection.torrentKey("https://x.test/a.torrent"))
+    }
 }

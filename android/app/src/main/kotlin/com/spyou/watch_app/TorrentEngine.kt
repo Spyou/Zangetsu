@@ -166,7 +166,7 @@ class TorrentEngine(
                 val files = ti.files()
                 val fileIndex = TorrentFileSelection.select(
                     files.numFiles(),
-                    requestedFileIndex,
+                    requestedFileIndex ?: TorrentFileSelection.indexFromMagnet(uri),
                     { files.fileSize(it) },
                     { files.fileName(it) },
                 )

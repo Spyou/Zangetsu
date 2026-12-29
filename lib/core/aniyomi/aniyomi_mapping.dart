@@ -3,6 +3,7 @@ import '../models/media_detail.dart';
 import '../models/media_item.dart';
 import '../models/provider_info.dart';
 import '../models/video_source.dart';
+import '../torrent/torrent_util.dart';
 
 // ── SAnime status constants (from SAnime.kt companion object) ─────────────────
 //   0 = UNKNOWN, 1 = ONGOING, 2 = COMPLETED, 3 = LICENSED,
@@ -249,7 +250,7 @@ AudioKind fallbackAudioKind(Iterable<String?> videoTitles) {
   return anyDub ? AudioKind.sub : AudioKind.unknown;
 }
 
-/// else → MP4 (Aniyomi extensions rarely expose DASH or torrent links).
+/// magnet/.torrent → torrent, else → MP4 (extensions rarely expose DASH).
 ///
 /// Expected JSON keys (from the native bridge — see Task 7 contract):
 ///   videoUrl       — String  (direct stream URL)
@@ -263,7 +264,9 @@ VideoSource videoSourceFromVideo(
 }) {
   final videoUrl = (j['videoUrl'] as String?) ?? '';
   final lowerUrl = videoUrl.toLowerCase();
-  final container = lowerUrl.endsWith('.m3u8')
+  final container = isTorrentUrl(videoUrl)
+      ? SourceContainer.torrent
+      : lowerUrl.endsWith('.m3u8')
       ? SourceContainer.hls
       : SourceContainer.mp4;
 
