@@ -1076,7 +1076,7 @@ open class PhonePlayerActivity : Activity(), PhonePlayerHost {
             override fun onEvents(source: Player, events: Player.Events) {
                 // PlayerView writes the raw cues in onCues, including after a
                 // seek. Apply styling after all individual callbacks finish.
-                if (player === source && events.contains(Player.EVENT_CUES)) {
+                if (player === engine && events.contains(Player.EVENT_CUES)) {
                     renderSubtitleCues(source.currentCues.cues)
                 }
             }
