@@ -8,11 +8,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:watch_app/core/di/injector.dart';
 import 'package:watch_app/core/app_mode.dart';
+import 'package:watch_app/core/tv/tv_settings_panel.dart';
 import 'package:watch_app/core/tv/tv_text_field.dart';
 import 'package:watch_app/core/tv/tv_alert_dialog.dart';
 import 'package:watch_app/core/stremio/stremio_manager.dart';
 import 'package:watch_app/core/stremio/stremio_sync.dart';
 import 'package:watch_app/features/sources/stremio_sources_screen.dart';
+import 'package:watch_app/features/sources/tv_source_widgets.dart';
 import 'package:zangetsu_source_bridge/stremio.dart';
 
 class _FakeSync extends ChangeNotifier implements StremioSync {
@@ -192,17 +194,33 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<FocusNode> focusControl(WidgetTester tester, Finder control) async {
-    await tester.ensureVisible(control);
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    if (key == LogicalKeyboardKey.select) {
+      // A row ignores a second OK within 250 ms of real time.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 260)),
+      );
+    }
+    await tester.sendKeyEvent(key);
     await tester.pumpAndSettle();
-    final focus = tester.widget<Focus>(
-      find.descendant(of: control, matching: find.byType(Focus)).first,
-    );
-    final node = Focus.of(tester.element(find.byWidget(focus.child).first));
-    node.requestFocus();
-    await tester.pumpAndSettle();
-    expect(node.hasFocus, isTrue);
-    return node;
+  }
+
+  const up = LogicalKeyboardKey.arrowUp;
+  const down = LogicalKeyboardKey.arrowDown;
+  const left = LogicalKeyboardKey.arrowLeft;
+  const right = LogicalKeyboardKey.arrowRight;
+  const ok = LogicalKeyboardKey.select;
+
+  T? above<T extends Widget>() => FocusManager.instance.primaryFocus?.context
+      ?.findAncestorWidgetOfExactType<T>();
+  String? focusedRow() => above<TvSettingsRow>()?.title;
+  String? focusedButton() => above<TvSourceButton>()?.semanticLabel;
+
+  Future<void> moveTo(WidgetTester tester, String name) async {
+    for (var i = 0; i < 20 && focusedRow() != name; i++) {
+      await press(tester, down);
+    }
+    expect(focusedRow(), name);
   }
 
   testWidgets('a pending addon sync is visible and can be retried', (
@@ -219,207 +237,139 @@ void main() {
     expect(find.text('Addon sync pending'), findsNothing);
   });
 
-  testWidgets('TV URL entry does not trap remote navigation in the keyboard', (
+  testWidgets('TV: the remote walks the menu, the list and a page of it', (
     tester,
   ) async {
+    manager._items.add(_installation());
     await pumpTv(tester);
-    expect(find.byType(TvTextField), findsOneWidget);
-    expect(tester.testTextInput.isVisible, isFalse);
-    final originalFocus = FocusManager.instance.primaryFocus;
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(focusedRow(), 'Addons');
+    await press(tester, right);
+    expect(focusedRow(), 'Test Addon');
+    await press(tester, right);
+    expect(focusedButton(), 'Test Addon, settings');
+    await press(tester, ok);
+    expect(find.text('Update URL'), findsOneWidget);
+    // Back: page, then list, then menu, and only then out of the screen.
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus, isNot(same(originalFocus)));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    expect(focusedButton(), 'Test Addon, settings');
+    await press(tester, left);
+    expect(focusedRow(), 'Test Addon');
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus, same(originalFocus));
-    expect(tester.testTextInput.isVisible, isFalse);
+    expect(focusedRow(), 'Addons');
+    expect(find.byType(StremioSourcesScreen), findsOneWidget);
   });
 
-  testWidgets(
-    'TV remote reorders the focused addon and keeps its action focused',
-    (tester) async {
-      manager._items.addAll([
-        _installation(id: 'first'),
-        _installation(id: 'second'),
-        _installation(id: 'third'),
-      ]);
-      await pumpTv(tester);
-      manager.moveGate = Completer<void>();
-      final down = find.descendant(
-        of: find.byKey(const ValueKey('tv-stremio-addon:first')),
-        matching: find.byTooltip('Move down'),
-      );
-      final focus = await focusControl(tester, down);
-      final theme = IconButtonTheme.of(tester.element(down));
-      expect(
-        theme.style!.backgroundColor!.resolve({WidgetState.focused}),
-        Colors.white,
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pump();
-      expect(
-        tester
-            .widget<IconButton>(
-              find.ancestor(of: down, matching: find.byType(IconButton)).first,
-            )
-            .onPressed,
-        isNull,
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      expect(manager.moves, [('first', 1)]);
-      manager.moveGate!.complete();
-      await tester.pumpAndSettle();
-      expect(manager.moves, [('first', 1)]);
-      expect(manager.installations.map((item) => item.id), [
-        'second',
-        'first',
-        'third',
-      ]);
-      expect(focus.hasFocus, isTrue);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(focus.hasFocus, isFalse);
-      final up = find.descendant(
-        of: find.byKey(const ValueKey('tv-stremio-addon:first')),
-        matching: find.byTooltip('Move up'),
-      );
-      final upFocus = await focusControl(tester, up);
-      manager.moveGate = Completer<void>();
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pump();
-      manager.moveGate!.complete();
-      await tester.pumpAndSettle();
-      expect(manager.moves, [('first', 1), ('first', -1)]);
-      expect(manager.installations.first.id, 'first');
-      expect(upFocus.hasFocus, isFalse);
-      Key? focusedCard;
-      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((
-        element,
-      ) {
-        if (element.widget is Card) {
-          focusedCard = element.widget.key;
-          return false;
-        }
-        return true;
-      });
-      expect(focusedCard, const ValueKey('tv-stremio-addon:first'));
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('TV filter tabs respond to remote arrows and Select', (
-    tester,
-  ) async {
+  testWidgets('TV: moving over the menu filters the addons', (tester) async {
     manager._items.add(_installation(streamOnly: true));
     await pumpTv(tester);
-    await focusControl(tester, find.widgetWithText(ChoiceChip, 'All'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    await tester.pumpAndSettle();
-    final tab = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Catalogues'),
-    );
-    expect(tab.selected, isTrue);
-    expect(
-      (tab.side as WidgetStateBorderSide).resolve({WidgetState.focused}),
-      const BorderSide(color: Colors.white, width: 2),
-    );
+    expect(find.text('Streams Only'), findsOneWidget);
+    await press(tester, down);
+    expect(focusedRow(), 'Catalogues');
     expect(find.text('Streams Only'), findsNothing);
-    expect(manager.installations, hasLength(1));
+    // Nothing in there to go to.
+    await press(tester, right);
+    expect(focusedRow(), 'Catalogues');
+    await moveTo(tester, 'Streams');
+    expect(find.text('Streams Only'), findsOneWidget);
+    await press(tester, up);
+    expect(focusedRow(), 'Metadata');
   });
 
-  testWidgets(
-    'TV install returns focus to URL navigation without opening the keyboard',
-    (tester) async {
-      await pumpTv(tester);
-      final input = tester.widget<TvTextField>(find.byType(TvTextField));
-      input.controller!.text = 'https://addon.example/manifest.json';
-      await tester.pumpAndSettle();
-      await focusControl(
-        tester,
-        find.widgetWithText(FilledButton, 'Install Addon'),
-      );
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(manager.installations, hasLength(1));
-      expect(input.controller!.text, isEmpty);
-      expect(FocusManager.instance.primaryFocus, same(input.focusNode));
-      expect(tester.testTextInput.isVisible, isFalse);
-    },
-  );
+  testWidgets('TV: adds an addon by its link', (tester) async {
+    await pumpTv(tester);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await moveTo(tester, 'Add Addon');
+    await press(tester, ok);
+    final field = tester.widget<TvTextField>(find.byType(TvTextField));
+    field.controller!.text = 'https://addon.example/manifest.json';
+    await tester.tap(find.text('Install Addon'));
+    await tester.pumpAndSettle();
+    expect(manager.installations, hasLength(1));
+    expect(find.byType(TvAlertDialog), findsNothing);
+    expect(find.text('Test Addon'), findsOneWidget);
+    expect(focusedRow(), 'Add Addon');
+  });
 
-  testWidgets(
-    'TV remote toggles addons and Home rows without touching other settings',
-    (tester) async {
-      manager._items.add(_installation());
-      await pumpTv(tester);
-      await focusControl(tester, find.byType(Switch));
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(manager.installations.single.enabled, isFalse);
-      await focusControl(tester, find.byType(ExpansionTile));
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      await focusControl(tester, find.byType(SwitchListTile));
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(
-        manager.installations.single.isCatalogVisible('movie', 'top'),
-        isFalse,
-      );
-      expect(manager.installations.single.enabled, isFalse);
-    },
-  );
+  testWidgets('TV: reorders an addon and keeps the cursor', (tester) async {
+    manager._items.addAll([
+      _installation(id: 'first'),
+      _installation(id: 'second'),
+    ]);
+    await pumpTv(tester);
+    await press(tester, right);
+    await press(tester, right);
+    await press(tester, ok);
+    await moveTo(tester, 'Move down');
+    await press(tester, ok);
+    expect(manager.installations.map((i) => i.id), ['second', 'first']);
+    expect(focusedRow(), 'Move down');
+    await press(tester, ok); // already last
+    expect(manager.moves, [('first', 1)]);
+    await press(tester, up);
+    await press(tester, ok);
+    expect(manager.moves, [('first', 1), ('first', -1)]);
+  });
 
-  testWidgets(
-    'TV update dialog uses remote-friendly URL entry and saves normally',
-    (tester) async {
-      manager._items.add(_installation());
-      await pumpTv(tester);
-      await focusControl(tester, find.byTooltip('Update URL'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(find.byType(TvAlertDialog), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(TvAlertDialog),
-          matching: find.byType(TvTextField),
-        ),
-        findsOneWidget,
-      );
-      final field = tester.widget<TvTextField>(
-        find.descendant(
-          of: find.byType(TvAlertDialog),
-          matching: find.byType(TvTextField),
-        ),
-      );
-      field.controller!.text = 'https://updated.example/manifest.json';
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(manager.installations.single.revision, 1);
-      expect(find.byType(TvAlertDialog), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('TV: turns an addon and its Home rows off', (tester) async {
+    manager._items.add(_installation());
+    await pumpTv(tester);
+    await press(tester, right);
+    await press(tester, ok);
+    expect(manager.installations.single.enabled, isFalse);
+    expect(focusedRow(), 'Test Addon');
+    expect(find.text('OK to turn it on. Right for more'), findsOneWidget);
+    await press(tester, right);
+    await press(tester, ok);
+    await moveTo(tester, 'Top · Movies');
+    await press(tester, ok);
+    expect(
+      manager.installations.single.isCatalogVisible('movie', 'top'),
+      isFalse,
+    );
+    expect(manager.installations.single.enabled, isFalse);
+  });
 
-  testWidgets(
-    'TV remove dialog starts on Cancel and supports remote confirmation',
-    (tester) async {
-      manager._items.add(_installation());
-      await pumpTv(tester);
-      await focusControl(tester, find.byTooltip('Remove'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(find.byType(TvAlertDialog), findsOneWidget);
-      expect(manager.installations, hasLength(1));
-      expect(FocusManager.instance.primaryFocus!.debugLabel, 'tv-alert-Cancel');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      await tester.pumpAndSettle();
-      expect(manager.installations, isEmpty);
-    },
-  );
+  testWidgets('TV: changes the link of an addon', (tester) async {
+    manager._items.add(_installation());
+    await pumpTv(tester);
+    await press(tester, right);
+    await press(tester, right);
+    await press(tester, ok);
+    await moveTo(tester, 'Update URL');
+    await press(tester, ok);
+    final field = tester.widget<TvTextField>(
+      find.descendant(
+        of: find.byType(TvAlertDialog),
+        matching: find.byType(TvTextField),
+      ),
+    );
+    field.controller!.text = 'https://updated.example/manifest.json';
+    await press(tester, right);
+    await press(tester, ok);
+    expect(manager.installations.single.revision, 1);
+    expect(find.byType(TvAlertDialog), findsNothing);
+    expect(focusedRow(), 'Update URL');
+  });
+
+  testWidgets('TV: removing asks first, starting on Cancel', (tester) async {
+    manager._items.add(_installation());
+    await pumpTv(tester);
+    await press(tester, right);
+    await press(tester, right);
+    await press(tester, right);
+    expect(focusedButton(), 'Test Addon, remove');
+    await press(tester, ok);
+    expect(manager.installations, hasLength(1));
+    expect(FocusManager.instance.primaryFocus!.debugLabel, 'tv-alert-Cancel');
+    await press(tester, right);
+    await press(tester, ok);
+    expect(manager.installations, isEmpty);
+    // The row is gone; Left still gets back to the menu.
+    await press(tester, left);
+    expect(focusedRow(), 'Addons');
+  });
 
   Future<void> addUrl(WidgetTester tester, String url) async {
     await tester.ensureVisible(find.byType(TextField));

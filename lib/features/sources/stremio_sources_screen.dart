@@ -1,6 +1,7 @@
 import '../../core/ui/floating_glass_header.dart';
 import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
+import 'package:zangetsu_source_bridge/stremio.dart' show StremioCatalog;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/ui/floating_glass_header.dart';
@@ -12,9 +13,11 @@ import '../../core/stremio/stremio_addon_icon.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_alert_dialog.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/global_messenger.dart';
 import '../../l10n/l10n.dart';
+import 'tv_source_widgets.dart';
 
 part 'stremio_sources_screen_tv.dart';
 
@@ -178,6 +181,7 @@ class _StremioSourcesScreenState extends State<StremioSourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isTv) return _StremioTvView(host: this);
     final screen = Scaffold(
       backgroundColor: AppColors.bg,
       appBar: floatingGlassPageAppBar(

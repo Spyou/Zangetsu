@@ -77,7 +77,11 @@ import '../../core/ui/app_dialog.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
 import 'download_location_screen.dart';
-import '../../core/tv/tv_list_focusable.dart';
+import '../../core/torrent/torrent_prefs.dart';
+import '../../core/tv/tv_settings_panel.dart';
+import '../../core/tv/tv_two_panels.dart';
+import '../player/subtitle_style.dart';
+import '../notify/subscriptions_screen_tv.dart';
 
 import '../../core/ui/animation_prefs.dart';
 import '../../core/ui/nav_prefs.dart';
@@ -104,6 +108,7 @@ import '../stats/stats_screen.dart';
 import '../reader/manga_translation_appearance_sheet.dart';
 import '../onboarding/how_it_works.dart';
 import '../notify/subscriptions_screen.dart';
+import '../sources/providers_hub_screen.dart' show TvProviderRows;
 import '../sources/source_health_screen.dart';
 import '../sources/source_settings_screen.dart';
 import 'settings_provider_search.dart';
@@ -116,7 +121,6 @@ import 'settings_route.dart';
 import 'settings_search_index.dart';
 import 'cubit/settings_cubit.dart';
 import '../../core/tv/tv_adapt.dart';
-import '../../core/tv/tv_focusable.dart';
 
 import 'torbox_settings_screen.dart';
 
@@ -126,7 +130,7 @@ part 'settings_storage.dart';
 part 'settings_about.dart';
 part 'settings_privacy.dart';
 part 'settings_source_proxy.dart';
-part 'settings_tv_pickers.dart';
+part 'settings_tv.dart';
 
 /// Top-level Settings screen — a grouped list of cards mirroring the
 /// iOS Settings look in our dark/coral language.
@@ -177,8 +181,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // drill-down/search state is testable; the async prefs mirror below
   // (_dnsChoice) and subtitle refreshes stay local setState.
   late final SettingsCubit _settingsCubit = SettingsCubit();
-  final GlobalKey _switcherKey = GlobalKey();
-  Rect? _sectionOriginRect;
 
   /// Nested navigator for TV leaf screens (Playback, Downloads, …) so they
   /// stay in the content pane beside the left rail instead of covering it.
@@ -187,6 +189,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Key of that nested navigator, so Back can pop a screen a leaf pushed
   /// on top of itself (Providers → CloudStream) before removing the leaf.
   final GlobalKey<NavigatorState> _tvNavKey = GlobalKey<NavigatorState>();
+
+  /// The two panels of the TV settings screen.
+  final GlobalKey<_TvSettingsHubState> _tvHubKey =
+      GlobalKey<_TvSettingsHubState>();
+
+  /// Where the option lists open: in the right panel on TV.
+  BuildContext get _pickerContext =>
+      _tvHubKey.currentState?.panelContext ?? context;
 
   bool get _isTv => sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
 
@@ -259,11 +269,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   ProviderRegistry get _registry => sl<ProviderRegistry>();
 
-  Rect? _originFor(BuildContext rowContext, {bool inSwitcher = false}) =>
-      inSwitcher
+  Rect? _originFor(BuildContext rowContext) => _isTv
+      // The row is in the right panel, but the page opens over both.
       ? settingsOriginRect(
           rowContext,
-          ancestor: _switcherKey.currentContext?.findRenderObject(),
+          ancestor: _tvNavKey.currentState?.overlay?.context.findRenderObject(),
         )
       : settingsNavigatorOriginRect(rowContext);
 
@@ -271,11 +281,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget screen, {
     Rect? originRect,
     BuildContext? sourceContext,
-  }) => _pushBuilder(
-    (_) => screen,
-    originRect: originRect,
-    sourceContext: sourceContext,
-  );
+  }) {
+    final hub = _tvHubKey.currentState;
+    if (hub != null && _fitsTvPanel(screen)) return hub.openInPanel(screen);
+    return _pushBuilder(
+      (_) => screen,
+      originRect: originRect,
+      sourceContext: sourceContext,
+    );
+  }
 
   /// Pushes onto the TV nested navigator (or the root navigator on phone).
   /// [builder] is re-invoked when Settings rebuilds so section pages stay fresh.
@@ -335,7 +349,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Pops the nested navigator's top route when a leaf pushed it with
-  /// Navigator.push (it has no page). Returns whether it did.
+  /// Navigator.push (it has no page), or lets a page that still has something
+  /// to close itself (its right panel) handle Back. Returns whether it did.
   bool _popTvPagelessRoute() {
     final nav = _tvNavKey.currentState;
     if (nav == null) return false;
@@ -344,7 +359,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       top = route;
       return true;
     });
-    if (top == null || top!.settings is Page) return false;
+    if (top == null) return false;
+    if (top!.settings is Page &&
+        top!.popDisposition != RoutePopDisposition.doNotPop) {
+      return false;
+    }
     nav.maybePop();
     return true;
   }
@@ -360,7 +379,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// nested leaf route on TV).
   void _syncShellBackIntercept({SettingsState? state}) {
     final s = state ?? _settingsCubit.state;
-    final nestedCanPop = _isTv && _tvLeaves.isNotEmpty;
+    final nestedCanPop =
+        _isTv &&
+        (_tvLeaves.isNotEmpty || (_tvHubKey.currentState?.inPanel ?? false));
     shellBackIntercepted.value =
         s.openSection != null ||
         s.query.isNotEmpty ||
@@ -375,35 +396,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _searchExiting ||
           _mobileSearchFocus.hasFocus;
     }
-  }
-
-  /// TV multi-item section list — same Material page push/pop as Playback.
-  Widget _tvSectionPage(BuildContext context, String section) {
-    final enabledCount = _registry.getAll().where((e) => e.enabled).length;
-    final connectedCount = ConnectedServicesScreen.connectedTrackerCount;
-    final items = _buildSettingsEntries(
-      context: context,
-      l10n: context.l10n,
-      enabledCount: enabledCount,
-      connectedCount: connectedCount,
-    ).where((e) => e.section == section).toList();
-
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: settingsAppBar(settingsSectionTitle(context.l10n, section)),
-      body: ListView(
-        clipBehavior: Clip.none,
-        padding: const EdgeInsets.only(top: 8, bottom: 24),
-        children: [
-          SettingsCard(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                items[i].toTile(iconAccent: i == 0, autofocus: i == 0),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   /// The metadata provider store is registered by `registerZangetsuMode`,
@@ -460,28 +452,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         )
         .toList();
 
-    final TitleLanguage? picked;
-    if (_isTv) {
-      picked = await showDialog<TitleLanguage>(
-        context: context,
-        barrierColor: Colors.black54,
-        builder: (ctx) => _TvOptionPicker<TitleLanguage>(
-          title: l10n.titleLanguage,
-          options: options,
-          current: prefs.titleLanguage,
-        ),
-      );
-    } else {
-      picked = await showSettingsOptionSheet<TitleLanguage>(
-        context,
-        title: l10n.titleLanguage,
-        options: [
-          for (final (value, label) in options)
-            SettingsSheetOption(value: value, title: label),
-        ],
-        current: prefs.titleLanguage,
-      );
-    }
+    final picked = await showSettingsOptionSheet<TitleLanguage>(
+      _pickerContext,
+      title: l10n.titleLanguage,
+      options: [
+        for (final (value, label) in options)
+          SettingsSheetOption(value: value, title: label),
+      ],
+      current: prefs.titleLanguage,
+    );
     if (picked == null) return;
     await prefs.setTitleLanguage(picked);
   }
@@ -548,30 +527,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickDns() async {
-    final int? picked;
-    if (_isTv) {
-      picked = await showDialog<int>(
-        context: context,
-        barrierColor: Colors.black54,
-        builder: (ctx) => _TvOptionPicker<int>(
-          title: ctx.l10n.dns,
-          options: CsDns.labels.entries.map((e) => (e.key, e.value)).toList(),
-          current: _dnsChoice,
-        ),
-      );
-    } else {
-      final l10n = context.l10n;
-      picked = await showSettingsOptionSheet<int>(
-        context,
-        title: l10n.dns,
-        subtitle: l10n.dnsBlurb,
-        options: [
-          for (final e in CsDns.labels.entries)
-            SettingsSheetOption(value: e.key, title: e.value),
-        ],
-        current: _dnsChoice,
-      );
-    }
+    final l10n = context.l10n;
+    final picked = await showSettingsOptionSheet<int>(
+      _pickerContext,
+      title: l10n.dns,
+      subtitle: l10n.dnsBlurb,
+      options: [
+        for (final e in CsDns.labels.entries)
+          SettingsSheetOption(value: e.key, title: e.value),
+      ],
+      current: _dnsChoice,
+    );
     if (picked == null || picked == _dnsChoice) return;
     await CsDns.set(picked);
     _dnsChoice = picked;
@@ -581,13 +547,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Selects the TV keyboard presentation independently of result layout.
   Future<void> _pickTvSearchStyle() async {
     final prefs = sl<SearchPrefs>();
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (ctx) => _TvOptionPicker<String>(
-        title: 'Search style',
-        options: const [('classic', 'Classic'), ('new', 'New')],
-        current: prefs.tvSearchStyle,
-      ),
+    final selected = await showSettingsOptionSheet<String>(
+      _pickerContext,
+      title: 'Search style',
+      options: const [
+        SettingsSheetOption(value: 'classic', title: 'Classic'),
+        SettingsSheetOption(value: 'new', title: 'New'),
+      ],
+      current: prefs.tvSearchStyle,
     );
     if (selected == null) return;
     await prefs.setTvSearchStyle(selected);
@@ -597,35 +564,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Picks the result layout independently of the TV keyboard style.
   Future<void> _pickSearchLayout() async {
     final prefs = sl<SearchPrefs>();
-    final SearchLayout? picked;
-    if (_isTv) {
-      picked = await showDialog<SearchLayout>(
-        context: context,
-        barrierColor: Colors.black54,
-        builder: (ctx) => _TvOptionPicker<SearchLayout>(
-          title: ctx.l10n.searchLayout,
-          options: SearchLayout.values
-              .map((l) => (l, l.localizedLabel(ctx)))
-              .toList(),
-          current: prefs.layout,
-        ),
-      );
-    } else {
-      final l10n = context.l10n;
-      picked = await showSettingsOptionSheet<SearchLayout>(
-        context,
-        title: l10n.searchLayout,
-        subtitle: l10n.searchLayoutBlurb,
-        options: [
-          for (final layout in SearchLayout.values)
-            SettingsSheetOption(
-              value: layout,
-              title: layout.localizedLabel(context),
-            ),
-        ],
-        current: prefs.layout,
-      );
-    }
+    final l10n = context.l10n;
+    final picked = await showSettingsOptionSheet<SearchLayout>(
+      _pickerContext,
+      title: l10n.searchLayout,
+      subtitle: l10n.searchLayoutBlurb,
+      options: [
+        for (final layout in SearchLayout.values)
+          SettingsSheetOption(
+            value: layout,
+            title: layout.localizedLabel(context),
+          ),
+      ],
+      current: prefs.layout,
+    );
     if (picked == null) return;
     await prefs.setLayout(picked);
     _refreshSettings();
@@ -634,41 +586,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickBatchDownloadStyle() async {
     final prefs = sl<PlaybackPrefs>();
     final l10n = context.l10n;
-    final options = <(String, String)>[
-      ('classic', l10n.batchDownloadClassic),
-      ('minimal', l10n.batchDownloadMinimal),
-    ];
-    final String? picked;
-    if (_isTv) {
-      picked = await showDialog<String>(
-        context: context,
-        barrierColor: Colors.black54,
-        builder: (ctx) => _TvOptionPicker<String>(
-          title: ctx.l10n.batchDownloadStyle,
-          options: options,
-          current: prefs.batchDownloadStyle,
+    final picked = await showSettingsOptionSheet<String>(
+      _pickerContext,
+      title: l10n.batchDownloadStyle,
+      subtitle: l10n.batchDownloadStyleBlurb,
+      options: [
+        SettingsSheetOption(
+          value: 'classic',
+          title: l10n.batchDownloadClassic,
+          subtitle: l10n.batchDownloadClassicBlurb,
         ),
-      );
-    } else {
-      picked = await showSettingsOptionSheet<String>(
-        context,
-        title: l10n.batchDownloadStyle,
-        subtitle: l10n.batchDownloadStyleBlurb,
-        options: [
-          SettingsSheetOption(
-            value: 'classic',
-            title: l10n.batchDownloadClassic,
-            subtitle: l10n.batchDownloadClassicBlurb,
-          ),
-          SettingsSheetOption(
-            value: 'minimal',
-            title: l10n.batchDownloadMinimal,
-            subtitle: l10n.batchDownloadMinimalBlurb,
-          ),
-        ],
-        current: prefs.batchDownloadStyle,
-      );
-    }
+        SettingsSheetOption(
+          value: 'minimal',
+          title: l10n.batchDownloadMinimal,
+          subtitle: l10n.batchDownloadMinimalBlurb,
+        ),
+      ],
+      current: prefs.batchDownloadStyle,
+    );
     if (picked == null) return;
     await prefs.setBatchDownloadStyle(picked);
     _refreshSettings();
@@ -682,7 +617,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickStreamingRegion() async {
     final current = StreamingPrefs.region;
     final picked = await showSettingsOptionSheet<String>(
-      context,
+      _pickerContext,
       title: context.l10n.streamingRegion,
       subtitle: context.l10n.streamingRegionSubtitle,
       options: [
@@ -701,71 +636,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _refreshSettings();
   }
 
-  /// Viewer, account, and external services each have their own destination.
-  Widget _accountCard(BuildContext context, List<_SettingsEntry> entries) {
-    final services = entries
-        .where((entry) => entry.section == SettingsSection.account)
-        .toList();
-    final profiles = sl<ViewerProfileStore>();
-    return BlocBuilder<AuthCubit, AuthState>(
-      builder: (context, auth) => ValueListenableBuilder<ViewerProfile?>(
-        valueListenable: profiles.active,
-        builder: (context, active, _) {
-          final profile = active ?? profiles.activeProfile;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: SettingsCard(
-              radius: 26,
-              children: [
-                Builder(
-                  builder: (rowContext) => SettingsTile(
-                    onTap: () => _push(
-                      ViewerProfilesScreen(onSwitchProfile: _openProfilePicker),
-                      originRect: _originFor(rowContext),
-                      sourceContext: rowContext,
-                    ),
-                    autofocus: _isTv,
-                    icon: Icons.people_outline_rounded,
-                    leading: CircleAvatar(
-                      radius: 17,
-                      backgroundColor: viewerProfileAvatarColor(profile.avatar),
-                      child: ProfileAvatarFace(
-                        profile: profile,
-                        photoUrl: profilePhotoForFace(
-                          profile: profile,
-                          accountPhotoUrl: auth.avatarUrl,
-                        ),
-                        iconSize: 19,
-                        photoDiameter: 34,
-                      ),
-                    ),
-                    title: 'Profiles',
-                    subtitle: 'Watching as ${profile.name}',
-                  ),
-                ),
-                _accountTile(auth),
-                // Build every account entry; .single would throw if the
-                // section ever holds more than one.
-                for (final entry in services) entry.toTile(),
-                Builder(
-                  builder: (rowContext) => SettingsTile(
-                    icon: Icons.bolt_rounded,
-                    title: 'Stats',
-                    subtitle: 'What you watched and read',
-                    onTap: () => _push(
-                      const StatsScreen(),
-                      originRect: _originFor(rowContext),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _openProfilePicker([BuildContext? pageContext]) {
     const picker = ViewerProfilesScreen(selectionOnly: true);
     if (_isTv) {
@@ -782,38 +652,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _accountTile(AuthState auth) => Builder(
-    builder: (rowContext) => SettingsTile(
-      icon: Icons.manage_accounts_outlined,
-      title: AccountScreen.title,
-      subtitle: auth.isLoggedIn
-          ? AccountScreen.statusLabel(context, auth)
-          : 'Sign in to sync',
-      onTap: () =>
-          _push(const AccountScreen(), originRect: _originFor(rowContext)),
-    ),
-  );
-
   /// A plain muted value shown at the row's trailing edge (before the chevron).
   /// Used for e.g. "Rows", "Off", "2 linked".
   Widget _value(String text) {
-    if (_isTv) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            style: AppText.caption.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(width: 6),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.textTertiary,
-            size: 20,
-          ),
-        ],
-      );
-    }
+    if (_isTv) return TvSettingsValue(text);
     return Builder(
       builder: (context) {
         final chevron = SettingsPresentation.chevronColor(context);
@@ -841,63 +683,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
   }
-
-  /// Live "Search settings" field — filters every setting as you type
-  /// (title, description and keyword synonyms), Samsung-style. A clear (×)
-  /// button appears once there's a query.
-  Widget _searchField(String query) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-    child: Container(
-      decoration: BoxDecoration(
-        color: AppColors.settingsCard,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.search_rounded,
-            color: AppColors.textTertiary,
-            size: 20,
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => _settingsCubit.setQuery(v.trim()),
-              style: AppText.body.copyWith(color: AppColors.textPrimary),
-              cursorColor: AppColors.accent,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                border: InputBorder.none,
-                hintText: context.l10n.settingsSearchHint,
-                hintStyle: AppText.body.copyWith(color: AppColors.textTertiary),
-              ),
-            ),
-          ),
-          if (query.isNotEmpty)
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () {
-                _searchCtrl.clear();
-                _settingsCubit.setQuery('');
-                FocusScope.of(context).unfocus();
-              },
-              child: const Padding(
-                padding: EdgeInsets.all(8),
-                child: Icon(
-                  Icons.close_rounded,
-                  color: AppColors.textSecondary,
-                  size: 18,
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
 
   /// Shared entry list for phone and TV. Visibility gates use [_isTv],
   /// [Platform.isAndroid], and [isAppleTv] so one catalog drives both hubs.
@@ -1187,8 +972,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _value(themeAccentLabel(l10n)),
-          const SizedBox(width: 10),
+          if (!_isTv) ...[
+            _value(themeAccentLabel(l10n)),
+            const SizedBox(width: 10),
+          ],
           Container(
             width: 20,
             height: 20,
@@ -1204,6 +991,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+          if (_isTv) ...[
+            const SizedBox(width: 10),
+            _value(themeAccentLabel(l10n)),
+          ],
         ],
       ),
       onTapContext: (rowContext) => _push(
@@ -1384,7 +1175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       trailing: _value(appLanguageValueLabel(context)),
       onTap: () async {
         if (_isTv) {
-          await pickAppLanguageTv(context);
+          await pickAppLanguageTv(_pickerContext);
         } else {
           await pickAppLanguagePhone(context);
         }
@@ -1567,8 +1358,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       connectedCount: connectedCount,
     );
 
-    final hub = _buildHub(entries);
-
     // Nested navigator keeps leaf settings beside the left rail. An outer
     // PopScope owns system/TV Back (NavigatorPopHandler alone was unreliable
     // once the shell stood down on [shellBackIntercepted]).
@@ -1587,510 +1376,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _syncShellBackIntercept();
           return;
         }
-        // Phone-style in-hub section/search (TV sections are nested pages).
-        final s = _settingsCubit.state;
-        if (s.openSection != null) {
-          _settingsCubit.back();
-          return;
-        }
-        if (s.query.isNotEmpty) {
-          _searchCtrl.clear();
-          _settingsCubit.setQuery('');
-        }
+        _tvHubKey.currentState?.back();
       },
-      child: Navigator(
-        key: _tvNavKey,
-        pages: [
-          MaterialPage<void>(key: const ValueKey('settings-hub'), child: hub),
-          for (final leaf in _tvLeaves)
-            SettingsContainerExpandPage<void>(
-              key: leaf.key,
-              name: leaf.key.toString(),
-              originRect: leaf.originRect,
-              child: Builder(builder: leaf.builder),
-            ),
-        ],
-        onDidRemovePage: (page) {
-          setState(() => _removeTvLeaf(page));
-          _syncShellBackIntercept();
-        },
-      ),
-    );
-  }
-
-  Widget _buildHub(List<_SettingsEntry> entries) {
-    return BlocConsumer<SettingsCubit, SettingsState>(
-      bloc: _settingsCubit,
-      // Hide the shell's floating dock while a section sub-page is open, so
-      // it reads as a full page. The shell also gates on the active tab.
-      listener: (context, s) {
-        _syncShellBackIntercept(state: s);
-      },
-      builder: (context, s) {
-        final section = s.openSection;
-        final query = s.query;
-        final children = <Widget>[];
-        if (section != null) {
-          // Drill-down: a back header, then just this section's rows
-          // (lead row accent-tinted). Pushed Settings puts the header in
-          // its persistent AppBar above the scroll view so height stays fixed.
-          final items = entries.where((e) => e.section == section).toList();
-          if (!widget.showBackButton) children.add(_sectionHeader(section));
-          children.addAll(_groupedRows(items));
-        } else {
-          if (!widget.showBackButton) {
-            children.add(
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  _isTv ? 56 : 20,
-                  _isTv ? 24 : 12,
-                  _isTv ? 48 : 20,
-                  _isTv ? 16 : 14,
-                ),
-                child: _settingsWordmark(size: _isTv ? 34 : 30),
-              ),
-            );
-          }
-          if (!_isTv) children.add(_searchField(query));
-          if (query.isEmpty) {
-            // Browse view: identity rows followed by the settings categories.
-            children
-              ..add(_accountCard(context, entries))
-              ..addAll(_categoryRows(entries));
-          } else {
-            // Search includes the account and matches across all categories.
-            children.addAll(_buildSettingsList(entries, query));
-          }
-        }
-        final scrollView = CustomScrollView(
-          key: widget.showBackButton ? null : ValueKey(section ?? '_root'),
-          slivers: [
-            SliverPadding(
-              // Bottom: clear the floating dock (its height arrives as
-              // MediaQuery bottom padding thanks to extendBody).
-              padding: EdgeInsets.only(
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
-              ),
-              sliver: SliverList.list(children: children),
-            ),
-          ],
-        );
-        final Widget switcherChild = widget.showBackButton
-            ? _buildPushedPage(
-                context,
-                key: ValueKey(section ?? '_root'),
-                title: section != null
-                    ? settingsSectionTitle(context.l10n, section)
-                    : context.l10n.settingsTitle,
-                onBack: section != null ? _settingsCubit.back : null,
-                scrollView: scrollView,
-              )
-            : scrollView;
-        return Scaffold(
-          backgroundColor: AppColors.bg,
-          body: SafeArea(
-            top: !widget.showBackButton,
-            bottom: false,
-            child: PopScope(
-              // Phone: top level with no search → back leaves Settings.
-              // TV: the outer PopScope around the nested Navigator owns Back
-              // (leaves + sections); this one must not also fire cubit.back().
-              canPop: !_isTv && section == null && query.isEmpty,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop || _isTv || shellTookBack) return;
-                if (section != null) {
-                  _settingsCubit.back();
-                } else if (query.isNotEmpty) {
-                  _searchCtrl.clear();
-                  _settingsCubit.setQuery('');
-                  FocusScope.of(context).unfocus();
-                }
-              },
-              // Origin-anchored container expand/collapse matching pushed
-              // Settings sub-pages. Keyed by which "page" is showing so the
-              // switcher animates category↔section but NOT search-as-you-type.
-              child: SettingsContainerExpandSwitcher(
-                key: _switcherKey,
-                isRoot: section == null,
-                pageKey: ValueKey(section ?? '_root'),
-                originRect: _sectionOriginRect,
-                child: switcherChild,
+      // A navigator with one page left tells Android there is nothing to go
+      // back to, and Back then closes the app. The shell always handles it.
+      child: NotificationListener<NavigationNotification>(
+        onNotification: (_) => true,
+        child: Navigator(
+          key: _tvNavKey,
+          pages: [
+            MaterialPage<void>(
+              key: const ValueKey('settings-hub'),
+              child: _TvSettingsHub(
+                key: _tvHubKey,
+                settings: this,
+                entries: entries,
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// Wraps a pushed Settings page (`showBackButton: true`) with its own fixed
-  /// [settingsAppBar] inside the animated switcher child so drilling between
-  /// root and section never removes an outer AppBar or jumps the list by 56px.
-  Widget _buildPushedPage(
-    BuildContext context, {
-    required Key key,
-    required String title,
-    required VoidCallback? onBack,
-    required Widget scrollView,
-  }) {
-    final bar = settingsAppBar(title, onBack: onBack);
-    final barHeight =
-        bar.preferredSize.height + MediaQuery.paddingOf(context).top;
-    return Column(
-      key: key,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: barHeight,
-          child: MediaQuery.removePadding(
-            context: context,
-            removeBottom: true,
-            child: bar,
-          ),
-        ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: scrollView,
-          ),
-        ),
-      ],
-    );
-  }
-
-  static const _sectionOrder = SettingsSection.order;
-
-  /// Renders [entries] grouped by section. When there's a query, only matching
-  /// entries survive; sections that end up empty are dropped, and an empty
-  /// result shows a "no matches" line.
-  List<Widget> _buildSettingsList(List<_SettingsEntry> entries, String query) {
-    final q = query.toLowerCase();
-    final out = <Widget>[];
-    var first = true;
-    // Settings that live inside a sub-page aren't in [entries], so a search
-    // could only ever return the category row. Each leaf names its category by
-    // id; that row supplies the icon and the tap, so a hit opens the page
-    // holding the setting. Leaf titles come from l10n, so they match and read
-    // in the same language as the rest of the results.
-    final l10n = context.l10n;
-    final byId = {
-      for (final e in entries)
-        if (e.id != null) e.id!: e,
-    };
-    final leaves = q.isEmpty
-        ? const <SettingsLeaf>[]
-        : settingsLeaves
-              .where((l) => l.matches(q, l10n) && byId.containsKey(l.parentId))
-              .toList();
-    for (final section in _sectionOrder) {
-      final items = entries
-          .where((e) => e.section == section && (q.isEmpty || e.matches(q)))
-          .toList();
-      final hits = leaves
-          .where((l) => byId[l.parentId]!.section == section)
-          .toList();
-      if (items.isEmpty && hits.isEmpty) continue;
-      if (section != SettingsSection.account) {
-        out.add(
-          SettingsSectionLabel(
-            settingsSectionTitle(context.l10n, section),
-            first: first,
-          ),
-        );
-        first = false;
-      }
-      out.add(
-        SettingsCard(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              items[i].toTile(iconAccent: i == 0),
-            for (var i = 0; i < hits.length; i++)
-              _leafTile(
-                hits[i],
-                byId[hits[i].parentId]!,
-                l10n,
-                iconAccent: items.isEmpty && i == 0,
+            for (final leaf in _tvLeaves)
+              SettingsContainerExpandPage<void>(
+                key: leaf.key,
+                name: leaf.key.toString(),
+                originRect: leaf.originRect,
+                child: Builder(builder: leaf.builder),
               ),
           ],
+          onDidRemovePage: (page) {
+            setState(() => _removeTvLeaf(page));
+            _syncShellBackIntercept();
+          },
         ),
-      );
-    }
-    if ([
-      AccountScreen.title,
-      l10n.syncLibraryToCloud,
-      l10n.backupAndRestore,
-      l10n.pairATV,
-      l10n.signIn,
-      l10n.logOut,
-      'cloud sync library upload backup restore account',
-    ].any((label) => label.toLowerCase().contains(q))) {
-      out.insert(
-        0,
-        BlocBuilder<AuthCubit, AuthState>(
-          builder: (context, auth) =>
-              SettingsCard(children: [_accountTile(auth)]),
-        ),
-      );
-    }
-    if (out.isEmpty) {
-      out.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 40, 22, 40),
-          child: Center(
-            child: Text(
-              context.l10n.settingsNoMatch(_searchCtrl.text),
-              style: AppText.body.copyWith(color: AppColors.textTertiary),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-      );
-    }
-    return out;
-  }
-
-  Widget _leafTile(
-    SettingsLeaf leaf,
-    _SettingsEntry parent,
-    AppLocalizations l10n, {
-    bool iconAccent = false,
-  }) => Builder(
-    builder: (rowContext) => SettingsTile(
-      icon: parent.icon,
-      title: leaf.title(l10n),
-      subtitle: parent.title,
-      onTap: () => _openLeaf(leaf, parent, l10n, rowContext: rowContext),
-      iconAccent: iconAccent,
-    ),
-  );
-
-  Future<void> _openLeaf(
-    SettingsLeaf leaf,
-    _SettingsEntry parent,
-    AppLocalizations l10n, {
-    required BuildContext rowContext,
-  }) async {
-    final title = leaf.title(l10n);
-    final Widget? page = switch (leaf.parentId) {
-      LeafParent.playback => const PlaybackSettingsScreen(),
-      LeafParent.reader => const ReaderSettingsScreen(),
-      LeafParent.appearance => const AppearanceScreen(),
-      LeafParent.privacy => const PrivacySettingsScreen(),
-      LeafParent.storage => const StorageSettingsScreen(),
-      LeafParent.downloads when !_isTv => const DownloadLocationScreen(),
-      _ => null,
-    };
-    if (page == null) {
-      if (parent.onTapContext != null) {
-        parent.onTapContext!(rowContext);
-      } else {
-        parent.onTap?.call();
-      }
-      return;
-    }
-    final origin = _originFor(rowContext);
-    FocusScope.of(context).unfocus();
-    await _push(
-      SettingsSearchTarget(title: title, child: page),
-      originRect: origin,
-    );
-    _refreshSettings();
-  }
-
-  /// One tappable row per section (browse view). Each drills into the section's
-  /// sub-page. Built from the same [entries], so counts/conditionals stay in
-  /// sync — an empty section (e.g. all-Android entries on iOS) is skipped.
-  List<Widget> _categoryRows(List<_SettingsEntry> entries) {
-    final tiles = <Widget>[];
-    for (final section in _sectionOrder) {
-      if (section == SettingsSection.account) continue;
-      final items = entries.where((e) => e.section == section).toList();
-      if (items.isEmpty) continue;
-      tiles.add(_categoryTile(section, items, iconAccent: tiles.isEmpty));
-    }
-    return [SettingsCard(radius: 26, children: tiles)];
-  }
-
-  Widget _categoryTile(
-    String section,
-    List<_SettingsEntry> items, {
-    bool iconAccent = false,
-  }) {
-    final l10n = context.l10n;
-    final summary = settingsSectionSummary(l10n, section);
-    return Builder(
-      builder: (rowContext) => SettingsTile(
-        icon: settingsSectionIcon(section),
-        title: settingsSectionTitle(l10n, section),
-        subtitle: summary,
-        iconAccent: iconAccent,
-        // Single-destination sections open directly. Multi-item sections use
-        // the in-hub drill-down on phone and the nested navigator on TV.
-        onTap: items.length == 1
-            ? () {
-                final first = items.first;
-                if (first.onTapContext != null) {
-                  first.onTapContext!(rowContext);
-                } else {
-                  first.onTap?.call();
-                }
-              }
-            : () {
-                if (_isTv) {
-                  _pushBuilder(
-                    (ctx) => _tvSectionPage(ctx, section),
-                    originRect: _originFor(rowContext),
-                    sourceContext: rowContext,
-                  );
-                } else {
-                  _sectionOriginRect = _originFor(rowContext, inSwitcher: true);
-                  _settingsCubit.open(section);
-                }
-              },
-      ),
-    );
-  }
-
-  /// A section's rows, split into cards under their [_SettingsEntry.group]
-  /// headings. A section whose rows carry no group renders as one card, which
-  /// is what every section did before groups existed.
-  List<Widget> _groupedRows(List<_SettingsEntry> items) {
-    if (items.every((e) => e.group == null)) {
-      return [
-        SettingsCard(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              items[i].toTile(iconAccent: i == 0, autofocus: _isTv && i == 0),
-          ],
-        ),
-      ];
-    }
-    final out = <Widget>[];
-    String? current;
-    var block = <_SettingsEntry>[];
-    var first = true;
-
-    void flush() {
-      if (block.isEmpty) return;
-      if (current != null) {
-        out.add(SettingsSectionLabel(current, first: first));
-      }
-      out.add(
-        SettingsCard(
-          children: [
-            for (var i = 0; i < block.length; i++)
-              block[i].toTile(
-                iconAccent: first && i == 0,
-                autofocus: _isTv && first && i == 0,
-              ),
-          ],
-        ),
-      );
-      first = false;
-      block = <_SettingsEntry>[];
-    }
-
-    for (final e in items) {
-      if (e.group != current) {
-        flush();
-        current = e.group;
-      }
-      block.add(e);
-    }
-    flush();
-    return out;
-  }
-
-  /// Compact app-bar-style header for a section sub-page: a small back chevron
-  /// + an 18px title with a hairline underneath (replaces the oversized title).
-  /// On TV, a D-pad Back control pops the section via [SettingsCubit.back].
-  Widget _sectionHeader(String section) => Padding(
-    padding: EdgeInsets.fromLTRB(_isTv ? 16 : 6, _isTv ? 8 : 4, 16, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            if (_isTv)
-              // Pop the section via cubit — don't Navigator.pop (that used to
-              // bubble to the TV shell and leave the Settings tab entirely).
-              TvFocusable(
-                semanticLabel: 'Back',
-                onTap: _settingsCubit.back,
-                child: ExcludeSemantics(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.textPrimary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Back',
-                          style: AppText.body.copyWith(
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textPrimary,
-                  size: 18,
-                ),
-                onPressed: _settingsCubit.back,
-              ),
-            SizedBox(width: _isTv ? 12 : 2),
-            Expanded(
-              child: Text(
-                settingsSectionTitle(context.l10n, section),
-                style: AppText.headline.copyWith(
-                  fontSize: _isTv ? 22 : 18,
-                  fontWeight: FontWeight.w700,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-        const SizedBox(height: 14),
-      ],
-    ),
-  );
-
-  Widget _settingsWordmark({required double size}) {
-    return Text.rich(
-      TextSpan(
-        style: TextStyle(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.w700,
-          fontSize: size,
-          letterSpacing: -0.5,
-        ),
-        children: [
-          TextSpan(text: context.l10n.settingsTitle),
-          TextSpan(
-            text: '.',
-            style: TextStyle(color: AppColors.accent),
-          ),
-        ],
       ),
     );
   }
@@ -2155,11 +1470,7 @@ class _SettingsEntry {
   bool matches(String q) =>
       '$title ${subtitle ?? ''} $keywords $section'.toLowerCase().contains(q);
 
-  Widget toTile({
-    bool iconAccent = false,
-    bool autofocus = false,
-    bool mobile = false,
-  }) {
+  Widget toTile({bool mobile = false, String? tvHelp}) {
     if (onTapContext == null) {
       return SettingsTile(
         icon: icon,
@@ -2168,8 +1479,8 @@ class _SettingsEntry {
         searchId: mobile ? mobileId : null,
         trailing: trailing,
         onTap: onTap,
-        iconAccent: iconAccent,
-        autofocus: autofocus,
+        subtitleIsValue: tvHelp != null,
+        tvHelp: tvHelp,
       );
     }
     return Builder(
@@ -2180,8 +1491,8 @@ class _SettingsEntry {
         searchId: mobile ? mobileId : null,
         trailing: trailing,
         onTap: () => onTapContext!(rowContext),
-        iconAccent: iconAccent,
-        autofocus: autofocus,
+        subtitleIsValue: tvHelp != null,
+        tvHelp: tvHelp,
       ),
     );
   }

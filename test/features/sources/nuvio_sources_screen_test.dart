@@ -12,6 +12,7 @@ import 'package:watch_app/core/nuvio/nuvio_models.dart';
 import 'package:watch_app/core/nuvio/nuvio_provider.dart';
 import 'package:watch_app/core/nuvio/nuvio_runtime.dart';
 import 'package:watch_app/features/sources/nuvio_sources_screen.dart';
+import 'package:watch_app/features/sources/tv_source_widgets.dart';
 import 'package:watch_app/features/sources/providers_hub_screen.dart';
 
 import '../../support/picker_deps.dart';
@@ -295,21 +296,49 @@ void main() {
     expect(find.byKey(const Key('nuvio_global_switch')), findsNothing);
   });
 
-  testWidgets('TV keeps its one-page layout', (tester) async {
+  testWidgets('TV has the plugins, repositories and settings', (tester) async {
     await sl.unregister<AppMode>();
     sl.registerSingleton<AppMode>(const AppMode(isTv: true));
     await manager.addRepo('repo.test');
     await open(tester);
-    expect(find.byType(TabBar), findsNothing);
-    expect(find.text('Repos'), findsOneWidget);
-    expect(find.byKey(const Key('nuvio_global_switch')), findsOneWidget);
-    await expand(tester);
     for (final key in ['settings', 'test', 'switch']) {
       expect(find.byKey(Key('nuvio_${key}_sample')), findsOneWidget);
     }
+    await tapKey(tester, const Key('nuvio_switch_sample'));
+    expect(manager.toggle, ('sample', false));
+
+    // Done on the keyboard goes to what the search found.
+    await tester.enterText(find.byType(TextField), 'samp');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TvSourceGroup>(),
+      isNotNull,
+    );
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Repositories'));
+    await tester.pumpAndSettle();
     expect(find.byKey(Key('nuvio_refresh_$repoUrl')), findsOneWidget);
     await tapKey(tester, Key('nuvio_remove_$repoUrl'));
-    expect(manager.removed, isNull);
+    expect(manager.removed, isNull); // asks first
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Plugin settings'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, const Key('nuvio_group_by_repo_switch'));
+    expect(manager.groupSet, isTrue);
+    await tapKey(tester, const Key('nuvio_stremio_mode_switch'));
+    expect(manager.stremioSet, isTrue);
+    await tapKey(tester, const Key('nuvio_global_switch'));
+    expect(manager.globalSet, isFalse);
+    await tapKey(tester, const Key('nuvio_concurrency_value'));
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    expect(manager.concurrencySet, 5);
   });
 
   testWidgets('the settings reach the manager', (tester) async {

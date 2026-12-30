@@ -14,6 +14,7 @@ import '../../core/tracker/mal_service.dart';
 import '../../core/tracker/mangabaka_service.dart';
 import '../../core/tracker/simkl_service.dart';
 import '../../core/tracker/tracker.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/ui_strings.dart';
@@ -52,13 +53,18 @@ class ConnectedServicesScreen extends StatefulWidget {
 
 class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
   Future<void> _open(Widget screen, {Rect? originRect}) async {
-    await pushSettingsRoute<void>(
-      context,
-      SettingsContainerExpandRoute<void>(
-        originRect: originRect,
-        builder: (_) => screen,
-      ),
-    );
+    final panel = TvSettingsPanel.maybeOf(context);
+    if (panel != null) {
+      await panel.open(screen);
+    } else {
+      await pushSettingsRoute<void>(
+        context,
+        SettingsContainerExpandRoute<void>(
+          originRect: originRect,
+          builder: (_) => screen,
+        ),
+      );
+    }
     if (mounted) setState(() {});
   }
 
@@ -119,9 +125,9 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
         semanticLabel: '${row.name}, $status',
         autofocus: autofocus,
         trailing: widget.isTv
-            ? Text(
+            ? TvSettingsValue(
                 connected ? l10n.disconnect : l10n.connect,
-                style: AppText.caption.copyWith(color: AppColors.textSecondary),
+                chevron: false,
               )
             : connected
             ? SettingsStatusBadge(label: l10n.connected)
@@ -139,6 +145,79 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
     final discordStatus = discord != null && discord.loggedIn && discord.enabled
         ? l10n.on
         : l10n.off;
+    final children = <Widget>[
+      SettingsSectionLabel(
+        widget.isTv ? 'Watch tracking' : l10n.settingsWatchTracking,
+        first: true,
+      ),
+      SettingsCard(
+        radius: 26,
+        children: [
+          for (var i = 0; i < trackers.length; i++)
+            _trackerTile(trackers[i], autofocus: widget.isTv && i == 0),
+        ],
+      ),
+      if (discord != null && (!widget.isTv || !isAppleTv)) ...[
+        SettingsSectionLabel(widget.isTv ? 'Activity sharing' : l10n.discord),
+        SettingsCard(
+          radius: 26,
+          children: [
+            Builder(
+              builder: (rowContext) => SettingsTile(
+                icon: Icons.gamepad_outlined,
+                leading: _serviceLogo('discord'),
+                title: l10n.discord,
+                subtitle: widget.isTv
+                    ? 'Show what you’re watching on Discord'
+                    : discordStatus,
+                subtitleMaxLines: 2,
+                semanticLabel: '${l10n.discord}, $discordStatus',
+                trailing: widget.isTv
+                    ? TvSettingsValue(discordStatus, chevron: false)
+                    : null,
+                onTap: () => _open(
+                  const DiscordSettingsScreen(),
+                  originRect: settingsNavigatorOriginRect(rowContext),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      if (widget.showRemote && !widget.isTv) ...[
+        SettingsSectionLabel(l10n.settingsTvRemote),
+        SettingsCard(
+          children: [
+            Builder(
+              builder: (rowContext) => SettingsTile(
+                searchId: 'remote',
+                title: l10n.settingsTvRemote,
+                icon: Icons.connected_tv_rounded,
+                onTap: () => _open(
+                  const CompanionSettingsScreen(),
+                  originRect: settingsNavigatorOriginRect(rowContext),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      if (widget.isTv)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 18, 20, 0),
+          child: Text(
+            l10n.disconnectingHereOnlySignsThisTrackerOutOnTheTVYourPhoneStaysConnected,
+            style: AppText.caption.copyWith(color: AppColors.textSecondary),
+          ),
+        ),
+    ];
+    // On TV these rows sit in the Account category itself.
+    if (TvSettingsPanel.maybeOf(context) != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: widget.isTv
@@ -150,81 +229,7 @@ class _ConnectedServicesScreenState extends State<ConnectedServicesScreen> {
           child: SettingsSearchList(
             clipBehavior: widget.isTv ? Clip.none : Clip.hardEdge,
             padding: const EdgeInsets.only(top: 8, bottom: 24),
-            children: [
-              SettingsSectionLabel(
-                widget.isTv ? 'Watch tracking' : l10n.settingsWatchTracking,
-                first: true,
-              ),
-              SettingsCard(
-                radius: 26,
-                children: [
-                  for (var i = 0; i < trackers.length; i++)
-                    _trackerTile(trackers[i], autofocus: widget.isTv && i == 0),
-                ],
-              ),
-              if (discord != null && (!widget.isTv || !isAppleTv)) ...[
-                SettingsSectionLabel(
-                  widget.isTv ? 'Activity sharing' : l10n.discord,
-                ),
-                SettingsCard(
-                  radius: 26,
-                  children: [
-                    Builder(
-                      builder: (rowContext) => SettingsTile(
-                        icon: Icons.gamepad_outlined,
-                        leading: _serviceLogo('discord'),
-                        title: l10n.discord,
-                        subtitle: widget.isTv
-                            ? 'Show what you’re watching on Discord'
-                            : discordStatus,
-                        subtitleMaxLines: 2,
-                        semanticLabel: '${l10n.discord}, $discordStatus',
-                        trailing: widget.isTv
-                            ? Text(
-                                discordStatus,
-                                style: AppText.caption.copyWith(
-                                  color: AppColors.textSecondary,
-                                ),
-                              )
-                            : null,
-                        onTap: () => _open(
-                          const DiscordSettingsScreen(),
-                          originRect: settingsNavigatorOriginRect(rowContext),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (widget.showRemote && !widget.isTv) ...[
-                SettingsSectionLabel(l10n.settingsTvRemote),
-                SettingsCard(
-                  children: [
-                    Builder(
-                      builder: (rowContext) => SettingsTile(
-                        searchId: 'remote',
-                        title: l10n.settingsTvRemote,
-                        icon: Icons.connected_tv_rounded,
-                        onTap: () => _open(
-                          const CompanionSettingsScreen(),
-                          originRect: settingsNavigatorOriginRect(rowContext),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (widget.isTv)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 18, 20, 0),
-                  child: Text(
-                    l10n.disconnectingHereOnlySignsThisTrackerOutOnTheTVYourPhoneStaysConnected,
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-            ],
+            children: children,
           ),
         ),
       ),

@@ -21,7 +21,6 @@ class _AniScreenTvView extends StatefulWidget {
 }
 
 class _AniScreenTvViewState extends State<_AniScreenTvView> {
-  int _tab = 0;
   final _searchCtrl = TextEditingController();
   String _query = '';
 
@@ -60,189 +59,56 @@ class _AniScreenTvViewState extends State<_AniScreenTvView> {
         ),
       );
     }
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 48, 16),
-              child: Row(
-                children: [
-                  const TvBackButton(),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      context.l10n.aniyomi,
-                      style: AppText.largeTitle,
-                    ),
-                  ),
-                ],
+    return ListenableBuilder(
+      listenable: sl<AniyomiManager>(),
+      builder: (context, _) {
+        final installed = sl<AniyomiManager>().all.length;
+        return TvSourcesPage(
+          icon: Icons.movie_filter_outlined,
+          tint: const Color(0xFF4DD68C),
+          title: context.l10n.aniyomi,
+          subtitle: '$installed installed',
+          search: _searchCtrl,
+          onSearch: (q) => setState(() => _query = q),
+          tabs: [
+            TvSourcesTab(
+              icon: Icons.download_done_rounded,
+              label: context.l10n.installed,
+              count: installed,
+              help: 'Choose the source to use, and set it up',
+              body: _AniScreenTvInstalledList(query: _query),
+            ),
+            TvSourcesTab(
+              icon: Icons.cloud_outlined,
+              label: context.l10n.repositories,
+              count: widget.repoUrls.length,
+              help: 'Install and update sources from your repositories',
+              body: _AniScreenTvReposList(
+                repoUrls: widget.repoUrls,
+                onRemoveRepo: widget.onRemoveRepo,
+                query: _query,
               ),
             ),
-            // Tabs and search on separate rows — see zangetsu_sources_screen_tv.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-              child: Row(
-                children: [
-                  _AniTvTabChip(
-                    title: context.l10n.installed,
-                    selected: _tab == 0,
-                    autofocus: true,
-                    onTap: () => setState(() => _tab = 0),
-                  ),
-                  const SizedBox(width: 12),
-                  _AniTvTabChip(
-                    title: context.l10n.repositories,
-                    selected: _tab == 1,
-                    onTap: () => setState(() => _tab = 1),
-                  ),
-                  const Spacer(),
-                  TvFocusable(
-                    scale: 1.04,
-                    onTap: () => showSourceLanguageSheetTv(
-                      context,
-                      sl<AnimeLangPrefs>(),
-                    ),
-                    semanticLabel: context.l10n.languages,
-                    child: ExcludeSemantics(
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Icon(
-                          Icons.language_rounded,
-                          color: AppColors.accent,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(40, 0, 40, 16),
-              child: SourcesSearchField(
-                controller: _searchCtrl,
-                onChanged: (q) => setState(() => _query = q),
-              ),
-            ),
-            // Add-repo above the list — see zangetsu_sources_screen_tv.
-            if (_tab == 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-                child: TvListFocusable(
-                  onTap: widget.onAddRepo,
-                  semanticLabel: context.l10n.addAniyomiRepo,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.add, color: AppColors.accent, size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            context.l10n.addAniyomiRepo,
-                            style: AppText.headline.copyWith(
-                              color: AppColors.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: _tab == 0
-                  ? _AniScreenTvInstalledList(query: _query)
-                  : _AniScreenTvReposList(
-                      repoUrls: widget.repoUrls,
-                      onRemoveRepo: widget.onRemoveRepo,
-                      query: _query,
-                    ),
+            TvSourcesTab(
+              icon: Icons.language_rounded,
+              label: context.l10n.languages,
+              help: 'Show only the languages you want',
+              body: TvSourceLanguages(prefs: sl<AnimeLangPrefs>()),
             ),
           ],
-        ),
-      ),
+          actions: [
+            TvSourcesAction(
+              icon: Icons.add_rounded,
+              label: context.l10n.addAniyomiRepo,
+              help: context.l10n.pasteRepoBaseUrlAniyomiTv,
+              onTap: widget.onAddRepo,
+            ),
+          ],
+        );
+      },
     );
   }
 }
-
-/// Focusable 2-tab switcher chip for TV — D-pad-friendly stand-in for a
-/// [TabBar]. A selected chip shows the accent highlight even when it isn't
-/// currently focused, so the active zone stays legible after focus moves
-/// down into the content.
-class _AniTvTabChip extends StatelessWidget {
-  const _AniTvTabChip({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-    this.autofocus = false,
-  });
-
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return TvFocusable(
-      variant: TvFocusVariant.float,
-      scale: 1.0,
-      borderRadius: 20,
-      autofocus: autofocus,
-      onTap: onTap,
-      semanticLabel: title,
-      // Excluded — semanticLabel above already announces the tab name.
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.accent.withValues(alpha: 0.18)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected ? AppColors.accent : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            title,
-            style: AppText.headline.copyWith(
-              color: selected ? AppColors.accent : AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Lifted verbatim (Aniyomi-only slice) from sources_screen_tv.dart —
-// _TvAniyomiInstalledGroupList / _TvAniSourceRow (:550-692). Renders every
-// installed Aniyomi source with the same tap-to-activate + ⚙ settings
-// affordance as the phone row (the mixed old TV Installed tab used the
-// lighter version without update/remove; this dedicated screen instead
-// mirrors the phone's full _AniSourceRow so update + uninstall are reachable
-// on TV too, matching the brief's "Installed extensions (tap = set active,
-// ⚙, update, remove)" requirement).
-// ---------------------------------------------------------------------------
 
 /// The Installed tab as ONE lazy list: source rows are built only as they
 /// scroll into view. With a hundred or more extensions the old column built
@@ -271,46 +137,22 @@ class _AniScreenTvInstalledList extends StatelessWidget {
         // Row positions by key, so a row keeps its state (settings gear)
         // when the rows above it change.
         final indexOf = <String, int>{
-          for (var i = 0; i < sources.length; i++) sources[i].sourceId: i + 1,
+          for (var i = 0; i < sources.length; i++) sources[i].sourceId: i,
         };
         return BlocBuilder<ActiveSourceCubit, String>(
-          builder: (context, activeId) => ListView.builder(
-            // Clipped, so rows scrolled up never cover Back and the title;
-            // the top inset leaves room for the focused row's outline.
-            clipBehavior: Clip.hardEdge,
-            padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-            // Rows a little past the screen edge are ready before the D-pad
-            // reaches them.
-            cacheExtent: 400,
-            itemCount: sources.length + 1,
-            findChildIndexCallback: (key) =>
+          builder: (context, activeId) => TvSourcesList(
+            itemCount: sources.length,
+            indexOf: (key) =>
                 key is ValueKey<String> ? indexOf[key.value] : null,
-            itemBuilder: (context, i) {
-              if (i == 0) {
-                if (sources.isNotEmpty) return const LockedSourcesBanner();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const LockedSourcesBanner(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: EmptyState(
-                        icon: Icons.extension_outlined,
-                        message: query.trim().isEmpty
-                            ? context.l10n.noAniyomiSourcesInstalled
-                            : 'No installed sources match "${query.trim()}".',
-                      ),
-                    ),
-                  ],
-                );
-              }
-              final source = sources[i - 1];
-              return _AniScreenTvSourceRow(
-                key: ValueKey<String>(source.sourceId),
-                source: source,
-                activeId: activeId,
-              );
-            },
+            emptyIcon: Icons.extension_outlined,
+            emptyMessage: query.trim().isEmpty
+                ? context.l10n.noAniyomiSourcesInstalled
+                : 'No installed sources match "${query.trim()}".',
+            itemBuilder: (context, i) => _AniScreenTvSourceRow(
+              key: ValueKey<String>(sources[i].sourceId),
+              source: sources[i],
+              activeId: activeId,
+            ),
           ),
         );
       },
@@ -376,112 +218,47 @@ class _AniScreenTvSourceRowState extends State<_AniScreenTvSourceRow> {
 
   @override
   Widget build(BuildContext context) {
-    // Restored from main: the row and the gear are SIBLING focusables, so a
-    // remote can reach the gear on its own. The rewrite had nested the gear
-    // inside the row's focusable, which made it unreachable by D-pad.
     final source = widget.source;
+    final name = source.displayName;
     final active = source.sourceId == widget.activeId;
     final lang = source is AniyomiProvider ? source.info.lang : '';
-    // Two focusables side by side, NOT one wrapping the other. Directional
-    // D-pad traversal picks its next target by geometry, so a gear nested
-    // INSIDE the row's rect is never "to the right of" it — the remote could
-    // reach the row and never the gear, which left source settings
-    // unreachable on TV entirely.
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: TvListFocusable(
-                onTap: () {
-                  context.read<ActiveSourceCubit>().setSource(source.sourceId);
-                  ScaffoldMessenger.of(context)
-                    ..clearSnackBars()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          context.l10n.activeSourceColon(source.displayName),
-                        ),
-                      ),
-                    );
-                },
-                semanticLabel: active
-                    ? '${source.displayName}, active'
-                    : '${source.displayName}, set active source',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: ExcludeSemantics(
-                    child: Row(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 14),
-                          // Bigger than the phone tile — this is read from
-                          // across a room.
-                          child: SourceIconTile(
-                            size: 38,
-                            name: source.displayName,
-                            icon: source is AniyomiProvider
-                                ? SourceIconStore.urlFor(source.info.pkg)
-                                : null,
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                source.displayName,
-                                style: AppText.headline.copyWith(
-                                  color: active
-                                      ? AppColors.accent
-                                      : AppColors.textPrimary,
-                                  fontWeight: active ? FontWeight.w600 : null,
-                                ),
-                              ),
-                              if (lang.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text('aniyomi • $lang', style: AppText.caption),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (_hasSettings)
-              TvListFocusable(
-                onTap: _openSettings,
-                semanticLabel: '${source.displayName}, settings',
-                child: const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 20, 20, 20),
-                  child: Icon(
-                    Icons.tune_rounded,
-                    size: 20,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    // The gear sits beside the row, never inside it: D-pad moves pick the next
+    // control by position, so one nested in the row could not be reached.
+    return TvSourceRow(
+      name: name,
+      detail: lang.isEmpty ? null : 'aniyomi • $lang',
+      iconUrl: source is AniyomiProvider
+          ? SourceIconStore.urlFor(source.info.pkg)
+          : null,
+      value: active ? 'In use' : null,
+      valueAccent: true,
+      help: active
+          ? 'This is the source you are using now'
+          : 'OK to use this source',
+      semanticLabel: active ? '$name, active' : '$name, set active source',
+      onTap: () {
+        context.read<ActiveSourceCubit>().setSource(source.sourceId);
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(content: Text(context.l10n.activeSourceColon(name))),
+          );
+      },
+      actions: [
+        if (_hasSettings)
+          TvSourceButton(
+            icon: Icons.tune_rounded,
+            semanticLabel: '$name, settings',
+            help: 'Settings for $name',
+            onTap: _openSettings,
+          ),
+      ],
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Lifted verbatim from sources_screen_tv.dart:2142-2495 — _TvAniyomiContent
-// (repo list) + _TvAniyomiRepoSection + _TvAniyomiExtensionRow.
+// Repositories
 // ---------------------------------------------------------------------------
 
 /// Fetch state of one repo's extension index.
@@ -510,7 +287,7 @@ class _AniRepoHeaderLine extends _AniRepoLine {
     required this.failed,
     required this.count,
     required this.expanded,
-    required this.hasRows,
+    required this.first,
   });
 
   /// Repo url the header stands for.
@@ -528,30 +305,19 @@ class _AniRepoHeaderLine extends _AniRepoLine {
   /// Whether the repo is folded open (the arrow's direction).
   final bool expanded;
 
-  /// True when extension rows follow this header (no section gap below it).
-  final bool hasRows;
+  /// True for the topmost repo, which needs no gap above it.
+  final bool first;
 }
 
-/// An extension row of a repo, with its place in the repo's section.
+/// An extension row of a repo.
 class _AniRepoEntryLine extends _AniRepoLine {
-  const _AniRepoEntryLine(
-    this.url,
-    this.entry, {
-    required this.first,
-    required this.last,
-  });
+  const _AniRepoEntryLine(this.url, this.entry);
 
   /// Repo url the extension comes from.
   final String url;
 
   /// The extension.
   final AniyomiRepoEntry entry;
-
-  /// First row of the section (small gap above it).
-  final bool first;
-
-  /// Last row of the section (section gap below it).
-  final bool last;
 }
 
 /// The Repositories tab as ONE lazy list: repo headers and extension rows
@@ -637,9 +403,9 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
     try {
       if (Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)) {
         _installedPkgs.addAll(
-          Hive.box<dynamic>(AniyomiExtensionService.installedBoxName).keys
-              .cast<String>()
-              .where(_ownsPkg),
+          Hive.box<dynamic>(
+            AniyomiExtensionService.installedBoxName,
+          ).keys.cast<String>().where(_ownsPkg),
         );
       }
     } catch (_) {}
@@ -654,8 +420,9 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
     if (_installedPkgs.contains(pkg)) return true;
     try {
       if (Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)) {
-        return Hive.box<dynamic>(AniyomiExtensionService.installedBoxName)
-                .containsKey(pkg) &&
+        return Hive.box<dynamic>(
+              AniyomiExtensionService.installedBoxName,
+            ).containsKey(pkg) &&
             _ownsPkg(pkg);
       }
     } catch (_) {}
@@ -697,7 +464,8 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
     final ok = await _aniScreenTvConfirm(
       context,
       title: context.l10n.removeRepo,
-      body: 'Already-installed extensions stay installed. You can re-add the repo later.',
+      body:
+          'Already-installed extensions stay installed. You can re-add the repo later.',
       confirmLabel: context.l10n.removeDownloadTooltip,
     );
     if (!ok) return;
@@ -737,20 +505,11 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
           failed: failed,
           count: entries.length,
           expanded: expanded,
-          hasRows: showRows,
+          first: lines.isEmpty,
         ),
       );
       if (!showRows) continue;
-      for (var i = 0; i < entries.length; i++) {
-        lines.add(
-          _AniRepoEntryLine(
-            url,
-            entries[i],
-            first: i == 0,
-            last: i == entries.length - 1,
-          ),
-        );
-      }
+      lines.addAll(entries.map((e) => _AniRepoEntryLine(url, e)));
     }
     return lines;
   }
@@ -766,141 +525,73 @@ class _AniScreenTvReposListState extends State<_AniScreenTvReposList> {
   Widget build(BuildContext context) {
     final lines = _lines();
     final indexOf = <String, int>{
-      for (var i = 0; i < lines.length; i++) _keyOf(lines[i]): i + 1,
+      for (var i = 0; i < lines.length; i++) _keyOf(lines[i]): i,
     };
-    return ListView.builder(
-      // Clipped, so rows scrolled up never cover Back and the title;
-      // the top inset leaves room for the focused row's outline.
-      clipBehavior: Clip.hardEdge,
-      padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-      // Rows a little past the screen edge are ready before the D-pad
-      // reaches them.
-      cacheExtent: 400,
-      itemCount: lines.length + 1,
-      findChildIndexCallback: (key) =>
-          key is ValueKey<String> ? indexOf[key.value] : null,
+    return TvSourcesList(
+      itemCount: lines.length,
+      indexOf: (key) => key is ValueKey<String> ? indexOf[key.value] : null,
+      emptyIcon: Icons.extension_outlined,
+      emptyMessage: widget.repoUrls.isEmpty
+          ? context.l10n.noAniyomiReposAddedYetNPressAddAniyomiRepoToAddOne
+          : context.l10n.noExtensionsMatchQuery(widget.query.trim()),
       itemBuilder: (context, i) {
-        if (i == 0) {
-          if (widget.repoUrls.isNotEmpty) return const LockedSourcesBanner();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const LockedSourcesBanner(),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: EmptyState(
-                  icon: Icons.extension_outlined,
-                  message: context
-                      .l10n
-                      .noAniyomiReposAddedYetNPressAddAniyomiRepoToAddOne,
-                ),
-              ),
-            ],
-          );
-        }
-        final line = lines[i - 1];
+        final line = lines[i];
         final key = ValueKey<String>(_keyOf(line));
         return switch (line) {
           final _AniRepoHeaderLine h => KeyedSubtree(
             key: key,
             child: _header(context, h),
           ),
-          final _AniRepoEntryLine e => Padding(
+          final _AniRepoEntryLine e => _AniScreenTvExtensionRow(
             key: key,
-            padding: EdgeInsets.only(
-              top: e.first ? 4 : 0,
-              bottom: e.last ? 12 : 0,
-            ),
-            child: _AniScreenTvExtensionRow(
-              entry: e.entry,
-              installed: _isInstalled(e.entry.pkg),
-              onInstalled: () =>
-                  setState(() => _installedPkgs.add(e.entry.pkg)),
-              onUninstalled: () =>
-                  setState(() => _installedPkgs.remove(e.entry.pkg)),
-            ),
+            entry: e.entry,
+            installed: _isInstalled(e.entry.pkg),
+            onInstalled: () => setState(() => _installedPkgs.add(e.entry.pkg)),
+            onUninstalled: () =>
+                setState(() => _installedPkgs.remove(e.entry.pkg)),
           ),
         };
       },
     );
   }
 
-  /// A repo's header card; OK folds or opens the repo, the bin removes it.
+  /// A repo's header: OK folds or opens it, the bin removes it.
   Widget _header(BuildContext context, _AniRepoHeaderLine h) {
     final name = _repoDisplayName(h.url);
-    return Padding(
-      padding: EdgeInsets.only(bottom: h.hasRows ? 0 : 12),
-      child: TvListFocusable(
-        onTap: () => setState(() {
-          if (!_collapsed.remove(h.url)) _collapsed.add(h.url);
-        }),
-        semanticLabel:
-            '$name, '
-            '${h.fetching
-                ? 'loading'
-                : h.failed
-                ? 'error'
-                : '${h.count} extensions'}',
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              AnimatedRotation(
-                turns: h.expanded ? 0 : -0.25,
-                duration: const Duration(milliseconds: 200),
-                child: const Icon(
-                  Icons.expand_more,
-                  color: AppColors.textSecondary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Excluded — semanticLabel above already announces the
-              // repo name and status.
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Text(
-                    name,
-                    style: AppText.headline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              ExcludeSemantics(
-                child: Text(
-                  h.fetching
-                      ? context.l10n.loading
-                      : h.failed
-                      ? context.l10n.error
-                      : '${h.count} ext.',
-                  style: AppText.caption,
-                ),
-              ),
-              const SizedBox(width: 12),
-              TvListFocusable(
-                onTap: () => _removeRepo(context, h.url),
-                semanticLabel: '$name, remove repo',
-                child: const Icon(
-                  Icons.delete_outline,
-                  color: AppColors.textSecondary,
-                  size: 20,
-                ),
-              ),
-            ],
-          ),
+    return TvSourceGroup(
+      title: name,
+      detail: h.fetching
+          ? context.l10n.loading
+          : h.failed
+          ? context.l10n.error
+          : '${h.count} extension${h.count == 1 ? '' : 's'}',
+      open: h.expanded,
+      first: h.first,
+      semanticLabel:
+          '$name, '
+          '${h.fetching
+              ? 'loading'
+              : h.failed
+              ? 'error'
+              : '${h.count} extensions'}',
+      onToggle: () => setState(() {
+        if (!_collapsed.remove(h.url)) _collapsed.add(h.url);
+      }),
+      actions: [
+        TvSourceButton(
+          icon: Icons.delete_outline_rounded,
+          semanticLabel: '$name, remove repo',
+          help: context.l10n.removeRepo,
+          onTap: () => _removeRepo(context, h.url),
         ),
-      ),
+      ],
     );
   }
 }
 
 class _AniScreenTvExtensionRow extends StatefulWidget {
   const _AniScreenTvExtensionRow({
+    super.key,
     required this.entry,
     required this.installed,
     required this.onInstalled,
@@ -934,16 +625,12 @@ class _AniScreenTvExtensionRowState extends State<_AniScreenTvExtensionRow> {
       messenger
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.installedName(widget.entry.name)),
-          ),
+          SnackBar(content: Text(l10n.installedName(widget.entry.name))),
         );
     } catch (e) {
       messenger
         ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text(l10n.installFailed('$e'))),
-        );
+        ..showSnackBar(SnackBar(content: Text(l10n.installFailed('$e'))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -968,8 +655,9 @@ class _AniScreenTvExtensionRowState extends State<_AniScreenTvExtensionRow> {
         return;
       }
       if (Hive.isBoxOpen(AniyomiExtensionService.installedBoxName)) {
-        await Hive.box<dynamic>(AniyomiExtensionService.installedBoxName)
-            .delete(widget.entry.pkg);
+        await Hive.box<dynamic>(
+          AniyomiExtensionService.installedBoxName,
+        ).delete(widget.entry.pkg);
       }
       sl<AniyomiManager>().removeWhere(
         (p) => p is AniyomiProvider && p.info.pkg == widget.entry.pkg,
@@ -978,16 +666,12 @@ class _AniScreenTvExtensionRowState extends State<_AniScreenTvExtensionRow> {
       messenger
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.uninstalledName(widget.entry.name)),
-          ),
+          SnackBar(content: Text(l10n.uninstalledName(widget.entry.name))),
         );
     } catch (e) {
       messenger
         ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text(l10n.uninstallFailed('$e'))),
-        );
+        ..showSnackBar(SnackBar(content: Text(l10n.uninstallFailed('$e'))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -997,118 +681,22 @@ class _AniScreenTvExtensionRowState extends State<_AniScreenTvExtensionRow> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final installed = widget.installed;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: TvListFocusable(
-        onTap: installed ? _uninstall : _install,
-        semanticLabel: '${entry.name}, ${installed ? 'uninstall' : 'install'}',
-        child: ExcludeSemantics(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 14),
-                  child: SourceIconTile(
-                    size: 38,
-                    name: entry.name,
-                    icon: entry.iconUrl,
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              entry.name,
-                              style: AppText.headline.copyWith(fontSize: 15),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (entry.nsfw) ...[
-                            const SizedBox(width: 8),
-                            const _AniScreenNsfwBadge(),
-                          ],
-                        ],
-                      ),
-                      if (entry.lang.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(entry.lang, style: AppText.caption),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                if (_busy)
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.accent,
-                    ),
-                  )
-                else
-                  Text(
-                    installed ? context.l10n.installed : context.l10n.install,
-                    style: AppText.caption.copyWith(
-                      color: installed
-                          ? AppColors.textSecondary
-                          : AppColors.accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return TvSourceRow(
+      name: entry.name,
+      detail: entry.lang,
+      iconUrl: entry.iconUrl,
+      nsfw: entry.nsfw,
+      busy: _busy,
+      value: installed ? context.l10n.installed : context.l10n.install,
+      valueAccent: !installed,
+      help: installed
+          ? 'OK to uninstall ${entry.name}'
+          : 'OK to install ${entry.name}',
+      semanticLabel: '${entry.name}, ${installed ? 'uninstall' : 'install'}',
+      onTap: installed ? _uninstall : _install,
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Small shared widget: NSFW badge (mirrors sources_screen_tv.dart's local
-// copy, renamed to avoid collision).
-// ---------------------------------------------------------------------------
-
-class _AniScreenNsfwBadge extends StatelessWidget {
-  const _AniScreenNsfwBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.accent.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        context.l10n.nsfw,
-        style: AppText.overline.copyWith(
-          color: AppColors.accent,
-          fontWeight: FontWeight.w700,
-          fontSize: 9,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Lifted verbatim from sources_screen_tv.dart:2532-2608 — shared TV confirm
-// dialog helper.
-// ---------------------------------------------------------------------------
 
 Future<bool> _aniScreenTvConfirm(
   BuildContext context, {

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
-import '../tv/tv_list_focusable.dart';
+import '../tv/tv_settings_panel.dart';
 import 'locale_controller.dart';
 
 /// Trailing label for the App language settings row.
@@ -103,100 +103,15 @@ Future<void> pickAppLanguageTv(BuildContext context) async {
     LocaleController.nativeNameForDevice(device),
   );
 
-  final options = <(String, String)>[
-    (LocaleController.systemTag, l10n.appLanguageSystem),
-    ...LocaleController.options,
-  ];
-
-  final picked = await showDialog<String>(
-    context: context,
-    barrierColor: Colors.black54,
-    builder: (ctx) {
-      final maxHeight = MediaQuery.sizeOf(ctx).height - 96;
-      // Title + divider + bottom inset — cap the scroll region explicitly so
-      // ListView scrolls instead of expanding the dialog past the screen.
-      const headerExtent = 80.0;
-      return Dialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 80, vertical: 48),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 400, maxHeight: maxHeight),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-                child: Text(
-                  l10n.appLanguage,
-                  style: AppText.title.copyWith(color: AppColors.textPrimary),
-                ),
-              ),
-              const Divider(height: 1, color: AppColors.hairline),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: maxHeight - headerExtent,
-                ),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  children: [
-                    for (var i = 0; i < options.length; i++)
-                      TvListFocusable(
-                        autofocus: options[i].$1 == current,
-                        onTap: () => Navigator.of(ctx).pop(options[i].$1),
-                        semanticLabel: options[i].$2,
-                        child: ExcludeSemantics(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 14,
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: options[i].$1 == LocaleController.systemTag
-                                      ? Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              l10n.appLanguageSystem,
-                                              style: AppText.headline,
-                                            ),
-                                            Text(
-                                              systemSubtitle,
-                                              style: AppText.caption,
-                                            ),
-                                          ],
-                                        )
-                                      : Text(
-                                          options[i].$2,
-                                          style: AppText.headline,
-                                        ),
-                                ),
-                                if (options[i].$1 == current)
-                                  Icon(
-                                    Icons.check,
-                                    color: AppColors.accent,
-                                    size: 20,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      );
-    },
+  final picked = await pickInTvPanel<String>(
+    Navigator.of(context),
+    title: l10n.appLanguage,
+    options: [
+      (LocaleController.systemTag, l10n.appLanguageSystem),
+      ...LocaleController.options,
+    ],
+    current: current,
+    optionHelp: {LocaleController.systemTag: systemSubtitle},
   );
   if (picked == null || picked == current) return;
   await LocaleController.setTag(picked);

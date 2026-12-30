@@ -34,11 +34,15 @@ class SourcesSearchField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.hint,
+    this.onTvSubmitted,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final String? hint;
+
+  /// Done on the TV keyboard, which otherwise leaves nothing focused.
+  final VoidCallback? onTvSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -61,21 +65,28 @@ class SourcesSearchField extends StatelessWidget {
               skipTraversal: true,
               descendantsAreFocusable: !isTv,
               descendantsAreTraversable: !isTv,
-              child: IconButton(
-                icon: const Icon(
-                  Icons.close,
-                  color: AppColors.textSecondary,
-                  size: 18,
+              // The TV field is one merged semantics node, which a button
+              // appearing inside it breaks.
+              child: ExcludeSemantics(
+                excluding: isTv,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.close,
+                    color: AppColors.textSecondary,
+                    size: 18,
+                  ),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
                 ),
-                onPressed: () {
-                  controller.clear();
-                  onChanged('');
-                },
               ),
             ),
       isDense: true,
       filled: true,
-      fillColor: isTv ? AppColors.surface : AppColors.surface2,
+      fillColor: isTv
+          ? Colors.white.withValues(alpha: 0.07)
+          : AppColors.surface2,
       contentPadding: isTv
           ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
           : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -93,6 +104,7 @@ class SourcesSearchField extends StatelessWidget {
       return TvTextField(
         controller: controller,
         onChanged: onChanged,
+        onSubmitted: (_) => onTvSubmitted?.call(),
         style: AppText.body,
         cursorColor: AppColors.accent,
         decoration: decoration,

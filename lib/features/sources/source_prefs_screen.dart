@@ -8,8 +8,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/ui/app_toast.dart';
 import '../../core/tv/tv_list_focusable.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/tv/tv_text_field.dart';
-import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
 
@@ -305,6 +305,9 @@ class _SourcePrefsScreenState extends State<SourcePrefsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (TvSettingsPanel.maybeOf(context) != null) {
+      return TvSettingsPanelPage(title: widget.title, body: _list());
+    }
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: floatingGlassPageAppBar(
@@ -313,30 +316,30 @@ class _SourcePrefsScreenState extends State<SourcePrefsScreen> {
           title: Text(widget.title, style: AppText.headline),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(top: 8, bottom: 24),
-        children: [
-          SettingsCard(
-            children: [for (var i = 0; i < _prefs.length; i++) _row(i)],
-          ),
-          if (widget.onOpenNative != null) ...[
-            SettingsSectionLabel(context.l10n.otherSettings),
-            SettingsCard(
-              children: [
-                SettingsTile(
-                  icon: Icons.open_in_new_rounded,
-                  title: context.l10n.otherSettings,
-                  subtitle: context.l10n.otherSettingsSubtitle,
-                  subtitleMaxLines: null,
-                  onTap: () => widget.onOpenNative!(),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
+      body: _list(),
     );
   }
+
+  Widget _list() => ListView(
+    padding: const EdgeInsets.only(top: 8, bottom: 24),
+    children: [
+      SettingsCard(children: [for (var i = 0; i < _prefs.length; i++) _row(i)]),
+      if (widget.onOpenNative != null) ...[
+        SettingsSectionLabel(context.l10n.otherSettings),
+        SettingsCard(
+          children: [
+            SettingsTile(
+              icon: Icons.open_in_new_rounded,
+              title: context.l10n.otherSettings,
+              subtitle: context.l10n.otherSettingsSubtitle,
+              subtitleMaxLines: null,
+              onTap: () => widget.onOpenNative!(),
+            ),
+          ],
+        ),
+      ],
+    ],
+  );
 
   Widget _row(int i) {
     final p = _prefs[i];

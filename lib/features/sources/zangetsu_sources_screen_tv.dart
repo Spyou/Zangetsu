@@ -13,7 +13,6 @@ class _ZTvView extends StatefulWidget {
 }
 
 class _ZTvViewState extends State<_ZTvView> {
-  int _tab = 0;
   final _searchCtrl = TextEditingController();
   String _query = '';
 
@@ -42,166 +41,49 @@ class _ZTvViewState extends State<_ZTvView> {
           context,
         ).showSnackBar(SnackBar(content: Text(state.notice!)));
       },
-      child: Scaffold(
-        backgroundColor: AppColors.bg,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 48, 16),
-                child: Row(
-                  children: [
-                    const TvBackButton(),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        context.l10n.zangetsuProviders,
-                        style: AppText.largeTitle,
-                      ),
-                    ),
-                  ],
-                ),
+      child: BlocBuilder<SourcesBloc, SourcesState>(
+        buildWhen: (a, b) => a.installed != b.installed || a.repos != b.repos,
+        builder: (context, state) {
+          final on = state.installed.where((e) => e.enabled).length;
+          return TvSourcesPage(
+            icon: Icons.dns_rounded,
+            tint: AppColors.accent,
+            title: context.l10n.zangetsuProviders,
+            subtitle: '$on of ${state.installed.length} on',
+            search: _searchCtrl,
+            onSearch: (q) => setState(() => _query = q),
+            tabs: [
+              TvSourcesTab(
+                icon: Icons.download_done_rounded,
+                label: context.l10n.installed,
+                count: state.installed.length,
+                help: 'Turn on or off, set up and remove your sources',
+                body: _ZTvInstalledList(query: _query),
               ),
-              // Tabs and search on separate rows so D-pad up from the list
-              // lands on search (focus only — no IME until OK), then up again
-              // to the tabs / Back. Sharing one row made search steal focus
-              // geometrically from the first source row.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-                child: Row(
-                  children: [
-                    _ZTvTabChip(
-                      title: context.l10n.installed,
-                      selected: _tab == 0,
-                      autofocus: true,
-                      onTap: () => setState(() => _tab = 0),
-                    ),
-                    const SizedBox(width: 12),
-                    _ZTvTabChip(
-                      title: context.l10n.repositories,
-                      selected: _tab == 1,
-                      onTap: () => setState(() => _tab = 1),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 16),
-                child: SourcesSearchField(
-                  controller: _searchCtrl,
-                  onChanged: (q) => setState(() => _query = q),
-                ),
-              ),
-              // Add-repo lives ABOVE the list (not as a ListView sibling after
-              // a tall nested Column). Directional focus otherwise skips the
-              // nested repo rows and jumps straight to Add repo at the bottom.
-              if (_tab == 1)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-                  child: TvListFocusable(
-                    onTap: _showAddRepoDialog,
-                    semanticLabel: context.l10n.addRepo,
-                    child: ExcludeSemantics(
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.add, color: AppColors.accent, size: 18),
-                            const SizedBox(width: 8),
-                            Text(
-                              context.l10n.addRepo,
-                              style: AppText.headline.copyWith(
-                                color: AppColors.accent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: _tab == 0
-                    ? _ZTvInstalledList(query: _query)
-                    : _ZTvReposList(query: _query),
+              TvSourcesTab(
+                icon: Icons.cloud_outlined,
+                label: context.l10n.repositories,
+                count: state.repos.length,
+                help: 'Install and update sources from your repositories',
+                body: _ZTvReposList(query: _query),
               ),
             ],
-          ),
-        ),
+            actions: [
+              TvSourcesAction(
+                icon: Icons.add_rounded,
+                label: context.l10n.addRepo,
+                help: context.l10n.pasteRepoIndexJsonUrlShort,
+                onTap: _showAddRepoDialog,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-/// Focusable 2-tab switcher chip for TV — D-pad-friendly stand-in for a
-/// [TabBar]. A selected chip shows the accent highlight even when it isn't
-/// currently focused, so the active zone stays legible after focus moves
-/// down into the content.
-class _ZTvTabChip extends StatelessWidget {
-  const _ZTvTabChip({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-    this.autofocus = false,
-  });
-
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return TvFocusable(
-      // Poster-style white outline; no scale so ListView/row clip won't shave it.
-      variant: TvFocusVariant.float,
-      scale: 1.0,
-      // Match the stadium chip (r=20) so the ring hugs the pill ends.
-      borderRadius: 20,
-      autofocus: autofocus,
-      onTap: onTap,
-      semanticLabel: title,
-      // Excluded — semanticLabel above already announces the tab name.
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.accent.withValues(alpha: 0.18)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected ? AppColors.accent : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            title,
-            style: AppText.headline.copyWith(
-              color: selected ? AppColors.accent : AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Lifted verbatim (JS-only slice) from sources_screen_tv.dart — Installed.
-// ---------------------------------------------------------------------------
-
-/// One line of the lazy Installed list: a repo's group header, or one of its
-/// provider rows.
+/// One line of the lazy Installed list: a group header, or a provider row.
 sealed class _ZTvInstalledLine {
   const _ZTvInstalledLine();
 }
@@ -228,15 +110,11 @@ class _ZTvGroupHeaderLine extends _ZTvInstalledLine {
   final bool first;
 }
 
-/// A provider row, with its place in the group's rounded card.
+/// A provider row.
 class _ZTvProviderLine extends _ZTvInstalledLine {
-  const _ZTvProviderLine(this.entry, {required this.first, required this.last});
+  const _ZTvProviderLine(this.entry);
 
   final ProviderRegistryEntry entry;
-
-  /// First and last row of the group's card (rounded corners, divider).
-  final bool first;
-  final bool last;
 }
 
 /// The Installed tab as ONE lazy list: group headers and provider rows are
@@ -301,11 +179,7 @@ class _ZTvInstalledListState extends State<_ZTvInstalledList> {
         _ZTvGroupHeaderLine(key, nameFor(key), rows.length, first: g == 0),
       );
       if (!searching && _collapsed.contains(key)) continue;
-      for (var i = 0; i < rows.length; i++) {
-        lines.add(
-          _ZTvProviderLine(rows[i], first: i == 0, last: i == rows.length - 1),
-        );
-      }
+      lines.addAll(rows.map(_ZTvProviderLine.new));
     }
     return lines;
   }
@@ -316,39 +190,20 @@ class _ZTvInstalledListState extends State<_ZTvInstalledList> {
       buildWhen: (a, b) => a.installed != b.installed || a.repos != b.repos,
       builder: (context, state) {
         final lines = _lines(context, state);
-        return ListView.builder(
-          // Clipped, so rows scrolled up never cover Back and the title;
-          // the top inset leaves room for the focused row's outline.
-          clipBehavior: Clip.hardEdge,
-          padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-          // Rows a little past the screen edge are ready before the D-pad
-          // reaches them.
-          cacheExtent: 400,
-          itemCount: lines.length + 1,
-          itemBuilder: (context, i) {
-            if (i == 0) {
-              if (lines.isNotEmpty) return const LockedSourcesBanner();
-              return Column(
-                children: [
-                  const LockedSourcesBanner(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: EmptyState(
-                      icon: Icons.dns_rounded,
-                      message: widget.query.trim().isEmpty
-                          ? context.l10n.noProvidersInstalled
-                          : context.l10n.noInstalledProvidersMatchQuery(
-                              widget.query.trim(),
-                            ),
-                    ),
-                  ),
-                ],
-              );
-            }
-            return switch (lines[i - 1]) {
-              final _ZTvGroupHeaderLine h => _header(h),
-              final _ZTvProviderLine p => _row(p, state),
-            };
+        return TvSourcesList(
+          itemCount: lines.length,
+          emptyIcon: Icons.dns_rounded,
+          emptyMessage: widget.query.trim().isEmpty
+              ? context.l10n.noProvidersInstalled
+              : context.l10n.noInstalledProvidersMatchQuery(
+                  widget.query.trim(),
+                ),
+          itemBuilder: (context, i) => switch (lines[i]) {
+            final _ZTvGroupHeaderLine h => _header(h),
+            final _ZTvProviderLine p => _ZTvInstalledRow(
+              entry: p.entry,
+              state: state,
+            ),
           },
         );
       },
@@ -356,80 +211,20 @@ class _ZTvInstalledListState extends State<_ZTvInstalledList> {
   }
 
   /// A group header; OK folds or opens the group.
-  Widget _header(_ZTvGroupHeaderLine h) {
-    final open = !_collapsed.contains(h.key) || widget.query.trim().isNotEmpty;
-    return Padding(
-      padding: EdgeInsets.only(top: h.first ? 0 : 18),
-      child: TvListFocusable(
-        onTap: () => setState(() {
-          if (!_collapsed.remove(h.key)) _collapsed.add(h.key);
-        }),
-        semanticLabel: '${h.title}, ${h.count} installed',
-        child: ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-            child: Row(
-              children: [
-                Icon(
-                  open ? Icons.expand_more : Icons.chevron_right,
-                  color: AppColors.textTertiary,
-                  size: 20,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    h.title.toUpperCase(),
-                    style: AppText.overline.copyWith(
-                      color: AppColors.textTertiary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(
-                  '${h.count}',
-                  style: AppText.overline.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// A provider row drawn as its slice of the group's rounded card.
-  Widget _row(_ZTvProviderLine p, SourcesState state) {
-    const r = Radius.circular(14);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: p.first ? r : Radius.zero,
-          bottom: p.last ? r : Radius.zero,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!p.first)
-            const Divider(
-              height: 0.5,
-              thickness: 0.5,
-              color: AppColors.hairline,
-            ),
-          _ZTvInstalledRow(entry: p.entry, state: state),
-        ],
-      ),
-    );
-  }
+  Widget _header(_ZTvGroupHeaderLine h) => TvSourceGroup(
+    title: h.title,
+    count: h.count,
+    first: h.first,
+    open: !_collapsed.contains(h.key) || widget.query.trim().isNotEmpty,
+    semanticLabel: '${h.title}, ${h.count} installed',
+    onToggle: () => setState(() {
+      if (!_collapsed.remove(h.key)) _collapsed.add(h.key);
+    }),
+  );
 }
 
-/// One installed JS provider row. Each action (update / enable toggle /
-/// settings / remove) is an independent [TvFocusable] so the D-pad can
-/// reach them independently.
+/// One installed JS provider row: OK turns it on or off, and update, settings
+/// and remove are to the right.
 class _ZTvInstalledRow extends StatelessWidget {
   const _ZTvInstalledRow({required this.entry, required this.state});
 
@@ -465,169 +260,56 @@ class _ZTvInstalledRow extends StatelessWidget {
     final saved = entry.logoUrl;
     final logo = state.manifestLogos[_key] ?? (saved.isEmpty ? null : saved);
 
-    return _ZRowFocusHalo(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
-        child: Row(
-          children: [
-            // The repo manifest's `logo`, falling back to the install-time
-            // snapshot. Letter tile when neither has one.
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 14),
-              child: SourceIconTile(size: 38, name: name, icon: logo),
-            ),
-            // Source name + meta (non-interactive label).
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: AppText.headline.copyWith(fontSize: 15),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    meta,
-                    style: AppText.caption.copyWith(
-                      color: hasUpdate ? AppColors.accent : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Update button — present only when a newer version is available.
-            if (hasUpdate)
-              TvListFocusable(
-                onTap: () =>
-                    context.read<SourcesBloc>().add(SourceUpdated(_key)),
-                semanticLabel: '$name, update to v$newVersion',
-                child: Tooltip(
-                  message: 'Update to v$newVersion',
-                  child: Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.download_rounded,
-                      size: 20,
-                      color: AppColors.accent,
-                    ),
-                  ),
-                ),
-              ),
-            // Enable / disable switch — OK flips the toggle.
-            TvListFocusable(
-              onTap: () => context.read<SourcesBloc>().add(
-                SourceEnabledToggled(_key, enabled: !entry.enabled),
-              ),
-              variant: TvFocusVariant.none,
-              semanticLabel: '$name, ${entry.enabled ? 'on' : 'off'}',
-              // Excluded — the Switch's own "toggled" semantics would
-              // otherwise double-announce the on/off state above.
-              child: ExcludeSemantics(
-                child: Switch.adaptive(
-                  value: entry.enabled,
-                  activeThumbColor: AppColors.accent,
-                  onChanged: (v) => context.read<SourcesBloc>().add(
-                    SourceEnabledToggled(_key, enabled: v),
-                  ),
-                ),
-              ),
-            ),
-            // Settings gear — OK pushes SourceSettingsScreen.
-            TvListFocusable(
-              onTap: () => Navigator.of(context).push(
-                SettingsContainerExpandRoute<void>(
-                  builder: (_) => SourceSettingsScreen(
-                    sourceId: entry.name,
-                    repoUrl: entry.originRepoUrl,
-                    displayName: name,
-                  ),
-                ),
-              ),
-              semanticLabel: '$name, settings',
-              child: const Padding(
-                padding: EdgeInsets.all(8),
-                child: Icon(
-                  Icons.tune_rounded,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            // Remove button — non-bundled sources only, OK shows confirm.
-            if (!bundled)
-              TvListFocusable(
-                onTap: () => _confirmRemove(context),
-                semanticLabel: '$name, remove',
-                child: const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Icon(
-                    Icons.delete_outline_rounded,
-                    size: 20,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-          ],
-        ),
+    final enabled = entry.enabled;
+    return TvSourceRow(
+      name: name,
+      detail: meta,
+      iconUrl: logo,
+      isOn: enabled,
+      dim: !enabled,
+      help: enabled
+          ? 'OK to turn it off. Right for more'
+          : 'OK to turn it on. Right for more',
+      semanticLabel: '$name, ${enabled ? 'on' : 'off'}',
+      onTap: () => context.read<SourcesBloc>().add(
+        SourceEnabledToggled(_key, enabled: !enabled),
       ),
-    );
-  }
-}
-
-/// Row-level focus halo for [_ZTvInstalledRow]. Wraps the whole row and
-/// tints + outlines it whenever any control inside holds focus, so the
-/// source you're acting on is obvious alongside the per-control highlight.
-class _ZRowFocusHalo extends StatefulWidget {
-  const _ZRowFocusHalo({required this.child});
-  final Widget child;
-
-  @override
-  State<_ZRowFocusHalo> createState() => _ZRowFocusHaloState();
-}
-
-class _ZRowFocusHaloState extends State<_ZRowFocusHalo> {
-  bool _hasFocus = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (f) {
-        if (f != _hasFocus) setState(() => _hasFocus = f);
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            widget.child,
-            if (_hasFocus)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.10),
-                      border: Border.all(
-                        color: AppColors.accent.withValues(alpha: 0.55),
-                        width: 2,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+      actions: [
+        if (hasUpdate)
+          TvSourceButton(
+            label: context.l10n.update,
+            accent: true,
+            semanticLabel: '$name, update to v$newVersion',
+            help: 'Update to v$newVersion',
+            onTap: () => context.read<SourcesBloc>().add(SourceUpdated(_key)),
+          ),
+        TvSourceButton(
+          icon: Icons.tune_rounded,
+          semanticLabel: '$name, settings',
+          help: 'Settings for $name',
+          onTap: () => TvSettingsPanel.maybeOf(context)?.open(
+            SourceSettingsScreen(
+              sourceId: entry.name,
+              repoUrl: entry.originRepoUrl,
+              displayName: name,
+            ),
+          ),
         ),
-      ),
+        // Built-in sources can't be removed.
+        if (!bundled)
+          TvSourceButton(
+            icon: Icons.delete_outline_rounded,
+            semanticLabel: '$name, remove',
+            help: 'Remove $name',
+            onTap: () => _confirmRemove(context),
+          ),
+      ],
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Lifted verbatim from sources_screen_tv.dart — Repos content.
+// Repos content.
 // ---------------------------------------------------------------------------
 
 /// The Repositories tab as ONE lazy list: each repo's header, then its
@@ -682,14 +364,7 @@ class _ZTvReposListState extends State<_ZTvReposList> {
           final open = searching || !_collapsed.contains(repo.url);
           final rows = <Widget Function()>[
             if (open && repo.sources.isEmpty)
-              () => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  context.l10n.noSourcesInThisRepoYet,
-                  textAlign: TextAlign.center,
-                  style: AppText.caption,
-                ),
-              )
+              () => TvSourceNote(context.l10n.noSourcesInThisRepoYet)
             else if (open)
               // A live search also filters by name/lang.
               for (final source in repo.sources.where(
@@ -699,106 +374,49 @@ class _ZTvReposListState extends State<_ZTvReposList> {
               ))
                 () {
                   final key = ProviderRegistry.providerKey(repo.url, source.id);
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Divider(
-                        height: 0.5,
-                        thickness: 0.5,
-                        color: AppColors.hairline,
-                      ),
-                      _ZTvRepoSourceRow(
-                        repo: repo,
-                        source: source,
-                        installed: installedKeys.contains(key),
-                        hasUpdate: updatableKeys.contains(key),
-                      ),
-                    ],
+                  return _ZTvRepoSourceRow(
+                    repo: repo,
+                    source: source,
+                    installed: installedKeys.contains(key),
+                    hasUpdate: updatableKeys.contains(key),
                   );
                 },
           ];
+          final first = lines.isEmpty;
           lines.add(
-            () => _slice(
-              _ZTvRepoHeader(
-                repo: repo,
-                updateCount: updateCount,
-                expanded: open,
-                onToggle: () => setState(() {
-                  if (!_collapsed.remove(repo.url)) _collapsed.add(repo.url);
-                }),
-              ),
-              first: true,
-              last: rows.isEmpty,
+            () => _ZTvRepoHeader(
+              repo: repo,
+              updateCount: updateCount,
+              expanded: open,
+              first: first,
+              onToggle: () => setState(() {
+                if (!_collapsed.remove(repo.url)) _collapsed.add(repo.url);
+              }),
             ),
           );
-          for (var i = 0; i < rows.length; i++) {
-            lines.add(
-              () => _slice(rows[i](), first: false, last: i == rows.length - 1),
-            );
-          }
+          lines.addAll(rows);
         }
-        return TvRowListNav(
-          child: ListView.builder(
-            // Clipped, so rows scrolled up never cover Back and the title;
-            // the top inset leaves room for the focused row's outline.
-            clipBehavior: Clip.hardEdge,
-            padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-            cacheExtent: 400,
-            itemCount: lines.length + 1,
-            itemBuilder: (context, i) {
-              if (i > 0) return lines[i - 1]();
-              if (repos.isNotEmpty) return const LockedSourcesBanner();
-              return Column(
-                children: [
-                  const LockedSourcesBanner(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: EmptyState(
-                      icon: Icons.cloud_off_rounded,
-                      message: searching
-                          ? context.l10n.noProvidersMatchQuery(query.trim())
-                          : context.l10n.noReposAddedYetPress(
-                              context.l10n.addRepo,
-                            ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+        return TvSourcesList(
+          itemCount: lines.length,
+          emptyIcon: Icons.cloud_off_rounded,
+          emptyMessage: searching
+              ? context.l10n.noProvidersMatchQuery(query.trim())
+              : context.l10n.noReposAddedYetPress(context.l10n.addRepo),
+          itemBuilder: (context, i) => lines[i](),
         );
       },
-    );
-  }
-
-  /// One part of a repo's rounded card: top corners on the header, bottom
-  /// corners and the gap below on the last part.
-  Widget _slice(Widget child, {required bool first, required bool last}) {
-    const r = Radius.circular(14);
-    return Padding(
-      padding: EdgeInsets.only(bottom: last ? 16 : 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(
-            top: first ? r : Radius.zero,
-            bottom: last ? r : Radius.zero,
-          ),
-        ),
-        child: child,
-      ),
     );
   }
 }
 
 /// A repo's header on the Repositories tab: its name and source count (OK
-/// folds or opens its rows) over Refresh, Update all and Remove.
+/// folds or opens its rows), with Update, Refresh and Remove to the right.
 class _ZTvRepoHeader extends StatelessWidget {
   const _ZTvRepoHeader({
     required this.repo,
     required this.updateCount,
     required this.expanded,
+    required this.first,
     required this.onToggle,
   });
 
@@ -809,6 +427,9 @@ class _ZTvRepoHeader extends StatelessWidget {
 
   /// Whether the repo's rows are shown.
   final bool expanded;
+
+  /// The topmost repo, which needs no gap above it.
+  final bool first;
 
   /// Folds or opens the repo's rows.
   final VoidCallback onToggle;
@@ -829,132 +450,43 @@ class _ZTvRepoHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TvListFocusable(
-            onTap: onToggle,
-            semanticLabel:
-                '${repo.displayName}, ${repo.sources.length} sources',
-            child: ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      expanded ? Icons.expand_more : Icons.chevron_right,
-                      color: AppColors.textSecondary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            repo.displayName,
-                            style: AppText.headline,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            updateCount > 0
-                                ? '${repo.sources.length} sources · '
-                                      '$updateCount update${updateCount == 1 ? '' : 's'}'
-                                : '${repo.sources.length} sources',
-                            style: AppText.caption.copyWith(
-                              color: updateCount > 0
-                                  ? AppColors.accent
-                                  : AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    final name = repo.displayName;
+    final count = repo.sources.length;
+    return TvSourceGroup(
+      title: name,
+      detail: '$count source${count == 1 ? '' : 's'}',
+      open: expanded,
+      first: first,
+      semanticLabel: '$name, $count sources',
+      onToggle: onToggle,
+      actions: [
+        if (updateCount > 0)
+          TvSourceButton(
+            label: context.l10n.updateAllCount(updateCount),
+            accent: true,
+            semanticLabel: '$name, update all ($updateCount)',
+            help: 'Update everything from this repository',
+            onTap: () => context.read<SourcesBloc>().add(RepoUpdated(repo.url)),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                TvListFocusable(
-                  onTap: () =>
-                      context.read<SourcesBloc>().add(RepoRefreshed(repo.url)),
-                  semanticLabel: '${repo.displayName}, refresh',
-                  child: ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Text(
-                        context.l10n.refresh,
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (updateCount > 0)
-                  TvListFocusable(
-                    onTap: () =>
-                        context.read<SourcesBloc>().add(RepoUpdated(repo.url)),
-                    semanticLabel:
-                        '${repo.displayName}, update all ($updateCount)',
-                    child: ExcludeSemantics(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          context.l10n.updateAllCount(updateCount),
-                          style: AppText.caption.copyWith(
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                TvListFocusable(
-                  onTap: () => _removeRepo(context),
-                  semanticLabel: '${repo.displayName}, remove',
-                  child: ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Text(
-                        context.l10n.removeDownloadTooltip,
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        TvSourceButton(
+          icon: Icons.refresh_rounded,
+          semanticLabel: '$name, refresh',
+          help: context.l10n.checkUpdates,
+          onTap: () => context.read<SourcesBloc>().add(RepoRefreshed(repo.url)),
+        ),
+        TvSourceButton(
+          icon: Icons.delete_outline_rounded,
+          semanticLabel: '$name, remove',
+          help: context.l10n.removeRepo,
+          onTap: () => _removeRepo(context),
+        ),
+      ],
     );
   }
 }
 
-/// One repo source row. The action button (Install / Update / Uninstall) is
-/// a single [TvFocusable] — D-pad OK fires the same bloc event as the phone.
+/// One repo source row: OK installs or uninstalls it, with Update to the right
+/// when there is one.
 class _ZTvRepoSourceRow extends StatelessWidget {
   const _ZTvRepoSourceRow({
     required this.repo,
@@ -984,86 +516,37 @@ class _ZTvRepoSourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 14),
-            child: SourceIconTile(
-              size: 38,
-              name: source.name,
-              icon: ProviderReposRegistry.resolveLogoUrl(repo, source),
+    final name = source.name;
+    return TvSourceRow(
+      name: name,
+      detail: '${source.lang} • v${source.version}',
+      iconUrl: ProviderReposRegistry.resolveLogoUrl(repo, source),
+      nsfw: source.nsfw,
+      value: installed ? context.l10n.installed : context.l10n.install,
+      valueAccent: !installed,
+      help: installed ? 'OK to uninstall $name' : 'OK to install $name',
+      semanticLabel: '$name, ${installed ? 'uninstall' : 'install'}',
+      onTap: installed
+          ? () => _uninstall(context)
+          : () => context.read<SourcesBloc>().add(
+              SourceInstalled(repo: repo, source: source),
             ),
+      actions: [
+        if (installed && hasUpdate)
+          TvSourceButton(
+            label: context.l10n.update,
+            accent: true,
+            semanticLabel: '$name, update',
+            help: 'Update to v${source.version}',
+            onTap: () => context.read<SourcesBloc>().add(SourceUpdated(_key)),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        source.name,
-                        style: AppText.headline.copyWith(fontSize: 15),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (source.nsfw) ...[
-                      const SizedBox(width: 8),
-                      _ZNsfwBadge(),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${source.lang} • v${source.version}',
-                  style: AppText.caption,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (installed && hasUpdate) ...[
-            TvActionChip(
-              label: context.l10n.update,
-              icon: Icons.download_rounded,
-              onTap: () => context.read<SourcesBloc>().add(SourceUpdated(_key)),
-              semanticLabel: '${source.name}, update',
-            ),
-            // Keep uninstall reachable: with only the Update chip, a source
-            // that had an update could not be removed with the remote.
-            const SizedBox(width: 8),
-            TvActionChip(
-              label: context.l10n.uninstall,
-              emphasized: false,
-              onTap: () => _uninstall(context),
-              semanticLabel: '${source.name}, uninstall',
-            ),
-          ] else if (installed)
-            TvActionChip(
-              label: context.l10n.installed,
-              emphasized: false,
-              onTap: () => _uninstall(context),
-              semanticLabel: '${source.name}, uninstall',
-            )
-          else
-            TvActionChip(
-              label: context.l10n.install,
-              onTap: () => context.read<SourcesBloc>().add(
-                SourceInstalled(repo: repo, source: source),
-              ),
-              semanticLabel: '${source.name}, install',
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Lifted verbatim from sources_screen_tv.dart — TV confirm dialog.
+// TV confirm dialog.
 // ---------------------------------------------------------------------------
 
 /// Shows a D-pad-navigable confirmation dialog. [Cancel] gets autofocus
@@ -1084,7 +567,7 @@ Future<bool> _zTvConfirm(
 }
 
 // ---------------------------------------------------------------------------
-// Lifted verbatim from sources_screen_tv.dart — TV Add-repo dialog.
+// TV Add-repo dialog.
 // ---------------------------------------------------------------------------
 
 class _ZTvAddRepoDialog extends StatefulWidget {
@@ -1216,32 +699,6 @@ class _ZTvAddRepoDialogState extends State<_ZTvAddRepoDialog> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Small context.l10n.nsfw chip shown next to a source flagged 18+ in its manifest.
-class _ZNsfwBadge extends StatelessWidget {
-  const _ZNsfwBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppColors.accent.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        context.l10n.nsfw,
-        style: AppText.overline.copyWith(
-          color: AppColors.accent,
-          fontWeight: FontWeight.w700,
-          fontSize: 9,
-          letterSpacing: 0.5,
-        ),
-      ),
     );
   }
 }

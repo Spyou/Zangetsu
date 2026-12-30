@@ -5,10 +5,9 @@ part of 'mangayomi_sources_screen.dart';
 // TV view
 // ---------------------------------------------------------------------------
 
-/// The Mangayomi sources page on TV: Back + title, Installed/Repositories
-/// chips, search, then one lazy list per tab. All state and actions (install,
-/// update, uninstall, settings, repositories, search, the video-only filter)
-/// live in [host]; this widget only lays them out for the D-pad.
+/// The Mangayomi sources page on TV. All state and actions (install, update,
+/// uninstall, settings, repositories, search, the video-only filter) live in
+/// [host]; this widget only lays them out for the D-pad.
 class _MangayomiTvView extends StatefulWidget {
   /// Creates the TV page for [host].
   const _MangayomiTvView({required this.host});
@@ -20,121 +19,63 @@ class _MangayomiTvView extends StatefulWidget {
   State<_MangayomiTvView> createState() => _MangayomiTvViewState();
 }
 
-/// Holds the selected tab and builds the header, tabs, search and lists.
+/// Builds the menu and the lists.
 class _MangayomiTvViewState extends State<_MangayomiTvView> {
-  /// 0 = Installed, 1 = Repositories.
-  int _tab = 0;
-
   /// Shorthand for the owning screen state.
   _MangayomiSourcesScreenState get _host => widget.host;
 
   @override
   Widget build(BuildContext context) {
     final host = _host;
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 48, 16),
-              child: Row(
-                children: [
-                  const TvBackButton(),
-                  const SizedBox(width: 16),
-                  Expanded(child: Text('Mangayomi', style: AppText.largeTitle)),
-                ],
-              ),
-            ),
-            // Tabs and search on separate rows — see zangetsu_sources_screen_tv.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-              child: Row(
-                children: [
-                  _MangayomiTvTabChip(
-                    title: context.l10n.installed,
-                    selected: _tab == 0,
-                    autofocus: true,
-                    onTap: () => setState(() => _tab = 0),
-                  ),
-                  const SizedBox(width: 12),
-                  _MangayomiTvTabChip(
-                    title: context.l10n.repositories,
-                    selected: _tab == 1,
-                    onTap: () => setState(() => _tab = 1),
-                  ),
-                  const Spacer(),
-                  if (host._langPrefs != null)
-                    TvFocusable(
-                      scale: 1.04,
-                      onTap: () => host._pickLanguages(),
-                      semanticLabel: context.l10n.languages,
-                      child: ExcludeSemantics(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Icon(
-                            Icons.language_rounded,
-                            color: AppColors.accent,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(40, 0, 40, 16),
-              child: SourcesSearchField(
-                controller: host._search,
-                hint: 'Search sources',
-                onChanged: host._onSearch,
-              ),
-            ),
-            // Add-repo above the list — see zangetsu_sources_screen_tv.
-            if (_tab == 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
-                child: TvListFocusable(
-                  onTap: host._addRepository,
-                  waitForKeyUp: true,
-                  semanticLabel: 'Add repository',
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.add, color: AppColors.accent, size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Add repository',
-                            style: AppText.headline.copyWith(
-                              color: AppColors.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Expanded(child: _tab == 0 ? _installedList() : _repositoriesList()),
-          ],
+    final langPrefs = host._langPrefs;
+    final installed = host._manager.installed
+        .where(
+          (i) =>
+              i.source.contentType == _MangayomiSourcesScreenState._typeFilter,
+        )
+        .length;
+    return TvSourcesPage(
+      icon: Icons.extension_rounded,
+      tint: const Color(0xFF8B9CF6),
+      title: 'Mangayomi',
+      subtitle: '$installed installed',
+      search: host._search,
+      onSearch: host._onSearch,
+      searchHint: 'Search sources',
+      tabs: [
+        TvSourcesTab(
+          icon: Icons.download_done_rounded,
+          label: context.l10n.installed,
+          count: installed,
+          help: 'Set up, update and remove your sources',
+          body: _installedList(),
         ),
-      ),
+        TvSourcesTab(
+          icon: Icons.cloud_outlined,
+          label: context.l10n.repositories,
+          count: host._visibleRepositories(host._presentLangs()).length,
+          help: 'Install and update sources from your repositories',
+          body: _repositoriesList(),
+        ),
+        if (langPrefs != null)
+          TvSourcesTab(
+            icon: Icons.language_rounded,
+            label: context.l10n.languages,
+            help: 'Show only the languages you want',
+            body: TvSourceLanguages(
+              prefs: langPrefs,
+              present: host._presentLangs(),
+            ),
+          ),
+      ],
+      actions: [
+        TvSourcesAction(
+          icon: Icons.add_rounded,
+          label: 'Add repository',
+          help: 'Paste the anime_index.json link',
+          onTap: host._addRepository,
+        ),
+      ],
     );
   }
 
@@ -165,14 +106,8 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
         ),
       );
       if (!open) continue;
-      for (var i = 0; i < rows.length; i++) {
-        lines.add(
-          _MangayomiTvInstalledLine(
-            rows[i].source,
-            first: i == 0,
-            last: i == rows.length - 1,
-          ),
-        );
+      for (final row in rows) {
+        lines.add(_MangayomiTvInstalledLine(row.source));
       }
     }
     return lines;
@@ -185,168 +120,75 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
     final lines = _installedLines();
     // Worked out once per build, not once per row.
     final updates = {for (final s in host._manager.updates) s.key: s};
-    return TvRowListNav(
-      child: ListView.builder(
-        // Clipped, so rows scrolled up never cover Back and the title;
-        // the top inset leaves room for the focused row's outline.
-        clipBehavior: Clip.hardEdge,
-        padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-        // Rows a little past the screen edge are ready before the D-pad
-        // reaches them.
-        cacheExtent: 400,
-        itemCount: lines.length + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            if (lines.isNotEmpty) return const LockedSourcesBanner();
-            return Column(
-              children: [
-                const LockedSourcesBanner(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: EmptyState(
-                    icon: Icons.extension_outlined,
-                    message: host._query.isEmpty
-                        ? 'No installed sources match the selected filters.'
-                        : 'No installed sources match "${host._search.text.trim()}".',
-                  ),
-                ),
-              ],
-            );
-          }
-          return switch (lines[i - 1]) {
-            final _MangayomiTvGroupLine h => _groupHeader(h),
-            final _MangayomiTvInstalledLine r => _installedRow(
-              r,
-              updates[r.source.key],
-            ),
-            // Only the Repositories list uses the other lines.
-            _ => const SizedBox.shrink(),
-          };
-        },
-      ),
+    return TvSourcesList(
+      itemCount: lines.length,
+      emptyIcon: Icons.extension_outlined,
+      emptyMessage: host._query.isEmpty
+          ? 'No installed sources match the selected filters.'
+          : 'No installed sources match "${host._search.text.trim()}".',
+      itemBuilder: (context, i) => switch (lines[i]) {
+        final _MangayomiTvGroupLine h => _groupHeader(h),
+        final _MangayomiTvInstalledLine r => _installedRow(
+          r.source,
+          updates[r.source.key],
+        ),
+        // Only the Repositories list uses the other lines.
+        _ => const SizedBox.shrink(),
+      },
     );
   }
 
   /// An installed group header; OK folds or opens the group.
   Widget _groupHeader(_MangayomiTvGroupLine h) {
-    final host = _host;
     final title = _MangayomiSourcesScreenState._repositoryName(h.repository);
-    return Padding(
-      padding: EdgeInsets.only(top: h.first ? 0 : 18),
-      child: TvListFocusable(
-        onTap: () => setState(() {
-          final folded = host._collapsedInstalledRepositories;
-          if (!folded.remove(h.repository)) folded.add(h.repository);
-        }),
-        semanticLabel: '$title, ${h.count} installed',
-        child: ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-            child: Row(
-              children: [
-                Icon(
-                  h.open ? Icons.expand_more : Icons.chevron_right,
-                  color: AppColors.textTertiary,
-                  size: 20,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    title.toUpperCase(),
-                    style: AppText.overline.copyWith(
-                      color: AppColors.textTertiary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(
-                  '${h.count}',
-                  style: AppText.overline.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return TvSourceGroup(
+      title: title,
+      count: h.count,
+      open: h.open,
+      first: h.first,
+      semanticLabel: '$title, ${h.count} installed',
+      onToggle: () => setState(() {
+        final folded = _host._collapsedInstalledRepositories;
+        if (!folded.remove(h.repository)) folded.add(h.repository);
+      }),
     );
   }
 
-  /// An installed source row as its slice of the group's rounded card, with
-  /// independent Update (when [update] exists), settings and uninstall
-  /// buttons and a row halo while any of them has focus.
-  Widget _installedRow(_MangayomiTvInstalledLine r, MangayomiSource? update) {
+  String _detail(MangayomiSource source) =>
+      '${_typeName(source.contentType)} · ${source.language}';
+
+  /// An installed source: OK opens its settings, with Update (when [update]
+  /// exists) and uninstall to the right.
+  Widget _installedRow(MangayomiSource source, MangayomiSource? update) {
     final host = _host;
-    final source = r.source;
-    final Widget actions;
-    if (host._loading.contains(source.key)) {
-      actions = const _MangayomiTvBusy();
-    } else {
-      actions = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (update != null) ...[
-            TvActionChip(
-              label: 'Update → v${update.version}',
+    return Builder(
+      builder: (context) => TvSourceRow(
+        name: source.name,
+        detail: _detail(source),
+        iconUrl: source.iconUrl?.toString(),
+        nsfw: source.isNsfw,
+        busy: host._loading.contains(source.key),
+        value: context.l10n.settingsTitle,
+        help: 'OK for its settings. Right for more',
+        semanticLabel: '${source.name}, settings',
+        onTap: () => _openMangayomiSettings(context, source.key, source.name),
+        actions: [
+          if (update != null)
+            TvSourceButton(
+              label: context.l10n.update,
+              accent: true,
+              semanticLabel: '${source.name}, update to v${update.version}',
+              help: 'Update to v${update.version}',
               onTap: () => host._install(
                 source.key,
                 () => host._manager.install(update),
               ),
-              semanticLabel: '${source.name}, update to v${update.version}',
             ),
-            const SizedBox(width: 8),
-          ],
-          TvListFocusable(
-            onTap: () => host._openSettings(source),
-            waitForKeyUp: true,
-            semanticLabel: '${source.name}, settings',
-            child: const Padding(
-              padding: EdgeInsets.all(8),
-              child: Icon(
-                Icons.tune_rounded,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          TvListFocusable(
-            onTap: () => host._uninstall(source.key),
-            waitForKeyUp: true,
+          TvSourceButton(
+            icon: Icons.delete_outline_rounded,
             semanticLabel: '${source.name}, uninstall',
-            child: const Padding(
-              padding: EdgeInsets.all(8),
-              child: Icon(
-                Icons.delete_outline_rounded,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    const radius = Radius.circular(14);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: r.first ? radius : Radius.zero,
-          bottom: r.last ? radius : Radius.zero,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!r.first)
-            const Divider(
-              height: 0.5,
-              thickness: 0.5,
-              color: AppColors.hairline,
-            ),
-          _MangayomiTvRowFocusHalo(
-            child: host._sourceTile(source, iconSize: 38, trailing: actions),
+            help: 'Uninstall ${source.name}',
+            onTap: () => host._uninstall(source.key),
           ),
         ],
       ),
@@ -373,6 +215,7 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
           repository,
           host._repositorySummary(error, allSources),
           open: open,
+          first: lines.isEmpty,
         ),
       );
       if (!open) continue;
@@ -392,11 +235,7 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
         lines.add(_MangayomiTvRepoStatusLine(repository));
         continue;
       }
-      for (var i = 0; i < sources.length; i++) {
-        lines.add(
-          _MangayomiTvCatalogueLine(sources[i], last: i == sources.length - 1),
-        );
-      }
+      lines.addAll(sources.map(_MangayomiTvCatalogueLine.new));
     }
     return lines;
   }
@@ -406,304 +245,123 @@ class _MangayomiTvViewState extends State<_MangayomiTvView> {
   Widget _repositoriesList() {
     final host = _host;
     final lines = _repositoryLines(host._presentLangs());
-    return TvRowListNav(
-      child: ListView.builder(
-        // Clipped, so rows scrolled up never cover Back and the title;
-        // the top inset leaves room for the focused row's outline.
-        clipBehavior: Clip.hardEdge,
-        padding: const EdgeInsets.fromLTRB(40, 8, 40, 48),
-        // Rows a little past the screen edge are ready before the D-pad
-        // reaches them.
-        cacheExtent: 400,
-        itemCount: lines.length + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            if (lines.isNotEmpty) return const LockedSourcesBanner();
-            return Column(
-              children: [
-                const LockedSourcesBanner(),
-                if (host._refreshing)
-                  const Padding(
-                    padding: EdgeInsets.all(48),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: EmptyState(
-                      icon: host._query.isNotEmpty
-                          ? Icons.search_off_rounded
-                          : Icons.dns_rounded,
-                      message: host._manager.repositories.isEmpty
-                          ? 'No repositories added yet. Add one to browse sources.'
-                          : host._query.isNotEmpty
-                          ? 'No extensions match "${host._search.text.trim()}".'
-                          : 'No Streaming repositories match the selected filters.',
-                    ),
-                  ),
-              ],
-            );
-          }
-          return switch (lines[i - 1]) {
-            final _MangayomiTvRepoHeaderLine h => _repoHeader(h),
-            final _MangayomiTvRepoStatusLine s => _repoStatus(s),
-            final _MangayomiTvCatalogueLine c => _catalogueRow(c),
-            // Only the Installed list uses the other lines.
-            _ => const SizedBox.shrink(),
-          };
-        },
-      ),
+    return TvSourcesList(
+      itemCount: lines.length,
+      loading: host._refreshing,
+      emptyIcon: host._query.isNotEmpty
+          ? Icons.search_off_rounded
+          : Icons.dns_rounded,
+      emptyMessage: host._manager.repositories.isEmpty
+          ? 'No repositories added yet. Add one to browse sources.'
+          : host._query.isNotEmpty
+          ? 'No extensions match "${host._search.text.trim()}".'
+          : 'No Streaming repositories match the selected filters.',
+      itemBuilder: (context, i) => switch (lines[i]) {
+        final _MangayomiTvRepoHeaderLine h => _repoHeader(h),
+        final _MangayomiTvRepoStatusLine s => _repoStatus(s),
+        final _MangayomiTvCatalogueLine c => _catalogueRow(c.source),
+        // Only the Installed list uses the other lines.
+        _ => const SizedBox.shrink(),
+      },
     );
   }
 
-  /// A slice of a repository's rounded card: [top] / [bottom] round those
-  /// corners, and the card's last slice keeps the gap below the card.
-  Widget _cardSlice({
-    required bool top,
-    required bool bottom,
-    required Widget child,
-  }) {
-    const r = Radius.circular(14);
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottom ? 16 : 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(
-            top: top ? r : Radius.zero,
-            bottom: bottom ? r : Radius.zero,
-          ),
-        ),
-        child: child,
-      ),
-    );
-  }
-
-  /// A repository header: full-width fold target plus the check-for-updates
-  /// and remove actions — see cloudstream_sources_screen_tv.
+  /// A repository header: OK folds it, with check for updates (which also
+  /// retries one that failed) and remove to the right.
   Widget _repoHeader(_MangayomiTvRepoHeaderLine h) {
     final host = _host;
     final repository = h.repository;
     final title = _MangayomiSourcesScreenState._repositoryName(repository);
-    return _cardSlice(
-      top: true,
-      bottom: !h.open,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TvListFocusable(
-              onTap: () => setState(() {
-                final folded = host._collapsedRepositories;
-                if (!folded.remove(repository)) folded.add(repository);
-              }),
-              semanticLabel: '$title, ${h.subtitle}',
-              child: ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        h.open ? Icons.expand_more : Icons.chevron_right,
-                        color: AppColors.textSecondary,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: AppText.headline,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              h.subtitle,
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textTertiary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  _MangayomiTvTextAction(
-                    label: context.l10n.checkUpdates,
-                    semanticLabel: '$title, check updates',
-                    onTap: () =>
-                        host._refreshRepositories(repository: repository),
-                  ),
-                  _MangayomiTvTextAction(
-                    label: context.l10n.remove,
-                    semanticLabel: '$title, remove repository',
-                    onTap: () => host._removeRepository(repository),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return TvSourceGroup(
+      title: title,
+      detail: h.subtitle,
+      open: h.open,
+      first: h.first,
+      semanticLabel: '$title, ${h.subtitle}',
+      onToggle: () => setState(() {
+        final folded = host._collapsedRepositories;
+        if (!folded.remove(repository)) folded.add(repository);
+      }),
+      actions: [
+        TvSourceButton(
+          icon: Icons.refresh_rounded,
+          semanticLabel: '$title, check updates',
+          help: context.l10n.checkUpdates,
+          onTap: () => host._refreshRepositories(repository: repository),
         ),
-      ),
+        TvSourceButton(
+          icon: Icons.delete_outline_rounded,
+          semanticLabel: '$title, remove repository',
+          help: context.l10n.removeRepo,
+          onTap: () => host._removeRepository(repository),
+        ),
+      ],
     );
   }
 
-  /// The card's note when it has no source rows: the load error with a
-  /// Retry chip, a spinner while loading, or "no matching sources".
+  /// What a repository shows when it has no source rows: the load error with
+  /// Retry, a spinner while loading, or "no matching sources".
   Widget _repoStatus(_MangayomiTvRepoStatusLine s) {
     final host = _host;
-    final Widget child;
     if (s.error != null) {
-      child = Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Could not load repository',
-                    style: AppText.headline.copyWith(fontSize: 15),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    s.error.toString(),
-                    style: AppText.caption,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            TvActionChip(
-              label: context.l10n.retry,
-              onTap: () => host._refreshRepositories(repository: s.repository),
-              semanticLabel:
-                  '${_MangayomiSourcesScreenState._repositoryName(s.repository)}, retry',
-            ),
-          ],
-        ),
-      );
-    } else if (s.loading) {
-      child = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.accent,
-            ),
+      return Row(
+        children: [
+          Expanded(
+            child: TvSourceNote('Could not load repository. ${s.error}'),
           ),
-        ),
-      );
-    } else {
-      child = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Text(
-          host._query.isEmpty
-              ? 'No sources match the selected filters'
-              : 'No matching sources',
-          textAlign: TextAlign.center,
-          style: AppText.caption,
-        ),
+          TvSourceButton(
+            label: context.l10n.retry,
+            accent: true,
+            semanticLabel:
+                '${_MangayomiSourcesScreenState._repositoryName(s.repository)}, retry',
+            onTap: () => host._refreshRepositories(repository: s.repository),
+          ),
+        ],
       );
     }
-    return _cardSlice(
-      top: false,
-      bottom: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(height: 0.5, thickness: 0.5, color: AppColors.hairline),
-          child,
-        ],
-      ),
+    if (s.loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: TvSourceSpinner(),
+      );
+    }
+    return TvSourceNote(
+      host._query.isEmpty
+          ? 'No sources match the selected filters'
+          : 'No matching sources',
     );
   }
 
-  /// A catalogue source row with the hairline above it and its
-  /// Install / Update + Uninstall / Installed chips.
-  Widget _catalogueRow(_MangayomiTvCatalogueLine c) {
+  /// A catalogue source: OK installs or uninstalls it, with Update to the
+  /// right when a newer version is listed.
+  Widget _catalogueRow(MangayomiSource source) {
     final host = _host;
-    return _cardSlice(
-      top: false,
-      bottom: c.last,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(height: 0.5, thickness: 0.5, color: AppColors.hairline),
-          host._sourceTile(
-            c.source,
-            iconSize: 38,
-            trailing: _catalogueActions(c.source),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The chips for one catalogue source: a spinner while busy; Update and
-  /// Uninstall when a newer version is listed; Installed (OK uninstalls)
-  /// when current; else Install.
-  Widget _catalogueActions(MangayomiSource source) {
-    final host = _host;
-    if (host._loading.contains(source.key)) return const _MangayomiTvBusy();
+    final name = source.name;
     final installed = host._manager.get(source.key)?.source;
     void install() =>
         host._install(source.key, () => host._manager.install(source));
-    if (installed == null) {
-      return TvActionChip(
-        label: context.l10n.install,
-        onTap: install,
-        semanticLabel: '${source.name}, install',
-      );
-    }
-    if (mangayomiVersionIsNewer(source.version, installed.version)) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TvActionChip(
-            label: 'Update → v${source.version}',
+    return TvSourceRow(
+      name: name,
+      detail: _detail(source),
+      iconUrl: source.iconUrl?.toString(),
+      nsfw: source.isNsfw,
+      busy: host._loading.contains(source.key),
+      value: installed == null ? context.l10n.install : context.l10n.installed,
+      valueAccent: installed == null,
+      help: installed == null ? 'OK to install $name' : 'OK to uninstall $name',
+      semanticLabel: '$name, ${installed == null ? 'install' : 'uninstall'}',
+      onTap: installed == null ? install : () => host._uninstall(source.key),
+      actions: [
+        if (installed != null &&
+            mangayomiVersionIsNewer(source.version, installed.version))
+          TvSourceButton(
+            label: context.l10n.update,
+            accent: true,
+            semanticLabel: '$name, update to v${source.version}',
+            help: 'Update to v${source.version}',
             onTap: install,
-            semanticLabel: '${source.name}, update to v${source.version}',
           ),
-          // Keep uninstall reachable next to Update, as CloudStream does.
-          const SizedBox(width: 8),
-          TvActionChip(
-            label: context.l10n.uninstall,
-            emphasized: false,
-            onTap: () => host._uninstall(source.key),
-            semanticLabel: '${source.name}, uninstall',
-          ),
-        ],
-      );
-    }
-    return TvActionChip(
-      label: context.l10n.installed,
-      emphasized: false,
-      onTap: () => host._uninstall(source.key),
-      semanticLabel: '${source.name}, uninstall',
+      ],
     );
   }
 }
@@ -741,32 +399,23 @@ class _MangayomiTvGroupLine extends _MangayomiTvLine {
   final bool first;
 }
 
-/// Installed tab: one installed source, with its place in the group's card.
+/// Installed tab: one installed source.
 class _MangayomiTvInstalledLine extends _MangayomiTvLine {
   /// A row for [source].
-  const _MangayomiTvInstalledLine(
-    this.source, {
-    required this.first,
-    required this.last,
-  });
+  const _MangayomiTvInstalledLine(this.source);
 
   /// The installed source this row shows.
   final MangayomiSource source;
-
-  /// First row of the group's card (top corners, no divider above).
-  final bool first;
-
-  /// Last row of the group's card (bottom corners).
-  final bool last;
 }
 
-/// Repositories tab: a repository header, the top of its rounded card.
+/// Repositories tab: a repository header.
 class _MangayomiTvRepoHeaderLine extends _MangayomiTvLine {
   /// A header for [repository] with [subtitle] under its name.
   const _MangayomiTvRepoHeaderLine(
     this.repository,
     this.subtitle, {
     required this.open,
+    required this.first,
   });
 
   /// The repository this header stands for.
@@ -775,12 +424,14 @@ class _MangayomiTvRepoHeaderLine extends _MangayomiTvLine {
   /// Extension count and types, or "Failed to load".
   final String subtitle;
 
-  /// False when folded: the header is then the whole card.
+  /// False when the repository is folded shut.
   final bool open;
+
+  /// True for the topmost repository, which needs no gap above it.
+  final bool first;
 }
 
-/// Repositories tab: the card's note when it has no source rows. Always the
-/// last line of its card.
+/// Repositories tab: the note of a repository with no source rows.
 class _MangayomiTvRepoStatusLine extends _MangayomiTvLine {
   /// A note for [repository]: [error] when set, else a spinner when
   /// [loading], else "no matching sources".
@@ -803,194 +454,10 @@ class _MangayomiTvRepoStatusLine extends _MangayomiTvLine {
 /// Repositories tab: one catalogue source row.
 class _MangayomiTvCatalogueLine extends _MangayomiTvLine {
   /// A row for [source].
-  const _MangayomiTvCatalogueLine(this.source, {required this.last});
+  const _MangayomiTvCatalogueLine(this.source);
 
   /// The catalogue source this row shows.
   final MangayomiSource source;
-
-  /// Last row of the repository's card (bottom corners and the gap below).
-  final bool last;
-}
-
-// ---------------------------------------------------------------------------
-// Small widgets
-// ---------------------------------------------------------------------------
-
-/// Focusable tab chip for TV — D-pad-friendly stand-in for a [TabBar]. The
-/// selected chip keeps its accent highlight after focus moves into the list.
-class _MangayomiTvTabChip extends StatelessWidget {
-  /// A chip labelled [title]; [onTap] selects its tab.
-  const _MangayomiTvTabChip({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-    this.autofocus = false,
-  });
-
-  /// Tab name.
-  final String title;
-
-  /// Whether this tab is the one shown.
-  final bool selected;
-
-  /// Selects this tab.
-  final VoidCallback onTap;
-
-  /// Whether the chip takes focus when the page opens.
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    return TvFocusable(
-      variant: TvFocusVariant.float,
-      scale: 1.0,
-      borderRadius: 20,
-      autofocus: autofocus,
-      onTap: onTap,
-      semanticLabel: title,
-      // Excluded — semanticLabel above already announces the tab name.
-      child: ExcludeSemantics(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.accent.withValues(alpha: 0.18)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected ? AppColors.accent : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: Text(
-            title,
-            style: AppText.headline.copyWith(
-              color: selected ? AppColors.accent : AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small focusable text action on a repository header (Check updates,
-/// Remove).
-class _MangayomiTvTextAction extends StatelessWidget {
-  /// An action showing [label] that runs [onTap].
-  const _MangayomiTvTextAction({
-    required this.label,
-    required this.semanticLabel,
-    required this.onTap,
-  });
-
-  /// Visible text.
-  final String label;
-
-  /// What a screen reader announces.
-  final String semanticLabel;
-
-  /// Runs the action.
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return TvListFocusable(
-      onTap: onTap,
-      waitForKeyUp: true,
-      semanticLabel: semanticLabel,
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Text(
-            label,
-            style: AppText.caption.copyWith(color: AppColors.textSecondary),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The spinner shown in place of a row's buttons while it installs,
-/// updates or uninstalls.
-class _MangayomiTvBusy extends StatelessWidget {
-  /// Creates the spinner.
-  const _MangayomiTvBusy();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 80,
-      height: 36,
-      child: Center(
-        child: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.accent,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Row-level focus halo for an installed row: tints and outlines the whole
-/// row while any of its buttons has focus, so the source being acted on is
-/// obvious alongside the button's own highlight.
-class _MangayomiTvRowFocusHalo extends StatefulWidget {
-  /// Wraps [child] in the halo.
-  const _MangayomiTvRowFocusHalo({required this.child});
-
-  /// The row.
-  final Widget child;
-
-  @override
-  State<_MangayomiTvRowFocusHalo> createState() =>
-      _MangayomiTvRowFocusHaloState();
-}
-
-/// Tracks whether focus is inside the row.
-class _MangayomiTvRowFocusHaloState extends State<_MangayomiTvRowFocusHalo> {
-  /// True while a control in the row has focus.
-  bool _hasFocus = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (f) {
-        if (f != _hasFocus) setState(() => _hasFocus = f);
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            widget.child,
-            if (_hasFocus)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.10),
-                      border: Border.all(
-                        color: AppColors.accent.withValues(alpha: 0.55),
-                        width: 2,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// TV dialog for adding an anime repository: a TV text field and D-pad

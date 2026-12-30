@@ -17,6 +17,7 @@ import '../../core/repository/provider_settings_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tv/tv_list_focusable.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/states.dart';
@@ -486,32 +487,40 @@ class _SourceSettingsScreenState extends State<SourceSettingsScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        TvListFocusable(
-          semanticLabel: context.l10n.resetToDefaults,
-          onTap: () => _resetDefaults(schema),
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 8, 20, 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.restore_rounded,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.l10n.resetToDefaults,
-                    style: AppText.body.copyWith(
+        if (TvSettingsPanel.maybeOf(context) != null)
+          TvSettingsRow(
+            icon: Icons.restore_rounded,
+            title: context.l10n.resetToDefaults,
+            help: 'Puts every setting of this source back',
+            onTap: () => _resetDefaults(schema),
+          )
+        else
+          TvListFocusable(
+            semanticLabel: context.l10n.resetToDefaults,
+            onTap: () => _resetDefaults(schema),
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 8, 20, 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.restore_rounded,
                       color: AppColors.textSecondary,
+                      size: 20,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Text(
+                      context.l10n.resetToDefaults,
+                      style: AppText.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
       ];
     }
     return [

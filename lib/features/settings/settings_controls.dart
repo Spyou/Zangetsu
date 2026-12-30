@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/ui/settings_widgets.dart';
 
 /// Applies the mobile control colors together so related enable, focus, and
@@ -360,6 +361,19 @@ Future<T?> showSettingsOptionSheet<T>(
   required T current,
   double maxHeightFraction = 0.65,
 }) {
+  if (TvSettingsPanel.maybeOf(context) != null) {
+    return pickInTvPanel<T>(
+      Navigator.of(context),
+      title: title,
+      help: subtitle,
+      options: [for (final o in options) (o.value, o.title)],
+      optionHelp: {
+        for (final o in options)
+          if (o.subtitle != null) o.value: o.subtitle!,
+      },
+      current: current,
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import '../../core/app_mode.dart';
 import '../../core/di/injector.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/ui/floating_glass_header.dart';
 import '../../core/ui/settings_widgets.dart';
 import '../../core/ui/settings_search_target.dart';
@@ -81,6 +82,9 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
   @override
   Widget build(BuildContext context) {
     if (!useMobileSettings) {
+      if (TvSettingsPanel.maybeOf(context) != null) {
+        return TvSettingsPanelPage(title: widget.title, body: widget.body);
+      }
       return Scaffold(
         backgroundColor: widget.backgroundColor,
         appBar: settingsAppBar(

@@ -37,6 +37,11 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
   }
 
   void _push(Widget screen, {required BuildContext rowContext}) {
+    final panel = TvSettingsPanel.maybeOf(context);
+    if (panel != null) {
+      panel.open(screen);
+      return;
+    }
     pushSettingsRoute<void>(
       context,
       SettingsContainerExpandRoute<void>(
@@ -48,152 +53,173 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final children = <Widget>[
+      const _ProfileCard(),
+      const SizedBox(height: 24),
+      // Contributors — above Social, opens the full list.
+      SettingsCard(
+        children: [
+          Builder(
+            builder: (rowContext) => SettingsTile(
+              autofocus: true,
+              icon: Icons.group_rounded,
+              searchId: 'contributors',
+              title: context.l10n.contributors,
+              onTap: () =>
+                  _push(const ContributorsScreen(), rowContext: rowContext),
+            ),
+          ),
+        ],
+      ),
+      SettingsSectionLabel(context.l10n.social, muted: true),
+      SettingsCard(
+        children: [
+          SettingsTile(
+            icon: Icons.language_rounded,
+            searchId: 'website',
+            title: context.l10n.website,
+            subtitle: 'zangetsu.online',
+            onTap: () => _open(_websiteUrl),
+          ),
+          SettingsTile(
+            icon: Icons.send_rounded,
+            searchId: 'telegram',
+            title: context.l10n.telegram,
+            subtitle: context.l10n.communityChat,
+            onTap: () => _open(_telegramUrl),
+          ),
+          SettingsTile(
+            icon: Icons.discord,
+            searchId: 'discord',
+            title: context.l10n.discord,
+            subtitle: context.l10n.joinTheServer,
+            onTap: () => _open(_discordUrl),
+          ),
+          SettingsTile(
+            icon: Icons.code_rounded,
+            searchId: 'github',
+            title: context.l10n.github,
+            subtitle: context.l10n.viewTheSourceCode,
+            onTap: () => _open(_githubUrl),
+          ),
+        ],
+      ),
+      SettingsSectionLabel(context.l10n.appSection, muted: true),
+      SettingsCard(
+        children: [
+          Builder(
+            builder: (rowContext) => SettingsTile(
+              icon: Icons.help_outline_rounded,
+              searchId: 'howItWorks',
+              title: context.l10n.howItWorks,
+              subtitle: context.l10n.howItWorksSubtitle,
+              onTap: () =>
+                  _push(const HowItWorksScreen(), rowContext: rowContext),
+            ),
+          ),
+          if (UpdateService.isSupported) ...[
+            SettingsTile(
+              icon: Icons.system_update_rounded,
+              searchId: 'checkForUpdates',
+              title: context.l10n.checkForUpdates,
+              subtitle: context.l10n.checkForUpdatesSubtitle,
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(context.l10n.checkingForUpdates)),
+                );
+                maybeShowUpdateDialog(context, manual: true);
+              },
+            ),
+            SettingsTile(
+              icon: Icons.science_outlined,
+              searchId: 'betaUpdates',
+              title: context.l10n.betaUpdates,
+              subtitle: context.l10n.betaUpdatesSubtitle,
+              subtitleMaxLines: null,
+              trailing: Switch.adaptive(
+                value: _betaUpdates,
+                activeThumbColor: useMobileSettings ? null : AppColors.accent,
+                onChanged: (v) async {
+                  // Turning it on: confirm first so it's never a silent opt-in.
+                  if (v && !await confirmJoinBeta(context)) return;
+                  await _updateService.setBetaOptIn(v);
+                  if (!mounted) return;
+                  setState(() => _betaUpdates = v);
+                  // Then check right away so a waiting beta shows up.
+                  if (v && context.mounted) {
+                    maybeShowUpdateDialog(context, manual: true);
+                  }
+                },
+              ),
+            ),
+          ],
+          Builder(
+            builder: (rowContext) => SettingsTile(
+              icon: Icons.favorite_border_rounded,
+              searchId: 'supportTheApp',
+              title: context.l10n.supportTheApp,
+              subtitle: context.l10n.buyMeACoffee,
+              onTap: () => _push(const DonateScreen(), rowContext: rowContext),
+            ),
+          ),
+          if (sl.isRegistered<AppMode>() &&
+              sl<AppMode>().isTv &&
+              kExoSpikeEnabled)
+            Builder(
+              builder: (rowContext) => SettingsTile(
+                icon: Icons.speed_rounded,
+                title: context.l10n.exoplayerSpikeDev,
+                subtitle: context.l10n.sp0TestSurfaceViewPlaybackSmoothness,
+                onTap: () =>
+                    _push(const TvExoSpikeScreen(), rowContext: rowContext),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      Builder(
+        builder: (context) => Center(
+          child: Text(
+            '© ${DateTime.now().year}  $kAppName',
+            style: AppText.caption.copyWith(
+              color: useMobileSettings
+                  ? SettingsPresentation.chevronColor(context)
+                  : AppColors.textTertiary,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+      ),
+    ];
+    // The TV settings panel: the app's own rows first, the people last. The
+    // name and version are in the panel's help line.
+    if (TvSettingsPanel.maybeOf(context) != null) {
+      final [contributors, social, app] = children
+          .whereType<SettingsCard>()
+          .toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          app,
+          SettingsSectionLabel(context.l10n.social),
+          social,
+          SettingsSectionLabel(context.l10n.team),
+          SettingsTile(
+            icon: Icons.code_rounded,
+            title: 'Spyou',
+            subtitle: context.l10n.leadDeveloper,
+            onTap: () => _open('https://github.com/spyou'),
+          ),
+          contributors,
+        ],
+      );
+    }
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.about,
       body: SettingsSearchList(
         padding: const EdgeInsets.only(top: 24, bottom: 30),
-        children: [
-          const _ProfileCard(),
-          const SizedBox(height: 24),
-          // Contributors — above Social, opens the full list.
-          SettingsCard(
-            children: [
-              Builder(
-                builder: (rowContext) => SettingsTile(
-                  autofocus: true,
-                  icon: Icons.group_rounded,
-                  searchId: 'contributors',
-                  title: context.l10n.contributors,
-                  onTap: () =>
-                      _push(const ContributorsScreen(), rowContext: rowContext),
-                ),
-              ),
-            ],
-          ),
-          SettingsSectionLabel(context.l10n.social, muted: true),
-          SettingsCard(
-            children: [
-              SettingsTile(
-                icon: Icons.language_rounded,
-                searchId: 'website',
-                title: context.l10n.website,
-                subtitle: 'zangetsu.online',
-                onTap: () => _open(_websiteUrl),
-              ),
-              SettingsTile(
-                icon: Icons.send_rounded,
-                searchId: 'telegram',
-                title: context.l10n.telegram,
-                subtitle: context.l10n.communityChat,
-                onTap: () => _open(_telegramUrl),
-              ),
-              SettingsTile(
-                icon: Icons.discord,
-                searchId: 'discord',
-                title: context.l10n.discord,
-                subtitle: context.l10n.joinTheServer,
-                onTap: () => _open(_discordUrl),
-              ),
-              SettingsTile(
-                icon: Icons.code_rounded,
-                searchId: 'github',
-                title: context.l10n.github,
-                subtitle: context.l10n.viewTheSourceCode,
-                onTap: () => _open(_githubUrl),
-              ),
-            ],
-          ),
-          SettingsSectionLabel(context.l10n.appSection, muted: true),
-          SettingsCard(
-            children: [
-              Builder(
-                builder: (rowContext) => SettingsTile(
-                  icon: Icons.help_outline_rounded,
-                  searchId: 'howItWorks',
-                  title: context.l10n.howItWorks,
-                  subtitle: context.l10n.howItWorksSubtitle,
-                  onTap: () =>
-                      _push(const HowItWorksScreen(), rowContext: rowContext),
-                ),
-              ),
-              if (UpdateService.isSupported) ...[
-                SettingsTile(
-                  icon: Icons.system_update_rounded,
-                  searchId: 'checkForUpdates',
-                  title: context.l10n.checkForUpdates,
-                  subtitle: context.l10n.checkForUpdatesSubtitle,
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(context.l10n.checkingForUpdates)),
-                    );
-                    maybeShowUpdateDialog(context, manual: true);
-                  },
-                ),
-                SettingsTile(
-                  icon: Icons.science_outlined,
-                  searchId: 'betaUpdates',
-                  title: context.l10n.betaUpdates,
-                  subtitle: context.l10n.betaUpdatesSubtitle,
-                  subtitleMaxLines: null,
-                  trailing: Switch.adaptive(
-                    value: _betaUpdates,
-                    activeThumbColor: useMobileSettings
-                        ? null
-                        : AppColors.accent,
-                    onChanged: (v) async {
-                      // Turning it on: confirm first so it's never a silent opt-in.
-                      if (v && !await confirmJoinBeta(context)) return;
-                      await _updateService.setBetaOptIn(v);
-                      if (!mounted) return;
-                      setState(() => _betaUpdates = v);
-                      // Then check right away so a waiting beta shows up.
-                      if (v && context.mounted) {
-                        maybeShowUpdateDialog(context, manual: true);
-                      }
-                    },
-                  ),
-                ),
-              ],
-              Builder(
-                builder: (rowContext) => SettingsTile(
-                  icon: Icons.favorite_border_rounded,
-                  searchId: 'supportTheApp',
-                  title: context.l10n.supportTheApp,
-                  subtitle: context.l10n.buyMeACoffee,
-                  onTap: () =>
-                      _push(const DonateScreen(), rowContext: rowContext),
-                ),
-              ),
-              if (sl.isRegistered<AppMode>() &&
-                  sl<AppMode>().isTv &&
-                  kExoSpikeEnabled)
-                Builder(
-                  builder: (rowContext) => SettingsTile(
-                    icon: Icons.speed_rounded,
-                    title: context.l10n.exoplayerSpikeDev,
-                    subtitle: context.l10n.sp0TestSurfaceViewPlaybackSmoothness,
-                    onTap: () =>
-                        _push(const TvExoSpikeScreen(), rowContext: rowContext),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Builder(
-            builder: (context) => Center(
-              child: Text(
-                '© ${DateTime.now().year}  $kAppName',
-                style: AppText.caption.copyWith(
-                  color: useMobileSettings
-                      ? SettingsPresentation.chevronColor(context)
-                      : AppColors.textTertiary,
-                  letterSpacing: 0.3,
-                ),
-              ),
-            ),
-          ),
-        ],
+        children: children,
       ),
     );
   }

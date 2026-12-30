@@ -154,7 +154,11 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(ErrorWidget), findsNothing);
-        expect(find.text('Connected services'), findsOneWidget);
+        // TV lists the services themselves in its Account category.
+        expect(
+          find.text(isTv ? 'MyAnimeList' : 'Connected services'),
+          findsOneWidget,
+        );
         // A row on TV, the card on top on phones.
         expect(
           isTv

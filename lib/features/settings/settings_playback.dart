@@ -14,9 +14,13 @@ class PlaybackSettingsScreen extends StatefulWidget {
     super.key,
     this.loadCacheInfo = true,
     this.mobilePage,
+    this.tvPart,
   });
 
   final SettingsPageId? mobilePage;
+
+  /// Draws only these rows, for a category of the TV settings screen.
+  final TvPlaybackPart? tvPart;
 
   /// Skipped in widget tests where host `path_provider_linux` resolves `/tmp`.
   final bool loadCacheInfo;
@@ -129,6 +133,37 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
   /// Multi-select of which fields the in-player info overlay shows.
   Future<void> _pickPlayerInfo() async {
     final selected = _prefs.playerInfoFields.toSet();
+    if (TvSettingsPanel.maybeOf(context) != null) {
+      await Navigator.of(context).push<void>(
+        TvPanelRoute<void>(
+          builder: (_) => StatefulBuilder(
+            builder: (ctx, setPage) => TvSettingsPanelPage(
+              title: ctx.l10n.playerInfoOverlay,
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  children: [
+                    for (final (id, label) in kPlayerInfoFields)
+                      TvSettingsRow(
+                        title: label,
+                        help: ctx.l10n.pickWhatShowsOverVideo,
+                        trailing: TvSettingsSwitch(
+                          value: selected.contains(id),
+                        ),
+                        onTap: () => setPage(() {
+                          if (!selected.remove(id)) selected.add(id);
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await _savePlayerInfo(selected);
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: SettingsPresentation.sheetColor(context),
@@ -178,7 +213,11 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ),
       ),
     );
-    // Persist the ticked fields in canonical (display) order.
+    await _savePlayerInfo(selected);
+  }
+
+  /// Persists the ticked fields in canonical (display) order.
+  Future<void> _savePlayerInfo(Set<String> selected) async {
     final ordered = [
       for (final f in kPlayerInfoFields)
         if (selected.contains(f.$1)) f.$1,
@@ -264,91 +303,12 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
     return fallback;
   }
 
-  /// Option picker: bottom sheet on phone, D-pad dialog on TV (Material sheet
-  /// focus paints behind opaque rows and is invisible at 10 feet).
+  /// Option picker: a bottom sheet on phone, a list in the right panel on TV.
   Future<T?> _pick<T>({
     required String title,
     required List<(T, String)> options,
     required T current,
   }) {
-    if (sl<AppMode>().isTv) {
-      return showDialog<T>(
-        context: context,
-        barrierColor: Colors.black54,
-        builder: (ctx) => Dialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 80,
-            vertical: 48,
-          ),
-          child: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-                  child: Text(
-                    title,
-                    style: AppText.title.copyWith(color: AppColors.textPrimary),
-                  ),
-                ),
-                const Divider(height: 1, color: AppColors.hairline),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.6,
-                    ),
-                    child: SingleChildScrollView(
-                      clipBehavior: Clip.none,
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        children: [
-                          for (final (value, label) in options)
-                            TvListFocusable(
-                              autofocus: value == current,
-                              semanticLabel: label,
-                              onTap: () => Navigator.pop(ctx, value),
-                              child: ExcludeSemantics(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 14,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          label,
-                                          style: AppText.headline,
-                                        ),
-                                      ),
-                                      if (value == current)
-                                        Icon(
-                                          Icons.check,
-                                          color: AppColors.accent,
-                                          size: 20,
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
     return showSettingsOptionSheet<T>(
       context,
       title: title,
@@ -1013,6 +973,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             id: 'defaultQuality',
             child: SettingsTile(
               autofocus: true,
+              subtitleIsValue: true,
+              tvHelp: 'Picked first when a video has more than one quality',
               icon: Icons.high_quality_outlined,
               title: context.l10n.defaultQuality,
               subtitle: _labelFor(
@@ -1026,6 +988,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'defaultAudioAnimeSubDub',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp: 'Used for anime that has both',
               icon: Icons.translate_rounded,
               title: context.l10n.defaultAudioAnimeSubDub,
               subtitle: _labelFor(
@@ -1039,6 +1003,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'defaultSpeed',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp: 'Every video starts at this speed',
               icon: Icons.speed_outlined,
               title: context.l10n.defaultSpeed,
               subtitle: _labelFor(
@@ -1184,6 +1150,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             SettingsAnchoredRow(
               id: 'defaultPlayer',
               child: SettingsTile(
+                subtitleIsValue: true,
+                tvHelp: 'The app that opens your videos',
                 icon: Icons.smart_display_outlined,
                 title: context.l10n.defaultPlayer,
                 subtitle:
@@ -1307,6 +1275,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'closeConfirmation',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp: 'What happens when you press Back in a video',
               icon: Icons.exit_to_app_outlined,
               title: context.l10n.closeConfirmation,
               subtitle: switch (_prefs.closeConfirmation) {
@@ -1347,6 +1317,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               id: 'nextEpisodeCountdown',
               child: sl<AppMode>().isTv
                   ? SettingsTile(
+                      subtitleIsValue: true,
+                      tvHelp: 'How long the popup waits',
                       icon: Icons.timer_outlined,
                       title: context.l10n.nextEpisodeCountdown,
                       subtitle: context.l10n.secondsShort(
@@ -1484,6 +1456,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               id: 'megaSkipDuration',
               child: sl<AppMode>().isTv
                   ? SettingsTile(
+                      subtitleIsValue: true,
+                      tvHelp: 'How far one press jumps',
                       icon: Icons.timer_outlined,
                       title: context.l10n.megaSkipDuration,
                       subtitle: context.l10n.secondsShort(
@@ -1511,6 +1485,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             SettingsAnchoredRow(
               id: 'seekButtonDuration',
               child: SettingsTile(
+                subtitleIsValue: true,
+                tvHelp: 'How far left and right jump',
                 icon: Icons.timer_outlined,
                 title: context.l10n.seekButtonDuration,
                 subtitle: context.l10n.secondsShort(_prefs.tvSeekSeconds),
@@ -1701,6 +1677,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             SettingsAnchoredRow(
               id: 'tvDecoderMode',
               child: SettingsTile(
+                subtitleIsValue: true,
+                tvHelp: 'Change this only if videos fail to play',
                 icon: Icons.surround_sound_outlined,
                 title: context.l10n.tvDecoderMode,
                 subtitle: _tvDecoderModeLabel(
@@ -1743,6 +1721,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'playerInfoOverlay',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp: 'Pick the details shown over the video',
               icon: Icons.info_outline_rounded,
               title: context.l10n.playerInfoOverlay,
               subtitle: _prefs.playerInfoFields.isEmpty
@@ -1842,6 +1822,12 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                 title: context.l10n.bufferAndCache,
                 subtitle: context.l10n.bufferAndCacheSummary,
                 onTap: () async {
+                  final panel = TvSettingsPanel.maybeOf(context);
+                  if (panel != null) {
+                    return panel.open(
+                      const BufferCacheScreen(showCaches: false),
+                    );
+                  }
                   await pushSettingsRoute<void>(
                     context,
                     SettingsContainerExpandRoute<void>(
@@ -1859,6 +1845,9 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'clearImageVideoCache',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp:
+                  'Removes saved images and temporary files. They load again when needed',
               icon: Icons.delete_outline_rounded,
               title: context.l10n.clearImageVideoCache,
               subtitle: MediaCache.formatBytes(_cacheBytes),
@@ -1894,9 +1883,16 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
               icon: Icons.text_fields_rounded,
               title: context.l10n.subtitleStyle,
               subtitle: context.l10n.subtitleStyleSubtitle,
-              onTap: () => openSubtitleStyleSheet(context, null, () {
-                if (mounted) setState(() {});
-              }),
+              onTap: () {
+                final panel = TvSettingsPanel.maybeOf(context);
+                if (panel != null) {
+                  panel.open(const SubtitleStyleSettingsScreen());
+                  return;
+                }
+                openSubtitleStyleSheet(context, null, () {
+                  if (mounted) setState(() {});
+                });
+              },
             ),
           ),
           SettingsAnchoredRow(
@@ -1924,6 +1920,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
           SettingsAnchoredRow(
             id: 'subtitleLanguage',
             child: SettingsTile(
+              subtitleIsValue: true,
+              tvHelp: 'Turned on by itself when a video has it',
               icon: Icons.language_outlined,
               title: context.l10n.subtitleLanguage,
               subtitle: () {
@@ -1967,6 +1965,8 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             SettingsAnchoredRow(
               id: 'translateSubtitlesTo',
               child: SettingsTile(
+                subtitleIsValue: true,
+                tvHelp: 'The language subtitles are translated into',
                 icon: Icons.g_translate_outlined,
                 title: context.l10n.translateSubtitlesTo,
                 subtitle: _prefs.translateSubtitleTo.isEmpty
@@ -1979,6 +1979,13 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
         ],
       ),
     ];
+    final part = widget.tvPart;
+    if (part != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _tvPlaybackRows(context.l10n, part, legacyGroups),
+      );
+    }
     final page = useMobileSettings ? widget.mobilePage : null;
     final body = SettingsSearchList(
       clipBehavior: sl<AppMode>().isTv ? Clip.none : Clip.hardEdge,
@@ -2012,10 +2019,18 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
   }
 
   Future<void> _pickSubtitleLanguage() async {
-    final picked = await showSubtitleLanguagePicker(
-      context,
-      _prefs.subtitlePreference,
-    );
+    final panel = TvSettingsPanel.maybeOf(context);
+    final picked = panel == null
+        ? await showSubtitleLanguagePicker(context, _prefs.subtitlePreference)
+        : await _pick<String>(
+            title: context.l10n.subtitleLanguage,
+            options: [
+              ('', context.l10n.auto),
+              ('off', context.l10n.off),
+              for (final l in kSubtitleLanguages) (l.iso1, l.name),
+            ],
+            current: _prefs.subtitlePreference,
+          );
     if (picked == null) return; // dismissed
     await _prefs.setSubtitlePreference(picked);
     if (mounted) setState(() {});

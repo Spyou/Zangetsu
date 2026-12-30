@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../core/i18n/source_languages.dart';
 import '../../core/prefs/source_lang_prefs.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text.dart';
-import '../../core/tv/tv_list_focusable.dart';
-import '../../l10n/l10n.dart';
+import '../../core/tv/tv_settings_panel.dart';
 
-/// Multi-select language picker for the Mihon/Aniyomi catalogs. One row per
+/// The Languages list of a provider's TV page. One row per
 /// filterable language; toggling writes straight through to [prefs] so the
 /// lists that listen to it re-filter live.
 ///
@@ -19,106 +17,42 @@ import '../../l10n/l10n.dart';
 /// listing Moldovan and Guarani after you'd chosen English.
 ///
 /// D-pad navigable, for the TV screens.
-Future<void> showSourceLanguageSheetTv(
-  BuildContext context,
-  LangPrefs prefs, {
-  Set<String> present = const {},
-}) {
-  final codes = _codesFor(present);
-  return showDialog<void>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.7),
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final enabled = prefs.enabled ?? defaultSourceLangs();
-          return Center(
-            child: Container(
-              width: 460,
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(ctx).height * 0.82,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
-                    child: Text(context.l10n.languages, style: AppText.headline),
-                  ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: [
-                        for (var i = 0; i < codes.length; i++)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 3,
-                              horizontal: 4,
-                            ),
-                            child: TvListFocusable(
-                              autofocus: i == 0,
-                              semanticLabel: sourceLangLabel(codes[i]),
-                              onTap: () {
-                                final next = {...enabled};
-                                if (next.contains(codes[i])) {
-                                  next.remove(codes[i]);
-                                } else {
-                                  next.add(codes[i]);
-                                }
-                                prefs.setEnabled(next);
-                                setSheet(() {});
-                              },
-                              builder: (focused) {
-                                final on = enabled.contains(codes[i]);
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface2,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        on
-                                            ? Icons.check_box_rounded
-                                            : Icons
-                                                .check_box_outline_blank_rounded,
-                                        color: on
-                                            ? AppColors.accent
-                                            : AppColors.textSecondary,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: ExcludeSemantics(
-                                          child: Text(
-                                            sourceLangLabel(codes[i]),
-                                            style: AppText.body,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+class TvSourceLanguages extends StatelessWidget {
+  const TvSourceLanguages({
+    super.key,
+    required this.prefs,
+    this.present = const {},
+  });
+
+  final LangPrefs prefs;
+  final Set<String> present;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: prefs,
+    builder: (context, _) {
+      final codes = _codesFor(present);
+      final enabled = prefs.enabled ?? defaultSourceLangs();
+      return ListView.builder(
+        padding: const EdgeInsets.only(bottom: 14),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+        itemCount: codes.length,
+        itemBuilder: (context, i) {
+          final code = codes[i];
+          final on = enabled.contains(code);
+          final label = sourceLangLabel(code);
+          return TvSettingsRow(
+            title: label,
+            help: on
+                ? 'OK to hide $label sources'
+                : 'OK to show $label sources',
+            semanticLabel: '$label, ${on ? 'on' : 'off'}',
+            trailing: TvSettingsSwitch(value: on),
+            onTap: () {
+              final next = {...enabled};
+              if (!next.remove(code)) next.add(code);
+              prefs.setEnabled(next);
+            },
           );
         },
       );

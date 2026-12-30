@@ -164,8 +164,14 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.widgetWithText(SettingsTile, 'TV remote'), findsOneWidget);
-      expect(find.text('Connected services'), findsWidgets);
-      if (isTv) expect(find.text('Profiles'), findsOneWidget);
+      if (isTv) {
+        // The services themselves, without a page in between.
+        for (final row in ['Profiles', 'AniList', 'MyAnimeList', 'Simkl']) {
+          expect(find.text(row), findsOneWidget, reason: row);
+        }
+      } else {
+        expect(find.text('Connected services'), findsWidgets);
+      }
     });
   }
 }

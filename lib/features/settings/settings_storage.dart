@@ -19,22 +19,20 @@ class StorageSettingsScreen extends StatelessWidget {
       // Best-effort — clearing the live image cache above is the part
       // that matters for freeing memory immediately.
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.imageCacheCleared)),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.imageCacheCleared)));
   }
 
   Future<void> _clearProviderCache(BuildContext context) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     await sl<ProviderDownloader>().clear();
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.providerCacheCleared)),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(l10n.providerCacheCleared)));
   }
 
   @override
   Widget build(BuildContext context) {
+    // On TV these rows sit in the Storage category itself.
+    if (TvSettingsPanel.maybeOf(context) != null) return _card(context);
     return SettingsScaffold(
       backgroundColor: AppColors.bg,
       title: context.l10n.storage,
@@ -44,26 +42,28 @@ class StorageSettingsScreen extends StatelessWidget {
         children: [
           if (useMobileSettings)
             SettingsSectionLabel(context.l10n.sectionCache, first: true),
-          SettingsCard(
-            children: [
-              SettingsTile(
-                autofocus: true,
-                icon: Icons.image_outlined,
-                searchId: 'clearImageCache',
-                title: context.l10n.clearImageCache,
-                onTap: () => _clearImageCache(context),
-              ),
-              SettingsTile(
-                icon: Icons.cleaning_services_outlined,
-                searchId: 'clearProviderCache',
-                title: context.l10n.clearProviderCache,
-                subtitle: context.l10n.cachedSourceJsFiles,
-                onTap: () => _clearProviderCache(context),
-              ),
-            ],
-          ),
+          _card(context),
         ],
       ),
     );
   }
+
+  Widget _card(BuildContext context) => SettingsCard(
+    children: [
+      SettingsTile(
+        autofocus: true,
+        icon: Icons.image_outlined,
+        searchId: 'clearImageCache',
+        title: context.l10n.clearImageCache,
+        onTap: () => _clearImageCache(context),
+      ),
+      SettingsTile(
+        icon: Icons.cleaning_services_outlined,
+        searchId: 'clearProviderCache',
+        title: context.l10n.clearProviderCache,
+        subtitle: context.l10n.cachedSourceJsFiles,
+        onTap: () => _clearProviderCache(context),
+      ),
+    ],
+  );
 }

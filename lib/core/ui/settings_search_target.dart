@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../tv/tv_settings_panel.dart';
 import 'animation_prefs.dart';
 import 'settings_widgets.dart';
 
@@ -101,7 +102,12 @@ class SettingsSearchList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     padding: padding,
-    clipBehavior: clipBehavior,
+    // Rows scrolled out of the TV settings panel must not paint over its title.
+    clipBehavior:
+        scrollDirection == Axis.vertical &&
+            TvSettingsPanel.maybeOf(context) != null
+        ? Clip.hardEdge
+        : clipBehavior,
     scrollDirection: scrollDirection,
     children: _buildChildren(context),
   );

@@ -18,6 +18,7 @@ class TvListFocusable extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.waitForKeyUp = false,
+    this.requireKeyDown = false,
     this.autofocus = false,
     this.focusNode,
     this.semanticLabel,
@@ -35,6 +36,9 @@ class TvListFocusable extends StatelessWidget {
   /// See [TvFocusable.waitForKeyUp]. Needed when [onTap] opens a dialog or
   /// route that autofocuses another [TvFocusable].
   final bool waitForKeyUp;
+
+  /// See [TvFocusable.requireKeyDown].
+  final bool requireKeyDown;
   final bool autofocus;
   final FocusNode? focusNode;
   final String? semanticLabel;
@@ -53,6 +57,7 @@ class TvListFocusable extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       waitForKeyUp: waitForKeyUp,
+      requireKeyDown: requireKeyDown,
       builder: builder,
       child: child,
     );

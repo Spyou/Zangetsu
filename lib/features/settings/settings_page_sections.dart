@@ -32,6 +32,8 @@ class SettingsPageSections {
 
   final Map<String, SettingsAnchoredRow> _rows;
 
+  Iterable<String> get ids => _rows.keys;
+
   List<Widget> section(
     String label,
     List<String> ids, {

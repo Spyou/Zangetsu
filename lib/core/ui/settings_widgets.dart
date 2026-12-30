@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../tv/tv_back_button.dart';
 import '../tv/tv_list_focusable.dart';
+import '../tv/tv_settings_panel.dart';
 import 'settings_search_target.dart';
 
 /// Opts a Settings subtree into the mobile surfaces and control theme.
@@ -186,6 +187,8 @@ class SettingsTile extends StatelessWidget {
     this.leading,
     this.searchId,
     this.valueText,
+    this.subtitleIsValue = false,
+    this.tvHelp,
   });
 
   final IconData icon;
@@ -221,10 +224,84 @@ class SettingsTile extends StatelessWidget {
   final String? searchId;
   final String? valueText;
 
+  /// TV settings panel only: [subtitle] is the current value, so it goes at
+  /// the end of the row, and [tvHelp] says what the setting does.
+  final bool subtitleIsValue;
+  final String? tvHelp;
+
+  /// Every on/off control looks the same in the panel, also when the page
+  /// wrapped it in something.
+  static Widget _panelControl(Widget control, {required bool enabled}) =>
+      switch (control) {
+        Switch() => TvSettingsSwitch(value: control.value, enabled: enabled),
+        Checkbox() => TvSettingsSwitch(
+          value: control.value ?? false,
+          enabled: enabled,
+        ),
+        ExcludeFocus() => _panelControl(control.child, enabled: enabled),
+        ValueListenableBuilder<bool>() => ValueListenableBuilder<bool>(
+          valueListenable: control.valueListenable,
+          child: control.child,
+          builder: (context, value, child) => _panelControl(
+            control.builder(context, value, child),
+            enabled: enabled,
+          ),
+        ),
+        _ => enabled ? ExcludeFocus(child: control) : control,
+      };
+
+  /// The row drawn for the TV settings panel.
+  Widget _panelRow(FocusNode? focusNode) {
+    final control = trailing;
+    // OK works the whole row, also where only the switch reacts on a phone.
+    final VoidCallback? tap;
+    if (onTap != null) {
+      tap = onTap;
+    } else if (control is Switch && control.onChanged != null) {
+      tap = () => control.onChanged!(!control.value);
+    } else {
+      tap = null;
+    }
+    // A row that never gets focus has no help line to show its text in.
+    final value = subtitleIsValue || (tap == null && control == null)
+        ? subtitle
+        : null;
+    return TvSettingsRow(
+      title: title,
+      icon: icon,
+      leading: leading == null
+          ? null
+          : SizedBox.square(dimension: 28, child: FittedBox(child: leading)),
+      help: subtitleIsValue ? tvHelp : (tvHelp ?? subtitle),
+      autofocus: autofocus,
+      focusNode: focusNode,
+      semanticLabel:
+          semanticLabel ?? (value == null ? title : '$title, $value'),
+      destructive: destructive,
+      onTap: tap,
+      trailing: control != null
+          ? _panelControl(control, enabled: tap != null)
+          : value != null
+          ? TvSettingsValue(value, chevron: tap != null)
+          : tap == null
+          ? null
+          : const TvSettingsValue(''),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isTv = _isTvDevice();
     final tap = onTap;
+    if (isTv && TvSettingsPanel.maybeOf(context) != null) {
+      return SettingsSearchTarget.reveal(
+        context,
+        title,
+        _panelRow,
+        id: searchId,
+        focus: true,
+      );
+    }
 
     return SettingsSearchTarget.reveal(
       context,
@@ -430,6 +507,13 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isTv = _isTvDevice();
     if (SettingsPresentation.useMobile(context)) return _pieces(context);
+    if (isTv && TvSettingsPanel.maybeOf(context) != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(rowDivider(context));
@@ -653,6 +737,9 @@ class SettingsSectionLabel extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     if (!mobile) {
+      if (TvSettingsPanel.maybeOf(context) != null) {
+        return TvSettingsHeading(label, first: first);
+      }
       return SettingsSearchTarget.reveal(
         context,
         label,

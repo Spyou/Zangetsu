@@ -17,8 +17,8 @@ import '../../core/provider/provider_registry.dart';
 import '../../core/stremio/stremio_manager.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/tv/tv_back_button.dart';
-import '../../core/tv/tv_list_focusable.dart';
+import '../../core/tv/tv_settings_panel.dart';
+import '../../core/tv/tv_two_panels.dart';
 import 'aniyomi_sources_screen.dart';
 import 'cloudstream_sources_screen.dart';
 import 'stremio_sources_screen.dart';
@@ -27,6 +27,7 @@ import 'mangayomi_sources_screen.dart';
 import 'mihon_sources_screen.dart';
 import 'nuvio_sources_screen.dart';
 import 'provider_updates.dart';
+import 'tv_source_widgets.dart';
 import 'zangetsu_sources_screen.dart';
 import '../../l10n/l10n.dart';
 import 'package:watch_app/features/settings/settings_route.dart';
@@ -66,7 +67,9 @@ class _ProvidersHubScreenState extends State<ProvidersHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return sl<AppMode>().isTv ? const _HubTvView() : _HubPhoneView(open: _open);
+    return sl<AppMode>().isTv
+        ? _HubTvView(open: _open)
+        : _HubPhoneView(open: _open);
   }
 }
 
@@ -415,199 +418,131 @@ String _aniyomiSubtitle() {
 // TV
 // ---------------------------------------------------------------------------
 
-class _HubTvView extends StatefulWidget {
-  const _HubTvView();
+/// The provider types TV can use, one row each. Shown in Settings → Sources
+/// and on the TV hub. Mihon and LNReader stay phone-only.
+class TvProviderRows extends StatelessWidget {
+  const TvProviderRows({super.key, required this.open});
 
-  @override
-  State<_HubTvView> createState() => _HubTvViewState();
-}
-
-class _HubTvViewState extends State<_HubTvView> {
-  Future<void> _open(Widget screen) async {
-    await Navigator.push(
-      context,
-      SettingsContainerExpandRoute(builder: (_) => screen),
-    );
-    if (mounted) setState(() {});
-  }
+  final Future<void> Function(Widget screen) open;
 
   @override
   Widget build(BuildContext context) {
     final mangayomi = sl.isRegistered<MangayomiManager>()
         ? sl<MangayomiManager>()
         : null;
-    // Same live-count listenables as the phone hub so install/enable on an
-    // ecosystem screen is reflected when the user returns (and while this
-    // route is still under the stack).
+    final nuvio = sl.isRegistered<NuvioManager>() ? sl<NuvioManager>() : null;
+    final stremio = sl.isRegistered<StremioManager>()
+        ? sl<StremioManager>()
+        : null;
+    Widget row(
+      IconData icon,
+      Color tint,
+      String title,
+      String detail,
+      Widget screen,
+    ) => TvSettingsRow(
+      leading: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: tint.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: tint, size: 20),
+      ),
+      title: title,
+      detail: detail,
+      height: 56,
+      help: 'Add, update and remove sources, or turn them on and off',
+      trailing: const TvSettingsValue(''),
+      onTap: () => open(screen),
+    );
     return ListenableBuilder(
       listenable: Listenable.merge([
         sl<CloudStreamManager>(),
         sl<AniyomiManager>(),
-        sl<MihonManager>(),
-        if (mangayomi != null) mangayomi,
-        if (sl.isRegistered<StremioManager>()) sl<StremioManager>(),
+        ?mangayomi,
+        ?nuvio,
+        ?stremio,
       ]),
-      builder: (context, _) => _body(context, mangayomi),
-    );
-  }
-
-  Widget _body(BuildContext context, MangayomiManager? mangayomi) {
-    final zangetsuCount = sl<ProviderRegistry>().getAll().length;
-    final showCs = Platform.isAndroid;
-    final showAniyomi = Platform.isAndroid;
-    final mangayomiCount = mangayomi?.installed.length ?? 0;
-    var autofocusAssigned = false;
-
-    Widget row({
-      required IconData icon,
-      required String title,
-      required String subtitle,
-      required Color tint,
-      required VoidCallback onTap,
-    }) {
-      final autofocus = !autofocusAssigned;
-      autofocusAssigned = true;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TvListFocusable(
-          autofocus: autofocus,
-          semanticLabel: title,
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
+      builder: (context, _) => Column(
+        children: [
+          if (mangayomi != null)
+            row(
+              Icons.extension_rounded,
+              const Color(0xFF8B9CF6),
+              'Mangayomi',
+              '${mangayomi.installed.length} installed',
+              const MangayomiSourcesScreen(),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: tint.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(icon, color: tint, size: 22),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(title, style: AppText.headline),
-                      const SizedBox(height: 3),
-                      Text(subtitle, style: AppText.caption),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.textTertiary,
-                  size: 22,
-                ),
-              ],
-            ),
+          row(
+            Icons.dns_rounded,
+            AppColors.accent,
+            context.l10n.zangetsuProviders,
+            '${sl<ProviderRegistry>().getAll().length} installed',
+            const ZangetsuSourcesScreen(),
           ),
-        ),
-      );
-    }
-
-    // Header (Back) and list are separate traversal groups so D-pad up from
-    // the first ecosystem row lands on Back — not a stray focusable in the
-    // title row — and down from Back enters the list at the autofocused row.
-    // Mihon / LNReader stay phone-only (those screens have no TV branch).
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FocusTraversalGroup(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 48, 16),
-                child: Row(
-                  children: [
-                    const TvBackButton(),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        context.l10n.providers,
-                        style: AppText.largeTitle,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          if (nuvio != null)
+            row(
+              Icons.extension_outlined,
+              AppColors.accent,
+              context.l10n.nuvioPluginsTitle,
+              context.l10n.nuvioScraperCount(nuvio.scrapers.length),
+              const NuvioSourcesScreen(),
             ),
-            Expanded(
-              child: FocusTraversalGroup(
-                child: ListView(
-                  // Clip to the list's own box: the page is a little taller than
-                  // the TV screen, so it scrolls, and unclipped rows slid over the
-                  // header and hid Back and the title. The top/side padding
-                  // leaves room for the focus ring instead.
-                  padding: const EdgeInsets.fromLTRB(40, 12, 40, 48),
-                  children: [
-                    if (mangayomi != null)
-                      row(
-                        icon: Icons.extension_rounded,
-                        title: 'Mangayomi',
-                        subtitle: '$mangayomiCount installed',
-                        tint: const Color(0xFF8B9CF6),
-                        onTap: () => _open(const MangayomiSourcesScreen()),
-                      ),
-                    row(
-                      icon: Icons.dns_rounded,
-                      title: context.l10n.zangetsuProviders,
-                      subtitle: '$zangetsuCount installed',
-                      tint: AppColors.accent,
-                      onTap: () => _open(const ZangetsuSourcesScreen()),
-                    ),
-                    if (sl.isRegistered<NuvioManager>())
-                      row(
-                        icon: Icons.extension_outlined,
-                        title: context.l10n.nuvioPluginsTitle,
-                        subtitle: context.l10n.nuvioScraperCount(
-                          sl<NuvioManager>().scrapers.length,
-                        ),
-                        tint: AppColors.accent,
-                        onTap: () => _open(const NuvioSourcesScreen()),
-                      ),
-                    if (sl.isRegistered<StremioManager>())
-                      row(
-                        icon: Icons.movie_filter_outlined,
-                        title: 'Stremio',
-                        subtitle:
-                            '${sl<StremioManager>().installations.length} addons',
-                        tint: const Color(0xFFA78BFA),
-                        onTap: () => _open(const StremioSourcesScreen()),
-                      ),
-                    if (showCs)
-                      row(
-                        icon: Icons.extension_outlined,
-                        title: context.l10n.cloudStream,
-                        subtitle: _csSubtitle(),
-                        tint: _csBlue,
-                        onTap: () => _open(const CloudStreamSourcesScreen()),
-                      ),
-                    if (showAniyomi)
-                      row(
-                        icon: Icons.movie_filter_outlined,
-                        title: context.l10n.aniyomi,
-                        subtitle: _aniyomiSubtitle(),
-                        tint: _aniGreen,
-                        onTap: () => _open(const AniyomiSourcesScreen()),
-                      ),
-                  ],
-                ),
-              ),
+          if (stremio != null)
+            row(
+              Icons.movie_filter_outlined,
+              const Color(0xFFA78BFA),
+              'Stremio',
+              '${stremio.installations.length} addons',
+              const StremioSourcesScreen(),
+            ),
+          if (Platform.isAndroid) ...[
+            row(
+              Icons.extension_outlined,
+              _csBlue,
+              context.l10n.cloudStream,
+              _csSubtitle(),
+              const CloudStreamSourcesScreen(),
+            ),
+            row(
+              Icons.movie_filter_outlined,
+              _aniGreen,
+              context.l10n.aniyomi,
+              _aniyomiSubtitle(),
+              const AniyomiSourcesScreen(),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
+}
+
+/// The provider types on their own, for the "add a source" buttons outside
+/// Settings.
+class _HubTvView extends StatelessWidget {
+  const _HubTvView({required this.open});
+
+  final Future<void> Function(Widget screen) open;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.bg,
+    body: TvSourcesInset(
+      child: Center(
+        child: TvPanelBox(
+          width: 660,
+          child: TvSettingsPanelPage(
+            title: context.l10n.providers,
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: TvProviderRows(open: open),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

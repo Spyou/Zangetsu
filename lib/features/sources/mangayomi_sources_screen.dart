@@ -1,4 +1,3 @@
-import 'locked_sources_banner.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_mode.dart';
@@ -8,15 +7,11 @@ import '../../core/mangayomi/mangayomi_manager.dart';
 import '../../core/prefs/source_lang_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
-import '../../core/tv/tv_action_chip.dart';
-import '../../core/tv/tv_back_button.dart';
-import '../../core/tv/tv_focusable.dart';
 import '../../core/tv/tv_list_focusable.dart';
-import '../../core/tv/tv_row_list_nav.dart';
+import '../../core/tv/tv_settings_panel.dart';
 import '../../core/tv/tv_text_field.dart';
 import '../../core/ui/app_dialog.dart';
 import '../../core/ui/floating_glass_header.dart';
-import '../../core/ui/source_icon_tile.dart';
 import '../../core/ui/states.dart';
 import 'package:zangetsu_source_bridge/zangetsu_source_bridge.dart';
 
@@ -27,6 +22,7 @@ import 'sources_search_field.dart';
 
 import '../../core/models/source_pref.dart';
 import '../../l10n/l10n.dart';
+import 'tv_source_widgets.dart';
 import 'package:watch_app/features/settings/settings_route.dart';
 
 part 'mangayomi_sources_screen_phone.dart';
@@ -75,30 +71,31 @@ Future<void> _openMangayomiSettings(
     return;
   }
   if (!context.mounted) return;
-  final isTv = sl.isRegistered<AppMode>() && sl<AppMode>().isTv;
+  // The TV page opens it in its right panel.
+  final panel = TvSettingsPanel.maybeOf(context);
+  if (panel != null) {
+    await panel.open(
+      prefs.isEmpty
+          ? TvSettingsPanelPage(
+              title: name,
+              body: EmptyState(
+                icon: Icons.tune,
+                message: context.l10n.thisSourceHasNoSettings,
+              ),
+            )
+          : SourcePrefsScreen(
+              title: name,
+              prefs: prefs,
+              write: (key, value) =>
+                  manager.setSourcePreference(sourceId, key, value),
+            ),
+    );
+    return;
+  }
   await Navigator.push(
     context,
     SettingsContainerExpandRoute<void>(
-      builder: (sheetContext) => prefs.isEmpty && isTv
-          // TV: a D-pad Back button in place of the app bar's.
-          ? Scaffold(
-              backgroundColor: AppColors.bg,
-              body: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TvBackHeader(title: name),
-                    Expanded(
-                      child: EmptyState(
-                        icon: Icons.tune,
-                        message: sheetContext.l10n.thisSourceHasNoSettings,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : prefs.isEmpty
+      builder: (sheetContext) => prefs.isEmpty
           // Same shape as the other providers' settings screen: open the
           // screen, with "no settings" as its body — never a snackbar that
           // looks like a load failure.
@@ -246,12 +243,6 @@ class _MangayomiSourcesScreenState extends State<_MangayomiTvScreen> {
         '${sourceTypes.isEmpty ? '' : ' · ${sourceTypes.join(', ')}'}';
   }
 
-  void _pickLanguages() {
-    final prefs = _langPrefs;
-    if (prefs == null) return;
-    showSourceLanguageSheetTv(context, prefs, present: _presentLangs());
-  }
-
   Future<void> _refreshRepositories({Uri? repository}) async {
     if (!mounted || _refreshing) return;
     setState(() => _refreshing = true);
@@ -337,9 +328,6 @@ class _MangayomiSourcesScreenState extends State<_MangayomiTvScreen> {
     }
   }
 
-  Future<void> _openSettings(MangayomiSource source) =>
-      _openMangayomiSettings(context, source.key, source.name);
-
   Future<void> _uninstall(String key) async {
     final remove = await AppDialog.confirm(
       context,
@@ -361,83 +349,6 @@ class _MangayomiSourcesScreenState extends State<_MangayomiTvScreen> {
   // reaches it.
   @override
   Widget build(BuildContext context) => _MangayomiTvView(host: this);
-
-  /// One source's icon, name (with an NSFW badge), type and language, with
-  /// [trailing] actions at the end. The TV page passes a larger [iconSize].
-  Widget _sourceTile(
-    MangayomiSource source, {
-    required Widget trailing,
-    double iconSize = 30,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
-            child: SourceIconTile(
-              size: iconSize,
-              name: source.name,
-              icon: source.iconUrl?.toString(),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        source.name,
-                        style: AppText.headline.copyWith(fontSize: 15),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (source.isNsfw) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: AppColors.accent.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: Text(
-                          context.l10n.nsfw,
-                          style: AppText.overline.copyWith(
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 9,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_typeName(source.contentType)} · ${source.language}',
-                  style: AppText.caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          trailing,
-        ],
-      ),
-    );
-  }
 
   static String _repositoryName(Uri repository) =>
       repository.host == 'raw.githubusercontent.com' &&
