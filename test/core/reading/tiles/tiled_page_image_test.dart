@@ -414,7 +414,8 @@ void main() {
         expect(
           spec.source.overlaps(farBottom) && spec != pyramid.baseTile,
           isFalse,
-          reason: '$spec should not have been requested; it is nowhere '
+          reason:
+              '$spec should not have been requested; it is nowhere '
               'near the viewport',
         );
       }
@@ -486,7 +487,8 @@ void main() {
       expect(
         source.calls[stuck],
         1,
-        reason: 'a tile already awaiting decode must not be requested again '
+        reason:
+            'a tile already awaiting decode must not be requested again '
             'while a decode for it is still in flight',
       );
       expect(source.calls[pyramid.baseTile], 1);
@@ -576,4 +578,49 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     },
   );
+
+  testWidgets('keeps the page on screen until its sharp tiles are in', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(540, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = _HeldTileSource();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ListView(
+          children: [
+            TiledPageImage(
+              path: '/zoomed.jpg',
+              imageWidth: 540,
+              imageHeight: 1600,
+              decoder: source,
+              fallbackBuilder: () => const SizedBox.shrink(),
+              placeholder: const AssetImage('page-as-it-was.png'),
+            ),
+          ],
+        ),
+      ),
+    );
+    tester.takeException(); // the asset is not real; only its place matters
+    expect(find.byType(Image), findsOneWidget);
+
+    final base = TilePyramid(imageWidth: 540, imageHeight: 1600).baseTile;
+    await tester.runAsync(() => source.resolve(base));
+    await tester.pump();
+    expect(find.byType(Image), findsOneWidget, reason: 'base alone is blurry');
+
+    final done = <TileSpec>{base};
+    for (var i = 0; i < 20; i++) {
+      final next = source.calls.keys.where((s) => !done.contains(s)).toList();
+      for (final spec in next) {
+        done.add(spec);
+        await tester.runAsync(() => source.resolve(spec));
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    tester.takeException();
+    expect(done.length, greaterThan(1));
+    expect(find.byType(Image), findsNothing);
+  });
 }

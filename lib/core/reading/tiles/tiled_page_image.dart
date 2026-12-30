@@ -21,6 +21,7 @@ class TiledPageImage extends StatefulWidget {
     required this.imageHeight,
     required this.decoder,
     required this.fallbackBuilder,
+    this.placeholder,
   });
 
   final String path;
@@ -28,6 +29,11 @@ class TiledPageImage extends StatefulWidget {
   final int imageHeight;
   final TileSource decoder;
   final Widget Function() fallbackBuilder;
+
+  /// The page as it was already on screen, kept there until the sharp tiles for
+  /// what is visible are in. Without it, zooming in on a page went black until
+  /// the first tile landed, then blurry until the rest did.
+  final ImageProvider? placeholder;
 
   @override
   State<TiledPageImage> createState() => _TiledPageImageState();
@@ -44,6 +50,9 @@ class _TiledPageImageState extends State<TiledPageImage> {
   bool _baseRequested = false;
   bool _refining = false;
   bool _refinePending = false;
+
+  /// Whether the visible part has had its sharp tiles; the placeholder is done.
+  bool _sharp = false;
 
   /// The scrollable this page sits in. Refinement is driven from here rather
   /// than from rebuilds: a sliver TRANSLATES its children while you scroll, it
@@ -127,7 +136,8 @@ class _TiledPageImageState extends State<TiledPageImage> {
     final scrollable = Scrollable.maybeOf(context);
     if (scrollable == null) return null;
     final offsetToTop =
-        viewport.getOffsetToReveal(box, 0.0).offset - scrollable.position.pixels;
+        viewport.getOffsetToReveal(box, 0.0).offset -
+        scrollable.position.pixels;
     final screenHeight = scrollable.position.viewportDimension;
 
     // Where the page's own top sits relative to the screen, converted back
@@ -215,6 +225,9 @@ class _TiledPageImageState extends State<TiledPageImage> {
         }
         setState(() => _tiles[spec] = tile);
       }
+      if (mounted && !_sharp && !_refinePending) {
+        setState(() => _sharp = true);
+      }
     } finally {
       _refining = false;
       if (mounted && _refinePending) {
@@ -241,6 +254,9 @@ class _TiledPageImageState extends State<TiledPageImage> {
           imageWidth: widget.imageWidth.toDouble(),
           imageHeight: widget.imageHeight.toDouble(),
         ),
+        child: _sharp || widget.placeholder == null
+            ? null
+            : Image(image: widget.placeholder!, fit: BoxFit.fill),
       ),
     );
   }

@@ -621,14 +621,18 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   /// resolution actually being displayed. Settling on [_wScale] AFTER the
   /// gesture ends is deliberate: re-decoding mid-pinch would fight the
   /// gesture for the same frames.
-  int _webtoonDecodeWidth(BuildContext context) {
+  ///
+  /// [scale] asks for the width used at that zoom instead of the current one.
+  int _webtoonDecodeWidth(BuildContext context, {double? scale}) {
     final mq = MediaQuery.of(context);
     final device = (mq.size.width * mq.devicePixelRatio).round();
     final animating =
         _doubleTapZoomAnimation != null && _animatedZoomTarget == null;
     return readerDecodeWidth(
       device,
-      zoomHeadroom: webtoonZoomHeadroom(_wZooming || animating ? 1.0 : _wScale),
+      zoomHeadroom: webtoonZoomHeadroom(
+        scale ?? (_wZooming || animating ? 1.0 : _wScale),
+      ),
     );
   }
 
@@ -3175,6 +3179,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final pixels = _pixelSize[page.url];
     final file = _pageFile[page.url];
     final canTile =
+        // Only Android can tile; elsewhere the plain image just re-decodes.
+        defaultTargetPlatform == TargetPlatform.android &&
         !sl<ReaderPrefs>().cropBorders &&
         pixels != null &&
         file != null &&
@@ -3190,6 +3196,10 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         imageHeight: pixels.height.round(),
         decoder: _tileDecoder,
         fallbackBuilder: () => _plainPageImage(context, page, index),
+        // The un-zoomed image, still in the cache from being on screen.
+        placeholder: _loaded.contains(index)
+            ? _pageProvider(page, _webtoonDecodeWidth(context, scale: 1))
+            : null,
       );
     }
     return _plainPageImage(context, page, index);
