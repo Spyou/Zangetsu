@@ -468,6 +468,8 @@
 	"defaultQuality": "Kualitas bawaan",
 	"videoDecoder": "Decoder video",
 	"videoRenderer": "Renderer video",
+	"smoothMotion": "Gerakan halus",
+	"smoothMotionSubtitle": "Memadukan frame agar gerakan terlihat lebih halus. Hanya pemutar mpv. Lebih boros baterai. Berlaku mulai video berikutnya.",
 	"defaultAudio": "Audio bawaan",
 	"defaultSpeed": "Kecepatan bawaan",
 	"doubleTapSkip": "Lewati dengan ketuk ganda",

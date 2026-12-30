@@ -2685,6 +2685,18 @@ abstract class AppLocalizations {
   /// **'Video renderer'**
   String get videoRenderer;
 
+  /// No description provided for @smoothMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Smooth motion'**
+  String get smoothMotion;
+
+  /// No description provided for @smoothMotionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blends frames so movement looks smoother. mpv player only. Uses more battery. Applies from the next video.'**
+  String get smoothMotionSubtitle;
+
   /// No description provided for @defaultAudio.
   ///
   /// In en, this message translates to:

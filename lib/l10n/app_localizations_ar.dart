@@ -1403,6 +1403,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get videoRenderer => 'عارض الفيديو';
 
   @override
+  String get smoothMotion => 'حركة سلسة';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'يمزج الإطارات لتبدو الحركة أكثر سلاسة. لمشغّل mpv فقط. يستهلك بطارية أكثر. يُطبَّق من الفيديو التالي.';
+
+  @override
   String get defaultAudio => 'الصوت الافتراضي';
 
   @override

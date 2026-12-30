@@ -1397,6 +1397,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get videoRenderer => 'Renderer video';
 
   @override
+  String get smoothMotion => 'Gerakan halus';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'Memadukan frame agar gerakan terlihat lebih halus. Hanya pemutar mpv. Lebih boros baterai. Berlaku mulai video berikutnya.';
+
+  @override
   String get defaultAudio => 'Audio bawaan';
 
   @override

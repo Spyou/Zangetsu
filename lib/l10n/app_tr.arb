@@ -468,6 +468,8 @@
 	"defaultQuality": "Varsayılan kalite",
 	"videoDecoder": "Video çözücü",
 	"videoRenderer": "Video işleyici",
+	"smoothMotion": "Akıcı hareket",
+	"smoothMotionSubtitle": "Hareketin daha akıcı görünmesi için kareleri harmanlar. Yalnızca mpv oynatıcı. Daha çok pil kullanır. Sonraki videodan itibaren geçerlidir.",
 	"defaultAudio": "Varsayılan ses",
 	"defaultSpeed": "Varsayılan hız",
 	"doubleTapSkip": "Çift dokunuşla atla",

@@ -1400,6 +1400,13 @@ class AppLocalizationsIt extends AppLocalizations {
   String get videoRenderer => 'Renderer video';
 
   @override
+  String get smoothMotion => 'Movimento fluido';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'Fonde i fotogrammi per movimenti più fluidi. Solo nel player mpv. Consuma più batteria. Si applica dal prossimo video.';
+
+  @override
   String get defaultAudio => 'Audio predefinito';
 
   @override

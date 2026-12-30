@@ -448,6 +448,8 @@
 	"defaultQuality": "Qualité par défaut",
 	"videoDecoder": "Décodeur vidéo",
 	"videoRenderer": "Rendu vidéo",
+	"smoothMotion": "Mouvement fluide",
+	"smoothMotionSubtitle": "Mélange les images pour des mouvements plus fluides. Lecteur mpv uniquement. Consomme plus de batterie. S’applique dès la prochaine vidéo.",
 	"defaultAudio": "Audio par défaut",
 	"defaultSpeed": "Vitesse par défaut",
 	"doubleTapSkip": "Double-tap pour sauter",

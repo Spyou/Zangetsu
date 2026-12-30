@@ -448,6 +448,8 @@
 	"defaultQuality": "Standardqualität",
 	"videoDecoder": "Video-Decoder",
 	"videoRenderer": "Video-Renderer",
+	"smoothMotion": "Flüssige Bewegung",
+	"smoothMotionSubtitle": "Mischt Bilder für flüssigere Bewegungen. Nur im mpv-Player. Verbraucht mehr Akku. Gilt ab dem nächsten Video.",
 	"defaultAudio": "Standard-Audio",
 	"defaultSpeed": "Standardtempo",
 	"doubleTapSkip": "Doppeltipp-Sprung",

@@ -1402,6 +1402,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get videoRenderer => 'Rendu vidéo';
 
   @override
+  String get smoothMotion => 'Mouvement fluide';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'Mélange les images pour des mouvements plus fluides. Lecteur mpv uniquement. Consomme plus de batterie. S’applique dès la prochaine vidéo.';
+
+  @override
   String get defaultAudio => 'Audio par défaut';
 
   @override

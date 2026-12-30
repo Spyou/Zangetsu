@@ -448,6 +448,8 @@
 	"defaultQuality": "默认画质",
 	"videoDecoder": "视频解码器",
 	"videoRenderer": "视频渲染器",
+	"smoothMotion": "流畅动态",
+	"smoothMotionSubtitle": "混合画面帧，让动作更流畅。仅限 mpv 播放器。耗电更多。从下一个视频开始生效。",
 	"defaultAudio": "默认音轨",
 	"defaultSpeed": "默认速度",
 	"doubleTapSkip": "双击跳转",

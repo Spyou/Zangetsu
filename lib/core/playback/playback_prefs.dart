@@ -95,6 +95,29 @@ Map<String, String> mpvScalerOptions({
   };
 }
 
+/// mpv options for the Smooth motion switch: blend frames to the screen's
+/// refresh rate. Empty when off, so mpv is left exactly as it was.
+///
+/// mpv can't read the refresh rate from an embedded surface, and without one it
+/// quietly falls back to normal playback, so the app has to supply it.
+/// `mediacodec_embed` skips mpv's renderer, so there is nothing to blend.
+Map<String, String> mpvSmoothMotionOptions({
+  required bool on,
+  required double refreshRate,
+  String vo = '',
+}) {
+  if (!on || refreshRate <= 0 || vo == 'mediacodec_embed') return const {};
+  return {
+    'override-display-fps': refreshRate.toStringAsFixed(3),
+    'video-sync': 'display-resample',
+    'interpolation': 'yes',
+  };
+}
+
+/// Refresh rate of the screen the app is on, or 0 when unknown.
+double currentRefreshRate() =>
+    PlatformDispatcher.instance.views.firstOrNull?.display.refreshRate ?? 0;
+
 /// The family of hardware video decoder a platform exposes to mpv.
 ///
 /// Every platform names its own video chip: Android `mediacodec`, Apple
@@ -564,6 +587,12 @@ class PlaybackPrefs {
   String get videoOutput =>
       _box.get('videoOutput', defaultValue: 'auto') as String;
   Future<void> setVideoOutput(String value) => _box.put('videoOutput', value);
+
+  /// Blend frames to the screen's refresh rate (mpv only). Off by default: it
+  /// costs GPU and battery. See [mpvSmoothMotionOptions].
+  bool get smoothMotion =>
+      _box.get('smoothMotion', defaultValue: false) as bool;
+  Future<void> setSmoothMotion(bool value) => _box.put('smoothMotion', value);
 
   /// The mpv `hwdec` property value for the current [videoDecoder] choice, for
   /// the platform actually running. See [resolveHwdec].

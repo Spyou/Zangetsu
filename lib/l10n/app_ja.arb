@@ -448,6 +448,8 @@
 	"defaultQuality": "デフォルト画質",
 	"videoDecoder": "映像デコーダー",
 	"videoRenderer": "映像レンダラー",
+	"smoothMotion": "なめらかな動き",
+	"smoothMotionSubtitle": "フレームを合成して動きをなめらかにします。mpvプレーヤーのみ。バッテリー消費が増えます。次の動画から適用されます。",
 	"defaultAudio": "デフォルト音声",
 	"defaultSpeed": "デフォルト速度",
 	"doubleTapSkip": "ダブルタップでスキップ",

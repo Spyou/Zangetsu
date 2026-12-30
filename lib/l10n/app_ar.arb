@@ -468,6 +468,8 @@
 	"defaultQuality": "الجودة الافتراضية",
 	"videoDecoder": "وحدة فك ترميز الفيديو",
 	"videoRenderer": "عارض الفيديو",
+	"smoothMotion": "حركة سلسة",
+	"smoothMotionSubtitle": "يمزج الإطارات لتبدو الحركة أكثر سلاسة. لمشغّل mpv فقط. يستهلك بطارية أكثر. يُطبَّق من الفيديو التالي.",
 	"defaultAudio": "الصوت الافتراضي",
 	"defaultSpeed": "السرعة الافتراضية",
 	"doubleTapSkip": "التخطي بالنقر المزدوج",

@@ -1366,6 +1366,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get videoRenderer => '映像レンダラー';
 
   @override
+  String get smoothMotion => 'なめらかな動き';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'フレームを合成して動きをなめらかにします。mpvプレーヤーのみ。バッテリー消費が増えます。次の動画から適用されます。';
+
+  @override
   String get defaultAudio => 'デフォルト音声';
 
   @override

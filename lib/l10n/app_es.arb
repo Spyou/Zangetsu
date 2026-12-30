@@ -448,6 +448,8 @@
 	"defaultQuality": "Calidad predeterminada",
 	"videoDecoder": "Decodificador de vídeo",
 	"videoRenderer": "Renderizador de vídeo",
+	"smoothMotion": "Movimiento fluido",
+	"smoothMotionSubtitle": "Mezcla fotogramas para que el movimiento se vea más fluido. Solo en el reproductor mpv. Usa más batería. Se aplica desde el próximo video.",
 	"defaultAudio": "Audio predeterminado",
 	"defaultSpeed": "Velocidad predeterminada",
 	"doubleTapSkip": "Doble toque para saltar",

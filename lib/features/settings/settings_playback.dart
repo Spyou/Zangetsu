@@ -936,6 +936,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
             'serverFailToast',
             'videoDecoder',
             'videoRenderer',
+            'smoothMotion',
           ],
           id: 'sectionPlayer',
         ),
@@ -1044,6 +1045,20 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                   context.l10n.rendererAutoRecommended,
                 ),
                 onTap: _pickRenderer,
+              ),
+            ),
+          if (!sl<AppMode>().isTv)
+            SettingsAnchoredRow(
+              id: 'smoothMotion',
+              child: _toggleRow(
+                icon: Icons.animation_rounded,
+                title: context.l10n.smoothMotion,
+                subtitle: context.l10n.smoothMotionSubtitle,
+                value: _prefs.smoothMotion,
+                onChanged: (value) async {
+                  await _prefs.setSmoothMotion(value);
+                  if (mounted) setState(() {});
+                },
               ),
             ),
           // Anime4K on Android: two switches and a sharpen level.

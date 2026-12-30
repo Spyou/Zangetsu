@@ -101,6 +101,11 @@ final settingsLeaves = <SettingsLeaf>[
   ),
   SettingsLeaf(
     LeafParent.playback,
+    (l) => l.smoothMotion,
+    keywords: 'frame interpolation 60fps judder mpv',
+  ),
+  SettingsLeaf(
+    LeafParent.playback,
     (l) => l.anime4kEnhancement,
     keywords: 'upscale shader glsl anime4k',
   ),
@@ -955,6 +960,7 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('serverFailToast', l.serverFailToast, 'switch source error message'),
       ('videoDecoder', l.videoDecoder, 'hardware software codec'),
       ('videoRenderer', l.videoRenderer, 'output gpu vulkan'),
+      ('smoothMotion', l.smoothMotion, 'frame interpolation 60fps judder mpv'),
     ],
     'sectionPlayer',
   ),

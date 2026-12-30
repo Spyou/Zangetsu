@@ -1401,6 +1401,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get videoRenderer => 'Video işleyici';
 
   @override
+  String get smoothMotion => 'Akıcı hareket';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'Hareketin daha akıcı görünmesi için kareleri harmanlar. Yalnızca mpv oynatıcı. Daha çok pil kullanır. Sonraki videodan itibaren geçerlidir.';
+
+  @override
   String get defaultAudio => 'Varsayılan ses';
 
   @override

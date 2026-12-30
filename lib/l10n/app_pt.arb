@@ -468,6 +468,8 @@
 	"defaultQuality": "Qualidade padrão",
 	"videoDecoder": "Decodificador de vídeo",
 	"videoRenderer": "Renderizador de vídeo",
+	"smoothMotion": "Movimento suave",
+	"smoothMotionSubtitle": "Mistura quadros para deixar o movimento mais suave. Só no player mpv. Usa mais bateria. Vale a partir do próximo vídeo.",
 	"defaultAudio": "Áudio padrão",
 	"defaultSpeed": "Velocidade padrão",
 	"doubleTapSkip": "Pular com dois toques",

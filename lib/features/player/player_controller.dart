@@ -928,6 +928,14 @@ class PlayerCubit extends Cubit<PlayerState> {
         // Default 'hw' → 'mediacodec-copy' (unchanged); 'sw' → software decode
         // for streams the hardware decoder chokes on.
         await p.setProperty('hwdec', sl<PlaybackPrefs>().hwdecValue);
+        // Smooth motion (off by default, then this sets nothing).
+        for (final e in mpvSmoothMotionOptions(
+          on: bufPrefs.smoothMotion,
+          refreshRate: currentRefreshRate(),
+          vo: bufPrefs.videoOutput,
+        ).entries) {
+          await p.setProperty(e.key, e.value);
+        }
         // Lighten the SOFTWARE (libavcodec) decode path so streams that fall
         // back to CPU — odd scraped codecs, malformed HLS, or the 'Software'
         // decoder setting — stutter less. Inert while hardware-decoding (the

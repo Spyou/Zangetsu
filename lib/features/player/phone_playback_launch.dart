@@ -704,8 +704,9 @@ class PhoneNativePlayer {
   /// The same mpv setup the Flutter mpv player applies: renderer, decoder, Anime4K shaders.
   static Future<Map<String, String>> _mpvOptions(PlaybackPrefs prefs) async {
     final fontsDir = await PlayerCubit.subtitleFontsDir();
+    final vo = await mpvRenderer();
     return {
-      'vo': await mpvRenderer(),
+      'vo': vo,
       'hwdec': prefs.hwdecValue,
       // Same buffering the Flutter mpv player uses (Settings → Buffer and cache).
       'cache': 'yes',
@@ -727,6 +728,11 @@ class PhoneNativePlayer {
       'glsl-shaders': await AnimeEnhance.mpvValue(prefs, anime: _isAnime),
       'deband': 'no',
       ...mpvScalerOptions(enhancementEnabled: false, highQuality: false),
+      ...mpvSmoothMotionOptions(
+        on: prefs.smoothMotion,
+        refreshRate: currentRefreshRate(),
+        vo: vo,
+      ),
       'volume-max': '200',
       'cache-pause': 'yes',
       'cache-pause-wait': '2',

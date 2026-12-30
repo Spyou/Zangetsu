@@ -1,8 +1,10 @@
 package com.spyou.watch_app
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.SurfaceView
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -74,6 +76,27 @@ class MpvEngine(
         mpv.setOption("vd-lavc-threads", "4")
         mpv.setOption("vd-lavc-skiploopfilter", "nonkey")
         mpv.setOption("vd-lavc-fast", "yes")
+    }
+
+    // Smooth motion only: phones move between 60 / 90 / 120 Hz while playing, and mpv
+    // needs the current rate to time its frames. Null (nothing registered) when it's off.
+    private val displays = if (options["interpolation"] == "yes")
+        context.getSystemService(DisplayManager::class.java) else null
+    private val refreshListener = object : DisplayManager.DisplayListener {
+        private var last = 0f
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val hz = displays?.getDisplay(id)?.refreshRate ?: return
+            if (hz <= 0f || hz == last) return
+            last = hz
+            mpv.setOption("override-display-fps", "%.3f".format(java.util.Locale.US, hz))
+        }
+    }.also {
+        displays?.registerDisplayListener(it, main)
+        // The rate Dart sent may already be stale: the screen can switch as this player opens.
+        it.onDisplayChanged(Display.DEFAULT_DISPLAY)
     }
 
     /** Switch libass drawing on or off while playing. */
@@ -375,6 +398,7 @@ class MpvEngine(
 
     override fun release() {
         listener = null
+        displays?.unregisterDisplayListener(refreshListener)
         mpv.release()
     }
 

@@ -1357,6 +1357,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get videoRenderer => '视频渲染器';
 
   @override
+  String get smoothMotion => '流畅动态';
+
+  @override
+  String get smoothMotionSubtitle => '混合画面帧，让动作更流畅。仅限 mpv 播放器。耗电更多。从下一个视频开始生效。';
+
+  @override
   String get defaultAudio => '默认音轨';
 
   @override
@@ -8513,6 +8519,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get videoRenderer => '視訊渲染器';
+
+  @override
+  String get smoothMotion => '流暢動態';
+
+  @override
+  String get smoothMotionSubtitle =>
+      '混合畫面影格，讓動作更流暢。僅限 mpv 播放器。耗電更多。從下一部影片開始生效。';
 
   @override
   String get defaultAudio => '預設音訊';

@@ -1406,6 +1406,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get videoRenderer => 'Renderizador de vídeo';
 
   @override
+  String get smoothMotion => 'Movimento suave';
+
+  @override
+  String get smoothMotionSubtitle =>
+      'Mistura quadros para deixar o movimento mais suave. Só no player mpv. Usa mais bateria. Vale a partir do próximo vídeo.';
+
+  @override
   String get defaultAudio => 'Áudio padrão';
 
   @override
