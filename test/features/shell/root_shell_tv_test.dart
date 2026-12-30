@@ -426,6 +426,53 @@ void main() {
     await Hive.close();
   });
 
+  testWidgets("Apple TV's screen border does not squeeze the side menu", (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final border = ValueNotifier(EdgeInsets.zero);
+    addTearDown(border.dispose);
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ActiveSourceCubit>.value(value: activeSource),
+          BlocProvider<AuthCubit>.value(value: authCubit),
+        ],
+        child: MaterialApp(
+          builder: (_, child) => ValueListenableBuilder(
+            valueListenable: border,
+            builder: (context, padding, _) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(padding: padding),
+              child: TvViewport(child: child!),
+            ),
+          ),
+          home: const RootShellTv(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('tv-nav-group'));
+    List<Rect> layout() => [
+      tester.getRect(find.byKey(const ValueKey('tv-nav-logo'))),
+      tester.getRect(find.byKey(const ValueKey('tv-nav-avatar'))),
+      for (final label in ['Home', 'Downloads', 'Settings'])
+        tester.getRect(find.descendant(of: menu, matching: find.text(label))),
+    ];
+
+    final plain = layout();
+    border.value = const EdgeInsets.symmetric(horizontal: 80, vertical: 60);
+    await tester.pumpAndSettle();
+    expect(layout(), plain);
+    expect(plain[0].bottom, lessThanOrEqualTo(plain[1].top));
+
+    // Home builds its pull animation on first use; unused, it asserts when the
+    // test tears the page down.
+    await tester.dragFrom(const Offset(1200, 500), const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('RootShellTv shows a focusable nav rail with the destinations', (
     tester,
   ) async {

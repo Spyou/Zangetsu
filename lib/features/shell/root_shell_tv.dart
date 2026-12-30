@@ -741,30 +741,32 @@ class _RootShellTvState extends State<RootShellTv> with WidgetsBindingObserver {
   );
 
   /// TV navigation stays laid out while hidden so LEFT can restore focus.
-  Widget _railColumn() => SafeArea(
-    child: Stack(
-      children: [
-        Positioned(top: 0, left: 0, right: 0, child: _railLogo()),
-        Center(
-          child: SingleChildScrollView(
-            child: Column(
-              key: const ValueKey('tv-nav-group'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
-                  child: _avatarBlock(),
-                ),
-                const SizedBox(height: 18),
-                for (var i = 0; i < _kRailItemCount; i++)
-                  _navItem(i, _railItems(context)[i]),
-              ],
-            ),
+  ///
+  /// No SafeArea: Apple TV reports a wide border on every side, which cut the
+  /// labels off and pushed the logo onto the profile. The insets here and the
+  /// page's own already keep clear of the screen edges.
+  Widget _railColumn() => Stack(
+    children: [
+      Positioned(top: 0, left: 0, right: 0, child: _railLogo()),
+      Center(
+        child: SingleChildScrollView(
+          child: Column(
+            key: const ValueKey('tv-nav-group'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _kRailHPad),
+                child: _avatarBlock(),
+              ),
+              const SizedBox(height: 18),
+              for (var i = 0; i < _kRailItemCount; i++)
+                _navItem(i, _railItems(context)[i]),
+            ],
           ),
         ),
-      ],
-    ),
+      ),
+    ],
   );
   @override
   Widget build(BuildContext context) {
