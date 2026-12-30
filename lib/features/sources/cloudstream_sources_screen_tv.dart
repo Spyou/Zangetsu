@@ -176,12 +176,15 @@ class _CsScreenTvInstalledList extends StatefulWidget {
 
 /// Holds which groups are folded shut and builds the flat line list.
 class _CsScreenTvInstalledListState extends State<_CsScreenTvInstalledList> {
+  /// A live search opens every group, so no match stays hidden.
+  bool get _searching => widget.query.trim().isNotEmpty;
+
   /// Repo urls of the groups folded shut.
   final Set<String> _collapsed = {};
 
   /// The rows in order: each repo group (search keeps only matching sources
   /// and drops groups left with none) as a header followed by its sources,
-  /// unless the group is folded.
+  /// unless the group is folded and there is no search.
   List<_CsTvInstalledLine> _lines(BuildContext context) {
     final query = widget.query;
     final lines = <_CsTvInstalledLine>[];
@@ -199,7 +202,7 @@ class _CsScreenTvInstalledListState extends State<_CsScreenTvInstalledList> {
           first: lines.isEmpty,
         ),
       );
-      if (_collapsed.contains(g.url)) continue;
+      if (!_searching && _collapsed.contains(g.url)) continue;
       lines.addAll(sources.map(_CsTvSourceLine.new));
     }
     return lines;
@@ -235,7 +238,7 @@ class _CsScreenTvInstalledListState extends State<_CsScreenTvInstalledList> {
     title: h.title,
     count: h.count,
     first: h.first,
-    open: !_collapsed.contains(h.key),
+    open: _searching || !_collapsed.contains(h.key),
     semanticLabel: '${h.title}, ${h.count} installed',
     onToggle: () => setState(() {
       if (!_collapsed.remove(h.key)) _collapsed.add(h.key);
@@ -603,7 +606,7 @@ class _CsScreenTvReposListState extends State<_CsScreenTvReposList> {
       title: h.title,
       detail: h.subtitle,
       first: h.first,
-      open: !_collapsed.contains(group.url),
+      open: widget.query.trim().isNotEmpty || !_collapsed.contains(group.url),
       semanticLabel: '${h.title}, ${h.subtitle}',
       onToggle: () => setState(() {
         if (!_collapsed.remove(group.url)) _collapsed.add(group.url);

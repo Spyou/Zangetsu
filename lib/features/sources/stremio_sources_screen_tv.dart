@@ -392,7 +392,7 @@ class _StremioTvAddonPage extends StatelessWidget {
       icon: Icons.view_carousel_outlined,
       title: '${c.name} · $type',
       help: l10n.stremioHomeRowsHint,
-      trailing: TvSettingsSwitch(value: shown),
+      isOn: shown,
       onTap: () => host._run(
         () => host._manager.setCatalogVisible(id, c.type, c.id, !shown),
         shown ? l10n.stremioRowHidden : l10n.stremioRowShown,

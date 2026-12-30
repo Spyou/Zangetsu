@@ -229,30 +229,23 @@ class SettingsTile extends StatelessWidget {
   final bool subtitleIsValue;
   final String? tvHelp;
 
-  /// Every on/off control looks the same in the panel, also when the page
-  /// wrapped it in something.
-  static Widget _panelControl(Widget control, {required bool enabled}) =>
-      switch (control) {
-        Switch() => TvSettingsSwitch(value: control.value, enabled: enabled),
-        Checkbox() => TvSettingsSwitch(
-          value: control.value ?? false,
-          enabled: enabled,
-        ),
-        ExcludeFocus() => _panelControl(control.child, enabled: enabled),
-        ValueListenableBuilder<bool>() => ValueListenableBuilder<bool>(
-          valueListenable: control.valueListenable,
-          child: control.child,
-          builder: (context, value, child) => _panelControl(
-            control.builder(context, value, child),
-            enabled: enabled,
-          ),
-        ),
-        _ => enabled ? ExcludeFocus(child: control) : control,
-      };
-
-  /// The row drawn for the TV settings panel.
-  Widget _panelRow(FocusNode? focusNode) {
-    final control = trailing;
+  /// The row drawn for the TV settings panel. Every on/off [control] looks the
+  /// same there, also when the page wrapped it in something.
+  Widget _panelRow(FocusNode? focusNode, Widget? control) {
+    if (control is ExcludeFocus) return _panelRow(focusNode, control.child);
+    if (control is ValueListenableBuilder<bool>) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: control.valueListenable,
+        child: control.child,
+        builder: (context, value, child) =>
+            _panelRow(focusNode, control.builder(context, value, child)),
+      );
+    }
+    final isOn = switch (control) {
+      Switch() => control.value,
+      Checkbox() => control.value ?? false,
+      _ => null,
+    };
     // OK works the whole row, also where only the switch reacts on a phone.
     final VoidCallback? tap;
     if (onTap != null) {
@@ -279,8 +272,9 @@ class SettingsTile extends StatelessWidget {
           semanticLabel ?? (value == null ? title : '$title, $value'),
       destructive: destructive,
       onTap: tap,
+      isOn: isOn,
       trailing: control != null
-          ? _panelControl(control, enabled: tap != null)
+          ? (tap != null ? ExcludeFocus(child: control) : control)
           : value != null
           ? TvSettingsValue(value, chevron: tap != null)
           : tap == null
@@ -297,7 +291,7 @@ class SettingsTile extends StatelessWidget {
       return SettingsSearchTarget.reveal(
         context,
         title,
-        _panelRow,
+        (focusNode) => _panelRow(focusNode, trailing),
         id: searchId,
         focus: true,
       );

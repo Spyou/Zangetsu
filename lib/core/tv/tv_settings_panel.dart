@@ -132,6 +132,7 @@ class TvSettingsRow extends StatelessWidget {
     this.detail,
     this.help,
     this.trailing,
+    this.isOn,
     this.onTap,
     this.autofocus = false,
     this.focusNode,
@@ -152,6 +153,10 @@ class TvSettingsRow extends StatelessWidget {
   final String? help;
   final Widget? trailing;
 
+  /// Draws a switch at the end, in place of [trailing], and tells TalkBack
+  /// whether it is on.
+  final bool? isOn;
+
   /// Null draws the row dimmed and leaves it out of D-pad focus.
   final VoidCallback? onTap;
   final bool autofocus;
@@ -168,6 +173,9 @@ class TvSettingsRow extends StatelessWidget {
   final double fontSize;
 
   Widget _row(bool focused) {
+    final end = isOn == null
+        ? trailing
+        : TvSettingsSwitch(value: isOn!, enabled: onTap != null);
     final text = focused
         ? _kFocusText
         : destructive
@@ -234,13 +242,13 @@ class TvSettingsRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
+            if (end != null) ...[
               const SizedBox(width: 14),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 250),
                 child: IconTheme.merge(
                   data: IconThemeData(color: focused ? _kFocusDim : _kDim),
-                  child: trailing!,
+                  child: end,
                 ),
               ),
             ],
@@ -253,7 +261,12 @@ class TvSettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tap = onTap;
-    if (tap == null) return _row(false);
+    if (tap == null) {
+      if (isOn == null) return _row(false);
+      return MergeSemantics(
+        child: Semantics(toggled: isOn, enabled: false, child: _row(false)),
+      );
+    }
     final line = TvSettingsPanel.maybeOf(context)?.help;
     return Focus(
       canRequestFocus: false,
@@ -269,7 +282,10 @@ class TvSettingsRow extends StatelessWidget {
         onTap: tap,
         builder: (focused) {
           if (focused) TvSettingsPanel.refreshHelp(context, help);
-          return ExcludeSemantics(child: _row(focused));
+          return Semantics(
+            toggled: isOn,
+            child: ExcludeSemantics(child: _row(focused)),
+          );
         },
       ),
     );

@@ -362,10 +362,30 @@ void main() {
     expect(find.text(l10n.continueFromWhereYouLeftOff), findsOneWidget);
     final prefs = GetIt.instance<PlaybackPrefs>();
     final before = prefs.autoResume;
-    await tester.runAsync(() => tester.sendKeyEvent(ok));
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(ok);
+      // The row redraws once the choice is saved.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
     await tester.pumpAndSettle();
     expect(prefs.autoResume, !before);
     expect(focusedRow(), 'Resume playback');
+    // TalkBack says whether it is on.
+    expect(
+      tester.getSemantics(
+        find.descendant(
+          of: find.widgetWithText(TvSettingsRow, 'Resume playback'),
+          matching: find.byType(TvFocusable),
+        ),
+      ),
+      isSemantics(
+        label: 'Resume playback',
+        hasToggledState: true,
+        isToggled: !before,
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
   });
 
   testWidgets('three or more choices open in the panel, two just flip', (

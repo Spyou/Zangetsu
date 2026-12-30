@@ -147,9 +147,7 @@ class _PlaybackSettingsScreenState extends State<PlaybackSettingsScreen> {
                       TvSettingsRow(
                         title: label,
                         help: ctx.l10n.pickWhatShowsOverVideo,
-                        trailing: TvSettingsSwitch(
-                          value: selected.contains(id),
-                        ),
+                        isOn: selected.contains(id),
                         onTap: () => setPage(() {
                           if (!selected.remove(id)) selected.add(id);
                         }),
