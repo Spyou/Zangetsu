@@ -2133,10 +2133,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get autoScroll => 'تمرير تلقائي';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      'المس الصفحة للإيقاف المؤقت — ويستأنف عند رفع إصبعك.';
-
-  @override
   String get floatingButton => 'الزر العائم';
 
   @override
@@ -2150,6 +2146,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get readerSettings => 'إعدادات القارئ';
+
+  @override
+  String get readerTabText => 'Text';
+
+  @override
+  String get readerTabPage => 'Page';
+
+  @override
+  String get readerTabReading => 'Reading';
+
+  @override
+  String get readerTabControls => 'Controls';
+
+  @override
+  String get readerMenuTooltip => 'More';
+
+  @override
+  String get readerButtons => 'Buttons';
+
+  @override
+  String get readerButtonLayout => 'Layout';
+
+  @override
+  String get readerLayoutRound => 'Round';
+
+  @override
+  String get readerLayoutBar => 'One bar';
+
+  @override
+  String get readerGlassButtons => 'Glass buttons';
+
+  @override
+  String get readerGlassButtonsHint => 'Turn off if the reader feels slow';
+
+  @override
+  String get readerAutoScrollPreview =>
+      'This is a preview. Your place is saved.';
+
+  @override
+  String get readerFloatingButtonHint => 'Tap to pause, hold for settings';
+
+  @override
+  String get readerBookmarks => 'Bookmarks';
+
+  @override
+  String get readerBookmarkSpot => 'Bookmark this spot';
+
+  @override
+  String get readerRemoveBookmark => 'Remove bookmark';
+
+  @override
+  String get readerNoBookmarks => 'No bookmarks yet';
+
+  @override
+  String get readerNoBookmarksHint => 'Tap the bookmark button while reading.';
+
+  @override
+  String get readerPauseAutoScroll => 'Pause auto-scroll';
+
+  @override
+  String get readerResumeAutoScroll => 'Resume auto-scroll';
 
   @override
   String get noOtherChaptersLoadedYet => 'لم تُحمَّل فصول أخرى بعد';
@@ -2183,9 +2240,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get nextChapter2 => 'الفصل التالي →';
-
-  @override
-  String get textSize => 'حجم النص';
 
   @override
   String get appliesStraightAway => 'يُطبَّق فورًا';
@@ -3060,6 +3114,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get markAsRead => 'وضع علامة مقروء';
 
   @override
+  String get markAsUnread => 'وضع علامة غير مقروء';
+
+  @override
   String get copyLink => 'نسخ الرابط';
 
   @override
@@ -3363,9 +3420,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get openInBrowserSubtitle => 'اقرأ هذا الفصل على موقع المصدر نفسه';
-
-  @override
-  String get readingSettings => 'إعدادات القراءة';
 
   @override
   String get markedAsRead => 'وُضعت علامة «مقروء»';

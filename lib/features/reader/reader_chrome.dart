@@ -4,51 +4,19 @@
 // player_screen.dart). Pure presentation: no reader state or behavior lives
 // here, callers wire every callback through unchanged.
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../../core/di/injector.dart';
+import '../../core/reading/reader_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../core/ui/floating_glass_header.dart';
+import '../../core/ui/performance_prefs.dart';
+import '../../core/ui/settings_widgets.dart';
 import '../../l10n/l10n.dart';
-
-/// Gradient behind a reader's chrome bar — near-black fading to transparent,
-/// same colour ramp as [AppColors.scrim]. Deliberately taller than the
-/// button row it sits behind (mirrors the player's own top/bottom control
-/// scrims, player_screen.dart ~L3384-3450): the row lands inside the opaque
-/// part of the fade so it stays legible over any page/theme background
-/// underneath, with the fade tailing off well past it rather than cutting
-/// off right at the row's edge.
-class ReaderScrim extends StatelessWidget {
-  const ReaderScrim({super.key, required this.top});
-
-  /// True for a top-edge bar (fades downward), false for a bottom-edge bar
-  /// (fades upward).
-  final bool top;
-
-  static const double _topHeight = 120;
-  static const double _bottomHeight = 170;
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: IgnorePointer(
-        child: SizedBox(
-          width: double.infinity,
-          height: top ? _topHeight : _bottomHeight,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: top ? Alignment.topCenter : Alignment.bottomCenter,
-                end: top ? Alignment.bottomCenter : Alignment.topCenter,
-                colors: AppColors.scrim.colors,
-                stops: AppColors.scrim.stops,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+import '../settings/settings_controls.dart';
 
 /// Chapter/page progress slider — rounded track, white thumb on the accent
 /// colour, the same visual weight as the player's main scrubber
@@ -105,31 +73,13 @@ class ReaderSlider extends StatelessWidget {
   }
 }
 
-/// One reader chrome-bar icon button (back / prev-chapter / settings /
-/// next-chapter). [enabled] both dims the icon and detaches [onTap] — an
-/// `IconButton` with a null `onPressed` simply doesn't fire, so a disabled
-/// button can't be tapped through.
-Widget readerBarButton(
-  IconData icon,
-  VoidCallback onTap, {
-  bool enabled = true,
-  Color color = Colors.white,
-}) {
-  return IconButton(
-    icon: Icon(icon, color: enabled ? color : color.withValues(alpha: 0.3)),
-    onPressed: enabled ? onTap : null,
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Floating pill chrome
 // ---------------------------------------------------------------------------
-// The bars float as rounded pills over the page instead of sitting on an
-// edge-to-edge gradient. Deliberately SOLID rather than translucent/blurred:
-// a reader page can be pure white one moment and near-black the next, and an
-// opaque fill is the only thing that stays legible over both without a blur
-// pass on every frame. [ReaderScrim] is kept for whatever still uses it, so
-// this can be adopted one screen at a time.
+// The bars float as rounded pills over the page. Inside a [ReaderBar] with
+// glass on they are glass, tinted dark because a page can be pure white one
+// moment and near-black the next. Everywhere else (glass off, Performance
+// mode, the auto-scroll button that sits over a moving page) they are solid.
 
 /// One height for every top-bar pill. The round buttons and the centre title
 /// pill MUST match: they sit in the same row, and a taller centre pill makes
@@ -148,6 +98,110 @@ const Color _kPillBorder = Color(0x1AFFFFFF);
 const List<BoxShadow> _kPillShadow = [
   BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2)),
 ];
+
+/// Slides a reader bar in and out, and draws its pills in one glass layer.
+///
+/// Slides rather than fades: glass reads what is behind it, and under any
+/// Opacity it reads an empty layer instead of the page. Fully hidden, the bar
+/// is not painted at all, so reading never pays for the glass.
+class ReaderBar extends StatefulWidget {
+  const ReaderBar({
+    super.key,
+    required this.visible,
+    required this.top,
+    required this.child,
+  });
+
+  final bool visible;
+
+  /// A top bar leaves upwards, a bottom bar downwards.
+  final bool top;
+  final Widget child;
+
+  @override
+  State<ReaderBar> createState() => _ReaderBarState();
+}
+
+class _ReaderBarState extends State<ReaderBar>
+    with SingleTickerProviderStateMixin {
+  late final _shown = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+    value: widget.visible ? 1 : 0,
+  );
+  late final _slide = Tween(
+    begin: Offset(0, widget.top ? -1 : 1),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _shown, curve: Curves.easeOutCubic));
+
+  @override
+  void didUpdateWidget(ReaderBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible != oldWidget.visible) {
+      widget.visible ? _shown.forward() : _shown.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var child = widget.child;
+    final glass =
+        !PerformancePrefs.enabled &&
+        sl.isRegistered<ReaderPrefs>() &&
+        sl<ReaderPrefs>().readerGlass;
+    if (glass) {
+      final base = resolveFloatingGlassStyle(context);
+      final settings = base.settings.copyWith(glassColor: _kGlassTint);
+      child = AdaptiveLiquidGlassLayer(
+        settings: settings,
+        quality: base.quality,
+        blendAmount: 0, // neighbours stay separate shapes
+        child: _ReaderGlass(
+          settings: settings,
+          quality: base.quality,
+          child: child,
+        ),
+      );
+    }
+    return IgnorePointer(
+      ignoring: !widget.visible,
+      // Sliding must not redraw the page behind it.
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _shown,
+          builder: (context, child) =>
+              Offstage(offstage: _shown.isDismissed, child: child),
+          child: SlideTransition(position: _slide, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dark enough that white text reads on a white page.
+const Color _kGlassTint = Color(0x99121218);
+
+/// Tells the pills below it that they share a glass layer.
+class _ReaderGlass extends InheritedWidget {
+  const _ReaderGlass({
+    required this.settings,
+    required this.quality,
+    required super.child,
+  });
+
+  final LiquidGlassSettings settings;
+  final GlassQuality quality;
+
+  @override
+  bool updateShouldNotify(_ReaderGlass old) =>
+      settings != old.settings || quality != old.quality;
+}
 
 /// Shared pill surface — used for the round buttons, the title pill and the
 /// bottom bar so all three can never drift apart.
@@ -168,6 +222,23 @@ class ReaderPillSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
+    final content = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: r,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+    final glass = context.dependOnInheritedWidgetOfExactType<_ReaderGlass>();
+    if (glass != null) {
+      return GlassContainer(
+        settings: glass.settings,
+        quality: glass.quality,
+        shape: LiquidRoundedRectangle(borderRadius: radius),
+        child: content,
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: _kPillFill,
@@ -175,14 +246,7 @@ class ReaderPillSurface extends StatelessWidget {
         border: Border.all(color: _kPillBorder),
         boxShadow: _kPillShadow,
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: r,
-          child: Padding(padding: padding, child: child),
-        ),
-      ),
+      child: content,
     );
   }
 }
@@ -195,10 +259,14 @@ class ReaderPillIconButton extends StatelessWidget {
     required this.onTap,
     this.tooltip,
     this.size = kReaderPillHeight,
+    this.active = false,
   });
 
   final IconData icon;
-  final VoidCallback onTap;
+
+  /// Null dims the button and makes it do nothing.
+  final VoidCallback? onTap;
+  final bool active;
   final String? tooltip;
   final double size;
 
@@ -210,7 +278,15 @@ class ReaderPillIconButton extends StatelessWidget {
       child: ReaderPillSurface(
         radius: size / 2,
         onTap: onTap,
-        child: Center(child: Icon(icon, color: Colors.white, size: 21)),
+        child: Center(
+          child: Icon(
+            icon,
+            color: active
+                ? AppColors.accent
+                : Colors.white.withValues(alpha: onTap == null ? 0.3 : 1),
+            size: 21,
+          ),
+        ),
       ),
     );
     // Labelled for TalkBack: an icon-only round button is otherwise an
@@ -219,25 +295,29 @@ class ReaderPillIconButton extends StatelessWidget {
         ? button
         : Tooltip(
             message: tooltip!,
-            child: Semantics(button: true, label: tooltip, child: button),
+            child: Semantics(
+              button: true,
+              enabled: onTap != null,
+              label: tooltip,
+              child: button,
+            ),
           );
   }
 }
 
-/// Centre pill showing the work's title and the current chapter. Tapping it
-/// opens the chapter list, which is why [onTap] is required rather than
-/// optional — a pill that looks tappable and isn't would be worse than a
-/// plain label.
+/// Centre pill naming the chapter, on up to two lines. Tapping it opens the
+/// chapter list; the small arrow says so. The chapter number is not here: the
+/// bottom bar has it.
 class ReaderTitlePill extends StatelessWidget {
   const ReaderTitlePill({
     super.key,
     required this.title,
-    required this.subtitle,
+    required this.semanticsLabel,
     required this.onTap,
   });
 
   final String title;
-  final String subtitle;
+  final String semanticsLabel;
   final VoidCallback onTap;
 
   @override
@@ -245,57 +325,47 @@ class ReaderTitlePill extends StatelessWidget {
     // MergeSemantics, NOT Semantics+ExcludeSemantics: excluding the subtree
     // also throws away the InkWell's tap ACTION, leaving a node that reads as
     // a button but exposes nothing to activate — it announces as a label and
-    // TalkBack can't press it. Merging instead folds the two Texts into one
-    // node while keeping the tap.
+    // TalkBack can't press it. Merging instead folds the Text into one node
+    // while keeping the tap.
     return MergeSemantics(
       child: Semantics(
         button: true,
-        label: '$title, $subtitle. Choose chapter',
-        // FIXED width, not sized to its text. Letting it shrink-wrap meant the
-        // bar visibly changed shape between chapters and between titles — a
-        // short name gave a stubby pill, a long one a wide slab. A constant
-        // width with the text centred inside keeps the top bar still, and the
-        // island of air either side stays even.
-        //
-        // Still inside a Flexible, so a screen too narrow for this plus the two
-        // buttons clamps it down instead of overflowing.
+        label: semanticsLabel,
         child: SizedBox(
-          width: MediaQuery.sizeOf(context).width * 0.52,
-          child: SizedBox(
-            height: kReaderPillHeight,
-            child: ReaderPillSurface(
-              radius: kReaderPillHeight / 2,
-              onTap: onTap,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      height: 1.15,
+          width: double.infinity,
+          height: kReaderPillHeight,
+          child: ReaderPillSurface(
+            radius: kReaderPillHeight / 2,
+            onTap: onTap,
+            padding: const EdgeInsetsDirectional.only(start: 14, end: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  // The pill's height is fixed, so huge system text would
+                  // spill out of it.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.2,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        height: 1.15,
+                      ),
                     ),
                   ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.expand_more_rounded,
+                  color: Colors.white70,
+                  size: 18,
+                ),
+              ],
             ),
           ),
         ),
@@ -304,27 +374,188 @@ class ReaderTitlePill extends StatelessWidget {
   }
 }
 
-/// The single bottom pill. [children] are laid out in a row inside it —
-/// typically prev-chapter, a slider, then next-chapter (the novel reader
-/// slips a text-size button in before next).
-class ReaderBottomPill extends StatelessWidget {
-  const ReaderBottomPill({super.key, required this.children});
+/// The bottom controls, in either layout. Every action sits in one place only:
+/// comments moves to the top row in the one-bar layout, so it is not shown
+/// here then.
+class ReaderBottomControls extends StatelessWidget {
+  const ReaderBottomControls({
+    super.key,
+    required this.progress,
+    required this.onPrev,
+    required this.onNext,
+    required this.bookmarked,
+    required this.onBookmark,
+    required this.onComments,
+    required this.settingsIcon,
+    required this.onSettings,
+  });
 
-  final List<Widget> children;
+  /// The chapter number and the bar or slider under it.
+  final Widget progress;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+  final bool bookmarked;
+  final VoidCallback? onBookmark;
+  final VoidCallback? onComments;
+  final IconData settingsIcon;
+  final VoidCallback onSettings;
+
+  static bool get oneBar => sl<ReaderPrefs>().readerLayout == 'bar';
+
+  /// How much of the screen the controls cover above the safe area.
+  static double get height =>
+      oneBar ? 12 + 56 : 12 + kReaderPillHeight * 2 + _gap;
+  static const double _gap = 9;
 
   @override
   Widget build(BuildContext context) {
-    return ReaderPillSurface(
-      radius: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    final l = context.l10n;
+    final bookmark = (
+      icon: bookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+      label: bookmarked ? l.readerRemoveBookmark : l.readerBookmarkSpot,
+    );
+    if (oneBar) {
+      Widget flat(
+        IconData icon,
+        String tooltip,
+        VoidCallback? onTap, {
+        bool active = false,
+      }) => IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Icon(
+          icon,
+          color: active
+              ? AppColors.accent
+              : Colors.white.withValues(alpha: onTap == null ? 0.3 : 1),
+        ),
+      );
+      return ReaderPillSurface(
+        radius: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          children: [
+            flat(Icons.skip_previous_rounded, l.previousChapter, onPrev),
+            flat(bookmark.icon, bookmark.label, onBookmark, active: bookmarked),
+            Expanded(child: progress),
+            flat(settingsIcon, l.readerSettings, onSettings),
+            flat(Icons.skip_next_rounded, l.nextChapter, onNext),
+          ],
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            ReaderPillIconButton(
+              icon: bookmark.icon,
+              tooltip: bookmark.label,
+              onTap: onBookmark,
+              active: bookmarked,
+            ),
+            if (onComments != null)
+              ReaderPillIconButton(
+                icon: CupertinoIcons.chat_bubble_2,
+                tooltip: l.watchComments,
+                onTap: onComments,
+              ),
+          ],
+        ),
+        const SizedBox(height: _gap),
+        Row(
+          children: [
+            ReaderPillIconButton(
+              icon: Icons.skip_previous_rounded,
+              tooltip: l.previousChapter,
+              onTap: onPrev,
+            ),
+            const SizedBox(width: _gap),
+            Expanded(
+              child: SizedBox(
+                height: kReaderPillHeight,
+                child: ReaderPillSurface(
+                  radius: kReaderPillHeight / 2,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: progress,
+                ),
+              ),
+            ),
+            const SizedBox(width: _gap),
+            ReaderPillIconButton(
+              icon: settingsIcon,
+              tooltip: l.readerSettings,
+              onTap: onSettings,
+            ),
+            const SizedBox(width: _gap),
+            ReaderPillIconButton(
+              icon: Icons.skip_next_rounded,
+              tooltip: l.nextChapter,
+              onTap: onNext,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-/// Rounded/bordered/shadowed sheet container — mirrors player_screen.dart's
-/// `_SheetSurface` (same radius, border, shadow, 560 max width) so both
-/// readers' settings sheets read as the same design system as the player's.
+/// "Chapter 21 / 58" over a [slider], or over a bar that only shows [value]
+/// where there is nothing to seek to.
+class ReaderProgressLabel extends StatelessWidget {
+  const ReaderProgressLabel({
+    super.key,
+    required this.label,
+    this.slider,
+    this.value,
+  });
+
+  final String label;
+  final Widget? slider;
+  final double? value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.caption.copyWith(
+            color: Colors.white.withValues(alpha: 0.85),
+            fontSize: 11.5,
+            height: 1.2,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      if (slider != null)
+        SizedBox(height: 28, child: slider)
+      else if (value != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+          child: ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: value!.clamp(0, 1),
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(2),
+              color: AppColors.accent,
+              backgroundColor: Colors.white24,
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Material 3 bottom sheet: docked to the bottom edge, 28px top corners, the
+/// same surface and controls as the app's Settings.
 /// Open with `showModalBottomSheet(backgroundColor: Colors.transparent,
 /// isScrollControlled: true, builder: (_) => ReaderSheetShell(...))`.
 class ReaderSheetShell extends StatelessWidget {
@@ -333,50 +564,63 @@ class ReaderSheetShell extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final r = BorderRadius.circular(24);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        10,
-        0,
-        10,
-        MediaQuery.of(context).padding.bottom + 12,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: RepaintBoundary(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: r,
-                    border: Border.all(color: AppColors.hairline),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x66000000),
-                        blurRadius: 40,
-                        offset: Offset(0, 14),
-                      ),
-                    ],
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomCenter,
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: SettingsPresentation(
+        child: SettingsControls(
+          child: Builder(
+            builder: (context) {
+              final theme = Theme.of(context);
+              return Theme(
+                data: theme.copyWith(
+                  sliderTheme: theme.sliderTheme.copyWith(
+                    trackHeight: 14,
+                    trackGap: 6,
+                    trackShape: const GappedSliderTrackShape(),
+                    thumbShape: const HandleThumbShape(),
+                    thumbSize: const WidgetStatePropertyAll(Size(4, 32)),
                   ),
-                  child: ClipRRect(borderRadius: r, child: child),
+                  switchTheme: theme.switchTheme.copyWith(
+                    thumbIcon: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? Icon(Icons.check_rounded, color: AppColors.accent)
+                          : null,
+                    ),
+                  ),
                 ),
-              ),
-            ),
+                child: Material(
+                  color: SettingsPresentation.sheetColor(context),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
+              );
+            },
           ),
-        ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// Uppercase caption header grouping a cluster of controls inside a reader
-/// settings sheet — mirrors `_SheetSectionHeader`. No horizontal padding of
-/// its own; drop it straight into whichever already-side-padded column the
-/// sheet's other controls live in.
+/// The small bar at the top of a sheet.
+Widget readerSheetHandle() => Center(
+  child: Container(
+    margin: const EdgeInsets.symmetric(vertical: 10),
+    width: 32,
+    height: 4,
+    decoration: BoxDecoration(
+      color: AppColors.textSecondary.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(2),
+    ),
+  ),
+);
+
 /// Standard reader-sheet body: grabber, title, then your rows.
 ///
 /// Hand-rolling this per sheet is how they drift — the first two I wrote
@@ -399,22 +643,12 @@ Widget readerSheetBody({
         ),
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.textTertiary.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
+                readerSheetHandle(),
                 Text(title, style: AppText.headline),
                 if (subtitle != null)
                   Padding(
@@ -436,27 +670,27 @@ Widget readerSheetBody({
   );
 }
 
+/// Small accent heading over a group of rows.
 Widget readerSheetSection(String label) {
   return Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 6),
-    child: Text(
-      label.toUpperCase(),
-      style: AppText.caption.copyWith(
-        color: AppColors.textTertiary,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.5,
+    padding: const EdgeInsetsDirectional.fromSTEB(12, 18, 12, 8),
+    child: Semantics(
+      header: true,
+      child: Text(
+        label,
+        style: AppText.caption.copyWith(
+          color: AppColors.accent,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
   );
 }
 
-/// Equal-width option picker for a reader settings sheet — replaces the old
-/// free-wrapping chip `Wrap` rows, which was the main source of the
-/// "unorganised" feedback. All of [options] live in one rounded, bordered
-/// strip; the selected segment fills solid [AppColors.accent] (white text),
-/// the rest sit transparent ([AppColors.textSecondary]). Prefers a single
-/// row at a smaller font, and only drops to two full-width rows of equal
-/// segments when the labels genuinely don't fit the sheet's width.
+/// Equal-width option picker, drawn as a Material 3 connected button group:
+/// the picked one is a filled pill, the rest are tonal with tight corners.
+/// Prefers one row, and drops to two only when the labels don't fit.
 class ReaderSegmentedControl extends StatelessWidget {
   const ReaderSegmentedControl({
     super.key,
@@ -476,7 +710,7 @@ class ReaderSegmentedControl extends StatelessWidget {
   static final _labelStyle = TextStyle(
     fontFamily: AppText.fontFamily,
     fontFamilyFallback: AppText.fontFamilyFallback,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: FontWeight.w600,
   );
 
@@ -484,154 +718,310 @@ class ReaderSegmentedControl extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Sum of each label's own natural width (+ its segment padding) —
-        // a cheap stand-in for "would every segment be legible at its
-        // equal-width Expanded size". Good enough to pick single-row vs
-        // wrapped without a real layout pass.
-        var natural = 0.0;
+        // The segments share the width equally, so the WIDEST label decides.
+        var widest = 0.0;
         for (final o in options) {
           final painter = TextPainter(
             text: TextSpan(text: o.label, style: _labelStyle),
             textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
             maxLines: 1,
           )..layout();
-          natural += painter.width + 28;
+          if (painter.width > widest) widest = painter.width;
+          painter.dispose();
         }
-        if (options.length <= 1 || natural <= constraints.maxWidth) {
-          return _row(options);
+        final natural = (widest + 18) * options.length;
+        if (options.length <= 2 || natural <= constraints.maxWidth) {
+          return _row(context, options);
         }
         final mid = (options.length / 2).ceil();
         return Column(
           children: [
-            _row(options.sublist(0, mid)),
-            const SizedBox(height: 6),
-            _row(options.sublist(mid)),
+            _row(context, options.sublist(0, mid)),
+            const SizedBox(height: 4),
+            _row(context, options.sublist(mid)),
           ],
         );
       },
     );
   }
 
-  Widget _row(List<({String value, String label})> opts) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.hairline),
+  Widget _row(
+    BuildContext context,
+    List<({String value, String label})> opts,
+  ) => Row(
+    children: [
+      for (var i = 0; i < opts.length; i++) ...[
+        if (i > 0) const SizedBox(width: 3),
+        Expanded(
+          child: _segment(
+            context,
+            opts[i],
+            first: i == 0,
+            last: i == opts.length - 1,
+          ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _segment(
+    BuildContext context,
+    ({String value, String label}) o, {
+    required bool first,
+    required bool last,
+  }) {
+    final isSelected = o.value == selected;
+    final scheme = Theme.of(context).colorScheme;
+    const full = Radius.circular(22);
+    const tight = Radius.circular(8);
+    final onAccent = AppColors.accent.computeLuminance() > .4
+        ? Colors.black
+        : Colors.white;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: isSelected
+            ? AppColors.accent
+            : scheme.onSurface.withValues(alpha: 0.09),
+        borderRadius: isSelected
+            ? const BorderRadius.all(full)
+            : BorderRadiusDirectional.horizontal(
+                start: first ? full : tight,
+                end: last ? full : tight,
+              ).resolve(Directionality.of(context)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? () => onSelect(o.value) : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              o.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: _labelStyle.copyWith(
+                color: isSelected
+                    ? onAccent
+                    : scheme.onSurface.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: IntrinsicHeight(
-          child: Row(
+    );
+  }
+}
+
+/// One setting row inside a [readerSheetGroup]: an icon + label, an optional
+/// [trailing] widget on the same line, and the row's own control — a
+/// [ReaderSegmentedControl], a `Slider`, or nothing — on the line below.
+Widget readerSheetRow({
+  Key? key,
+  required IconData icon,
+  required String label,
+  String? subtitle,
+  Widget? trailing,
+  Widget? child,
+
+  /// Makes the whole row tappable. Rows with a slider or a picker leave this
+  /// null; the control is the tap target there.
+  VoidCallback? onTap,
+}) => SettingsPieceRow(
+  key: key,
+  onTap: onTap,
+  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+  leading: Icon(icon, size: 22, color: AppColors.textSecondary),
+  trailing: trailing,
+  bottom: child == null
+      ? null
+      : Padding(padding: const EdgeInsets.only(top: 10), child: child),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: AppText.body.copyWith(
+          color: AppColors.textPrimary,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      if (subtitle != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            subtitle,
+            style: AppText.caption.copyWith(color: AppColors.textSecondary),
+          ),
+        ),
+    ],
+  ),
+);
+
+/// An on/off row. The whole row flips it, not just the switch.
+Widget readerSwitchRow({
+  Key? key,
+  required IconData icon,
+  required String label,
+  String? subtitle,
+  required bool value,
+  required ValueChanged<bool> onChanged,
+}) => MergeSemantics(
+  key: key,
+  child: readerSheetRow(
+    icon: icon,
+    label: label,
+    subtitle: subtitle,
+    onTap: () => onChanged(!value),
+    trailing: Switch(value: value, onChanged: onChanged),
+  ),
+);
+
+/// A slider row with its value at the end of the title line.
+Widget readerSliderRow({
+  required IconData icon,
+  required String label,
+  required double value,
+  required double min,
+  required double max,
+  required String Function(double) format,
+  required ValueChanged<double> onChanged,
+  ValueChanged<double>? onChangeEnd,
+  int? divisions,
+  Widget? trailing,
+}) => readerSheetRow(
+  icon: icon,
+  label: label,
+  trailing:
+      trailing ??
+      Text(
+        format(value),
+        style: AppText.caption.copyWith(
+          color: AppColors.textPrimary,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+  child: SizedBox(
+    height: 36,
+    child: Slider(
+      padding: EdgeInsets.zero,
+      value: value.clamp(min, max),
+      min: min,
+      max: max,
+      divisions: divisions,
+      semanticFormatterCallback: format,
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+    ),
+  ),
+);
+
+/// Groups rows the way the app's Settings does: one rounded block, each row
+/// its own piece.
+Widget readerSheetGroup(List<Widget> rows) =>
+    SettingsCard(margin: EdgeInsets.zero, children: rows);
+
+/// A reader's settings: a title, tabs, and one scrolling page per tab.
+///
+/// A fixed height just over half the screen, so the page stays in view above
+/// it while you change how it looks, and tabs don't make it jump.
+class ReaderSettingsSheet extends StatelessWidget {
+  const ReaderSettingsSheet({super.key, required this.tabs});
+
+  final List<({String label, List<Widget> children})> tabs;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return ReaderSheetShell(
+      child: SizedBox(
+        height: size.height * (size.height < 500 ? 0.9 : 0.6),
+        child: DefaultTabController(
+          length: tabs.length,
+          child: Column(
             children: [
-              for (var i = 0; i < opts.length; i++) ...[
-                if (i > 0)
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppColors.hairline,
-                  ),
-                Expanded(child: _segment(opts[i])),
-              ],
+              readerSheetHandle(),
+              Text(
+                context.l10n.readerSettings,
+                style: AppText.headline.copyWith(fontSize: 18),
+              ),
+              TabBar(
+                indicatorColor: AppColors.accent,
+                labelColor: AppColors.accent,
+                unselectedLabelColor: AppColors.textSecondary,
+                dividerColor: SettingsPresentation.dividerColor(context),
+                labelStyle: AppText.body.copyWith(fontWeight: FontWeight.w600),
+                tabs: [for (final t in tabs) Tab(text: t.label)],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    for (final t in tabs)
+                      SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          MediaQuery.paddingOf(context).bottom + 20,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: t.children,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _segment(({String value, String label}) o) {
-    final isSelected = o.value == selected;
-    return Material(
-      color: isSelected ? AppColors.accent : Colors.transparent,
-      child: InkWell(
-        onTap: enabled ? () => onSelect(o.value) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          child: Text(
-            o.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: _labelStyle.copyWith(
-              color: isSelected ? Colors.white : AppColors.textSecondary,
-            ),
-          ),
+/// The rows both readers share: what shows while reading, and the buttons.
+/// [apply] runs the change and rebuilds the sheet and the page behind it.
+List<Widget> readerLookRows(
+  BuildContext context,
+  ReaderPrefs prefs,
+  void Function(VoidCallback change) apply,
+) {
+  final l = context.l10n;
+  return [
+    readerSheetSection(l.readerButtons),
+    readerSheetGroup([
+      readerSheetRow(
+        icon: Icons.dashboard_customize_outlined,
+        label: l.readerButtonLayout,
+        child: ReaderSegmentedControl(
+          options: [
+            (value: 'round', label: l.readerLayoutRound),
+            (value: 'bar', label: l.readerLayoutBar),
+          ],
+          selected: prefs.readerLayout,
+          onSelect: (v) => apply(() => prefs.setReaderLayout(v)),
         ),
       ),
-    );
-  }
-}
-
-/// One setting row inside a reader sheet's grouped card: a small leading
-/// icon + label, an optional [trailing] widget inline on the same line (a
-/// `Switch`, or the manga reader's per-series override tag), and the row's
-/// own control — a [ReaderSegmentedControl], a `Slider`, or nothing — on the
-/// line below via [child]. Same shape used by both readers' sheets and the
-/// global Settings -> Reader screen, so all three read as one design.
-Widget readerSheetRow({
-  required IconData icon,
-  required String label,
-  Widget? trailing,
-  Widget? child,
-
-  /// Makes the whole row tappable — for a row that opens something rather than
-  /// carrying its own control. Rows with a switch or slider leave this null;
-  /// the control is the tap target there.
-  VoidCallback? onTap,
-}) {
-  final row = Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 16, color: AppColors.textSecondary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: AppText.body.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            ?trailing,
-          ],
+      // Performance mode turns glass off everywhere, so the switch would do
+      // nothing.
+      if (!PerformancePrefs.enabled)
+        readerSwitchRow(
+          icon: Icons.blur_on_rounded,
+          label: l.readerGlassButtons,
+          subtitle: l.readerGlassButtonsHint,
+          value: prefs.readerGlass,
+          onChanged: (v) => apply(() => prefs.setReaderGlass(v)),
         ),
-        if (child != null) ...[const SizedBox(height: 8), child],
-      ],
-    ),
-  );
-  if (onTap == null) return row;
-  return Material(
-    color: Colors.transparent,
-    child: InkWell(onTap: onTap, child: row),
-  );
-}
-
-/// Groups a section's [readerSheetRow]s into one rounded card with a thin
-/// [AppColors.hairline] divider between each — pairs with
-/// [readerSheetSection]'s header sitting above it. Same "grouped card" shape
-/// as `settings_widgets.dart`'s `SettingsCard`, sized down for a sheet row.
-Widget readerSheetGroup(List<Widget> rows) {
-  final children = <Widget>[];
-  for (var i = 0; i < rows.length; i++) {
-    if (i > 0) {
-      children.add(
-        const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-      );
-    }
-    children.add(rows[i]);
-  }
-  return DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Column(mainAxisSize: MainAxisSize.min, children: children),
-  );
+    ]),
+  ];
 }
 
 /// Small accent-tinted pill flagging that a row's control is a per-series
@@ -655,4 +1045,47 @@ Widget readerOverrideTag(BuildContext context) {
       ),
     ),
   );
+}
+
+/// The ribbon hanging from the top edge of a bookmarked spot.
+class ReaderRibbon extends StatelessWidget {
+  const ReaderRibbon({super.key, required this.visible});
+
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) => PositionedDirectional(
+    end: 28,
+    top: 0,
+    child: IgnorePointer(
+      child: AnimatedSlide(
+        offset: visible ? Offset.zero : const Offset(0, -1.1),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: ClipPath(
+          clipper: const _RibbonClip(),
+          child: Container(
+            width: 20,
+            height: MediaQuery.paddingOf(context).top + 26,
+            color: AppColors.accent,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _RibbonClip extends CustomClipper<Path> {
+  const _RibbonClip();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width, size.height)
+    ..lineTo(size.width / 2, size.height - 8)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_RibbonClip oldClipper) => false;
 }

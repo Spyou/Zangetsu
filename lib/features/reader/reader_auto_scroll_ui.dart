@@ -1,37 +1,40 @@
 import 'package:flutter/material.dart';
 
+import '../../core/reading/reader_prefs.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_chrome.dart';
 import '../../l10n/l10n.dart';
 
-/// Small floating play/pause for auto-scroll, parked above the bottom chrome.
+/// Small floating play/pause for auto-scroll: tap to pause or play, hold for
+/// its settings, drag to move it.
 ///
-/// Exists because the alternative is revealing the chrome every time you want
-/// to pause — which rather defeats a hands-free mode. Only shown while
-/// auto-scroll is on, so it costs nothing the rest of the time.
+/// Stays on the page until auto-scroll is turned off, through pauses and
+/// chapter changes. Always solid, never glass: it sits over a moving page.
 class ReaderAutoScrollButton extends StatefulWidget {
   const ReaderAutoScrollButton({
     super.key,
     required this.autoScroll,
-    required this.onTap,
+    required this.onToggle,
+    required this.onSettings,
     required this.initialX,
     required this.initialY,
     required this.onMoved,
+    this.barsVisible = false,
   });
 
   final ReaderAutoScroll autoScroll;
 
-  /// Opens the auto-scroll sheet. Tapping used to stop auto-scroll outright,
-  /// which made the button a one-way trip — you could turn it off from the
-  /// page but never adjust it without digging through the chrome.
-  final VoidCallback onTap;
+  final VoidCallback onToggle;
+  final VoidCallback onSettings;
 
   /// Position as a fraction of the screen, 0–1 on each axis.
   final double initialX;
   final double initialY;
   final void Function(double x, double y) onMoved;
+
+  /// Moves it up out of the way of the bottom buttons while they show.
+  final bool barsVisible;
 
   @override
   State<ReaderAutoScrollButton> createState() => _ReaderAutoScrollButtonState();
@@ -50,17 +53,25 @@ class _ReaderAutoScrollButtonState extends State<ReaderAutoScrollButton> {
     // Kept in fractions but positioned in pixels, clamped so the button can
     // never be dragged under the status bar or off an edge and stranded.
     final maxLeft = (screen.width - _size).clamp(0.0, double.infinity);
-    final maxTop = (screen.height - _size).clamp(0.0, double.infinity);
-    final left = (_x * screen.width).clamp(0.0, maxLeft);
-    final top = (_y * screen.height).clamp(
-      MediaQuery.paddingOf(context).top + 8,
-      maxTop,
+    final minTop = MediaQuery.paddingOf(context).top + 8;
+    final bars = widget.barsVisible
+        ? MediaQuery.paddingOf(context).bottom +
+              ReaderBottomControls.height +
+              14
+        : 0.0;
+    final maxTop = (screen.height - _size - bars).clamp(
+      minTop,
+      double.infinity,
     );
+    final left = (_x * screen.width).clamp(0.0, maxLeft);
+    final top = (_y * screen.height).clamp(minTop, maxTop);
 
     // Always Positioned, even when hidden. A Stack sizes to its largest
     // non-positioned child, and everything else here is positioned — a bare
     // SizedBox.shrink() collapsed the whole reader to 0x0.
-    return Positioned(
+    return AnimatedPositioned(
+      duration: _dragging ? Duration.zero : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
       left: left,
       top: top,
       child: ValueListenableBuilder<bool>(
@@ -71,11 +82,15 @@ class _ReaderAutoScrollButtonState extends State<ReaderAutoScrollButton> {
             valueListenable: widget.autoScroll.paused,
             builder: (context, paused, _) => Semantics(
               button: true,
-              label: context.l10n.autoScrollSettings,
+              label: widget.autoScroll.held
+                  ? context.l10n.readerResumeAutoScroll
+                  : context.l10n.readerPauseAutoScroll,
+              onLongPressHint: context.l10n.autoScrollSettings,
               child: GestureDetector(
                 // Both on one detector so a press either taps or drags — the
                 // gesture arena sorts out which, and a drag never fires the tap.
-                onTap: widget.onTap,
+                onTap: widget.onToggle,
+                onLongPress: widget.onSettings,
                 onPanStart: (_) => setState(() => _dragging = true),
                 onPanUpdate: (d) {
                   setState(() {
@@ -90,7 +105,7 @@ class _ReaderAutoScrollButtonState extends State<ReaderAutoScrollButton> {
                 child: Opacity(
                   // Faint at rest: unlike the chrome pills this sits over the
                   // page for the whole run. Firmer while you're moving it.
-                  opacity: _dragging ? 0.9 : 0.55,
+                  opacity: _dragging || widget.autoScroll.held ? 0.9 : 0.6,
                   child: SizedBox(
                     width: _size,
                     height: _size,
@@ -98,9 +113,11 @@ class _ReaderAutoScrollButtonState extends State<ReaderAutoScrollButton> {
                       radius: _size / 2,
                       child: Center(
                         child: Icon(
-                          // Reports state rather than the tap action —
-                          // otherwise it flickers every time you touch.
-                          paused ? Icons.pause_rounded : Icons.motion_photos_on,
+                          // Only a real pause changes it. A finger on the page
+                          // also pauses, and would make it flicker.
+                          widget.autoScroll.held
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
                           size: 22,
                           color: AppColors.accent,
                         ),
@@ -123,6 +140,7 @@ class ReaderAutoScrollSheet extends StatefulWidget {
   const ReaderAutoScrollSheet({
     super.key,
     required this.running,
+    this.held = false,
     required this.speed,
     required this.showButton,
     required this.onToggle,
@@ -131,6 +149,10 @@ class ReaderAutoScrollSheet extends StatefulWidget {
   });
 
   final bool running;
+
+  /// Paused until someone presses play. With the floating button hidden this
+  /// switch is the only play there is, so it shows off, ready to turn on.
+  final bool held;
   final double speed;
   final bool showButton;
   final ValueChanged<bool> onToggle;
@@ -143,69 +165,102 @@ class ReaderAutoScrollSheet extends StatefulWidget {
 
 class _ReaderAutoScrollSheetState extends State<ReaderAutoScrollSheet> {
   late bool _running = widget.running;
+  late bool _held = widget.held;
   late double _speed = widget.speed;
   late bool _showButton = widget.showButton;
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return readerSheetBody(
       context: context,
-      title: context.l10n.autoScroll,
-      subtitle: context.l10n.touchThePageToPauseItPicksUpAgainWhenYouLetGo,
+      title: l.autoScroll,
+      subtitle: l.readerAutoScrollPreview,
       children: [
-        readerSheetSection('Scrolling'),
+        const SizedBox(height: 14),
         readerSheetGroup([
-          readerSheetRow(
+          readerSwitchRow(
             icon: Icons.play_circle_outline_rounded,
-            label: context.l10n.autoScroll,
-            trailing: Switch(
-              value: _running,
-              activeThumbColor: AppColors.accent,
-              onChanged: (v) {
-                setState(() => _running = v);
-                widget.onToggle(v);
-                // Starting it and leaving the sheet over the page would hide
-                // the thing you just asked to watch.
-                if (v) Navigator.of(context).maybePop();
-              },
-            ),
+            label: l.autoScroll,
+            value: _running && !(_held && !_showButton),
+            onChanged: (v) {
+              setState(() {
+                _running = v;
+                _held = false;
+              });
+              widget.onToggle(v);
+              // Starting it and leaving the sheet over the page would hide
+              // the thing you just asked to watch.
+              if (v) Navigator.of(context).maybePop();
+            },
           ),
-          readerSheetRow(
+          readerSliderRow(
             icon: Icons.speed_rounded,
-            label: context.l10n.speed,
-            trailing: Text(
-              _speed.round().toString(),
-              style: AppText.caption.copyWith(color: AppColors.textSecondary),
-            ),
-            child: Slider(
-              value: _speed.clamp(1, 10),
-              min: 1,
-              max: 10,
-              divisions: 9,
-              activeColor: AppColors.accent,
-              onChanged: (v) {
-                setState(() => _speed = v);
-                widget.onSpeed(v);
-              },
-            ),
+            label: l.speed,
+            value: _speed,
+            min: 1,
+            max: 10,
+            divisions: 9,
+            format: (v) => v.round().toString(),
+            onChanged: (v) {
+              setState(() => _speed = v);
+              widget.onSpeed(v);
+            },
           ),
-        ]),
-        readerSheetSection('Control'),
-        readerSheetGroup([
-          readerSheetRow(
+          readerSwitchRow(
             icon: Icons.smart_button_rounded,
-            label: context.l10n.floatingButton,
-            trailing: Switch(
-              value: _showButton,
-              activeThumbColor: AppColors.accent,
-              onChanged: (v) {
-                setState(() => _showButton = v);
-                widget.onShowButton(v);
-              },
-            ),
+            label: l.floatingButton,
+            subtitle: l.readerFloatingButtonHint,
+            value: _showButton,
+            onChanged: (v) {
+              setState(() => _showButton = v);
+              widget.onShowButton(v);
+            },
           ),
         ]),
       ],
     );
   }
+}
+
+/// Opens the auto-scroll settings with the page scrolling behind it as a
+/// preview, then puts the page back. [onRun] is told afterwards, so starting
+/// it starts from where the reader was.
+Future<void> showReaderAutoScrollSheet(
+  BuildContext context, {
+  required ReaderAutoScroll autoScroll,
+  required ReaderPrefs prefs,
+  required VoidCallback beginPreview,
+  required ValueChanged<bool> onRun,
+  required VoidCallback onButtonChanged,
+}) async {
+  bool? wanted;
+  autoScroll.speed = prefs.autoScrollSpeed;
+  beginPreview();
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.transparent, // the preview is the point
+      isScrollControlled: true,
+      builder: (_) => ReaderAutoScrollSheet(
+        running: autoScroll.running.value,
+        held: autoScroll.held,
+        speed: prefs.autoScrollSpeed,
+        showButton: prefs.autoScrollButton,
+        onToggle: (v) => wanted = v,
+        onSpeed: (v) {
+          prefs.setAutoScrollSpeed(v);
+          autoScroll.speed = v;
+        },
+        onShowButton: (v) {
+          prefs.setAutoScrollButton(v);
+          onButtonChanged();
+        },
+      ),
+    );
+  } finally {
+    if (context.mounted) autoScroll.endPreview();
+  }
+  if (context.mounted && wanted != null) onRun(wanted!);
 }

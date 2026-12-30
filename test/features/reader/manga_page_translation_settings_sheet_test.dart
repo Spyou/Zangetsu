@@ -455,8 +455,8 @@ void main() {
         of: find.text('Offline'),
         matching: find.byType(InkWell),
       );
-      expect(sourceTapTarget, findsNothing);
-      expect(tester.widget<InkWell>(offlineTapTarget).onTap, isNull);
+      expect(tester.widget<InkWell>(sourceTapTarget).onTap, isNull);
+      expect(tester.widget<InkWell>(offlineTapTarget.first).onTap, isNull);
 
       await tester.tap(find.text('Offline'));
       await tester.pump();

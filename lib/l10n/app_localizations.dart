@@ -4066,12 +4066,6 @@ abstract class AppLocalizations {
   /// **'Auto-scroll'**
   String get autoScroll;
 
-  /// No description provided for @touchThePageToPauseItPicksUpAgainWhenYouLetGo.
-  ///
-  /// In en, this message translates to:
-  /// **'Touch the page to pause — it picks up again when you let go.'**
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo;
-
   /// No description provided for @floatingButton.
   ///
   /// In en, this message translates to:
@@ -4101,6 +4095,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reader settings'**
   String get readerSettings;
+
+  /// No description provided for @readerTabText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get readerTabText;
+
+  /// No description provided for @readerTabPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page'**
+  String get readerTabPage;
+
+  /// No description provided for @readerTabReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get readerTabReading;
+
+  /// No description provided for @readerTabControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls'**
+  String get readerTabControls;
+
+  /// No description provided for @readerMenuTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get readerMenuTooltip;
+
+  /// No description provided for @readerButtons.
+  ///
+  /// In en, this message translates to:
+  /// **'Buttons'**
+  String get readerButtons;
+
+  /// No description provided for @readerButtonLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Layout'**
+  String get readerButtonLayout;
+
+  /// No description provided for @readerLayoutRound.
+  ///
+  /// In en, this message translates to:
+  /// **'Round'**
+  String get readerLayoutRound;
+
+  /// No description provided for @readerLayoutBar.
+  ///
+  /// In en, this message translates to:
+  /// **'One bar'**
+  String get readerLayoutBar;
+
+  /// No description provided for @readerGlassButtons.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass buttons'**
+  String get readerGlassButtons;
+
+  /// No description provided for @readerGlassButtonsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off if the reader feels slow'**
+  String get readerGlassButtonsHint;
+
+  /// No description provided for @readerAutoScrollPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a preview. Your place is saved.'**
+  String get readerAutoScrollPreview;
+
+  /// No description provided for @readerFloatingButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to pause, hold for settings'**
+  String get readerFloatingButtonHint;
+
+  /// No description provided for @readerBookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarks'**
+  String get readerBookmarks;
+
+  /// No description provided for @readerBookmarkSpot.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark this spot'**
+  String get readerBookmarkSpot;
+
+  /// No description provided for @readerRemoveBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove bookmark'**
+  String get readerRemoveBookmark;
+
+  /// No description provided for @readerNoBookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarks yet'**
+  String get readerNoBookmarks;
+
+  /// No description provided for @readerNoBookmarksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the bookmark button while reading.'**
+  String get readerNoBookmarksHint;
+
+  /// No description provided for @readerPauseAutoScroll.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause auto-scroll'**
+  String get readerPauseAutoScroll;
+
+  /// No description provided for @readerResumeAutoScroll.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume auto-scroll'**
+  String get readerResumeAutoScroll;
 
   /// No description provided for @noOtherChaptersLoadedYet.
   ///
@@ -4167,12 +4281,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next chapter →'**
   String get nextChapter2;
-
-  /// No description provided for @textSize.
-  ///
-  /// In en, this message translates to:
-  /// **'Text size'**
-  String get textSize;
 
   /// No description provided for @appliesStraightAway.
   ///
@@ -5818,6 +5926,12 @@ abstract class AppLocalizations {
   /// **'Mark as read'**
   String get markAsRead;
 
+  /// No description provided for @markAsUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as unread'**
+  String get markAsUnread;
+
   /// No description provided for @copyLink.
   ///
   /// In en, this message translates to:
@@ -6303,12 +6417,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read this chapter on the source\'s own site'**
   String get openInBrowserSubtitle;
-
-  /// No description provided for @readingSettings.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading settings'**
-  String get readingSettings;
 
   /// No description provided for @markedAsRead.
   ///

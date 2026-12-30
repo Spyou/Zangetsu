@@ -51,11 +51,13 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
+import 'reader_chapter_sheet.dart';
 import 'reader_chrome.dart';
 import 'reader_comments.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_auto_scroll_ui.dart';
 import 'reader_comfort.dart';
+import 'reader_menu.dart';
 import '../../l10n/l10n.dart';
 import 'reader_pull_chapter.dart';
 import 'manga_page_translation_settings_sheet.dart';
@@ -129,6 +131,17 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   /// Hands-free scrolling — webtoon only; paged modes step whole pages and
   /// have nothing to creep.
   late final ReaderAutoScroll _autoScroll;
+
+  /// This title's bookmarked pages, re-read whenever one changes.
+  late List<PageMark> _marks = _loadMarks();
+
+  /// Page to land on in the chapter being opened, when that is a bookmark
+  /// rather than the saved position.
+  int? _pendingPage;
+
+  /// The chapter just marked unread from the menu. Staying near its end, or
+  /// leaving, must not mark it read again; going back up and reading on does.
+  String? _keepUnread;
   final GlobalKey _menuButtonKey = GlobalKey();
   late int _index; // chapter index
   // Mutable so a Continue Reading resume (opened with just the one chapter)
@@ -230,7 +243,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   bool _chapterTranslationStopped = false;
   bool _showChapterTranslations = true;
 
-  bool _chromeVisible = false;
+  /// Not setState: showing the bars must not rebuild the pages under them.
+  final _chromeVisible = ValueNotifier<bool>(false);
   int _lastScrollSaveMs = 0;
 
   /// False for the moment between a chapter's pages arriving and the strip
@@ -364,6 +378,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     for (final c in _zoomControllers.values) {
       c.dispose();
     }
+    _chromeVisible.dispose();
     _pageIndexVN.dispose();
     _scrollTickVN.dispose();
     super.dispose();
@@ -456,7 +471,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         widget.showId,
         _chapter.id,
       );
-      var start = clampPageIndex(saved?.pos ?? 0, pages.length);
+      final marked = _pendingPage;
+      _pendingPage = null;
+      var start = clampPageIndex(marked ?? saved?.pos ?? 0, pages.length);
       // Reopening a chapter you read to the end used to drop you straight onto
       // the end-of-chapter card, because that IS the saved position and the
       // card rides inside the last page. Useless place to land: nothing above
@@ -464,7 +481,8 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       //
       // Vertical only. The card lives in the webtoon strip, so in paged mode
       // the last page is just a page and resuming onto it is exactly right.
-      if (start == pages.length - 1 &&
+      if (marked == null &&
+          start == pages.length - 1 &&
           pages.length > 1 &&
           _effectiveDirection(sl<ReaderPrefs>()) == 'vertical') {
         start = 0;
@@ -512,7 +530,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   /// time this was hit by hand. Showing a Retry button for something the app
   /// can do itself just moves the problem onto the reader.
   ///
-  /// Deliberately different from Mihon and the other readers, which show the
+  /// Deliberately different from other readers, which show the
   /// button and leave it there. The cost is one extra request against a source
   /// that is genuinely down; the gain is that the common case fixes itself.
   ///
@@ -1051,6 +1069,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   Timer? _aspectFlush;
 
   void _onPageChanged(int index) {
+    if (_autoScroll.previewing) return; // the speed preview, not reading
     // `index` is a spread index when the double-page view is active, else a
     // real page index. Map it back to a real page so `_pageIndex` NEVER holds
     // a spread index — every downstream consumer (`_saveProgress`, resume,
@@ -1710,6 +1729,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   final Set<int> _loaded = {};
 
   void _onVerticalScroll() {
+    // The speed preview is not reading. Ignoring it here also keeps the next
+    // chapter from being joined on and moving the place it returns to.
+    if (_autoScroll.previewing) return;
     final pages = _pages;
     if (pages == null || pages.isEmpty || !_verticalController.hasClients) {
       return;
@@ -1784,6 +1806,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   /// `_pageIndex` current via [_onPageChanged] on every settled page turn).
   /// MUST run before `_verticalController.dispose()`.
   void _captureFinalVerticalIndex() {
+    if (_autoScroll.previewing) return;
     final pages = _pages;
     if (pages == null || pages.isEmpty || !_verticalController.hasClients) {
       return;
@@ -1808,6 +1831,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   /// which is a "done with this one" signal even if they skipped the tail.
   void _saveProgress({required bool flush, bool complete = false}) {
     if (widget.peek) return; // just looking — leave saved progress alone
+    if (_autoScroll.previewing) return; // saved before the preview began
     final pages = _pages;
     if (pages == null || pages.isEmpty) return; // nothing loaded yet
     // The strip can hold several chapters, so progress belongs to the chapter
@@ -1818,13 +1842,19 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     final ep = _chapters[slot.chapterIdx];
     final total = slot.chapterPages;
     final pos = complete ? total - 1 : slot.pageInChapter;
-    sl<ReadStore>().save(
-      widget.sourceId,
-      widget.showId,
-      ep.id,
-      pos: pos,
-      total: total,
-    );
+    // Continue Reading still gets the place; only the read mark is left alone.
+    if (_keepUnread == ep.id && !ReadStore.readByPosition(pos, total)) {
+      _keepUnread = null;
+    }
+    if (_keepUnread != ep.id) {
+      sl<ReadStore>().save(
+        widget.sourceId,
+        widget.showId,
+        ep.id,
+        pos: pos,
+        total: total,
+      );
+    }
     sl<ReadHistory>().save(
       ReadEntry(
         sourceId: widget.sourceId,
@@ -1876,19 +1906,27 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
 
   void _flushProgress() => _saveProgress(flush: true);
 
-  void _goToChapter(int? newIndex) {
+  /// [finish] false leaves without calling this chapter read — for jumping to a
+  /// bookmark, which says nothing about being done here.
+  /// [page] lands there instead of on the saved page.
+  void _goToChapter(int? newIndex, {bool finish = true, int? page}) {
     if (newIndex == null || newIndex < 0 || newIndex >= _chapters.length) {
       return;
     }
     if (newIndex == _index) return;
     // The next chapter starts at the top with nothing laid out yet; carrying a
     // live auto-scroll across would race the load and creep through a blank.
-    _autoScroll.stop();
+    // Held, not stopped: its button stays.
+    _autoScroll.hold();
     // Moving ON to a later chapter means the user is done with this one — mark
     // it read and let it scrobble even if they never scrolled the tail (the
     // context.l10n.nextChapter2 footer button is the common path). Going BACKWARDS is
     // not completion, so it just saves the real position.
-    _saveProgress(flush: true, complete: newIndex > _index);
+    _saveProgress(flush: true, complete: finish && newIndex > _index);
+    _keepUnread = null;
+    // Always set, so a bookmark whose chapter failed to load can't send the
+    // next chapter to its page.
+    _pendingPage = page;
     _cancelDoubleTapZoom();
     for (final c in _zoomControllers.values) {
       c.dispose();
@@ -1959,7 +1997,75 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     _saveProgress(flush: false);
   }
 
-  void _toggleChrome() => setState(() => _chromeVisible = !_chromeVisible);
+  // ── Bookmarks ────────────────────────────────────────────────────────────
+
+  List<PageMark> _loadMarks() =>
+      sl<ReadStore>().pageMarks(widget.sourceId, widget.showId);
+
+  /// Where the page on screen belongs: the strip can hold several chapters.
+  ({int chapter, int page, int pages})? get _here {
+    final slot = _slotAt(_pageIndex);
+    return slot == null
+        ? null
+        : (
+            chapter: slot.chapterIdx,
+            page: slot.pageInChapter,
+            pages: slot.chapterPages,
+          );
+  }
+
+  PageMark? _markHere() {
+    final here = _here;
+    if (here == null) return null;
+    final id = _chapters[here.chapter].id;
+    // Two pages side by side: a bookmark on either one counts.
+    final spreads = _activeSpreads();
+    final shown = spreads == null
+        ? [here.page]
+        : spreads[_spreadOfPage(spreads, here.page)];
+    for (final m in _marks) {
+      if (m.chapterId == id && shown.contains(m.at)) return m;
+    }
+    return null;
+  }
+
+  /// Not waiting for the disk: the store has it in memory at once.
+  void _toggleMark() {
+    final here = _here;
+    if (here == null) return;
+    final store = sl<ReadStore>();
+    final mark = _markHere();
+    if (mark != null) {
+      unawaited(store.removePageMark(mark));
+    } else {
+      unawaited(
+        store.addPageMark(
+          widget.sourceId,
+          widget.showId,
+          _chapters[here.chapter].id,
+          at: here.page,
+          of: here.pages,
+        ),
+      );
+    }
+    setState(() => _marks = _loadMarks());
+  }
+
+  void _openMark(int chapter, PageMark mark) {
+    // Already on the strip: go straight to it.
+    final slot = _slots.indexWhere(
+      (s) => s.chapterIdx == chapter && s.pageInChapter == mark.at,
+    );
+    if (slot >= 0) {
+      _seekToPage(slot);
+      _commitSeek(slot);
+      return;
+    }
+    if (chapter == _index) return; // the source now has fewer pages
+    _goToChapter(chapter, finish: false, page: mark.at);
+  }
+
+  void _toggleChrome() => _chromeVisible.value = !_chromeVisible.value;
 
   /// The direction this chapter is actually shown with, in priority order:
   /// this series' own override (set from the settings sheet's Direction
@@ -2163,34 +2269,50 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               child: _buildBody(prefs),
             ),
           ),
-          // Both bars stay in the tree at all times now (an AnimatedOpacity
-          // fade instead of the old conditional if (_chromeVisible) build) so
-          // the fade can actually animate — see the IgnorePointer below for
-          // why that doesn't let a hidden bar eat page taps.
+          if (_here != null)
+            ListenableBuilder(
+              listenable: _pageIndexVN,
+              builder: (_, _) => ReaderRibbon(visible: _markHere() != null),
+            ),
+          // Always in the tree so they can slide; see ReaderBar.
           _buildTopBar(),
           _buildBottomBar(),
-          // Mihon-style page pill ("08/26"): pops up on every page turn in
+          // Page pill ("08/26"): pops up on every page turn in
           // both modes and fades 1.5s after the last one. Hidden while the
           // chrome (which carries its own counter) is up.
           if (prefs.showPageNumber)
-            _ScrollPagePill(
-              key: const ValueKey('reader-scroll-page-number'),
-              pageIndex: _pageIndexVN,
-              activity: _scrollTickVN,
-              total: pageTotal,
-              visible: !_chromeVisible,
+            ValueListenableBuilder(
+              valueListenable: _chromeVisible,
+              builder: (_, bars, _) => _ScrollPagePill(
+                key: const ValueKey('reader-scroll-page-number'),
+                pageIndex: _pageIndexVN,
+                activity: _scrollTickVN,
+                total: pageTotal,
+                visible: !bars,
+              ),
             ),
           if (_showFloatingMangaTranslation &&
               _pages != null &&
               _pages!.isNotEmpty)
-            _buildFloatingMangaTranslationControl(),
+            ValueListenableBuilder(
+              valueListenable: _chromeVisible,
+              builder: (_, bars, _) =>
+                  _buildFloatingMangaTranslationControl(bars),
+            ),
           if (prefs.autoScrollButton)
-            ReaderAutoScrollButton(
-              autoScroll: _autoScroll,
-              onTap: _openAutoScrollSheet,
-              initialX: prefs.autoScrollButtonX,
-              initialY: prefs.autoScrollButtonY,
-              onMoved: prefs.setAutoScrollButtonPos,
+            ValueListenableBuilder(
+              valueListenable: _chromeVisible,
+              builder: (_, bars, _) => ReaderAutoScrollButton(
+                autoScroll: _autoScroll,
+                onToggle: () => _autoScroll.held
+                    ? _setAutoScroll(true)
+                    : _autoScroll.hold(),
+                onSettings: _openAutoScrollSheet,
+                initialX: prefs.autoScrollButtonX,
+                initialY: prefs.autoScrollButtonY,
+                onMoved: prefs.setAutoScrollButtonPos,
+                barsVisible: bars,
+              ),
             ),
         ],
       ),
@@ -2719,7 +2841,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               // what "pages don't load properly" is.
               //
               // Three quarters of a viewport in each direction — the same
-              // reserve the reference Android readers use, for the same
+              // reserve other Android readers use, for the same
               // reason. Bigger is not better: every laid-out page holds a
               // decoded bitmap, and this reader already fights the image
               // cache (see [_preload]).
@@ -3669,73 +3791,62 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
   }
 
   Widget _buildTopBar() {
-    final pages = _pages;
-    // IgnorePointer, not the old `if (_chromeVisible) build it at all` — the
-    // bar is always in the tree so AnimatedOpacity has something to fade,
-    // but that means it'd otherwise sit invisible on top of the page
-    // catching taps meant for page-turn/chrome-toggle underneath. Ignoring
-    // while hidden keeps every tap zone in `_handleTap`/`_toggleChrome`
-    // working exactly as before.
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: IgnorePointer(
-        ignoring: !_chromeVisible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          opacity: _chromeVisible ? 1 : 0,
-          // Floating pills, no scrim: back · title (tap for chapters) ·
-          // settings. The settings button moved up here from the bottom row,
-          // which the bottom pill needed the width for.
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ReaderPillIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: context.l10n.back,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 9),
-                  Flexible(
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: _pageIndexVN,
-                      builder: (context, pageIndex, _) => ReaderTitlePill(
-                        title: widget.showTitle,
-                        subtitle: pages == null || pages.isEmpty
-                            ? 'Chapter ${chapterNumberLabel(_chapters, _index)}'
-                                  ' / ${chapterCountLabel(_chapters)}'
-                            // Read off the slot, not the strip: once reading
-                            // has run on into the next chapter the strip holds
-                            // both, and "pg 30/22" is not a thing.
-                            : 'ch ${chapterNumberLabel(_chapters, _slotAt(pageIndex)?.chapterIdx ?? _index)}'
-                                  ' · pg ${(_slotAt(pageIndex)?.pageInChapter ?? pageIndex) + 1}'
-                                  '/${_slotAt(pageIndex)?.chapterPages ?? pages.length}',
+      child: ValueListenableBuilder(
+        valueListenable: _chromeVisible,
+        builder: (_, visible, bar) =>
+            ReaderBar(visible: visible, top: true, child: bar!),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
+            child: Row(
+              children: [
+                ReaderPillIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: context.l10n.back,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  // Read off the slot, not [_index]: reading can have run on
+                  // into the next chapter.
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _pageIndexVN,
+                    builder: (context, _, _) {
+                      final chapter = _here?.chapter ?? _index;
+                      return ReaderTitlePill(
+                        title:
+                            chapterNameOnly(_chapters, chapter) ??
+                            widget.showTitle,
+                        semanticsLabel:
+                            '${widget.showTitle}, chapter '
+                            '${chapterNumberLabel(_chapters, chapter)}. '
+                            'Chapters and bookmarks',
                         onTap: _openChapterSheet,
-                      ),
-                    ),
+                      );
+                    },
                   ),
+                ),
+                if (_hasComments && ReaderBottomControls.oneBar) ...[
                   const SizedBox(width: 9),
-                  if (!LocalVideoLink.isLocal(widget.sourceId)) ...[
-                    ReaderPillIconButton(
-                      icon: CupertinoIcons.chat_bubble_2,
-                      tooltip: context.l10n.watchComments,
-                      onTap: _openComments,
-                    ),
-                    const SizedBox(width: 9),
-                  ],
                   ReaderPillIconButton(
-                    key: _menuButtonKey,
-                    icon: Icons.more_vert_rounded,
-                    tooltip: context.l10n.readerSettings,
-                    onTap: () => unawaited(_openReaderMenu()),
+                    icon: CupertinoIcons.chat_bubble_2,
+                    tooltip: context.l10n.watchComments,
+                    onTap: _openComments,
                   ),
                 ],
-              ),
+                const SizedBox(width: 9),
+                ReaderPillIconButton(
+                  key: _menuButtonKey,
+                  icon: Icons.more_vert_rounded,
+                  tooltip: context.l10n.readerMenuTooltip,
+                  onTap: () => unawaited(_openReaderMenu()),
+                ),
+              ],
             ),
           ),
         ),
@@ -3743,77 +3854,36 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
+  bool get _hasComments => !LocalVideoLink.isLocal(widget.sourceId);
+
   Widget _buildBottomBar() {
-    final pages = _pages;
-    final pageCount = pages?.length ?? 0;
-    final hasPrev = _prevIndex != null;
-    final hasNext = _nextIndex != null;
-    // Same IgnorePointer-while-hidden reasoning as _buildTopBar.
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
-      child: IgnorePointer(
-        ignoring: !_chromeVisible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          opacity: _chromeVisible ? 1 : 0,
-          // One floating pill: prev chapter · page slider · next chapter.
-          // The page counter that used to flank the slider now lives in the
-          // title pill's subtitle, so the numbers aren't lost.
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-              child: ReaderBottomPill(
-                children: [
-                  readerBarButton(
-                    Icons.skip_previous_rounded,
-                    () => _goToChapter(_prevIndex),
-                    enabled: hasPrev,
-                  ),
-                  Expanded(
-                    // A chapter with one page has nothing to scrub, so the
-                    // slider is replaced by empty space rather than a dead
-                    // control pinned at both ends.
-                    child: pageCount > 1
-                        ? ValueListenableBuilder<int>(
-                            valueListenable: _pageIndexVN,
-                            builder: (context, pageIndex, _) {
-                              // Scrub the CHAPTER, not the strip. The strip
-                              // grows as reading runs on into the next
-                              // chapter, and a slider that silently got longer
-                              // under your thumb would be nonsense.
-                              final slot = _slotAt(pageIndex);
-                              final inChapter =
-                                  slot?.pageInChapter ?? pageIndex;
-                              final count = slot?.chapterPages ?? pageCount;
-                              final start = pageIndex - inChapter;
-                              if (count < 2) return const SizedBox(height: 40);
-                              return ReaderSlider(
-                                value: inChapter.toDouble().clamp(
-                                  0,
-                                  (count - 1).toDouble(),
-                                ),
-                                min: 0,
-                                max: (count - 1).toDouble(),
-                                divisions: count - 1,
-                                onChangeStart: (_) => _seeking = true,
-                                onChanged: (v) =>
-                                    _seekToPage(start + v.round()),
-                                onChangeEnd: (v) =>
-                                    _commitSeek(start + v.round()),
-                              );
-                            },
-                          )
-                        : const SizedBox(height: 40),
-                  ),
-                  readerBarButton(
-                    Icons.skip_next_rounded,
-                    () => _goToChapter(_nextIndex),
-                    enabled: hasNext,
-                  ),
-                ],
+      child: ValueListenableBuilder(
+        valueListenable: _chromeVisible,
+        builder: (_, visible, bar) =>
+            ReaderBar(visible: visible, top: false, child: bar!),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            child: ValueListenableBuilder<int>(
+              valueListenable: _pageIndexVN,
+              builder: (context, pageIndex, _) => ReaderBottomControls(
+                progress: _buildProgress(pageIndex),
+                onPrev: _prevIndex == null
+                    ? null
+                    : () => _goToChapter(_prevIndex),
+                onNext: _nextIndex == null
+                    ? null
+                    : () => _goToChapter(_nextIndex),
+                bookmarked: _markHere() != null,
+                onBookmark: _here == null ? null : _toggleMark,
+                onComments: _hasComments ? _openComments : null,
+                settingsIcon: Icons.tune_rounded,
+                onSettings: () => unawaited(_openSettingsSheet()),
               ),
             ),
           ),
@@ -3822,7 +3892,34 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
-  Widget _buildFloatingMangaTranslationControl() {
+  Widget _buildProgress(int pageIndex) {
+    final here = _here;
+    final chapter =
+        '${chapterNumberLabel(_chapters, here?.chapter ?? _index)}'
+        ' / ${chapterCountLabel(_chapters)}';
+    if (here == null) return ReaderProgressLabel(label: 'Chapter $chapter');
+    // Scrub the CHAPTER, not the strip. The strip grows as reading runs on
+    // into the next chapter, and a slider that silently got longer under your
+    // thumb would be nonsense.
+    final start = pageIndex - here.page;
+    return ReaderProgressLabel(
+      label: 'Ch $chapter · pg ${here.page + 1}/${here.pages}',
+      // One page has nothing to scrub.
+      slider: here.pages < 2
+          ? null
+          : ReaderSlider(
+              value: here.page.toDouble(),
+              min: 0,
+              max: (here.pages - 1).toDouble(),
+              divisions: here.pages - 1,
+              onChangeStart: (_) => _seeking = true,
+              onChanged: (v) => _seekToPage(start + v.round()),
+              onChangeEnd: (v) => _commitSeek(start + v.round()),
+            ),
+    );
+  }
+
+  Widget _buildFloatingMangaTranslationControl(bool barsVisible) {
     final pages = _pages;
     if (pages == null || pages.isEmpty) return const SizedBox.shrink();
 
@@ -3858,7 +3955,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       right: 16,
-      bottom: MediaQuery.paddingOf(context).bottom + (_chromeVisible ? 82 : 16),
+      bottom:
+          MediaQuery.paddingOf(context).bottom +
+          (barsVisible ? ReaderBottomControls.height + 14 : 16),
       child: MangaTranslationFloatingControl(
         key: const ValueKey('manga-translation-floating-control'),
         label: label,
@@ -3901,7 +4000,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
         ),
       );
     }
-    if (_chromeVisible) setState(() => _chromeVisible = false);
+    _chromeVisible.value = false;
   }
 
   /// Comments for the chapter on screen. In continuous mode that can be the
@@ -3921,162 +4020,50 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
 
   void _openAutoScrollSheet() {
     final prefs = sl<ReaderPrefs>();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => ReaderAutoScrollSheet(
-        running: _autoScroll.running.value,
-        speed: prefs.autoScrollSpeed,
-        showButton: prefs.autoScrollButton,
-        onToggle: _setAutoScroll,
-        onSpeed: (v) {
-          prefs.setAutoScrollSpeed(v);
-          _autoScroll.speed = v; // live while running
-        },
-        onShowButton: (v) {
-          prefs.setAutoScrollButton(v);
+    _saveProgress(flush: false); // the place the preview comes back to
+    _chromeVisible.value = false;
+    unawaited(
+      showReaderAutoScrollSheet(
+        context,
+        autoScroll: _autoScroll,
+        prefs: prefs,
+        beginPreview: () => _effectiveDirection(prefs) == 'vertical'
+            ? _autoScroll.beginPreview(scroll: _verticalController)
+            : _autoScroll.beginPreview(pages: _pageController),
+        onRun: _setAutoScroll,
+        onButtonChanged: () {
           if (mounted) setState(() {});
         },
       ),
     );
   }
 
-  /// Chapter list, opened by tapping the title pill. Jumping goes through the
-  /// same [_goToChapter] the prev/next buttons use, so progress is saved and
-  /// the chapter marked read on the way out exactly as it always was.
-  ///
-  /// Opens scrolled to the current chapter: these lists run to hundreds of
-  /// entries, and landing at the top would mean scrolling to find where you
-  /// already are.
+  /// Chapters and bookmarks, from the title pill. Jumping goes through the same
+  /// [_goToChapter] the prev/next buttons use, so progress is saved and the
+  /// chapter marked read on the way out exactly as it always was.
   void _openChapterSheet() {
     // A resume opened with a one-chapter placeholder hasn't widened yet (see
     // _maybeResolveChapters) — a sheet listing only the chapter you're on is
     // a dead end, so say so instead of opening it.
-    if (_chapters.length < 2) {
+    if (_chapters.length < 2 && _marks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.noOtherChaptersLoadedYet)),
       );
       return;
     }
-    const rowHeight = 52.0;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      // Not readerSheetBody: that wraps its children in a SingleChildScrollView,
-      // and a lazy ListView inside one has no bounded height — it would try to
-      // build all 100+ rows at once. Same grabber and title, own scrolling.
-      builder: (ctx) => ReaderSheetShell(
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(0, 8, 0, 4),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textTertiary.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 2),
-                child: Text(context.l10n.chapters, style: AppText.headline),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Text(
-                  '${chapterNumberLabel(_chapters, _index)}'
-                  ' of ${chapterCountLabel(_chapters)}',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              // Capped at half the screen: a long list would otherwise let the
-              // shrink-wrapped ListView grow the sheet to full height, which
-              // reads as a new page rather than a sheet over the reader.
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-                  ),
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    controller: ScrollController(
-                      // Centre-ish rather than pinned to the top edge, so the
-                      // chapters either side are visible too.
-                      initialScrollOffset: ((_index - 2) * rowHeight).clamp(
-                        0,
-                        double.infinity,
-                      ),
-                    ),
-                    itemCount: _chapters.length,
-                    itemExtent: rowHeight,
-                    itemBuilder: (context, i) {
-                      final current = i == _index;
-                      return InkWell(
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          if (i != _index) _goToChapter(i);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 46,
-                                child: Text(
-                                  chapterNumberLabel(_chapters, i),
-                                  style: AppText.caption.copyWith(
-                                    color: current
-                                        ? AppColors.accent
-                                        : AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  _chapters[i].title.trim().isNotEmpty
-                                      ? _chapters[i].title
-                                      : 'Chapter '
-                                            '${chapterNumberLabel(_chapters, i)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.body.copyWith(
-                                    color: current
-                                        ? AppColors.accent
-                                        : Colors.white,
-                                    fontWeight: current
-                                        ? FontWeight.w700
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                              if (current)
-                                Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                  color: AppColors.accent,
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
+    unawaited(
+      showReaderChapterSheet(
+        context,
+        title: widget.showTitle,
+        sourceId: widget.sourceId,
+        showId: widget.showId,
+        chapters: _chapters,
+        index: _here?.chapter ?? _index,
+        onChapter: _goToChapter,
+        onMark: _openMark,
+        onMarksChanged: () {
+          if (mounted) setState(() => _marks = _loadMarks());
+        },
       ),
     );
   }
@@ -4113,92 +4100,23 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
-  /// Direction/Fit/Background/Filter/Comfort, live-applied — mirrors the
-  /// shape of NovelReaderScreen's settings sheet (StatefulBuilder + an
-  /// `apply` helper that writes to prefs and rebuilds both the sheet and the
-  /// reader). Every row is built from reader_chrome.dart's shared
-  /// readerSheetRow/ReaderSegmentedControl/readerSheetGroup pieces, so this
-  /// sheet, the novel reader's, and Settings -> Reader all read as one
-  /// design instead of three different layouts.
-
-  /// The ⋮ menu — a popup anchored to the button, not a bottom sheet.
-  ///
-  /// A sheet climbing up over the page you're reading is a lot of motion for
-  /// three short rows. Reader settings still gets a sheet, because it IS a
-  /// panel; this is just the way in.
   Future<void> _openReaderMenu() async {
     final chapter = _chapter;
     final pages = _pages;
-    final canTranslatePage =
-        pages != null && pages.isNotEmpty && _pageIndex < pages.length;
-    final canBrowse = source_actions.canOpenInBrowser(
-      widget.sourceId,
-      chapter.url,
-    );
-    final box = _menuButtonKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    // Anchored under the button it came from, which is what makes it read as
-    // that button's menu rather than a new screen.
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      origin.dx,
-      origin.dy + box.size.height + 4,
-      overlay.size.width - origin.dx - box.size.width,
-      0,
-    );
-
-    final picked = await showMenu<_ReaderMenuAction>(
-      context: context,
-      position: position,
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      items: [
-        // Hidden rather than greyed when the source has no page for this
-        // chapter — see source_actions.chapterWebUrl.
-        if (canBrowse) ...[
-          PopupMenuItem(
-            value: _ReaderMenuAction.openInWebView,
-            child: _menuRow(Icons.public_rounded, context.l10n.webView),
-          ),
-          PopupMenuItem(
-            value: _ReaderMenuAction.openInBrowser,
-            child: _menuRow(
-              Icons.open_in_new_rounded,
-              context.l10n.openInBrowser,
-            ),
-          ),
-        ],
-        if (canTranslatePage)
-          PopupMenuItem(
-            key: const ValueKey('reader-menu-translate-page'),
-            value: _ReaderMenuAction.translatePage,
-            child: _menuRow(
-              Icons.translate_rounded,
-              context.l10n.mangaPageTranslationTitle,
-            ),
-          ),
-        PopupMenuItem(
-          value: _ReaderMenuAction.toggleRead,
-          child: _menuRow(
-            _markedRead
-                ? Icons.remove_done_rounded
-                : Icons.check_circle_outline_rounded,
-            _markedRead ? context.l10n.markedUnread : context.l10n.markAsRead,
-          ),
-        ),
-        PopupMenuItem(
-          key: const ValueKey('reader-menu-settings'),
-          value: _ReaderMenuAction.settings,
-          child: _menuRow(Icons.tune_rounded, context.l10n.readingSettings),
-        ),
-      ],
+    final picked = await showReaderMenu(
+      context,
+      anchor: _menuButtonKey,
+      canBrowse: source_actions.canOpenInBrowser(widget.sourceId, chapter.url),
+      canTranslate:
+          pages != null && pages.isNotEmpty && _pageIndex < pages.length,
+      markedRead: _markedRead,
     );
     if (!mounted || picked == null) return;
 
     switch (picked) {
-      case _ReaderMenuAction.openInWebView:
+      case ReaderMenuAction.autoScroll:
+        _openAutoScrollSheet();
+      case ReaderMenuAction.openInWebView:
         await source_actions.openUrlInSourceWebView(
           await source_actions.resolveChapterWebUrl(
                 widget.sourceId,
@@ -4207,37 +4125,21 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
               '',
           title: widget.showTitle,
         );
-      case _ReaderMenuAction.openInBrowser:
+      case ReaderMenuAction.openInBrowser:
         await _openChapterInBrowser(chapter);
-      case _ReaderMenuAction.toggleRead:
+      case ReaderMenuAction.toggleRead:
         await _toggleReadFromMenu();
-      case _ReaderMenuAction.settings:
-        await _openSettingsSheet();
-      case _ReaderMenuAction.translatePage:
+      case ReaderMenuAction.translatePage:
         await _openMangaTranslationSheet();
     }
   }
-
-  Widget _menuRow(IconData icon, String label) => Row(
-    children: [
-      Icon(icon, size: 20, color: AppColors.textSecondary),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.body,
-        ),
-      ),
-    ],
-  );
 
   bool get _markedRead =>
       sl<ReadStore>().finished(widget.sourceId, widget.showId, _chapter.id);
 
   Future<void> _toggleReadFromMenu() async {
     final now = !_markedRead;
+    _keepUnread = now ? null : _chapter.id;
     await sl<ReadStore>().setRead(
       widget.sourceId,
       widget.showId,
@@ -4252,15 +4154,20 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
+  /// The manga prefs, live-applied: each change is saved straight away and
+  /// rebuilds both the sheet and the page behind it.
   Future<void> _openSettingsSheet() async {
     var openTranslationSettings = false;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      // Light, so the page shows what a change does.
+      barrierColor: Colors.black26,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final prefs = sl<ReaderPrefs>();
+          final l = context.l10n;
           // Guarded the same way as the reader body — see _effectiveDirection's
           // doc. Null only in a test harness that never registered the store;
           // the app itself always does (injector.dart).
@@ -4281,379 +4188,299 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
             if (mounted) setState(() {});
           }
 
-          // 'default' is a sentinel segment, not a real direction/fit value —
-          // picking it clears the per-series override (same
-          // setModeOverride/setFitOverride(..., null) the old null-chip did).
-          final directionOptions = <({String value, String label})>[
-            (value: 'default', label: context.l10n.defaultLabel),
-            for (final d in const ['ltr', 'rtl', 'vertical'])
-              (value: d, label: _directionLabel(d)),
-          ];
-          final fitOptions = <({String value, String label})>[
-            (value: 'default', label: context.l10n.defaultLabel),
-            for (final f in const [
-              'contain',
-              'width',
-              'height',
-              'original',
-              'smart',
-            ])
-              (value: f, label: _fitLabel(f)),
-          ];
-          final backgroundOptions = <({String value, String label})>[
-            for (final b in const ['black', 'white', 'gray', 'system'])
-              (value: b, label: _backgroundLabel(b)),
-          ];
-          final filterOptions = <({String value, String label})>[
-            for (final f in const ['none', 'grayscale', 'invert', 'sepia'])
-              (value: f, label: _filterLabel(f)),
-          ];
-
-          return ReaderSheetShell(
-            child: SafeArea(
-              top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.85,
-                ),
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 4),
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: AppColors.textTertiary.withValues(
-                                alpha: 0.5,
-                              ),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          context.l10n.readerSettings,
-                          style: AppText.headline,
-                        ),
-                        readerSheetSection(
-                          context.l10n.mangaTranslationSection,
-                        ),
-                        readerSheetGroup([
-                          KeyedSubtree(
-                            key: const ValueKey(
-                              'reader-settings-manga-translation',
-                            ),
-                            child: readerSheetRow(
-                              icon: Icons.translate_rounded,
-                              label: context.l10n.mangaTranslationSettings,
-                              trailing: const Icon(
-                                Icons.chevron_right_rounded,
-                                color: AppColors.textSecondary,
-                                size: 20,
-                              ),
-                              onTap: () {
-                                openTranslationSettings = true;
-                                Navigator.of(ctx).pop();
-                              },
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection(context.l10n.statusReading),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.swap_horiz_rounded,
-                            label: context.l10n.direction,
-                            trailing: modeOverride != null
-                                ? readerOverrideTag(context)
-                                : null,
-                            child: ReaderSegmentedControl(
-                              options: directionOptions,
-                              selected: modeOverride ?? 'default',
-                              onSelect: (v) => apply(() {
-                                overrides?.setModeOverride(
-                                  widget.sourceId,
-                                  widget.showId,
-                                  v == 'default' ? null : v,
-                                );
-                                _syncControllersAfterDirectionChange();
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.auto_stories_outlined,
-                            label: context.l10n.paperPageTurn,
-                            trailing: Switch(
-                              value: prefs.paperPageTurn,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setPaperPageTurn(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.view_day_outlined,
-                            label: context.l10n.autoWebtoonMode,
-                            trailing: Switch(
-                              value: prefs.autoWebtoon,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setAutoWebtoon(v);
-                                _detectWebtoon(); // no-op once off
-                                _syncControllersAfterDirectionChange();
-                              }),
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection(context.l10n.display),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.format_list_numbered_rounded,
-                            label: context.l10n.showPageNumber,
-                            trailing: Switch(
-                              key: const ValueKey('reader-show-page-number'),
-                              value: prefs.showPageNumber,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setShowPageNumber(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.fit_screen_outlined,
-                            label: context.l10n.fit,
-                            trailing: fitOverride != null
-                                ? readerOverrideTag(context)
-                                : null,
-                            child: ReaderSegmentedControl(
-                              options: fitOptions,
-                              selected: fitOverride ?? 'default',
-                              onSelect: (v) => apply(() {
-                                overrides?.setFitOverride(
-                                  widget.sourceId,
-                                  widget.showId,
-                                  v == 'default' ? null : v,
-                                );
-                                final pages = _pages;
-                                if (pages != null) {
-                                  _preload(_pageIndex, pages);
-                                }
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.palette_outlined,
-                            label: context.l10n.background,
-                            child: ReaderSegmentedControl(
-                              options: backgroundOptions,
-                              selected: prefs.mangaBackground,
-                              onSelect: (v) =>
-                                  apply(() => prefs.setMangaBackground(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.tune_rounded,
-                            label: context.l10n.filter,
-                            child: ReaderSegmentedControl(
-                              options: filterOptions,
-                              selected: prefs.colorFilter,
-                              onSelect: (v) =>
-                                  apply(() => prefs.setColorFilter(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.palette_outlined,
-                            label: 'Custom color filter',
-                            trailing: Switch(
-                              value: prefs.customColorFilter,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setCustomColorFilter(v)),
-                            ),
-                          ),
-                          if (prefs.customColorFilter) ...[
-                            for (final ch in const ['r', 'g', 'b', 'a'])
-                              readerSheetRow(
-                                icon: Icons.circle,
-                                label: _channelLabel(ch),
-                                trailing: _channelPill(
-                                  _channelValue(prefs.customFilterColor, ch),
-                                ),
-                                child: Slider(
-                                  value: _channelValue(
-                                    prefs.customFilterColor,
-                                    ch,
-                                  ).toDouble(),
-                                  min: 0,
-                                  max: 255,
-                                  divisions: 255,
-                                  activeColor: AppColors.accent,
-                                  onChanged: (v) => apply(
-                                    () => prefs.setCustomFilterColor(
-                                      _channelSet(
-                                        prefs.customFilterColor,
-                                        ch,
-                                        v.round().clamp(0, 255),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            readerSheetRow(
-                              icon: Icons.layers_outlined,
-                              label: 'Color filter blend mode',
-                              child: ReaderSegmentedControl(
-                                options: const [
-                                  (value: 'default', label: 'Default'),
-                                  (value: 'multiply', label: 'Multiply'),
-                                  (value: 'screen', label: 'Screen'),
-                                  (value: 'overlay', label: 'Overlay'),
-                                  (value: 'dodge', label: 'Dodge'),
-                                  (value: 'lighten', label: 'Lighten'),
-                                ],
-                                selected: prefs.customFilterBlend,
-                                onSelect: (v) =>
-                                    apply(() => prefs.setCustomFilterBlend(v)),
-                              ),
-                            ),
-                          ],
-                          readerSheetRow(
-                            icon: Icons.auto_stories_outlined,
-                            label: context.l10n.doublePageLandscape,
-                            trailing: Switch(
-                              value: prefs.doublePageLandscape,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setDoublePageLandscape(v);
-                                // itemCount flips page-count↔spread-count under
-                                // the same controller — re-anchor on the page
-                                // we're already reading.
-                                _syncControllersAfterDirectionChange();
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.crop_outlined,
-                            label: context.l10n.cropBorders,
-                            trailing: Switch(
-                              value: prefs.cropBorders,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                unawaited(prefs.setCropBorders(v));
-                                final pages = _pages;
-                                if (pages != null) _preload(_pageIndex, pages);
-                              }),
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection('Navigation'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.swipe_vertical_rounded,
-                            label: context.l10n.pullToChangeChapter,
-                            trailing: Switch(
-                              value: prefs.overscrollChapter,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setOverscrollChapter(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.play_circle_outline_rounded,
-                            label: context.l10n.autoScroll,
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textSecondary,
-                              size: 20,
-                            ),
-                            onTap: () {
-                              Navigator.of(ctx).pop();
-                              _openAutoScrollSheet();
-                            },
-                          ),
-                          readerSheetRow(
-                            icon: Icons.volume_up_rounded,
-                            label: context.l10n.volumeKeysTurnPages,
-                            trailing: Switch(
-                              value: prefs.volumeKeyPaging,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setVolumeKeyPaging(v);
-                                _syncVolumeKeys();
-                              }),
-                            ),
-                          ),
-                          // Only worth showing once the keys actually do
-                          // something — a lone "invert" switch above a feature
-                          // that's off reads as broken.
-                          if (prefs.volumeKeyPaging)
-                            readerSheetRow(
-                              icon: Icons.swap_vert_rounded,
-                              label: context.l10n.invertVolumeKeys,
-                              trailing: Switch(
-                                value: prefs.invertVolumeKeys,
-                                activeThumbColor: AppColors.accent,
-                                onChanged: (v) =>
-                                    apply(() => prefs.setInvertVolumeKeys(v)),
-                              ),
-                            ),
-                        ]),
-                        readerSheetSection('Comfort'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.visibility_outlined,
-                            label: context.l10n.keepScreenOn,
-                            trailing: Switch(
-                              value: prefs.keepScreenOn,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setKeepScreenOn(v);
-                                applyReaderComfort();
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.fullscreen_rounded,
-                            label: context.l10n.readerFullscreen,
-                            trailing: Switch(
-                              value: prefs.fullscreen,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setFullscreen(v);
-                                applyReaderComfort();
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.brightness_6_rounded,
-                            label: context.l10n.brightness,
-                            trailing: _systemBrightnessTag(
-                              prefs.brightness < 0,
-                              () => apply(() {
-                                prefs.setBrightness(-1.0);
-                                applyReaderComfort();
-                              }),
-                            ),
-                            child: Slider(
-                              value: prefs.brightness.clamp(-1.0, 1.0),
-                              min: -1.0,
-                              max: 1.0,
-                              activeColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setBrightness(v);
-                                applyReaderComfort();
-                              }),
-                            ),
-                          ),
-                        ]),
-                      ],
+          return ReaderSettingsSheet(
+            tabs: [
+              (
+                label: l.readerTabReading,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    // 'default' is a sentinel, not a real direction: picking it
+                    // clears the per-series override.
+                    readerSheetRow(
+                      icon: Icons.swap_horiz_rounded,
+                      label: l.direction,
+                      trailing: modeOverride != null
+                          ? readerOverrideTag(context)
+                          : null,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          (value: 'default', label: l.defaultLabel),
+                          for (final d in const ['ltr', 'rtl', 'vertical'])
+                            (value: d, label: _directionLabel(d)),
+                        ],
+                        selected: modeOverride ?? 'default',
+                        onSelect: (v) => apply(() {
+                          _autoScroll.hold(); // it drives the mode being left
+                          overrides?.setModeOverride(
+                            widget.sourceId,
+                            widget.showId,
+                            v == 'default' ? null : v,
+                          );
+                          _syncControllersAfterDirectionChange();
+                        }),
+                      ),
                     ),
-                  ),
-                ),
+                    readerSwitchRow(
+                      icon: Icons.view_day_outlined,
+                      label: l.autoWebtoonMode,
+                      value: prefs.autoWebtoon,
+                      onChanged: (v) => apply(() {
+                        _autoScroll.hold();
+                        prefs.setAutoWebtoon(v);
+                        _detectWebtoon(); // no-op once off
+                        _syncControllersAfterDirectionChange();
+                      }),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.auto_stories_outlined,
+                      label: l.paperPageTurn,
+                      value: prefs.paperPageTurn,
+                      onChanged: (v) => apply(() => prefs.setPaperPageTurn(v)),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.import_contacts_rounded,
+                      label: l.doublePageLandscape,
+                      value: prefs.doublePageLandscape,
+                      onChanged: (v) => apply(() {
+                        prefs.setDoublePageLandscape(v);
+                        // itemCount flips page-count↔spread-count under the
+                        // same controller — re-anchor on the page we're
+                        // already reading.
+                        _syncControllersAfterDirectionChange();
+                      }),
+                    ),
+                  ]),
+                  readerSheetSection(l.mangaTranslationSection),
+                  readerSheetGroup([
+                    readerSheetRow(
+                      key: const ValueKey('reader-settings-manga-translation'),
+                      icon: Icons.translate_rounded,
+                      label: l.mangaTranslationSettings,
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSecondary,
+                        size: 20,
+                      ),
+                      onTap: () {
+                        openTranslationSettings = true;
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ]),
+                ],
               ),
-            ),
+              (
+                label: l.display,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    readerSheetRow(
+                      icon: Icons.fit_screen_outlined,
+                      label: l.fit,
+                      trailing: fitOverride != null
+                          ? readerOverrideTag(context)
+                          : null,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          (value: 'default', label: l.defaultLabel),
+                          for (final f in const [
+                            'contain',
+                            'width',
+                            'height',
+                            'original',
+                            'smart',
+                          ])
+                            (value: f, label: _fitLabel(f)),
+                        ],
+                        selected: fitOverride ?? 'default',
+                        onSelect: (v) => apply(() {
+                          overrides?.setFitOverride(
+                            widget.sourceId,
+                            widget.showId,
+                            v == 'default' ? null : v,
+                          );
+                          final pages = _pages;
+                          if (pages != null) _preload(_pageIndex, pages);
+                        }),
+                      ),
+                    ),
+                    readerSheetRow(
+                      icon: Icons.palette_outlined,
+                      label: l.background,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          for (final b in const [
+                            'black',
+                            'white',
+                            'gray',
+                            'system',
+                          ])
+                            (value: b, label: _backgroundLabel(b)),
+                        ],
+                        selected: prefs.mangaBackground,
+                        onSelect: (v) =>
+                            apply(() => prefs.setMangaBackground(v)),
+                      ),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.crop_outlined,
+                      label: l.cropBorders,
+                      value: prefs.cropBorders,
+                      onChanged: (v) => apply(() {
+                        unawaited(prefs.setCropBorders(v));
+                        final pages = _pages;
+                        if (pages != null) _preload(_pageIndex, pages);
+                      }),
+                    ),
+                    readerSwitchRow(
+                      key: const ValueKey('reader-show-page-number'),
+                      icon: Icons.format_list_numbered_rounded,
+                      label: l.showPageNumber,
+                      value: prefs.showPageNumber,
+                      onChanged: (v) => apply(() => prefs.setShowPageNumber(v)),
+                    ),
+                    readerSliderRow(
+                      icon: Icons.brightness_6_rounded,
+                      label: l.brightness,
+                      value: prefs.brightness,
+                      min: -1,
+                      max: 1,
+                      format: (v) => v < 0 ? l.system : '${(v * 100).round()}%',
+                      trailing: _systemBrightnessTag(
+                        prefs.brightness < 0,
+                        () => apply(() {
+                          prefs.setBrightness(-1.0);
+                          applyReaderComfort();
+                        }),
+                      ),
+                      onChanged: (v) => apply(() {
+                        prefs.setBrightness(v);
+                        applyReaderComfort();
+                      }),
+                    ),
+                    readerSheetRow(
+                      icon: Icons.filter_b_and_w_rounded,
+                      label: l.filter,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          for (final f in const [
+                            'none',
+                            'grayscale',
+                            'invert',
+                            'sepia',
+                          ])
+                            (value: f, label: _filterLabel(f)),
+                        ],
+                        selected: prefs.colorFilter,
+                        onSelect: (v) => apply(() => prefs.setColorFilter(v)),
+                      ),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.color_lens_outlined,
+                      label: 'Custom color filter',
+                      value: prefs.customColorFilter,
+                      onChanged: (v) =>
+                          apply(() => prefs.setCustomColorFilter(v)),
+                    ),
+                    if (prefs.customColorFilter) ...[
+                      for (final ch in const ['r', 'g', 'b', 'a'])
+                        readerSliderRow(
+                          icon: Icons.circle,
+                          label: _channelLabel(ch),
+                          value: _channelValue(
+                            prefs.customFilterColor,
+                            ch,
+                          ).toDouble(),
+                          min: 0,
+                          max: 255,
+                          format: (v) => v.round().toString(),
+                          onChanged: (v) => apply(
+                            () => prefs.setCustomFilterColor(
+                              _channelSet(
+                                prefs.customFilterColor,
+                                ch,
+                                v.round().clamp(0, 255),
+                              ),
+                            ),
+                          ),
+                        ),
+                      readerSheetRow(
+                        icon: Icons.layers_outlined,
+                        label: 'Color filter blend mode',
+                        child: ReaderSegmentedControl(
+                          options: const [
+                            (value: 'default', label: 'Default'),
+                            (value: 'multiply', label: 'Multiply'),
+                            (value: 'screen', label: 'Screen'),
+                            (value: 'overlay', label: 'Overlay'),
+                            (value: 'dodge', label: 'Dodge'),
+                            (value: 'lighten', label: 'Lighten'),
+                          ],
+                          selected: prefs.customFilterBlend,
+                          onSelect: (v) =>
+                              apply(() => prefs.setCustomFilterBlend(v)),
+                        ),
+                      ),
+                    ],
+                  ]),
+                  ...readerLookRows(ctx, prefs, apply),
+                ],
+              ),
+              (
+                label: l.readerTabControls,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    readerSwitchRow(
+                      icon: Icons.swipe_vertical_rounded,
+                      label: l.pullToChangeChapter,
+                      value: prefs.overscrollChapter,
+                      onChanged: (v) =>
+                          apply(() => prefs.setOverscrollChapter(v)),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.volume_up_rounded,
+                      label: l.volumeKeysTurnPages,
+                      value: prefs.volumeKeyPaging,
+                      onChanged: (v) => apply(() {
+                        prefs.setVolumeKeyPaging(v);
+                        _syncVolumeKeys();
+                      }),
+                    ),
+                    // Only worth showing once the keys actually do something —
+                    // a lone "invert" switch above a feature that's off reads
+                    // as broken.
+                    if (prefs.volumeKeyPaging)
+                      readerSwitchRow(
+                        icon: Icons.swap_vert_rounded,
+                        label: l.invertVolumeKeys,
+                        value: prefs.invertVolumeKeys,
+                        onChanged: (v) =>
+                            apply(() => prefs.setInvertVolumeKeys(v)),
+                      ),
+                    readerSwitchRow(
+                      icon: Icons.visibility_outlined,
+                      label: l.keepScreenOn,
+                      value: prefs.keepScreenOn,
+                      onChanged: (v) => apply(() {
+                        prefs.setKeepScreenOn(v);
+                        applyReaderComfort();
+                      }),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.fullscreen_rounded,
+                      label: l.readerFullscreen,
+                      value: prefs.fullscreen,
+                      onChanged: (v) => apply(() {
+                        prefs.setFullscreen(v);
+                        applyReaderComfort();
+                      }),
+                    ),
+                  ]),
+                ],
+              ),
+            ],
           );
         },
       ),
@@ -4712,18 +4539,6 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     'b' => (color & 0xFFFFFF00) | (v & 0xFF),
     _ => (color & 0x00FFFFFF) | ((v & 0xFF) << 24),
   };
-
-  static Widget _channelPill(int value) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    decoration: BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      '$value',
-      style: AppText.body.copyWith(fontWeight: FontWeight.w600),
-    ),
-  );
 
   /// Small tappable pill next to the Brightness row — jumps straight to the
   /// OS-managed brightness. Calls the exact same `setBrightness(-1.0)` +

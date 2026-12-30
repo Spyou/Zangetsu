@@ -2077,10 +2077,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get autoScroll => '自動スクロール';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      'ページに触れると一時停止 — 離すと再開します。';
-
-  @override
   String get floatingButton => 'フローティングボタン';
 
   @override
@@ -2094,6 +2090,67 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get readerSettings => 'リーダー設定';
+
+  @override
+  String get readerTabText => 'Text';
+
+  @override
+  String get readerTabPage => 'Page';
+
+  @override
+  String get readerTabReading => 'Reading';
+
+  @override
+  String get readerTabControls => 'Controls';
+
+  @override
+  String get readerMenuTooltip => 'More';
+
+  @override
+  String get readerButtons => 'Buttons';
+
+  @override
+  String get readerButtonLayout => 'Layout';
+
+  @override
+  String get readerLayoutRound => 'Round';
+
+  @override
+  String get readerLayoutBar => 'One bar';
+
+  @override
+  String get readerGlassButtons => 'Glass buttons';
+
+  @override
+  String get readerGlassButtonsHint => 'Turn off if the reader feels slow';
+
+  @override
+  String get readerAutoScrollPreview =>
+      'This is a preview. Your place is saved.';
+
+  @override
+  String get readerFloatingButtonHint => 'Tap to pause, hold for settings';
+
+  @override
+  String get readerBookmarks => 'Bookmarks';
+
+  @override
+  String get readerBookmarkSpot => 'Bookmark this spot';
+
+  @override
+  String get readerRemoveBookmark => 'Remove bookmark';
+
+  @override
+  String get readerNoBookmarks => 'No bookmarks yet';
+
+  @override
+  String get readerNoBookmarksHint => 'Tap the bookmark button while reading.';
+
+  @override
+  String get readerPauseAutoScroll => 'Pause auto-scroll';
+
+  @override
+  String get readerResumeAutoScroll => 'Resume auto-scroll';
 
   @override
   String get noOtherChaptersLoadedYet => '他の章はまだ読み込まれていません';
@@ -2127,9 +2184,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get nextChapter2 => '次の章 →';
-
-  @override
-  String get textSize => '文字サイズ';
 
   @override
   String get appliesStraightAway => 'すぐに反映されます';
@@ -2982,6 +3036,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get markAsRead => 'Mark as read';
 
   @override
+  String get markAsUnread => 'Mark as unread';
+
+  @override
   String get copyLink => 'リンクをコピー';
 
   @override
@@ -3274,9 +3331,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get openInBrowserSubtitle =>
       'Read this chapter on the source\'s own site';
-
-  @override
-  String get readingSettings => 'Reading settings';
 
   @override
   String get markedAsRead => 'Marked as read';

@@ -2063,10 +2063,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoScroll => '自动滚动';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      '按住页面可暂停 — 松开后继续滚动。';
-
-  @override
   String get floatingButton => '悬浮按钮';
 
   @override
@@ -2080,6 +2076,67 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerSettings => '阅读器设置';
+
+  @override
+  String get readerTabText => 'Text';
+
+  @override
+  String get readerTabPage => 'Page';
+
+  @override
+  String get readerTabReading => 'Reading';
+
+  @override
+  String get readerTabControls => 'Controls';
+
+  @override
+  String get readerMenuTooltip => 'More';
+
+  @override
+  String get readerButtons => 'Buttons';
+
+  @override
+  String get readerButtonLayout => 'Layout';
+
+  @override
+  String get readerLayoutRound => 'Round';
+
+  @override
+  String get readerLayoutBar => 'One bar';
+
+  @override
+  String get readerGlassButtons => 'Glass buttons';
+
+  @override
+  String get readerGlassButtonsHint => 'Turn off if the reader feels slow';
+
+  @override
+  String get readerAutoScrollPreview =>
+      'This is a preview. Your place is saved.';
+
+  @override
+  String get readerFloatingButtonHint => 'Tap to pause, hold for settings';
+
+  @override
+  String get readerBookmarks => 'Bookmarks';
+
+  @override
+  String get readerBookmarkSpot => 'Bookmark this spot';
+
+  @override
+  String get readerRemoveBookmark => 'Remove bookmark';
+
+  @override
+  String get readerNoBookmarks => 'No bookmarks yet';
+
+  @override
+  String get readerNoBookmarksHint => 'Tap the bookmark button while reading.';
+
+  @override
+  String get readerPauseAutoScroll => 'Pause auto-scroll';
+
+  @override
+  String get readerResumeAutoScroll => 'Resume auto-scroll';
 
   @override
   String get noOtherChaptersLoadedYet => '尚未加载其他章节';
@@ -2113,9 +2170,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get nextChapter2 => '下一章 →';
-
-  @override
-  String get textSize => '文字大小';
 
   @override
   String get appliesStraightAway => '立即生效';
@@ -2962,6 +3016,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get markAsRead => 'Mark as read';
 
   @override
+  String get markAsUnread => 'Mark as unread';
+
+  @override
   String get copyLink => '复制链接';
 
   @override
@@ -3254,9 +3311,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get openInBrowserSubtitle =>
       'Read this chapter on the source\'s own site';
-
-  @override
-  String get readingSettings => 'Reading settings';
 
   @override
   String get markedAsRead => 'Marked as read';
@@ -9140,10 +9194,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get autoScroll => '自動捲動';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      '按住頁面可暫停 — 放開後繼續捲動。';
-
-  @override
   String get floatingButton => '浮動按鈕';
 
   @override
@@ -9190,9 +9240,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get nextChapter2 => '下一章 →';
-
-  @override
-  String get textSize => '文字大小';
 
   @override
   String get appliesStraightAway => '立即生效';

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:html/parser.dart' as html_parser;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
@@ -14,11 +16,13 @@ import '../../core/reading/read_history.dart';
 import '../../core/reading/read_store.dart';
 import '../../core/reading/reader_prefs.dart';
 import '../../core/reading/tap_zones.dart';
+import '../../core/repository/source_actions.dart' as source_actions;
 import '../../core/repository/source_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/tracker/tracker.dart';
 import '../../core/tracker/tracker_hub.dart';
+import '../../core/ui/app_toast.dart';
 import '../tts/novel_html_tokens.dart';
 import '../tts/novel_speech_text.dart';
 import '../tts/system_tts.dart';
@@ -26,11 +30,13 @@ import '../tts/tts_cubit.dart';
 import '../tts/tts_view.dart';
 import 'novel_paginator.dart';
 import 'paper_turn_pager.dart';
+import 'reader_chapter_sheet.dart';
 import 'reader_chrome.dart';
 import 'reader_comments.dart';
 import 'reader_auto_scroll.dart';
 import 'reader_auto_scroll_ui.dart';
 import 'reader_comfort.dart';
+import 'reader_menu.dart';
 import 'reader_pull_chapter.dart';
 import '../../l10n/l10n.dart';
 
@@ -112,6 +118,23 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   // retained field for the same reason.
   int _lastScrollPermille = 0;
 
+  /// How far through the chapter, 0–1. Only for drawing: the bar under the
+  /// chapter number, the bookmark ribbon.
+  final _progressVN = ValueNotifier<double>(0);
+
+  /// This title's bookmarked spots, re-read whenever one changes.
+  late List<PageMark> _marks = _loadMarks();
+
+  /// Where to land in the chapter being opened, when that is a bookmark rather
+  /// than the saved position.
+  int? _pendingPermille;
+
+  /// The chapter just marked unread from the menu. Staying near its end, or
+  /// leaving, must not mark it read again; going back up and reading on does.
+  String? _keepUnread;
+
+  final _menuButtonKey = GlobalKey();
+
   SystemTts? _voice;
   TtsCubit? _tts;
   StreamSubscription<TtsState>? _ttsSubscription;
@@ -163,6 +186,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     }
     _flushProgress(); // reader close: don't lose the last-read position
     _autoScroll.dispose();
+    _progressVN.dispose();
     _chromeVisible.dispose();
     restoreReaderComfort();
     _scrollController.removeListener(_onScroll);
@@ -379,21 +403,29 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   /// stops moving, the user grabs the scrollbar themselves (don't yank
   /// them), or a ~3s ceiling either way.
   void _restoreScrollPosition() {
-    final saved = sl<ReadStore>().get(
-      widget.sourceId,
-      widget.showId,
-      _chapter.id,
-    );
-    if (saved == null || saved.pos <= 0) return;
+    final pos = _savedPermille();
+    // Paged mode takes its page from _ensurePaginated, which needs the pending
+    // spot still there when it runs.
+    if (!sl<ReaderPrefs>().novelPaginated) _pendingPermille = null;
+    if (pos <= 0) return;
+    _scrollToPermille(pos);
+  }
+
+  void _scrollToPermille(int permille) {
     // Set now, not after the poll lands — a dispose before the poll settles
     // must not fall back to 0 (see `_lastScrollPermille`'s own doc).
-    _lastScrollPermille = saved.pos;
+    _lastScrollPermille = permille;
+    final request = ++_restoreRequest;
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _pollRestoreScroll(saved.pos / 1000),
+      (_) => _pollRestoreScroll(permille / 1000, request),
     );
   }
 
-  Future<void> _pollRestoreScroll(double fraction) async {
+  /// Bumped to call off a restore still waiting on layout: a newer one
+  /// started, or the chapter it was for has gone.
+  int _restoreRequest = 0;
+
+  Future<void> _pollRestoreScroll(double fraction, int request) async {
     // Bounded by a fixed tick count, NOT a DateTime.now() deadline: widget
     // tests run on a faked clock where wall-time barely advances, so a
     // real-clock deadline would never trip and this loop would spin forever
@@ -401,7 +433,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     double? lastMax;
     for (
       var tick = 0;
-      tick < 60 && mounted && _scrollController.hasClients;
+      tick < 60 &&
+          mounted &&
+          request == _restoreRequest &&
+          _scrollController.hasClients;
       tick++
     ) {
       final pos = _scrollController.position;
@@ -421,7 +456,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) return;
+    if (!_scrollController.hasClients || _autoScroll.previewing) return;
+    _progressVN.value = _currentPermille() / 1000;
     // Throttle routine in-chapter saves to ~once/second.
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastScrollSaveMs < 1000) return;
@@ -464,6 +500,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   /// The chapter's saved permille (0 when never read) — the paged analogue of
   /// what `_restoreScrollPosition` reads.
   int _savedPermille() {
+    if (_pendingPermille case final pending?) return pending;
     final saved = sl<ReadStore>().get(
       widget.sourceId,
       widget.showId,
@@ -497,6 +534,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   /// sync anyway.
   void _saveProgress({required bool flush}) {
     if (widget.peek) return; // just looking — leave saved progress alone
+    if (_autoScroll.previewing) return; // saved before the preview began
     if (_text == null) return; // nothing loaded for this chapter yet
     final ep = _chapter;
     final speech = _listening && _ttsChapterId == ep.id ? _tts : null;
@@ -505,14 +543,20 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         : speech.state.completed
         ? 1000
         : (speech.state.index / speech.sentenceCount * 1000).floor();
-    sl<ReadStore>().save(
-      widget.sourceId,
-      widget.showId,
-      ep.id,
-      pos: permille,
-      total: 1000,
-      sentenceIndex: speech?.state.index,
-    );
+    // Continue Reading still gets the place; only the read mark is left alone.
+    if (_keepUnread == ep.id && !ReadStore.readByPosition(permille, 1000)) {
+      _keepUnread = null;
+    }
+    if (_keepUnread != ep.id) {
+      sl<ReadStore>().save(
+        widget.sourceId,
+        widget.showId,
+        ep.id,
+        pos: permille,
+        total: 1000,
+        sentenceIndex: speech?.state.index,
+      );
+    }
     sl<ReadHistory>().save(
       ReadEntry(
         sourceId: widget.sourceId,
@@ -571,20 +615,27 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   int? get _nextIndex => adjacentChapterIndex(_chapters, _index, step: 1);
   int? get _prevIndex => adjacentChapterIndex(_chapters, _index, step: -1);
 
-  void _goToChapter(int? newIndex) {
+  /// [permille] lands there instead of on the saved position.
+  void _goToChapter(int? newIndex, {int? permille}) {
     // See the manga reader: a live auto-scroll must not survive into a chapter
-    // that hasn't laid out yet.
-    _autoScroll.stop();
+    // that hasn't laid out yet. Held, not stopped: its button stays.
+    _autoScroll.hold();
     if (newIndex == null || newIndex < 0 || newIndex >= _chapters.length) {
       return;
     }
     if (newIndex == _index) return;
     _flushProgress(); // chapter change: push the chapter we're leaving now
+    _keepUnread = null;
+    // Always set, so a bookmark whose chapter failed to load can't send the
+    // next chapter to its spot.
+    _pendingPermille = permille;
+    _restoreRequest++;
     setState(() {
       _index = newIndex;
       _text = null;
       _error = null;
       _lastScrollSaveMs = 0;
+      _progressVN.value = 0;
       _lastScrollPermille = 0; // don't carry the old chapter's progress over
       // Drop the old chapter's pages so paged mode re-paginates the new one
       // and restores from ITS saved permille (empty pages → use saved, below).
@@ -593,6 +644,99 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       _pageIndex = 0;
     });
     _load();
+  }
+
+  /// Pagination runs inside build, where a notifier can't be told directly.
+  void _showProgress(int permille) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _progressVN.value = permille / 1000;
+      });
+
+  // ── Bookmarks ────────────────────────────────────────────────────────────
+
+  List<PageMark> _loadMarks() =>
+      sl<ReadStore>().pageMarks(widget.sourceId, widget.showId);
+
+  /// The bookmark on what is on screen now, if there is one: the same page, or
+  /// within half a screen when scrolling.
+  PageMark? _markHere() {
+    if (_marks.isEmpty || _text == null) return null;
+    var reach = 10.0;
+    if (sl<ReaderPrefs>().novelPaginated) {
+      if (_pages.length > 1) reach = 499 / (_pages.length - 1);
+    } else if (_scrollController.hasClients) {
+      final pos = _scrollController.position;
+      if (pos.hasContentDimensions && pos.maxScrollExtent > 0) {
+        reach = pos.viewportDimension / pos.maxScrollExtent * 500;
+      }
+    }
+    final here = _progressVN.value * 1000;
+    for (final m in _marks) {
+      if (m.chapterId == _chapter.id && (m.at - here).abs() <= reach) return m;
+    }
+    return null;
+  }
+
+  /// Not waiting for the disk: the store has it in memory at once.
+  void _toggleMark() {
+    final text = _text;
+    if (text == null) return;
+    final store = sl<ReadStore>();
+    final here = _markHere();
+    if (here != null) {
+      unawaited(store.removePageMark(here));
+    } else {
+      final at = (_progressVN.value * 1000).round();
+      unawaited(
+        store.addPageMark(
+          widget.sourceId,
+          widget.showId,
+          _chapter.id,
+          at: at,
+          of: 1000,
+          text: _lineAt(text.html, at),
+        ),
+      );
+    }
+    setState(() => _marks = _loadMarks());
+  }
+
+  /// Roughly the words at [permille], to recognise the bookmark by.
+  static String _lineAt(String html, int permille) {
+    // Paragraphs have no space between them once the tags are gone.
+    final spaced = html.replaceAllMapped(
+      RegExp('</(p|div|li|h[1-6])|<br', caseSensitive: false),
+      (m) => ' ${m[0]}',
+    );
+    final text = (html_parser.parseFragment(spaced).text ?? '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (text.isEmpty) return '';
+    var start = (text.length * permille / 1000).floor();
+    if (start > text.length - 80) start = text.length - 80;
+    if (start <= 0) {
+      start = 0;
+    } else {
+      final space = text.indexOf(' ', start);
+      if (space > 0) start = space + 1;
+    }
+    final rest = text.substring(start);
+    return rest.characters.take(90).toString().trim();
+  }
+
+  void _openMark(int chapter, PageMark mark) {
+    if (_listening) return;
+    if (chapter != _index) {
+      _goToChapter(chapter, permille: mark.at);
+      return;
+    }
+    if (sl<ReaderPrefs>().novelPaginated) {
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(_pageForPermille(mark.at, _pages.length));
+      }
+    } else {
+      _scrollToPermille(mark.at);
+    }
   }
 
   void _toggleChrome() => _chromeVisible.value = !_chromeVisible.value;
@@ -646,8 +790,12 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                       ),
                     ),
             ),
-            // Always mounted now (fade instead of build-if-visible) — see the
-            // IgnorePointer inside each for why that doesn't eat page taps.
+            if (!listening && _text != null)
+              ListenableBuilder(
+                listenable: _progressVN,
+                builder: (_, _) => ReaderRibbon(visible: _markHere() != null),
+              ),
+            // Always in the tree so they can slide; see ReaderBar.
             Positioned.fill(
               child: ValueListenableBuilder(
                 valueListenable: _chromeVisible,
@@ -660,12 +808,19 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
               ),
             ),
             if (!listening && prefs.autoScrollButton)
-              ReaderAutoScrollButton(
-                autoScroll: _autoScroll,
-                onTap: _openAutoScrollSheet,
-                initialX: prefs.autoScrollButtonX,
-                initialY: prefs.autoScrollButtonY,
-                onMoved: prefs.setAutoScrollButtonPos,
+              ValueListenableBuilder(
+                valueListenable: _chromeVisible,
+                builder: (_, visible, _) => ReaderAutoScrollButton(
+                  autoScroll: _autoScroll,
+                  onToggle: () => _autoScroll.held
+                      ? _setAutoScroll(true)
+                      : _autoScroll.hold(),
+                  onSettings: _openAutoScrollSheet,
+                  initialX: prefs.autoScrollButtonX,
+                  initialY: prefs.autoScrollButtonY,
+                  onMoved: prefs.setAutoScrollButtonPos,
+                  barsVisible: visible,
+                ),
               ),
           ],
         ),
@@ -967,6 +1122,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     );
     final target = _pageForPermille(carry, _pages.length);
     _pageIndex = target;
+    _pendingPermille = null;
+    _showProgress(_pagedPermille());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pageController.hasClients) return;
       if (_pageController.page?.round() != target) {
@@ -976,8 +1133,10 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   }
 
   void _onPageChanged(int index) {
+    if (_autoScroll.previewing) return; // the speed preview, not reading
     if (index == _pageIndex) return; // e.g. the restore jump landing on target
     setState(() => _pageIndex = index); // refresh the page x / y indicator
+    _progressVN.value = _pagedPermille() / 1000;
     _saveProgress(flush: false); // same save/scrobble path as scroll mode
   }
 
@@ -1048,81 +1207,136 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   // black/sepia) the same way the player's own control bars read over any
   // video, so these no longer take the page theme as a parameter.
   Widget _buildTopBar(bool visible, {required bool listening}) {
-    // IgnorePointer, not the old `if (_chromeVisible) build it at all` — the
-    // bar is always in the tree so AnimatedOpacity has something to fade,
-    // but that means it'd otherwise sit invisible on top of the page
-    // catching taps meant for chrome-toggle underneath. Ignoring while
-    // hidden keeps that tap zone working exactly as before.
+    final number = chapterNumberLabel(_chapters, _index);
+    final title = chapterNameOnly(_chapters, _index) ?? widget.showTitle;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          opacity: visible ? 1 : 0,
-          // Same floating pills as the manga reader: back · title (tap for
-          // chapters) · settings.
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
+      child: ReaderBar(
+        visible: visible,
+        top: true,
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
+            child: Row(
+              children: [
+                ReaderPillIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: listening
+                      ? context.l10n.ttsBackToReading
+                      : context.l10n.back,
+                  onTap: listening
+                      ? _leaveListening
+                      : () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: ReaderTitlePill(
+                    title: title,
+                    semanticsLabel:
+                        '${widget.showTitle}, chapter $number. '
+                        'Chapters and bookmarks',
+                    onTap: _openChapterSheet,
+                  ),
+                ),
+                if (supportsNovelTts && (_text != null || _listening)) ...[
+                  const SizedBox(width: 9),
                   ReaderPillIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: listening
+                    icon: _listening
+                        ? Icons.headphones_rounded
+                        : Icons.headphones_outlined,
+                    tooltip: _listening
                         ? context.l10n.ttsBackToReading
-                        : context.l10n.back,
-                    onTap: listening
-                        ? _leaveListening
-                        : () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 9),
-                  Flexible(
-                    child: ReaderTitlePill(
-                      title: widget.showTitle,
-                      subtitle:
-                          'Chapter ${chapterNumberLabel(_chapters, _index)}'
-                          ' / ${chapterCountLabel(_chapters)}',
-                      onTap: _openChapterSheet,
-                    ),
-                  ),
-                  if (supportsNovelTts && (_text != null || _listening)) ...[
-                    const SizedBox(width: 9),
-                    ReaderPillIconButton(
-                      icon: _listening
-                          ? Icons.headphones_rounded
-                          : Icons.headphones_outlined,
-                      tooltip: _listening
-                          ? context.l10n.ttsBackToReading
-                          : context.l10n.ttsListen,
-                      onTap: listening ? _leaveListening : _startListening,
-                    ),
-                  ],
-                  const SizedBox(width: 9),
-                  if (!LocalVideoLink.isLocal(widget.sourceId)) ...[
-                    ReaderPillIconButton(
-                      icon: CupertinoIcons.chat_bubble_2,
-                      tooltip: context.l10n.watchComments,
-                      onTap: _openComments,
-                    ),
-                    const SizedBox(width: 9),
-                  ],
-                  ReaderPillIconButton(
-                    icon: Icons.more_vert_rounded,
-                    tooltip: context.l10n.readerSettings,
-                    onTap: _openSettingsSheet,
+                        : context.l10n.ttsListen,
+                    onTap: listening ? _leaveListening : _startListening,
                   ),
                 ],
-              ),
+                // Listening hides the bottom controls, so comments has to be up
+                // here then too.
+                if (_hasComments &&
+                    (listening || ReaderBottomControls.oneBar)) ...[
+                  const SizedBox(width: 9),
+                  ReaderPillIconButton(
+                    icon: CupertinoIcons.chat_bubble_2,
+                    tooltip: context.l10n.watchComments,
+                    onTap: _openComments,
+                  ),
+                ],
+                const SizedBox(width: 9),
+                // Same reason: the settings button is at the bottom.
+                if (listening)
+                  ReaderPillIconButton(
+                    icon: Icons.tune_rounded,
+                    tooltip: context.l10n.readerSettings,
+                    onTap: _openSettingsSheet,
+                  )
+                else
+                  ReaderPillIconButton(
+                    key: _menuButtonKey,
+                    icon: Icons.more_vert_rounded,
+                    tooltip: context.l10n.readerMenuTooltip,
+                    onTap: () => unawaited(_openReaderMenu()),
+                  ),
+              ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  bool get _hasComments => !LocalVideoLink.isLocal(widget.sourceId);
+
+  Future<void> _openReaderMenu() async {
+    final chapter = _chapter;
+    final store = sl<ReadStore>();
+    final read = store.finished(widget.sourceId, widget.showId, chapter.id);
+    final picked = await showReaderMenu(
+      context,
+      anchor: _menuButtonKey,
+      canBrowse: source_actions.canOpenInBrowser(widget.sourceId, chapter.url),
+      markedRead: read,
+    );
+    if (!mounted || picked == null) return;
+    final l = context.l10n;
+    switch (picked) {
+      case ReaderMenuAction.autoScroll:
+        _openAutoScrollSheet();
+      case ReaderMenuAction.openInWebView:
+      case ReaderMenuAction.openInBrowser:
+        final url = await source_actions.resolveChapterWebUrl(
+          widget.sourceId,
+          chapter.url,
+        );
+        if (url == null || url.isEmpty) return;
+        if (picked == ReaderMenuAction.openInWebView) {
+          await source_actions.openUrlInSourceWebView(
+            url,
+            title: widget.showTitle,
+          );
+          return;
+        }
+        final ok = await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+        if (!ok && mounted) showAppToast(context, l.couldNotOpenSourceSite);
+      case ReaderMenuAction.toggleRead:
+        _keepUnread = read ? chapter.id : null;
+        await store.setRead(
+          widget.sourceId,
+          widget.showId,
+          chapter.id,
+          read: !read,
+        );
+        if (mounted) {
+          showAppToast(context, read ? l.markedUnread : l.markedAsRead);
+        }
+      case ReaderMenuAction.translatePage:
+        break; // manga only
+    }
   }
 
   /// Start/stop hands-free reading. Both modes: scroll mode creeps, paged mode
@@ -1150,106 +1364,86 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   void _openAutoScrollSheet() {
     final prefs = sl<ReaderPrefs>();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => ReaderAutoScrollSheet(
-        running: _autoScroll.running.value,
-        speed: prefs.autoScrollSpeed,
-        showButton: prefs.autoScrollButton,
-        onToggle: _setAutoScroll,
-        onSpeed: (v) {
-          prefs.setAutoScrollSpeed(v);
-          _autoScroll.speed = v;
-        },
-        onShowButton: (v) {
-          prefs.setAutoScrollButton(v);
-          if (mounted) setState(() {});
-        },
+    _saveProgress(flush: false); // the place the preview comes back to
+    _chromeVisible.value = false;
+    unawaited(
+      showReaderAutoScrollSheet(
+        context,
+        autoScroll: _autoScroll,
+        prefs: prefs,
+        beginPreview: () => prefs.novelPaginated
+            ? _autoScroll.beginPreview(pages: _pageController)
+            : _autoScroll.beginPreview(scroll: _scrollController),
+        onRun: _setAutoScroll,
+        onButtonChanged: _refreshReader,
       ),
     );
   }
 
   Widget _buildBottomBar(bool visible) {
-    final hasPrev = _prevIndex != null;
-    final hasNext = _nextIndex != null;
     final paged = sl<ReaderPrefs>().novelPaginated;
-    // Same IgnorePointer-while-hidden reasoning as _buildTopBar.
+    final chapter =
+        '${chapterNumberLabel(_chapters, _index)}'
+        ' / ${chapterCountLabel(_chapters)}';
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          opacity: visible ? 1 : 0,
-          // One floating pill: prev · page slider · text size · next.
-          // The slider only exists in PAGED mode, where pages are discrete and
-          // a PageController can jump to one. Scrolling mode has no page to
-          // seek to — its position is a scroll fraction that only settles after
-          // layout — so it gets the plain label instead of a slider that would
-          // fight the resume logic.
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-              child: ReaderBottomPill(
-                children: [
-                  readerBarButton(
-                    Icons.skip_previous_rounded,
-                    () => _goToChapter(_prevIndex),
-                    enabled: hasPrev,
-                  ),
-                  Expanded(
-                    child: paged && _pages.length > 1
-                        ? ReaderSlider(
-                            value: _pageIndex.toDouble().clamp(
-                              0,
-                              (_pages.length - 1).toDouble(),
-                            ),
-                            min: 0,
-                            max: (_pages.length - 1).toDouble(),
-                            divisions: _pages.length - 1,
-                            onChanged: (v) {
-                              final i = v.round();
-                              if (i == _pageIndex) return;
-                              setState(() => _pageIndex = i);
-                              if (_pageController.hasClients) {
-                                _pageController.jumpToPage(i);
-                              }
-                            },
-                            onChangeEnd: (_) => _saveProgress(flush: true),
-                          )
-                        : Center(
-                            child: Text(
-                              paged
-                                  ? 'Page ${_pageIndex + 1} / ${_pages.length}'
-                                  : 'Chapter '
-                                        '${chapterNumberLabel(_chapters, _index)}'
-                                        ' / ${chapterCountLabel(_chapters)}',
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
+      child: ReaderBar(
+        visible: visible,
+        top: false,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            child: ListenableBuilder(
+              listenable: _progressVN,
+              builder: (context, _) => ReaderBottomControls(
+                // A slider only in PAGED mode, where pages are discrete and a
+                // PageController can jump to one. Scrolling has no page to seek
+                // to — its position only settles after layout — so it gets a
+                // bar that shows progress instead of a slider that would fight
+                // the resume logic.
+                progress: paged && _pages.length > 1
+                    ? ReaderProgressLabel(
+                        label:
+                            'Ch $chapter · pg ${_pageIndex + 1}'
+                            '/${_pages.length}',
+                        slider: ReaderSlider(
+                          value: _pageIndex.toDouble().clamp(
+                            0,
+                            (_pages.length - 1).toDouble(),
                           ),
-                  ),
-                  // Novel-only: the one setting people change mid-read.
-                  IconButton(
-                    tooltip: context.l10n.textSize,
-                    icon: const Icon(
-                      Icons.format_size_rounded,
-                      color: Colors.white,
-                    ),
-                    onPressed: _openTextSizeSheet,
-                  ),
-                  readerBarButton(
-                    Icons.skip_next_rounded,
-                    () => _goToChapter(_nextIndex),
-                    enabled: hasNext,
-                  ),
-                ],
+                          min: 0,
+                          max: (_pages.length - 1).toDouble(),
+                          divisions: _pages.length - 1,
+                          onChanged: (v) {
+                            final i = v.round();
+                            if (i == _pageIndex) return;
+                            setState(() => _pageIndex = i);
+                            _progressVN.value = _pagedPermille() / 1000;
+                            if (_pageController.hasClients) {
+                              _pageController.jumpToPage(i);
+                            }
+                          },
+                          onChangeEnd: (_) => _saveProgress(flush: true),
+                        ),
+                      )
+                    : ReaderProgressLabel(
+                        label: 'Chapter $chapter',
+                        value: _progressVN.value,
+                      ),
+                onPrev: _prevIndex == null
+                    ? null
+                    : () => _goToChapter(_prevIndex),
+                onNext: _nextIndex == null
+                    ? null
+                    : () => _goToChapter(_nextIndex),
+                bookmarked: _markHere() != null,
+                onBookmark: _text == null ? null : _toggleMark,
+                onComments: _hasComments ? _openComments : null,
+                settingsIcon: Icons.format_size_rounded,
+                onSettings: _openSettingsSheet,
               ),
             ),
           ),
@@ -1258,14 +1452,6 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     );
   }
 
-  /// The novel prefs, live-applied: each change writes straight to
-  /// [ReaderPrefs] and calls `setState` on both the sheet and the reader
-  /// body so the text underneath re-styles immediately. Every row is built
-  /// from reader_chrome.dart's shared readerSheetRow/ReaderSegmentedControl/
-  /// readerSheetGroup pieces, so this sheet, the manga reader's, and
-  /// Settings -> Reader all read as one design.
-  /// Chapter list, opened by tapping the title pill. Same [_goToChapter] the
-  /// prev/next buttons use, so progress saving and scrobbling are unchanged.
   void _openComments() => showReaderComments(
     context,
     title: widget.showTitle,
@@ -1276,205 +1462,30 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         : null,
   );
 
+  /// Chapters and bookmarks, from the title pill. Same [_goToChapter] the
+  /// prev/next buttons use, so progress saving and scrobbling are unchanged.
   void _openChapterSheet() {
-    if (_chapters.length < 2) {
+    if (_chapters.length < 2 && _marks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.noOtherChaptersLoadedYet)),
       );
       return;
     }
-    const rowHeight = 52.0;
-    final contentHeight = _chapters.length * rowHeight;
-    final listHeight = contentHeight.clamp(
-      0.0,
-      MediaQuery.sizeOf(context).height * 0.5,
-    );
-    final controller = ScrollController(
-      initialScrollOffset: ((_index - 2) * rowHeight).clamp(
-        0.0,
-        contentHeight - listHeight,
-      ),
-    );
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      // Not readerSheetBody: that wraps its children in a SingleChildScrollView,
-      // and a lazy ListView inside one has no bounded height — it would try to
-      // build all 100+ rows at once. Same grabber and title, own scrolling.
-      builder: (ctx) => ReaderSheetShell(
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(0, 8, 0, 4),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textTertiary.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 2),
-                child: Text(context.l10n.chapters, style: AppText.headline),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Text(
-                  '${chapterNumberLabel(_chapters, _index)}'
-                  ' of ${chapterCountLabel(_chapters)}',
-                  style: AppText.caption.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              // Capped at half the screen: a long list would otherwise let the
-              // shrink-wrapped ListView grow the sheet to full height, which
-              // reads as a new page rather than a sheet over the reader.
-              Flexible(
-                child: SizedBox(
-                  height: listHeight,
-                  child: ListView.builder(
-                    controller: controller,
-                    padding: EdgeInsets.zero,
-                    itemCount: _chapters.length,
-                    itemExtent: rowHeight,
-                    itemBuilder: (context, i) {
-                      final current = i == _index;
-                      return InkWell(
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          if (i != _index) {
-                            if (_listening) unawaited(_tts?.pause());
-                            _goToChapter(i);
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 46,
-                                child: Text(
-                                  chapterNumberLabel(_chapters, i),
-                                  style: AppText.caption.copyWith(
-                                    color: current
-                                        ? AppColors.accent
-                                        : AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  _chapters[i].title.trim().isNotEmpty
-                                      ? _chapters[i].title
-                                      : 'Chapter '
-                                            '${chapterNumberLabel(_chapters, i)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.body.copyWith(
-                                    color: current
-                                        ? AppColors.accent
-                                        : Colors.white,
-                                    fontWeight: current
-                                        ? FontWeight.w700
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                              if (current)
-                                Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                  color: AppColors.accent,
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    ).whenComplete(controller.dispose);
-  }
-
-  /// Font size + line height only — the two things people reach for mid-read.
-  /// Everything else (theme, font family, paged mode) stays in the full
-  /// settings sheet rather than being duplicated here.
-  ///
-  /// Writes through the same prefs setters the settings sheet uses, so paged
-  /// mode re-paginates through its usual path (`_paginationKey` notices the
-  /// text style changed) instead of needing anything special here.
-  void _openTextSizeSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final prefs = sl<ReaderPrefs>();
-          void preview(VoidCallback change) {
-            change();
-            setSheetState(() {});
-          }
-
-          return readerSheetBody(
-            context: ctx,
-            title: context.l10n.textSize,
-            children: [
-              readerSheetSection('Text'),
-              readerSheetGroup([
-                readerSheetRow(
-                  icon: Icons.format_size_rounded,
-                  label: context.l10n.fontSize,
-                  trailing: Text(
-                    prefs.fontSize.round().toString(),
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  child: Slider(
-                    value: prefs.fontSize.clamp(12, 28),
-                    min: 12,
-                    max: 28,
-                    activeColor: AppColors.accent,
-                    onChangeEnd: (_) => _refreshReader(),
-                    onChanged: (v) => preview(() => prefs.setFontSize(v)),
-                  ),
-                ),
-                readerSheetRow(
-                  icon: Icons.format_line_spacing_rounded,
-                  label: context.l10n.lineHeight,
-                  trailing: Text(
-                    prefs.lineHeight.toStringAsFixed(1),
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  child: Slider(
-                    value: prefs.lineHeight.clamp(1.2, 2.4),
-                    min: 1.2,
-                    max: 2.4,
-                    activeColor: AppColors.accent,
-                    onChangeEnd: (_) => _refreshReader(),
-                    onChanged: (v) => preview(() => prefs.setLineHeight(v)),
-                  ),
-                ),
-              ]),
-            ],
-          );
+    unawaited(
+      showReaderChapterSheet(
+        context,
+        title: widget.showTitle,
+        sourceId: widget.sourceId,
+        showId: widget.showId,
+        chapters: _chapters,
+        index: _index,
+        onChapter: (i) {
+          if (_listening) unawaited(_tts?.pause());
+          _goToChapter(i);
+        },
+        onMark: _openMark,
+        onMarksChanged: () {
+          if (mounted) setState(() => _marks = _loadMarks());
         },
       ),
     );
@@ -1484,351 +1495,257 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
     if (mounted) setState(() {});
   }
 
+  /// The novel prefs, live-applied: each change writes straight to
+  /// [ReaderPrefs] and rebuilds both the sheet and the page behind it.
   void _openSettingsSheet() {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      // Light, so the page shows what a change does.
+      barrierColor: Colors.black26,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final prefs = sl<ReaderPrefs>();
+          final l = context.l10n;
           void apply(VoidCallback change) {
             change();
             setSheetState(() {});
             if (mounted) setState(() {});
           }
 
-          final fontOptions = <({String value, String label})>[
-            for (final f in const ['inter', 'serif', 'system'])
-              (value: f, label: _fontLabel(f)),
-          ];
-          final alignmentOptions = <({String value, String label})>[
-            (value: 'left', label: context.l10n.left),
-            (value: 'justify', label: context.l10n.justify),
-          ];
-          final directionOptions = <({String value, String label})>[
-            (value: 'auto', label: context.l10n.auto),
-            (value: 'ltr', label: context.l10n.ltr),
-            (value: 'rtl', label: context.l10n.rtl),
-          ];
+          // The page only re-lays out when the finger lifts: re-paginating a
+          // whole chapter on every tick of the slider would stutter.
+          Widget slider(
+            IconData icon,
+            String label,
+            double value,
+            double min,
+            double max,
+            void Function(double) set, {
+            int digits = 0,
+          }) => readerSliderRow(
+            icon: icon,
+            label: label,
+            value: value,
+            min: min,
+            max: max,
+            format: (v) => v.toStringAsFixed(digits),
+            onChanged: (v) {
+              set(v);
+              setSheetState(() {});
+            },
+            onChangeEnd: (_) => _refreshReader(),
+          );
+
           // Recomputed on every sheet rebuild, so picking a light theme pulls
           // the slider (and the page) back up to that theme's floor.
           final bgFloor = _bgOpacityFloor(_readerTheme(prefs.theme));
-          final bgOpacity = prefs.novelBgOpacity.clamp(bgFloor, 1.0);
 
-          return ReaderSheetShell(
-            child: SafeArea(
-              top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.85,
-                ),
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 4),
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: AppColors.textTertiary.withValues(
-                                alpha: 0.5,
-                              ),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          context.l10n.readerSettings,
-                          style: AppText.headline,
-                        ),
-                        readerSheetSection('Text'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.text_fields_rounded,
-                            label: context.l10n.font,
-                            child: ReaderSegmentedControl(
-                              options: fontOptions,
-                              selected: prefs.fontFamily,
-                              onSelect: (v) =>
-                                  apply(() => prefs.setFontFamily(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.format_size_rounded,
-                            label: context.l10n.fontSize,
-                            child: Slider(
-                              value: prefs.fontSize.clamp(12, 28),
-                              min: 12,
-                              max: 28,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setFontSize(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.format_line_spacing_rounded,
-                            label: context.l10n.lineHeight,
-                            child: Slider(
-                              value: prefs.lineHeight.clamp(1.2, 2.4),
-                              min: 1.2,
-                              max: 2.4,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setLineHeight(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.text_fields_rounded,
-                            label: context.l10n.letterSpacing,
-                            trailing: Text(
-                              prefs.letterSpacing.toStringAsFixed(1),
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            child: Slider(
-                              value: prefs.letterSpacing.clamp(-0.5, 3),
-                              min: -0.5,
-                              max: 3,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setLetterSpacing(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.space_bar_rounded,
-                            label: context.l10n.wordSpacing,
-                            trailing: Text(
-                              prefs.wordSpacing.toStringAsFixed(1),
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            child: Slider(
-                              value: prefs.wordSpacing.clamp(0, 10),
-                              min: 0,
-                              max: 10,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setWordSpacing(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.format_align_justify_rounded,
-                            label: context.l10n.alignment,
-                            child: ReaderSegmentedControl(
-                              options: alignmentOptions,
-                              selected: prefs.textAlignJustify
-                                  ? 'justify'
-                                  : 'left',
-                              onSelect: (v) => apply(
-                                () => prefs.setTextAlignJustify(v == 'justify'),
-                              ),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.format_textdirection_r_to_l_rounded,
-                            label: context.l10n.direction,
-                            child: ReaderSegmentedControl(
-                              options: directionOptions,
-                              selected: prefs.textDirection,
-                              onSelect: (v) =>
-                                  apply(() => prefs.setTextDirection(v)),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.view_stream_outlined,
-                            label: context.l10n.paragraphSpacing,
-                            child: Slider(
-                              value: prefs.paragraphSpacing.clamp(0, 24),
-                              min: 0,
-                              max: 24,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setParagraphSpacing(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection('Page'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.format_indent_increase_rounded,
-                            label: context.l10n.margin,
-                            child: Slider(
-                              value: prefs.marginWidth.clamp(0, 48),
-                              min: 0,
-                              max: 48,
-                              activeColor: AppColors.accent,
-                              onChangeEnd: (_) => _refreshReader(),
-                              onChanged: (v) {
-                                prefs.setMarginWidth(v);
-                                setSheetState(() {});
-                              },
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.menu_book_rounded,
-                            label: context.l10n.paginated,
-                            trailing: Switch(
-                              value: prefs.novelPaginated,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                // Persist the spot in the CURRENT mode first,
-                                // then switch — so the other mode resumes from
-                                // the same permille (see _ensurePaginated /
-                                // _restoreScrollPosition).
-                                _saveProgress(flush: false);
-                                prefs.setNovelPaginated(v);
-                                _paginationKey = null;
-                                _pages = const [];
-                                _pageIndex = 0;
-                                if (!v) {
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    if (mounted) _restoreScrollPosition();
-                                  });
-                                }
-                              }),
-                            ),
-                          ),
-                          if (prefs.novelPaginated)
-                            readerSheetRow(
-                              icon: Icons.auto_stories_outlined,
-                              label: context.l10n.paperPageTurn,
-                              trailing: Switch(
-                                value: prefs.novelPaperPageTurn,
-                                activeThumbColor: AppColors.accent,
-                                onChanged: (v) =>
-                                    apply(() => prefs.setNovelPaperPageTurn(v)),
-                              ),
-                            ),
-                        ]),
-                        readerSheetSection(context.l10n.theme),
-                        readerSheetGroup([
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                              horizontal: 12,
-                            ),
-                            child: Wrap(
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                for (final t in const [
-                                  'dark',
-                                  'black',
-                                  'sepia',
-                                  'gray',
-                                  'paper',
-                                ])
-                                  _themeSwatch(
-                                    t,
-                                    prefs.theme == t,
-                                    () => apply(() => prefs.setTheme(t)),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.brightness_2_outlined,
-                            label: context.l10n.background,
-                            trailing: Text(
-                              '${(bgOpacity * 100).round()}%',
-                              style: AppText.caption.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            child: Slider(
-                              value: bgOpacity,
-                              min: bgFloor,
-                              max: 1,
-                              activeColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setNovelBgOpacity(v)),
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection('Navigation'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.play_circle_outline_rounded,
-                            label: context.l10n.autoScroll,
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textSecondary,
-                              size: 20,
-                            ),
-                            onTap: () {
-                              Navigator.of(ctx).pop();
-                              _openAutoScrollSheet();
-                            },
-                          ),
-                          readerSheetRow(
-                            icon: Icons.swipe_vertical_rounded,
-                            label: context.l10n.pullToChangeChapter,
-                            trailing: Switch(
-                              value: prefs.overscrollChapter,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) =>
-                                  apply(() => prefs.setOverscrollChapter(v)),
-                            ),
-                          ),
-                        ]),
-                        readerSheetSection('Comfort'),
-                        readerSheetGroup([
-                          readerSheetRow(
-                            icon: Icons.visibility_outlined,
-                            label: context.l10n.keepScreenOn,
-                            trailing: Switch(
-                              value: prefs.keepScreenOn,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setKeepScreenOn(v);
-                                applyReaderComfort();
-                              }),
-                            ),
-                          ),
-                          readerSheetRow(
-                            icon: Icons.fullscreen_rounded,
-                            label: context.l10n.readerFullscreen,
-                            trailing: Switch(
-                              value: prefs.fullscreen,
-                              activeThumbColor: AppColors.accent,
-                              onChanged: (v) => apply(() {
-                                prefs.setFullscreen(v);
-                                applyReaderComfort();
-                              }),
-                            ),
-                          ),
-                        ]),
-                      ],
+          return ReaderSettingsSheet(
+            tabs: [
+              (
+                label: l.readerTabText,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    slider(
+                      Icons.format_size_rounded,
+                      l.fontSize,
+                      prefs.fontSize,
+                      12,
+                      28,
+                      prefs.setFontSize,
                     ),
-                  ),
-                ),
+                    slider(
+                      Icons.format_line_spacing_rounded,
+                      l.lineHeight,
+                      prefs.lineHeight,
+                      1.2,
+                      2.4,
+                      prefs.setLineHeight,
+                      digits: 1,
+                    ),
+                    readerSheetRow(
+                      icon: Icons.text_fields_rounded,
+                      label: l.font,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          for (final f in const ['inter', 'serif', 'system'])
+                            (value: f, label: _fontLabel(f)),
+                        ],
+                        selected: prefs.fontFamily,
+                        onSelect: (v) => apply(() => prefs.setFontFamily(v)),
+                      ),
+                    ),
+                    readerSheetRow(
+                      icon: Icons.format_align_justify_rounded,
+                      label: l.alignment,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          (value: 'left', label: l.left),
+                          (value: 'justify', label: l.justify),
+                        ],
+                        selected: prefs.textAlignJustify ? 'justify' : 'left',
+                        onSelect: (v) => apply(
+                          () => prefs.setTextAlignJustify(v == 'justify'),
+                        ),
+                      ),
+                    ),
+                    readerSheetRow(
+                      icon: Icons.format_textdirection_r_to_l_rounded,
+                      label: l.direction,
+                      child: ReaderSegmentedControl(
+                        options: [
+                          (value: 'auto', label: l.auto),
+                          (value: 'ltr', label: l.ltr),
+                          (value: 'rtl', label: l.rtl),
+                        ],
+                        selected: prefs.textDirection,
+                        onSelect: (v) => apply(() => prefs.setTextDirection(v)),
+                      ),
+                    ),
+                    slider(
+                      Icons.view_stream_outlined,
+                      l.paragraphSpacing,
+                      prefs.paragraphSpacing,
+                      0,
+                      24,
+                      prefs.setParagraphSpacing,
+                    ),
+                    slider(
+                      Icons.abc_rounded,
+                      l.letterSpacing,
+                      prefs.letterSpacing,
+                      -0.5,
+                      3,
+                      prefs.setLetterSpacing,
+                      digits: 1,
+                    ),
+                    slider(
+                      Icons.space_bar_rounded,
+                      l.wordSpacing,
+                      prefs.wordSpacing,
+                      0,
+                      10,
+                      prefs.setWordSpacing,
+                      digits: 1,
+                    ),
+                  ]),
+                ],
               ),
-            ),
+              (
+                label: l.readerTabPage,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    readerSheetRow(
+                      icon: Icons.palette_outlined,
+                      label: l.theme,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (final t in const [
+                            'dark',
+                            'black',
+                            'sepia',
+                            'gray',
+                            'paper',
+                          ])
+                            _themeSwatch(
+                              t,
+                              prefs.theme == t,
+                              () => apply(() => prefs.setTheme(t)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    readerSliderRow(
+                      icon: Icons.brightness_2_outlined,
+                      label: l.background,
+                      value: prefs.novelBgOpacity.clamp(bgFloor, 1.0),
+                      min: bgFloor,
+                      max: 1,
+                      format: (v) => '${(v * 100).round()}%',
+                      onChanged: (v) => apply(() => prefs.setNovelBgOpacity(v)),
+                    ),
+                    slider(
+                      Icons.format_indent_increase_rounded,
+                      l.margin,
+                      prefs.marginWidth,
+                      0,
+                      48,
+                      prefs.setMarginWidth,
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.menu_book_rounded,
+                      label: l.paginated,
+                      value: prefs.novelPaginated,
+                      onChanged: (v) => apply(() {
+                        // Auto-scroll drives the mode being left.
+                        _autoScroll.hold();
+                        // Persist the spot in the CURRENT mode first, then
+                        // switch — so the other mode resumes from the same
+                        // permille (see _ensurePaginated /
+                        // _restoreScrollPosition).
+                        _saveProgress(flush: false);
+                        prefs.setNovelPaginated(v);
+                        _paginationKey = null;
+                        _pages = const [];
+                        _pageIndex = 0;
+                        if (!v) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _restoreScrollPosition();
+                          });
+                        }
+                      }),
+                    ),
+                    if (prefs.novelPaginated)
+                      readerSwitchRow(
+                        icon: Icons.auto_stories_outlined,
+                        label: l.paperPageTurn,
+                        value: prefs.novelPaperPageTurn,
+                        onChanged: (v) =>
+                            apply(() => prefs.setNovelPaperPageTurn(v)),
+                      ),
+                  ]),
+                  ...readerLookRows(ctx, prefs, apply),
+                ],
+              ),
+              (
+                label: l.readerTabControls,
+                children: [
+                  const SizedBox(height: 16),
+                  readerSheetGroup([
+                    readerSwitchRow(
+                      icon: Icons.swipe_vertical_rounded,
+                      label: l.pullToChangeChapter,
+                      value: prefs.overscrollChapter,
+                      onChanged: (v) =>
+                          apply(() => prefs.setOverscrollChapter(v)),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.visibility_outlined,
+                      label: l.keepScreenOn,
+                      value: prefs.keepScreenOn,
+                      onChanged: (v) => apply(() {
+                        prefs.setKeepScreenOn(v);
+                        applyReaderComfort();
+                      }),
+                    ),
+                    readerSwitchRow(
+                      icon: Icons.fullscreen_rounded,
+                      label: l.readerFullscreen,
+                      value: prefs.fullscreen,
+                      onChanged: (v) => apply(() {
+                        prefs.setFullscreen(v);
+                        applyReaderComfort();
+                      }),
+                    ),
+                  ]),
+                ],
+              ),
+            ],
           );
         },
       ),
@@ -1843,25 +1760,30 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   Widget _themeSwatch(String id, bool selected, VoidCallback onTap) {
     final theme = _readerTheme(id);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: theme.bg,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected
-                ? AppColors.accent
-                : Colors.white.withValues(alpha: 0.16),
-            width: selected ? 2 : 1,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: id,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: theme.bg,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected
+                  ? AppColors.accent
+                  : Colors.white.withValues(alpha: 0.16),
+              width: selected ? 2 : 1,
+            ),
           ),
-        ),
-        child: Center(
-          child: Text(
-            'A',
-            style: TextStyle(color: theme.text, fontWeight: FontWeight.w600),
+          child: Center(
+            child: Text(
+              'A',
+              style: TextStyle(color: theme.text, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ),

@@ -120,6 +120,17 @@ class ReaderPrefs {
   Future<void> setOverscrollChapter(bool value) =>
       _box.put('overscrollChapter', value);
 
+  // ── Reader buttons (both readers) ───────────────────────────────────────
+  /// Glass behind the reader's buttons. Its own switch: the app's top bars
+  /// have a separate one. Performance mode always wins over it.
+  bool get readerGlass => _box.get('readerGlass', defaultValue: true) as bool;
+  Future<void> setReaderGlass(bool value) => _box.put('readerGlass', value);
+
+  /// 'round' (separate buttons) | 'bar' (one pill).
+  String get readerLayout =>
+      _box.get('readerLayout', defaultValue: 'round') as String;
+  Future<void> setReaderLayout(String value) => _box.put('readerLayout', value);
+
   /// Extra space between letters, in logical pixels. 0 is the font's own.
   double get letterSpacing =>
       (_box.get('letterSpacing', defaultValue: 0.0) as num).toDouble();
@@ -274,7 +285,7 @@ class ReaderPrefs {
       _box.get('colorFilter', defaultValue: 'none') as String;
   Future<void> setColorFilter(String value) => _box.put('colorFilter', value);
 
-  /// Mihon-style custom tint: when on, the page is wrapped in
+  /// Custom tint: when on, the page is wrapped in
   /// `ColorFilter.mode` with [customFilterColor] and [customFilterBlend]
   /// instead of the preset above.
   bool get customColorFilter =>

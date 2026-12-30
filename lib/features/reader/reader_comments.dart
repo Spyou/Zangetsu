@@ -47,47 +47,50 @@ Future<void> showReaderComments(
       return Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: ReaderSheetShell(
-          child: SizedBox(
-            height: math.min(size.height * 0.75, math.max(room, 240)),
-            child: Column(
-              children: [
-                const SizedBox(height: 8),
-                Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textTertiary.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      label == null ? 'Comments' : 'Comments · $label',
-                      style: AppText.headline,
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: math.min(size.height * 0.75, math.max(room, 240)),
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textTertiary.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: CommentsTab(
-                      target: CommentTarget(
-                        type: novel ? ProviderType.novel : ProviderType.manga,
-                        malId: malId ?? mb?.malId,
-                        mangabakaId: malId == null ? mb?.id : null,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        label == null ? 'Comments' : 'Comments · $label',
+                        style: AppText.headline,
                       ),
-                      episodes: [(number: chapterNumber, season: null)],
-                      showChips: false,
-                      profileId: profile.id,
-                      isKids: profile.isKids,
-                      signedIn: signedIn,
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: CommentsTab(
+                        target: CommentTarget(
+                          type: novel ? ProviderType.novel : ProviderType.manga,
+                          malId: malId ?? mb?.malId,
+                          mangabakaId: malId == null ? mb?.id : null,
+                        ),
+                        episodes: [(number: chapterNumber, season: null)],
+                        showChips: false,
+                        profileId: profile.id,
+                        isKids: profile.isKids,
+                        signedIn: signedIn,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

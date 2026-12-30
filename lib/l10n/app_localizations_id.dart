@@ -2133,10 +2133,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get autoScroll => 'Gulir otomatis';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      'Sentuh halaman untuk jeda — lanjut lagi saat kamu lepaskan.';
-
-  @override
   String get floatingButton => 'Tombol mengambang';
 
   @override
@@ -2150,6 +2146,67 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get readerSettings => 'Pengaturan pembaca';
+
+  @override
+  String get readerTabText => 'Text';
+
+  @override
+  String get readerTabPage => 'Page';
+
+  @override
+  String get readerTabReading => 'Reading';
+
+  @override
+  String get readerTabControls => 'Controls';
+
+  @override
+  String get readerMenuTooltip => 'More';
+
+  @override
+  String get readerButtons => 'Buttons';
+
+  @override
+  String get readerButtonLayout => 'Layout';
+
+  @override
+  String get readerLayoutRound => 'Round';
+
+  @override
+  String get readerLayoutBar => 'One bar';
+
+  @override
+  String get readerGlassButtons => 'Glass buttons';
+
+  @override
+  String get readerGlassButtonsHint => 'Turn off if the reader feels slow';
+
+  @override
+  String get readerAutoScrollPreview =>
+      'This is a preview. Your place is saved.';
+
+  @override
+  String get readerFloatingButtonHint => 'Tap to pause, hold for settings';
+
+  @override
+  String get readerBookmarks => 'Bookmarks';
+
+  @override
+  String get readerBookmarkSpot => 'Bookmark this spot';
+
+  @override
+  String get readerRemoveBookmark => 'Remove bookmark';
+
+  @override
+  String get readerNoBookmarks => 'No bookmarks yet';
+
+  @override
+  String get readerNoBookmarksHint => 'Tap the bookmark button while reading.';
+
+  @override
+  String get readerPauseAutoScroll => 'Pause auto-scroll';
+
+  @override
+  String get readerResumeAutoScroll => 'Resume auto-scroll';
 
   @override
   String get noOtherChaptersLoadedYet => 'Belum ada bab lain yang dimuat';
@@ -2183,9 +2240,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get nextChapter2 => 'Bab berikutnya →';
-
-  @override
-  String get textSize => 'Ukuran teks';
 
   @override
   String get appliesStraightAway => 'Langsung berlaku';
@@ -3068,6 +3122,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get markAsRead => 'Tandai sudah dibaca';
 
   @override
+  String get markAsUnread => 'Tandai belum dibaca';
+
+  @override
   String get copyLink => 'Salin tautan';
 
   @override
@@ -3362,9 +3419,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get openInBrowserSubtitle => 'Baca bab ini di situs milik sumber';
-
-  @override
-  String get readingSettings => 'Pengaturan baca';
 
   @override
   String get markedAsRead => 'Ditandai sudah dibaca';

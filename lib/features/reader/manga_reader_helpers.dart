@@ -294,15 +294,3 @@ int estimateIndexFromScroll(double pixels, double maxExtent, int pageCount) {
   final raw = (pixels / maxExtent * (pageCount - 1)).round();
   return raw.clamp(0, pageCount - 1);
 }
-
-/// What the reader's ⋮ popup can return.
-/// [openInWebView] is the in-app WebView; [openInBrowser] leaves the app for
-/// the system browser. Both, and named apart, the way Mihon does it — one
-/// item called "Open in browser" that opened a WebView was the confusing part.
-enum _ReaderMenuAction {
-  openInWebView,
-  openInBrowser,
-  toggleRead,
-  settings,
-  translatePage,
-}

@@ -72,3 +72,23 @@ String chapterCountLabel(List<Episode> chapters) {
       ? '${highest.toInt()}'
       : '$highest';
 }
+
+/// The chapter's own name, without the "Chapter 21:" in front: the reader
+/// already prints the number at the bottom. Null when there is no name left.
+///
+/// Only strips a number that IS this chapter's, so "7 Days" and
+/// "Chapter 10 Years Later" (chapter 4) stay whole.
+String? chapterNameOnly(List<Episode> chapters, int index) {
+  if (index < 0 || index >= chapters.length) return null;
+  final title = chapters[index].title.trim();
+  final n = RegExp.escape(chapterNumberLabel(chapters, index));
+  final prefix = RegExp(
+    '^(?:vol(?:ume)?\\.?\\s*\\d+\\s*[-:,]?\\s*)?'
+    '(?:(?:chapter|chap|ch|episode|ep)\\.?\\s*0*$n(?![\\d.]*\\d)(?=\\W|\$)'
+    '|0*$n\\s*[:.\\-\u2013\u2014](?!\\d))'
+    '[\\s:.\\-\u2013\u2014]*',
+    caseSensitive: false,
+  );
+  final name = title.replaceFirst(prefix, '').trim();
+  return name.isEmpty ? null : name;
+}

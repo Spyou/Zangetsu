@@ -43,6 +43,9 @@ class _FakeReadingProvider implements BaseProvider, ReadingProvider {
   final String sourceId;
   final Map<String, String> textByUrl;
 
+  /// As a chapter's text: loading it throws.
+  static const fails = '<fails>';
+
   /// Stands in for a real downloaded chapter's on-disk folder, without any
   /// actual ChapterDownloadStore/file I/O — a widget test just needs
   /// `ChapterText.folder` to be non-null for a URL to prove the reader
@@ -92,10 +95,11 @@ class _FakeReadingProvider implements BaseProvider, ReadingProvider {
       throw UnimplementedError();
 
   @override
-  Future<ChapterText> getText(String chapterUrl) async => ChapterText(
-    html: '<p>${textByUrl[chapterUrl] ?? 'missing'}</p>',
-    folder: folderByUrl?[chapterUrl],
-  );
+  Future<ChapterText> getText(String chapterUrl) async {
+    final text = textByUrl[chapterUrl] ?? 'missing';
+    if (text == fails) throw Exception('no chapter');
+    return ChapterText(html: '<p>$text</p>', folder: folderByUrl?[chapterUrl]);
+  }
 }
 
 /// A reading source whose `getText` throws on the first call and succeeds on
@@ -944,5 +948,236 @@ void main() {
         });
       },
     );
+
+    /// [second] is chapter two's text; null makes it fail to load.
+    Future<void> openLong(
+      WidgetTester tester, {
+      String? second = 'chapter two text',
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(360, 780);
+      addTearDown(tester.view.reset);
+      ani.register(
+        _FakeReadingProvider('ani:n', {
+          'u1': [
+            for (var i = 0; i < 110; i++)
+              '<p>Paragraph $i with enough words to fill a line or two.</p>',
+          ].join(),
+          'u2': second ?? _FakeReadingProvider.fails,
+        }),
+      );
+      await tester.pumpWidget(harness());
+      await tester.pumpAndSettle();
+    }
+
+    /// Leaves on real time, so the last write to each box is a real one. Hive
+    /// waits for the write before it, and one begun on the test's clock only
+    /// lets go on a pump — hence the rounds after.
+    Future<void> close(WidgetTester tester) async {
+      var flushed = false;
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        // Leaving doesn't always write here, so end on something real.
+        unawaited(
+          Future.wait([
+            Hive.box<Map>(ReadStore.boxName).flush(),
+            Hive.box<Map>(ReadHistory.boxName).flush(),
+            Hive.box(ReadHistory.syncMetaBox).flush(),
+            Hive.box(ReaderPrefs.boxName).flush(),
+          ]).whenComplete(() => flushed = true),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      for (var i = 0; i < 5 || (!flushed && i < 400); i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+    }
+
+    ScrollController scroller(WidgetTester tester) => tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!;
+
+    testWidgets('changing auto-scroll settings never loses the place', (
+      tester,
+    ) async {
+      await openLong(tester);
+      final scroll = scroller(tester)..jumpTo(900);
+      await tester.pump();
+      await tester.tapAt(const Offset(180, 390));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reader-menu-auto-scroll')));
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scroll.offset, isNot(900), reason: 'the page shows the speed');
+      final saved = sl<ReadStore>().get('ani:n', 'b1', 'c1')?.pos;
+
+      await tester.tapAt(const Offset(180, 60)); // close the sheet
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scroll.offset, 900);
+      expect(sl<ReadStore>().get('ani:n', 'b1', 'c1')?.pos, saved);
+      await close(tester);
+    });
+
+    testWidgets('a spot is bookmarked with its words, and opened again', (
+      tester,
+    ) async {
+      await openLong(tester);
+      final scroll = scroller(tester)..jumpTo(1500);
+      await tester.pump();
+      await tester.tapAt(const Offset(180, 390));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Bookmark this spot'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      final mark = sl<ReadStore>().pageMarks('ani:n', 'b1').single;
+      expect(mark.of, 1000);
+      expect(mark.text, contains('two. Paragraph'));
+      expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(find.byTooltip('Bookmark this spot'), findsOneWidget);
+      await tester.tap(find.byType(ReaderTitlePill));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Bookmarks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(mark.text));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, closeTo(1500, 60));
+      await close(tester);
+    });
+
+    testWidgets('settings open on text size, and every tab fits', (
+      tester,
+    ) async {
+      await openLong(tester);
+      await tester.tapAt(const Offset(180, 390));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reader settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Font size'), findsOneWidget);
+      for (final tab in ['Page', 'Controls', 'Text']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+      }
+      await close(tester);
+    });
+
+    // Short: never tall enough to scroll, so its restore keeps trying. Null:
+    // never loads at all, so its restore never starts.
+    for (final second in ['chapter two text', null]) {
+      testWidgets(
+        'a bookmark that could not be reached does not move the next chapter '
+        '(${second == null ? 'failed' : 'short'})',
+        (tester) async {
+          await tester.runAsync(
+            () => sl<ReadStore>().addPageMark(
+              'ani:n',
+              'b1',
+              'c2',
+              at: 700,
+              of: 1000,
+              text: 'the spot',
+            ),
+          );
+          await openLong(tester, second: second);
+          await tester.tapAt(const Offset(180, 390));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(ReaderTitlePill));
+          await tester.pumpAndSettle();
+          await tester.tap(find.textContaining('Bookmarks'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('the spot'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text("Couldn't load this chapter."),
+            second == null ? findsOneWidget : findsNothing,
+          );
+          await tester.tap(find.byTooltip('Previous chapter'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(scroller(tester).offset, 0);
+          await close(tester);
+        },
+      );
+    }
+
+    testWidgets('with no floating button, a paused auto-scroll shows as off', (
+      tester,
+    ) async {
+      await tester.runAsync(() => sl<ReaderPrefs>().setAutoScrollButton(false));
+      await openLong(tester);
+      final scroll = scroller(tester);
+      Future<void> frames(int n) async {
+        for (var i = 0; i < n; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      Future<void> openSheet() async {
+        await tester.tapAt(const Offset(180, 390));
+        await frames(40);
+        await tester.tap(find.byTooltip('More'));
+        await frames(40);
+        await tester.tap(find.byKey(const ValueKey('reader-menu-auto-scroll')));
+        await frames(40);
+      }
+
+      await openSheet();
+      await tester.tap(find.text('Auto-scroll').last); // under the title
+      await frames(60);
+      scroll.jumpTo(scroll.position.maxScrollExtent); // pauses at the end
+      await frames(10);
+      scroll.jumpTo(300);
+      await openSheet();
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
+      await tester.tap(find.text('Auto-scroll').last); // under the title
+      await frames(60);
+      final at = scroll.offset;
+      await frames(60);
+      expect(scroll.offset, greaterThan(at));
+      await close(tester);
+    });
+
+    testWidgets('marked unread at the end stays unread after leaving', (
+      tester,
+    ) async {
+      await openLong(tester);
+      final scroll = scroller(tester);
+      for (var i = 0; i < 2; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      bool read() => sl<ReadStore>().finished('ani:n', 'b1', 'c1');
+      expect(read(), isTrue);
+      await tester.tapAt(const Offset(180, 390));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mark as unread'));
+      // The write needs real time, then a pump to let go of the box.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(read(), isFalse);
+      await close(tester);
+      expect(read(), isFalse);
+      await tester.pump(const Duration(seconds: 3)); // the toast
+    });
   });
 }

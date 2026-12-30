@@ -42,6 +42,7 @@ import 'package:watch_app/core/theme/app_colors.dart';
 import 'package:watch_app/core/tracker/tracker.dart';
 import 'package:watch_app/core/tracker/tracker_hub.dart';
 import 'package:watch_app/features/reader/manga_reader_screen.dart';
+import 'package:watch_app/features/reader/reader_chrome.dart';
 import 'package:watch_app/features/reader/manga_page_translation_settings_sheet.dart';
 import 'package:watch_app/features/reader/reader_pull_chapter.dart';
 
@@ -928,10 +929,28 @@ void main() {
       // ReadHistory write) — run under runAsync so it actually resolves
       // instead of dangling into tearDown's Hive.close(), same as
       // novel_reader_test.dart.
+      var flushed = false;
       await tester.runAsync(() async {
         await tester.pumpWidget(const SizedBox());
+        // Leaving doesn't always write here, so end on something real.
+        unawaited(
+          Future.wait([
+            Hive.box<Map>(ReadStore.boxName).flush(),
+            Hive.box<Map>(ReadHistory.boxName).flush(),
+            Hive.box(ReadHistory.syncMetaBox).flush(),
+            Hive.box(ReaderPrefs.boxName).flush(),
+          ]).whenComplete(() => flushed = true),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
       });
+      // A write begun before that, on the test's clock, only lets go on a pump.
+      // Under load one was sometimes left over, and Hive.close() waited forever.
+      for (var i = 0; i < 5 || (!flushed && i < 400); i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
     }
 
     testWidgets('a chapter with no pages says so instead of going black', (
@@ -997,7 +1016,7 @@ void main() {
         }
         expect(controller.position.pixels, greaterThan(0));
 
-        // Kotatsu keeps seeing the raw touch stream: when the second finger
+        // The pager keeps seeing the raw touch stream: when the second finger
         // joins, this becomes a pinch, not a page turn.
         final second = await tester.startGesture(
           center + const Offset(0, 80),
@@ -1451,7 +1470,10 @@ void main() {
       // position is not the chapter number on a multi-group source.
       await tester.tapAt(const Offset(400, 300)); // reveal chrome
       await settle(tester);
-      expect(find.textContaining('ch 2 · pg 1/3'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^Ch 2 / \d+ · pg 1/3$')),
+        findsOneWidget,
+      );
 
       await disposeHarness(tester);
     });
@@ -1551,15 +1573,20 @@ void main() {
           ),
         );
         await settle(tester);
+        await tester.tapAt(const Offset(400, 300)); // reveal chrome
+        await settle(tester);
 
-        final prevBtn = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.skip_previous_rounded),
+        final prevBtn = tester.widget<ReaderPillIconButton>(
+          find.widgetWithIcon(
+            ReaderPillIconButton,
+            Icons.skip_previous_rounded,
+          ),
         );
-        final nextBtn = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.skip_next_rounded),
+        final nextBtn = tester.widget<ReaderPillIconButton>(
+          find.widgetWithIcon(ReaderPillIconButton, Icons.skip_next_rounded),
         );
-        expect(prevBtn.onPressed, isNotNull);
-        expect(nextBtn.onPressed, isNotNull);
+        expect(prevBtn.onTap, isNotNull);
+        expect(nextBtn.onTap, isNotNull);
 
         await disposeHarness(tester);
       },
@@ -1591,15 +1618,20 @@ void main() {
           ),
         );
         await settle(tester);
+        await tester.tapAt(const Offset(400, 300)); // reveal chrome
+        await settle(tester);
 
-        final prevBtn = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.skip_previous_rounded),
+        final prevBtn = tester.widget<ReaderPillIconButton>(
+          find.widgetWithIcon(
+            ReaderPillIconButton,
+            Icons.skip_previous_rounded,
+          ),
         );
-        final nextBtn = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, Icons.skip_next_rounded),
+        final nextBtn = tester.widget<ReaderPillIconButton>(
+          find.widgetWithIcon(ReaderPillIconButton, Icons.skip_next_rounded),
         );
-        expect(prevBtn.onPressed, isNull);
-        expect(nextBtn.onPressed, isNull);
+        expect(prevBtn.onTap, isNull);
+        expect(nextBtn.onTap, isNull);
 
         await disposeHarness(tester);
       },
@@ -1614,7 +1646,10 @@ void main() {
       await tester.tapAt(const Offset(400, 300)); // center third
       await settle(tester);
 
-      expect(find.textContaining('ch 1 · pg 1/3'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^Ch 1 / \d+ · pg 1/3$')),
+        findsOneWidget,
+      );
 
       await disposeHarness(tester);
     });
@@ -1873,9 +1908,9 @@ void main() {
         expect(_webtoonScale(tester), closeTo(2, 0.001));
         expect(
           tester
-              .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-              .map((widget) => widget.opacity),
-          everyElement(0.0),
+              .widgetList<ReaderBar>(find.byType(ReaderBar))
+              .map((b) => b.visible),
+          everyElement(isFalse),
         );
 
         await doubleTap();
@@ -2087,7 +2122,8 @@ void main() {
       await settle(tester);
 
       // Page 1, at the top — not page 20 with the end card.
-      expect(find.textContaining('1/20'), findsOneWidget);
+      // The bar holding it is hidden, but still says where the reader is.
+      expect(find.textContaining('1/20', skipOffstage: false), findsOneWidget);
       expect(find.textContaining('End of'), findsNothing);
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('manga-page-0'))).dy,
@@ -2132,8 +2168,8 @@ void main() {
       },
     );
 
-    // Guardrail: a plain single tap still toggles chrome (AnimatedOpacity
-    // targets flip 0 -> 1).
+    // Guardrail: a plain single tap still toggles chrome (both
+    // bars flip to visible).
     testWidgets('vertical: a single tap still toggles chrome', (tester) async {
       await tester.runAsync(() => sl<ReaderPrefs>().setDirection('vertical'));
       await tester.runAsync(() => sl<ReaderPrefs>().setShowPageNumber(false));
@@ -2142,17 +2178,17 @@ void main() {
       await settle(tester);
 
       final before = tester
-          .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-          .map((o) => o.opacity);
-      expect(before, everyElement(0.0), reason: 'chrome starts hidden');
+          .widgetList<ReaderBar>(find.byType(ReaderBar))
+          .map((b) => b.visible);
+      expect(before, everyElement(isFalse), reason: 'chrome starts hidden');
 
       await tester.tapAt(const Offset(400, 300));
       await settle(tester);
 
       final after = tester
-          .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-          .map((o) => o.opacity);
-      expect(after, everyElement(1.0), reason: 'tap reveals chrome');
+          .widgetList<ReaderBar>(find.byType(ReaderBar))
+          .map((b) => b.visible);
+      expect(after, everyElement(isTrue), reason: 'tap reveals chrome');
 
       await disposeHarness(tester);
     });
@@ -2350,7 +2386,8 @@ void main() {
 
       expect(find.byType(TiledPageImage), findsNothing);
       // The strip itself is unaffected: still page 1 of 20, at the top.
-      expect(find.textContaining('1/20'), findsOneWidget);
+      // The bar holding it is hidden, but still says where the reader is.
+      expect(find.textContaining('1/20', skipOffstage: false), findsOneWidget);
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('manga-page-0'))).dy,
         0,
@@ -2376,15 +2413,15 @@ void main() {
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('manga-pageview')));
       await settle(tester);
-      await tester.tap(find.byIcon(Icons.more_vert_rounded));
-      await settle(tester);
-      await tester.tap(find.byKey(const ValueKey('reader-menu-settings')));
+      await tester.tap(find.byTooltip('Reader settings'));
       await settle(tester);
 
       expect(
         find.byKey(const ValueKey('reader-settings-manga-translation')),
         findsOneWidget,
       );
+      await tester.tap(find.text('Display'));
+      await settle(tester);
       final pageNumberSwitch = find.byKey(
         const ValueKey('reader-show-page-number'),
       );
@@ -2403,6 +2440,8 @@ void main() {
         find.byKey(const ValueKey('reader-scroll-page-number')),
         findsOneWidget,
       );
+      await tester.tap(find.text('Reading'));
+      await settle(tester);
       await tester.ensureVisible(
         find.byKey(const ValueKey('reader-settings-manga-translation')),
       );
@@ -3266,6 +3305,161 @@ void main() {
       expect(platform.recognizeCalls, 2);
       expect(find.text('translated text'), findsOneWidget);
       await disposeHarness(tester);
+    });
+
+    /// A phone, not the default 800x600, so anything too wide fails here.
+    void usePhone(WidgetTester tester) {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(360, 780);
+      addTearDown(tester.view.reset);
+    }
+
+    for (final layout in ['round', 'bar']) {
+      for (final glass in [true, false]) {
+        testWidgets('$layout layout fits a phone, glass $glass', (
+          tester,
+        ) async {
+          usePhone(tester);
+          await tester.runAsync(() async {
+            final prefs = sl<ReaderPrefs>();
+            await prefs.setDirection('ltr');
+            await prefs.setReaderLayout(layout);
+            await prefs.setReaderGlass(glass);
+          });
+          await tester.pumpWidget(harness());
+          await settle(tester);
+          await tester.tapAt(const Offset(180, 390));
+          await settle(tester);
+
+          // Everything once, wherever the layout puts it.
+          for (final tip in [
+            'Back',
+            'More',
+            'Reader settings',
+            'Comments',
+            'Bookmark this spot',
+          ]) {
+            expect(find.byTooltip(tip), findsOneWidget, reason: tip);
+          }
+          await tester.tap(find.byTooltip('Reader settings'));
+          await settle(tester);
+          for (final tab in ['Display', 'Controls', 'Reading']) {
+            await tester.tap(find.text(tab));
+            await settle(tester);
+          }
+          await disposeHarness(tester);
+        });
+      }
+    }
+
+    testWidgets('a page is bookmarked, found again, and not called read', (
+      tester,
+    ) async {
+      usePhone(tester);
+      await tester.runAsync(() => sl<ReaderPrefs>().setDirection('ltr'));
+      await tester.pumpWidget(harness());
+      await settle(tester);
+      tester
+          .widget<PageView>(find.byKey(const ValueKey('manga-pageview')))
+          .controller!
+          .jumpToPage(1);
+      await settle(tester);
+      await tester.tapAt(const Offset(180, 390));
+      await settle(tester);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Bookmark this spot'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await settle(tester);
+      final mark = sl<ReadStore>().pageMarks('ani:m', 'm1').single;
+      expect((mark.chapterId, mark.at, mark.of), ('c1', 1, 3));
+      expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+      await disposeHarness(tester);
+
+      // From another chapter, the bookmark leads back to its page.
+      await tester.pumpWidget(harness(startIndex: 1));
+      await settle(tester);
+      await tester.tapAt(const Offset(180, 390));
+      await settle(tester);
+      await tester.tap(find.byType(ReaderTitlePill));
+      await settle(tester);
+      await tester.tap(find.textContaining('Bookmarks'));
+      await settle(tester);
+      await tester.runAsync(() async {
+        await tester.tap(find.textContaining('pg 2/3'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await settle(tester);
+      expect(
+        find.textContaining(
+          RegExp(r'^Ch 1 / 2 · pg 2/3$'),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(sl<ReadStore>().finished('ani:m', 'm1', 'c2'), isFalse);
+      await disposeHarness(tester);
+    });
+
+    testWidgets('two pages side by side show a bookmark on either one', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(900, 420);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await sl<ReaderPrefs>().setDirection('ltr');
+        await sl<ReaderPrefs>().setDoublePageLandscape(true);
+        // Page 2 of 3: beside page 1, which is the one the reader is on.
+        await sl<ReadStore>().addPageMark('ani:m', 'm1', 'c1', at: 1, of: 3);
+      });
+      bool ribbon() =>
+          tester.widget<ReaderRibbon>(find.byType(ReaderRibbon)).visible;
+      await tester.pumpWidget(harness());
+      await settle(tester);
+      expect(ribbon(), isTrue);
+      tester
+          .widget<PageView>(find.byKey(const ValueKey('manga-pageview')))
+          .controller!
+          .jumpToPage(1);
+      await settle(tester);
+      expect(ribbon(), isFalse);
+      await disposeHarness(tester);
+    });
+
+    testWidgets('a page marked unread at the end stays unread after leaving', (
+      tester,
+    ) async {
+      await tester.runAsync(() => sl<ReaderPrefs>().setDirection('ltr'));
+      await tester.pumpWidget(harness());
+      await settle(tester);
+      tester
+          .widget<PageView>(find.byKey(const ValueKey('manga-pageview')))
+          .controller!
+          .jumpToPage(2);
+      await settle(tester);
+      bool read() => sl<ReadStore>().finished('ani:m', 'm1', 'c1');
+      expect(read(), isTrue);
+      await tester.tapAt(const Offset(400, 300));
+      await settle(tester);
+      await tester.tap(find.byTooltip('More'));
+      await settle(tester);
+      await tester.tap(find.text('Mark as unread'));
+      // The write needs real time, then a pump to let go of the box.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      await settle(tester);
+      expect(read(), isFalse);
+      await disposeHarness(tester);
+      expect(read(), isFalse);
+      await tester.pump(const Duration(seconds: 3)); // the toast
     });
   });
 }

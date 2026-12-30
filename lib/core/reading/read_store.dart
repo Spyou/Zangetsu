@@ -5,6 +5,16 @@ import 'package:watch_app/core/hive/hive_key.dart';
 import '../privacy/incognito_mode.dart';
 import '../profiles/profile_scope.dart';
 
+/// A bookmarked spot. [at] is out of [of]: a page index out of the page count
+/// for manga, 0–1000 out of 1000 for novels. [text] is the line it was made on.
+typedef PageMark = ({
+  String key,
+  String chapterId,
+  int at,
+  int of,
+  String text,
+});
+
 /// Hive-backed per-(sourceId, showId, chapterId) reading positions.
 ///
 /// The reading analogue of ResumeStore: local-only, not synced (Continue
@@ -62,6 +72,48 @@ class ReadStore {
         ? _box.put(key, const <String, dynamic>{})
         : _box.delete(key);
   }
+
+  // A bookmarked spot is its own row in this same box, so backups and profiles
+  // already carry it. Its position is `at`/`of`, never `pos`/`total`: those
+  // are what [finishedSummary] counts as chapters read.
+  String _markPrefix(String sourceId, String showId) => profileScopedKey(
+    _profileId,
+    'pagemark:${hiveKey('$sourceId::$showId', maxBytes: 0)}:',
+  );
+
+  /// Every spot bookmarked in a title, in no particular order.
+  List<PageMark> pageMarks(String sourceId, String showId) {
+    if (!Hive.isBoxOpen(boxName)) return const [];
+    final prefix = _markPrefix(sourceId, showId);
+    return [
+      for (final key in _box.keys)
+        if (key is String && key.startsWith(prefix))
+          if (_box.get(key) case final m?)
+            (
+              key: key,
+              chapterId: '${m['chapterId']}',
+              at: (m['at'] as num?)?.toInt() ?? 0,
+              of: (m['of'] as num?)?.toInt() ?? 0,
+              text: '${m['text'] ?? ''}',
+            ),
+    ];
+  }
+
+  /// Runs in incognito on purpose, like [setRead]: it was asked for.
+  Future<void> addPageMark(
+    String sourceId,
+    String showId,
+    String chapterId, {
+    required int at,
+    required int of,
+    String text = '',
+  }) => _box.put(
+    '${_markPrefix(sourceId, showId)}'
+    '${hiveKey(chapterId, maxBytes: 0)}:$at',
+    {'chapterId': chapterId, 'at': at, 'of': of, 'text': text},
+  );
+
+  Future<void> removePageMark(PageMark mark) => _box.delete(mark.key);
 
   Future<void> save(
     String sourceId,
@@ -156,7 +208,7 @@ class ReadStore {
     if (raw is Map && raw['read'] == true) return true;
     final mark = get(sourceId, showId, chapterId);
     if (mark == null) return false;
-    return _readByPosition(mark.pos, mark.total);
+    return readByPosition(mark.pos, mark.total);
   }
 
   /// One pass over this profile's positions: how many chapters were read to
@@ -190,9 +242,9 @@ class ReadStore {
 
   /// A 1-page "chapter" is finished the moment it opens; don't count it.
   static bool _countsAsRead(int pos, int total) =>
-      total >= 2 && _readByPosition(pos, total);
+      total >= 2 && readByPosition(pos, total);
 
-  static bool _readByPosition(int pos, int total) {
+  static bool readByPosition(int pos, int total) {
     if (total <= 0) return false;
     if (total == 1000) return pos >= 950; // novel: 95% of permille
     // Manga: 95% of the way through, not the literal last page. Vertical

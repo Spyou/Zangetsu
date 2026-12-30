@@ -2135,10 +2135,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get autoScroll => 'Otomatik kaydırma';
 
   @override
-  String get touchThePageToPauseItPicksUpAgainWhenYouLetGo =>
-      'Duraklatmak için sayfaya dokun — bıraktığında kaldığı yerden devam eder.';
-
-  @override
   String get floatingButton => 'Yüzen düğme';
 
   @override
@@ -2152,6 +2148,67 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get readerSettings => 'Okuyucu ayarları';
+
+  @override
+  String get readerTabText => 'Text';
+
+  @override
+  String get readerTabPage => 'Page';
+
+  @override
+  String get readerTabReading => 'Reading';
+
+  @override
+  String get readerTabControls => 'Controls';
+
+  @override
+  String get readerMenuTooltip => 'More';
+
+  @override
+  String get readerButtons => 'Buttons';
+
+  @override
+  String get readerButtonLayout => 'Layout';
+
+  @override
+  String get readerLayoutRound => 'Round';
+
+  @override
+  String get readerLayoutBar => 'One bar';
+
+  @override
+  String get readerGlassButtons => 'Glass buttons';
+
+  @override
+  String get readerGlassButtonsHint => 'Turn off if the reader feels slow';
+
+  @override
+  String get readerAutoScrollPreview =>
+      'This is a preview. Your place is saved.';
+
+  @override
+  String get readerFloatingButtonHint => 'Tap to pause, hold for settings';
+
+  @override
+  String get readerBookmarks => 'Bookmarks';
+
+  @override
+  String get readerBookmarkSpot => 'Bookmark this spot';
+
+  @override
+  String get readerRemoveBookmark => 'Remove bookmark';
+
+  @override
+  String get readerNoBookmarks => 'No bookmarks yet';
+
+  @override
+  String get readerNoBookmarksHint => 'Tap the bookmark button while reading.';
+
+  @override
+  String get readerPauseAutoScroll => 'Pause auto-scroll';
+
+  @override
+  String get readerResumeAutoScroll => 'Resume auto-scroll';
 
   @override
   String get noOtherChaptersLoadedYet => 'Başka bölüm henüz yüklenmedi';
@@ -2185,9 +2242,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get nextChapter2 => 'Sonraki bölüm →';
-
-  @override
-  String get textSize => 'Metin boyutu';
 
   @override
   String get appliesStraightAway => 'Hemen uygulanır';
@@ -3064,6 +3118,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get markAsRead => 'Okundu işaretle';
 
   @override
+  String get markAsUnread => 'Okunmadı işaretle';
+
+  @override
   String get copyLink => 'Bağlantıyı kopyala';
 
   @override
@@ -3357,9 +3414,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get openInBrowserSubtitle => 'Bu bölümü kaynağın kendi sitesinde oku';
-
-  @override
-  String get readingSettings => 'Okuma ayarları';
 
   @override
   String get markedAsRead => 'Okundu olarak işaretlendi';
