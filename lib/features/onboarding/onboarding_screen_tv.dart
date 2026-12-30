@@ -104,6 +104,9 @@ class _OnboardingScreenTvState extends State<OnboardingScreenTv> {
                 const Spacer(flex: 3),
                 TvFocusable(
                   autofocus: true,
+                  // A ring outside: the filled button covers one drawn behind it.
+                  variant: TvFocusVariant.float,
+                  borderRadius: 14,
                   onTap: _addSourcesNow,
                   // ExcludeFocus: a Flutter button is focusable in its own
                   // right, so without this the D-pad stops on the inner button

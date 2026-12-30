@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_mode.dart';
+import '../../core/di/injector.dart';
+
 /// One-time feedback while a changed auth connection is checked at launch.
 enum AuthConnectionPhase { idle, preparing, ready, failed }
 
@@ -105,6 +108,13 @@ class _AuthConnectionOverlayState extends State<AuthConnectionOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _confirmation;
 
+  /// Around the app, to look up what can take focus in it.
+  final _app = FocusNode(
+    debugLabel: 'app under connection screen',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -125,13 +135,30 @@ class _AuthConnectionOverlayState extends State<AuthConnectionOverlay>
   void _update() {
     if (widget.phase.value == AuthConnectionPhase.ready) {
       _confirmation.forward(from: 0);
+    } else if (widget.phase.value == AuthConnectionPhase.idle &&
+        sl.isRegistered<AppMode>() &&
+        sl<AppMode>().isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusApp());
     }
+  }
+
+  /// The app opened while this screen kept focus away from it, so its autofocus
+  /// did nothing, and without a focused control the remote is dead.
+  void _focusApp() {
+    if (!mounted || _app.hasFocus) return;
+    final nodes = _app.traversalDescendants.where((n) => n.canRequestFocus);
+    final wanted = nodes.where((n) {
+      final focus = n.context?.widget;
+      return focus is Focus && focus.autofocus;
+    });
+    (wanted.firstOrNull ?? nodes.firstOrNull)?.requestFocus();
   }
 
   @override
   void dispose() {
     widget.phase.removeListener(_update);
     _confirmation.dispose();
+    _app.dispose();
     super.dispose();
   }
 
@@ -145,7 +172,13 @@ class _AuthConnectionOverlayState extends State<AuthConnectionOverlay>
               excluding: phase != AuthConnectionPhase.idle,
               child: ExcludeSemantics(
                 excluding: phase != AuthConnectionPhase.idle,
-                child: widget.child,
+                child: Focus(
+                  focusNode: _app,
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  child: widget.child,
+                ),
               ),
             ),
             if (phase != AuthConnectionPhase.idle)
