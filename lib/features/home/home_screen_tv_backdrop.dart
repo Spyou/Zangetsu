@@ -40,6 +40,7 @@ class TvBackdropStage extends StatefulWidget {
     required this.rows,
     this.infoBuilder,
     this.band,
+    @visibleForTesting this.coverProvider = nativeCoverProvider,
   });
 
   /// The title whose poster currently has focus.
@@ -71,6 +72,10 @@ class TvBackdropStage extends StatefulWidget {
   /// own filter pills over its first row). Null leaves the band to the rows.
   final Widget? band;
 
+  /// Makes the picture for an art address; swapped out in tests.
+  final ImageProvider Function(String url, Map<String, String>? headers)
+  coverProvider;
+
   /// How long focus must rest on a poster before the backdrop follows it.
   static const _settle = Duration(milliseconds: 300);
 
@@ -91,10 +96,28 @@ class _TvBackdropStageState extends State<TvBackdropStage> {
   /// the title art can start near the top.
   static const double _infoTop = 30;
 
+  /// How long the old picture waits for the full-HD address, and then for the
+  /// new picture itself, before moving on without it.
+  static const _addressWait = Duration(milliseconds: 1500);
+  static const _pictureWait = Duration(seconds: 3);
+
+  /// With nothing on screen yet there is no picture to hold, so the title's
+  /// own art comes up almost at once.
+  static const _firstAddressWait = Duration(milliseconds: 300);
+
   MediaItem? _item;
-  String? _bannerUrl;
+  _BackdropArt? _art;
   String? _logoUrl;
   Timer? _settleTimer;
+  Timer? _waitTimer;
+
+  /// Counts art loads, so a slow one for an earlier title is dropped.
+  int _artLoad = 0;
+
+  /// The art's box and pixel ratio from the last layout: the picture is loaded
+  /// ahead at exactly the size it is drawn.
+  Size? _artBox;
+  double _dpr = 1;
 
   @override
   void initState() {
@@ -118,6 +141,7 @@ class _TvBackdropStageState extends State<TvBackdropStage> {
   void dispose() {
     widget.focused.removeListener(_onFocusMoved);
     _settleTimer?.cancel();
+    _waitTimer?.cancel();
     super.dispose();
   }
 
@@ -137,33 +161,115 @@ class _TvBackdropStageState extends State<TvBackdropStage> {
     if (item == null || item.url == _item?.url) return;
     setState(() {
       _item = item;
-      _bannerUrl = null;
       _logoUrl = sl.isRegistered<TitleLogoService>()
           ? sl<TitleLogoService>().cachedLogoFor(item)
           : null;
+      // Offstage: nobody sees a fade, so just take the title's own art.
+      if (!widget.active) _art = _ownArt(item);
     });
     if (widget.active) _loadArtwork(item);
   }
 
-  /// Resolve the TMDB backdrop and title logo for [item]. Both come off one
-  /// cached TMDB request; a stale answer for an item no longer shown is
-  /// dropped.
-  Future<void> _loadArtwork(MediaItem item) async {
+  /// Loads the title logo and the backdrop for [item], each on its own.
+  void _loadArtwork(MediaItem item) {
+    unawaited(_loadLogo(item));
+    unawaited(_loadArt(item));
+  }
+
+  /// Resolves the title logo; an answer for an item no longer shown is dropped.
+  Future<void> _loadLogo(MediaItem item) async {
     if (!sl.isRegistered<TitleLogoService>()) return;
-    final logos = sl<TitleLogoService>();
     try {
+      final logo = await sl<TitleLogoService>().logoFor(item);
+      if (logo == null || !mounted || _item?.url != item.url) return;
+      if (logo != _logoUrl) setState(() => _logoUrl = logo);
+    } catch (_) {}
+  }
+
+  /// Finds the art for [item] and shows it once it is decoded, so the screen
+  /// fades one time, straight to the final picture. Fading to the title's own
+  /// art first and to the full-HD one a moment later cost weak TVs two
+  /// full-screen fades per title.
+  Future<void> _loadArt(MediaItem item) async {
+    final load = ++_artLoad;
+    bool stale() => !mounted || load != _artLoad;
+
+    Future<String?>? lookup;
+    String? banner;
+    var answered = true;
+    if (sl.isRegistered<TitleLogoService>()) {
       // Always ask for TMDB's full-HD backdrop: an AniList banner is a short
       // strip that turns to mush when it fills the top of the screen.
-      final results = await Future.wait([
-        logos.logoFor(item),
-        logos.bannerFor(item),
-      ]);
-      if (!mounted || _item?.url != item.url) return;
-      setState(() {
-        _logoUrl = results[0] ?? _logoUrl;
-        _bannerUrl = results[1];
-      });
-    } catch (_) {}
+      final pending = lookup = _bannerFor(item);
+      answered = await _within(
+        pending.then((url) => banner = url),
+        _art == null ? _firstAddressWait : _addressWait,
+      );
+      if (stale()) return;
+    }
+    await _showArt(_artFor(item, banner), stale);
+    if (answered || stale()) return;
+    // The full-HD address was slow: swap to it when it does come.
+    final late = await lookup;
+    if (late == null || late.isEmpty || stale()) return;
+    await _showArt(_artFor(item, late), stale);
+  }
+
+  /// TMDB's backdrop address for [item]; null when there is none or it fails.
+  Future<String?> _bannerFor(MediaItem item) async {
+    try {
+      return await sl<TitleLogoService>().bannerFor(item);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Puts [art] on screen after loading it, keeping the old picture meanwhile.
+  Future<void> _showArt(_BackdropArt? art, bool Function() stale) async {
+    if (art?.url == _art?.url) return;
+    final box = _artBox;
+    if (art != null && box != null) {
+      await _within(
+        precacheImage(
+          _backdropProvider(widget.coverProvider, art, box, _dpr),
+          context,
+          onError: (_, _) {},
+        ),
+        _pictureWait,
+      );
+      if (stale()) return;
+    }
+    setState(() => _art = art);
+  }
+
+  /// Waits for [work], at most [limit]; true when it finished in time.
+  Future<bool> _within(Future<void> work, Duration limit) {
+    final done = Completer<bool>();
+    void finish(bool inTime) {
+      if (!done.isCompleted) done.complete(inTime);
+    }
+
+    _waitTimer?.cancel();
+    final timer = _waitTimer = Timer(limit, () => finish(false));
+    work.whenComplete(() {
+      timer.cancel();
+      finish(true);
+    });
+    return done.future;
+  }
+
+  /// The art [item] carries itself, without asking TMDB.
+  _BackdropArt? _ownArt(MediaItem item) => _artFor(item, null);
+
+  /// The best art for [item]: [banner], its own wide art, or its cover.
+  _BackdropArt? _artFor(MediaItem item, String? banner) {
+    final wide = banner ?? item.banner ?? item.landscapePoster;
+    // Only the portrait cover is left: show it as soft, dimmed mood
+    // rather than a small picture blown up to fill the screen.
+    final coverOnly = wide == null || wide.isEmpty;
+    final url = coverOnly ? item.cover : wide;
+    if (url == null || url.isEmpty) return null;
+    return _BackdropArt(url, item.coverHeaders, soft: coverOnly);
   }
 
   @override
@@ -174,19 +280,13 @@ class _TvBackdropStageState extends State<TvBackdropStage> {
         final h = box.maxHeight;
         final rowsTop = h * 0.52;
         final item = _item;
-        final wide = item == null
-            ? null
-            : _bannerUrl ?? item.banner ?? item.landscapePoster;
-        // Only the portrait cover is left: show it as soft, dimmed mood
-        // rather than a small picture blown up to fill the screen.
-        final coverOnly = item != null && (wide == null || wide.isEmpty);
-        final art = coverOnly ? item.cover : wide;
-        final mq = MediaQuery.of(context);
-        // Decode by HEIGHT, never upscaling: decoding a wide banner to the
-        // box's width left it a few dozen pixels tall before it was
-        // stretched back up, which is what made the art look smeared.
-        final memH = ((h * 0.72 + TvBackdropStage.bleed) * mq.devicePixelRatio)
-            .round();
+        final art = _art;
+        final artBox = Size(
+          w * 0.75 + TvBackdropStage.bleed,
+          h * 0.72 + TvBackdropStage.bleed,
+        );
+        _artBox = artBox;
+        _dpr = MediaQuery.devicePixelRatioOf(context);
         // Where the art's left edge falls inside the left fade's box. The
         // fade is fully solid up to just past it, so the art never shows a
         // straight cut where it starts, whatever the screen's shape.
@@ -202,20 +302,23 @@ class _TvBackdropStageState extends State<TvBackdropStage> {
             Positioned(
               top: -TvBackdropStage.bleed,
               right: -TvBackdropStage.bleed,
-              width: w * 0.75 + TvBackdropStage.bleed,
-              height: h * 0.72 + TvBackdropStage.bleed,
+              width: artBox.width,
+              height: artBox.height,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
-                child: art == null || art.isEmpty
+                child: art == null
                     ? const SizedBox.expand(key: ValueKey('tv-backdrop-none'))
                     : _TvBackdropArt(
-                        key: ValueKey('tv-backdrop-$art'),
-                        url: art,
-                        headers: item!.coverHeaders,
-                        decodeHeight: memH,
-                        soft: coverOnly,
-                        width: w * 0.75 + TvBackdropStage.bleed,
-                        height: h * 0.72 + TvBackdropStage.bleed,
+                        key: ValueKey('tv-backdrop-${art.url}'),
+                        image: _backdropProvider(
+                          widget.coverProvider,
+                          art,
+                          artBox,
+                          _dpr,
+                        ),
+                        soft: art.soft,
+                        width: artBox.width,
+                        height: artBox.height,
                       ),
               ),
             ),
@@ -546,43 +649,56 @@ class _TvScoreChip extends StatelessWidget {
 /// stretching it to the screen reads as a blur.
 const int _kSoftArtHeight = 28;
 
-/// The backdrop picture. Decoded at the box's height (never upscaled) so
-/// wide art keeps its detail; a portrait cover standing in for missing
-/// backdrop art is blurred and dimmed so it reads as mood, not as a small
-/// image blown up.
+/// One backdrop picture: where it is and how it is shown.
+class _BackdropArt {
+  const _BackdropArt(this.url, this.headers, {required this.soft});
+
+  final String url;
+  final Map<String, String>? headers;
+
+  /// A portrait cover standing in for missing backdrop art.
+  final bool soft;
+}
+
+/// The picture for [art] at the size [box] needs. Used both to load it ahead
+/// and to draw it, so the drawn one comes straight from the image cache.
+///
+/// Decoded by HEIGHT, never upscaling: decoding a wide banner to the box's
+/// width left it a few dozen pixels tall before it was stretched back up,
+/// which is what made the art look smeared. The soft cover is decoded tiny and
+/// stretched, which blurs it for free; a blur filter here was redone by the
+/// GPU on every frame, and weak TV chips could not keep up.
+ImageProvider _backdropProvider(
+  ImageProvider Function(String url, Map<String, String>? headers) cover,
+  _BackdropArt art,
+  Size box,
+  double dpr,
+) => ResizeImage(
+  // Asked from TMDB at the size the screen needs, not the 4K original.
+  cover(tvArtUrl(art.url, art.soft ? 100 : box.width * dpr), art.headers),
+  height: art.soft ? _kSoftArtHeight : (box.height * dpr).round(),
+);
+
+/// Draws the backdrop picture, dimmed when it is only a soft cover so it reads
+/// as mood, not as a small image blown up.
 class _TvBackdropArt extends StatelessWidget {
   const _TvBackdropArt({
     super.key,
-    required this.url,
-    required this.headers,
-    required this.decodeHeight,
+    required this.image,
     required this.soft,
     required this.width,
     required this.height,
   });
 
-  final String url;
-  final Map<String, String>? headers;
-  final int decodeHeight;
+  final ImageProvider image;
   final bool soft;
   final double width;
   final double height;
 
   @override
   Widget build(BuildContext context) {
-    // The soft cover is decoded tiny and stretched, which blurs it for free.
-    // A blur filter here was redone by the GPU on every frame the screen
-    // changed, and weak TV chips could not keep up.
-    // Asked from TMDB at the size the screen needs, not the 4K original.
-    final sized = tvArtUrl(
-      url,
-      soft ? 100 : width * MediaQuery.devicePixelRatioOf(context),
-    );
     return Image(
-      image: ResizeImage(
-        nativeCoverProvider(sized, headers),
-        height: soft ? _kSoftArtHeight : decodeHeight,
-      ),
+      image: image,
       fit: BoxFit.cover,
       alignment: Alignment.topCenter,
       width: width,
