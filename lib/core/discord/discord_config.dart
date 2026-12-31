@@ -16,9 +16,10 @@ class DiscordConfig {
   /// uploaded in the Developer Portal.
   static const String appLogoAsset = 'logo';
 
-  /// Public square app icon Discord can proxy (same file as the launcher).
+  /// Public animated logo Discord can proxy. Served from the repo, not bundled
+  /// in the app, so the file must be on `main` before this link works.
   static const String appLogoUrl =
-      'https://cdn.jsdelivr.net/gh/Spyou/Zangetsu@main/assets/icon/app_icon.png';
+      'https://cdn.jsdelivr.net/gh/Spyou/Zangetsu@main/assets/brand/zangetsu-animated.gif';
 
   static const String appName = 'Zangetsu';
 
