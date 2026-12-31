@@ -51,16 +51,20 @@ class ReaderSlider extends StatelessWidget {
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: AppColors.accent,
         inactiveTrackColor: Colors.white24,
+        // A thin line with a small knob, so it still reads as draggable.
         thumbColor: Colors.white,
-        overlayColor: AppColors.accentSoft,
-        // Pill-style: a fat, fully-rounded capsule track (rounded end caps)
-        // instead of the thin default line — reads like a modern scrubber.
-        trackHeight: 7,
+        trackHeight: 4,
         trackShape: const RoundedRectSliderTrackShape(),
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 6,
+          elevation: 0,
+          pressedElevation: 0,
+        ),
+        overlayShape: SliderComponentShape.noOverlay,
+        tickMarkShape: SliderTickMarkShape.noTickMark,
       ),
       child: Slider(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         value: value,
         min: min,
         max: max,
@@ -305,18 +309,21 @@ class ReaderPillIconButton extends StatelessWidget {
   }
 }
 
-/// Centre pill naming the chapter, on up to two lines. Tapping it opens the
-/// chapter list; the small arrow says so. The chapter number is not here: the
-/// bottom bar has it.
+/// Centre pill naming the chapter, with where you are in it underneath. Tapping
+/// it opens the chapter list; the small arrow says so.
 class ReaderTitlePill extends StatelessWidget {
   const ReaderTitlePill({
     super.key,
     required this.title,
+    required this.position,
     required this.semanticsLabel,
     required this.onTap,
   });
 
   final String title;
+
+  /// "ch 21 / 58 · pg 3/40".
+  final String position;
   final String semanticsLabel;
   final VoidCallback onTap;
 
@@ -345,17 +352,32 @@ class ReaderTitlePill extends StatelessWidget {
                   // spill out of it.
                   child: MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.2,
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: AppText.body.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
-                        height: 1.15,
-                      ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            height: 1.2,
+                          ),
+                        ),
+                        Text(
+                          position,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 11.5,
+                            height: 1.2,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -390,7 +412,7 @@ class ReaderBottomControls extends StatelessWidget {
     required this.onSettings,
   });
 
-  /// The chapter number and the bar or slider under it.
+  /// The page slider, or a bar where there is nothing to seek to.
   final Widget progress;
   final VoidCallback? onPrev;
   final VoidCallback? onNext;
@@ -437,7 +459,7 @@ class ReaderBottomControls extends StatelessWidget {
           children: [
             flat(Icons.skip_previous_rounded, l.previousChapter, onPrev),
             flat(bookmark.icon, bookmark.label, onBookmark, active: bookmarked),
-            Expanded(child: progress),
+            Expanded(child: SizedBox(height: 48, child: progress)),
             flat(settingsIcon, l.readerSettings, onSettings),
             flat(Icons.skip_next_rounded, l.nextChapter, onNext),
           ],
@@ -502,55 +524,24 @@ class ReaderBottomControls extends StatelessWidget {
   }
 }
 
-/// "Chapter 21 / 58" over a [slider], or over a bar that only shows [value]
-/// where there is nothing to seek to.
-class ReaderProgressLabel extends StatelessWidget {
-  const ReaderProgressLabel({
-    super.key,
-    required this.label,
-    this.slider,
-    this.value,
-  });
+/// How far through the chapter, where there is nothing to seek to.
+class ReaderProgressBar extends StatelessWidget {
+  const ReaderProgressBar({super.key, required this.value});
 
-  final String label;
-  final Widget? slider;
-  final double? value;
+  final double value;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.2,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.caption.copyWith(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 11.5,
-            height: 1.2,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    child: Center(
+      child: LinearProgressIndicator(
+        value: value.clamp(0, 1),
+        minHeight: 4,
+        borderRadius: BorderRadius.circular(2),
+        color: AppColors.accent,
+        backgroundColor: Colors.white24,
       ),
-      if (slider != null)
-        SizedBox(height: 28, child: slider)
-      else if (value != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-          child: ExcludeSemantics(
-            child: LinearProgressIndicator(
-              value: value!.clamp(0, 1),
-              minHeight: 4,
-              borderRadius: BorderRadius.circular(2),
-              color: AppColors.accent,
-              backgroundColor: Colors.white24,
-            ),
-          ),
-        ),
-    ],
+    ),
   );
 }
 

@@ -1471,7 +1471,7 @@ void main() {
       await tester.tapAt(const Offset(400, 300)); // reveal chrome
       await settle(tester);
       expect(
-        find.textContaining(RegExp(r'^Ch 2 / \d+ · pg 1/3$')),
+        find.textContaining(RegExp(r'^ch 2 / \d+ · pg 1/3$')),
         findsOneWidget,
       );
 
@@ -1647,7 +1647,7 @@ void main() {
       await settle(tester);
 
       expect(
-        find.textContaining(RegExp(r'^Ch 1 / \d+ · pg 1/3$')),
+        find.textContaining(RegExp(r'^ch 1 / \d+ · pg 1/3$')),
         findsOneWidget,
       );
 
@@ -2532,10 +2532,17 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('manga-translation-floating-control')),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await settle(tester);
+      // Real file work: wait for the result, not for a guess at how long.
+      for (
+        var i = 0;
+        i < 40 && find.text('translated text').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await settle(tester);
+      }
 
       expect(platform.recognizedFilePaths, hasLength(2));
       expect(platform.recognizedFilePaths.last, recoveredFile.path);
@@ -3394,7 +3401,7 @@ void main() {
       await settle(tester);
       expect(
         find.textContaining(
-          RegExp(r'^Ch 1 / 2 · pg 2/3$'),
+          RegExp(r'^ch 1 / 2 · pg 2/3$'),
           skipOffstage: false,
         ),
         findsOneWidget,

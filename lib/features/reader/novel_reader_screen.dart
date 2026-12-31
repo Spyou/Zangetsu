@@ -1233,12 +1233,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: ReaderTitlePill(
-                    title: title,
-                    semanticsLabel:
-                        '${widget.showTitle}, chapter $number. '
-                        'Chapters and bookmarks',
-                    onTap: _openChapterSheet,
+                  child: ListenableBuilder(
+                    listenable: _progressVN,
+                    builder: (_, _) => ReaderTitlePill(
+                      title: title,
+                      position: _position,
+                      semanticsLabel:
+                          '${widget.showTitle}, chapter $number. '
+                          'Chapters and bookmarks',
+                      onTap: _openChapterSheet,
+                    ),
                   ),
                 ),
                 if (supportsNovelTts && (_text != null || _listening)) ...[
@@ -1285,6 +1289,16 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         ),
       ),
     );
+  }
+
+  /// Where the reader is, for under the title.
+  String get _position {
+    final chapter =
+        'ch ${chapterNumberLabel(_chapters, _index)}'
+        ' / ${chapterCountLabel(_chapters)}';
+    return sl<ReaderPrefs>().novelPaginated && _pages.length > 1
+        ? '$chapter · pg ${_pageIndex + 1}/${_pages.length}'
+        : chapter;
   }
 
   bool get _hasComments => !LocalVideoLink.isLocal(widget.sourceId);
@@ -1382,9 +1396,6 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
 
   Widget _buildBottomBar(bool visible) {
     final paged = sl<ReaderPrefs>().novelPaginated;
-    final chapter =
-        '${chapterNumberLabel(_chapters, _index)}'
-        ' / ${chapterCountLabel(_chapters)}';
     return Positioned(
       left: 0,
       right: 0,
@@ -1405,34 +1416,26 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
                 // bar that shows progress instead of a slider that would fight
                 // the resume logic.
                 progress: paged && _pages.length > 1
-                    ? ReaderProgressLabel(
-                        label:
-                            'Ch $chapter · pg ${_pageIndex + 1}'
-                            '/${_pages.length}',
-                        slider: ReaderSlider(
-                          value: _pageIndex.toDouble().clamp(
-                            0,
-                            (_pages.length - 1).toDouble(),
-                          ),
-                          min: 0,
-                          max: (_pages.length - 1).toDouble(),
-                          divisions: _pages.length - 1,
-                          onChanged: (v) {
-                            final i = v.round();
-                            if (i == _pageIndex) return;
-                            setState(() => _pageIndex = i);
-                            _progressVN.value = _pagedPermille() / 1000;
-                            if (_pageController.hasClients) {
-                              _pageController.jumpToPage(i);
-                            }
-                          },
-                          onChangeEnd: (_) => _saveProgress(flush: true),
+                    ? ReaderSlider(
+                        value: _pageIndex.toDouble().clamp(
+                          0,
+                          (_pages.length - 1).toDouble(),
                         ),
+                        min: 0,
+                        max: (_pages.length - 1).toDouble(),
+                        divisions: _pages.length - 1,
+                        onChanged: (v) {
+                          final i = v.round();
+                          if (i == _pageIndex) return;
+                          setState(() => _pageIndex = i);
+                          _progressVN.value = _pagedPermille() / 1000;
+                          if (_pageController.hasClients) {
+                            _pageController.jumpToPage(i);
+                          }
+                        },
+                        onChangeEnd: (_) => _saveProgress(flush: true),
                       )
-                    : ReaderProgressLabel(
-                        label: 'Chapter $chapter',
-                        value: _progressVN.value,
-                      ),
+                    : ReaderProgressBar(value: _progressVN.value),
                 onPrev: _prevIndex == null
                     ? null
                     : () => _goToChapter(_prevIndex),

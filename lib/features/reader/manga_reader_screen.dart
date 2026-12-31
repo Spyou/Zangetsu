@@ -3822,6 +3822,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
                         title:
                             chapterNameOnly(_chapters, chapter) ??
                             widget.showTitle,
+                        position: _position,
                         semanticsLabel:
                             '${widget.showTitle}, chapter '
                             '${chapterNumberLabel(_chapters, chapter)}. '
@@ -3892,30 +3893,33 @@ class _MangaReaderScreenState extends State<MangaReaderScreen>
     );
   }
 
-  Widget _buildProgress(int pageIndex) {
+  /// Where the reader is, for under the title.
+  String get _position {
     final here = _here;
     final chapter =
-        '${chapterNumberLabel(_chapters, here?.chapter ?? _index)}'
+        'ch ${chapterNumberLabel(_chapters, here?.chapter ?? _index)}'
         ' / ${chapterCountLabel(_chapters)}';
-    if (here == null) return ReaderProgressLabel(label: 'Chapter $chapter');
+    return here == null
+        ? chapter
+        : '$chapter · pg ${here.page + 1}/${here.pages}';
+  }
+
+  Widget _buildProgress(int pageIndex) {
+    final here = _here;
+    // One page has nothing to scrub.
+    if (here == null || here.pages < 2) return const SizedBox.shrink();
     // Scrub the CHAPTER, not the strip. The strip grows as reading runs on
     // into the next chapter, and a slider that silently got longer under your
     // thumb would be nonsense.
     final start = pageIndex - here.page;
-    return ReaderProgressLabel(
-      label: 'Ch $chapter · pg ${here.page + 1}/${here.pages}',
-      // One page has nothing to scrub.
-      slider: here.pages < 2
-          ? null
-          : ReaderSlider(
-              value: here.page.toDouble(),
-              min: 0,
-              max: (here.pages - 1).toDouble(),
-              divisions: here.pages - 1,
-              onChangeStart: (_) => _seeking = true,
-              onChanged: (v) => _seekToPage(start + v.round()),
-              onChangeEnd: (v) => _commitSeek(start + v.round()),
-            ),
+    return ReaderSlider(
+      value: here.page.toDouble(),
+      min: 0,
+      max: (here.pages - 1).toDouble(),
+      divisions: here.pages - 1,
+      onChangeStart: (_) => _seeking = true,
+      onChanged: (v) => _seekToPage(start + v.round()),
+      onChangeEnd: (v) => _commitSeek(start + v.round()),
     );
   }
 
