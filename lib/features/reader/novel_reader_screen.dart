@@ -145,6 +145,9 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
   TtsState? _previousSpeech;
   int _loadRequest = 0;
 
+  /// The next chapter's text, asked for while this one is still being read.
+  ({String url, Future<ChapterText> text})? _warmed;
+
   // Paged (book) mode state — only used when `prefs.novelPaginated` is true.
   // The scroll path above is left completely untouched so the default reader
   // stays byte-for-byte today's behavior. `_paginationKey` fingerprints the
@@ -236,10 +239,7 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
       _error = null;
     });
     try {
-      final text = await sl<SourceRepository>().chapterText(
-        _chapter.url,
-        sourceId: widget.sourceId,
-      );
+      final text = await _chapterText(_chapter.url);
       if (!mounted || request != _loadRequest) return;
       setState(() {
         _text = text;
@@ -263,6 +263,33 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         _loading = false;
       });
     }
+  }
+
+  Future<ChapterText> _chapterText(String url) async {
+    final warmed = _warmed;
+    _warmed = null;
+    if (warmed?.url == url) {
+      try {
+        final text = await warmed!.text;
+        if (text.html.trim().isNotEmpty) return text;
+      } catch (_) {
+        // The early try failed; ask again now that it is really wanted.
+      }
+    }
+    return _fetchText(url);
+  }
+
+  Future<ChapterText> _fetchText(String url) =>
+      sl<SourceRepository>().chapterText(url, sourceId: widget.sourceId);
+
+  /// Asks for the next chapter once this one is half read, so it opens without
+  /// a wait. Not sooner: a chapter opened and dropped shouldn't cost a request.
+  void _warmNextChapter() {
+    final next = _nextIndex;
+    if (next == null) return;
+    final url = _chapters[next].url;
+    if (_warmed?.url == url) return;
+    _warmed = (url: url, text: _fetchText(url)..ignore());
   }
 
   Future<void> _startListening() async {
@@ -543,6 +570,8 @@ class _NovelReaderScreenState extends State<NovelReaderScreen>
         : speech.state.completed
         ? 1000
         : (speech.state.index / speech.sentenceCount * 1000).floor();
+    // A flush is also how a chapter is left, when it's too late to be early.
+    if (!flush && permille >= 500) _warmNextChapter();
     // Continue Reading still gets the place; only the read mark is left alone.
     if (_keepUnread == ep.id && !ReadStore.readByPosition(permille, 1000)) {
       _keepUnread = null;

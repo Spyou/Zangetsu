@@ -46,6 +46,9 @@ class _FakeReadingProvider implements BaseProvider, ReadingProvider {
   /// As a chapter's text: loading it throws.
   static const fails = '<fails>';
 
+  /// Every chapter asked for, in order.
+  final asked = <String>[];
+
   /// Stands in for a real downloaded chapter's on-disk folder, without any
   /// actual ChapterDownloadStore/file I/O — a widget test just needs
   /// `ChapterText.folder` to be non-null for a URL to prove the reader
@@ -96,6 +99,7 @@ class _FakeReadingProvider implements BaseProvider, ReadingProvider {
 
   @override
   Future<ChapterText> getText(String chapterUrl) async {
+    asked.add(chapterUrl);
     final text = textByUrl[chapterUrl] ?? 'missing';
     if (text == fails) throw Exception('no chapter');
     return ChapterText(html: '<p>$text</p>', folder: folderByUrl?[chapterUrl]);
@@ -950,7 +954,7 @@ void main() {
     );
 
     /// [second] is chapter two's text; null makes it fail to load.
-    Future<void> openLong(
+    Future<_FakeReadingProvider> openLong(
       WidgetTester tester, {
       String? second = 'chapter two text',
     }) async {
@@ -958,17 +962,17 @@ void main() {
         ..devicePixelRatio = 1
         ..physicalSize = const Size(360, 780);
       addTearDown(tester.view.reset);
-      ani.register(
-        _FakeReadingProvider('ani:n', {
-          'u1': [
-            for (var i = 0; i < 110; i++)
-              '<p>Paragraph $i with enough words to fill a line or two.</p>',
-          ].join(),
-          'u2': second ?? _FakeReadingProvider.fails,
-        }),
-      );
+      final source = _FakeReadingProvider('ani:n', {
+        'u1': [
+          for (var i = 0; i < 110; i++)
+            '<p>Paragraph $i with enough words to fill a line or two.</p>',
+        ].join(),
+        'u2': second ?? _FakeReadingProvider.fails,
+      });
+      ani.register(source);
       await tester.pumpWidget(harness());
       await tester.pumpAndSettle();
+      return source;
     }
 
     /// Leaves on real time, so the last write to each box is a real one. Hive
@@ -1000,6 +1004,33 @@ void main() {
     ScrollController scroller(WidgetTester tester) => tester
         .widget<CustomScrollView>(find.byType(CustomScrollView))
         .controller!;
+
+    for (final failsFirst in [false, true]) {
+      testWidgets('the next chapter is fetched halfway through'
+          '${failsFirst ? ', and again if that failed' : ''}', (tester) async {
+        final source = await openLong(
+          tester,
+          second: failsFirst ? null : 'chapter two text',
+        );
+        expect(source.asked, ['u1'], reason: 'nothing early at the start');
+        final scroll = scroller(tester);
+        scroll.jumpTo(scroll.position.maxScrollExtent * 0.7);
+        await tester.pumpAndSettle();
+        expect(source.asked, ['u1', 'u2']);
+
+        source.textByUrl['u2'] = 'chapter two text';
+        await tester.tapAt(const Offset(180, 390));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.skip_next_rounded));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('chapter two text', findRichText: true),
+          findsOneWidget,
+        );
+        expect(source.asked, ['u1', 'u2', if (failsFirst) 'u2']);
+        await close(tester);
+      });
+    }
 
     testWidgets('changing auto-scroll settings never loses the place', (
       tester,

@@ -5,12 +5,10 @@ import 'package:flutter/painting.dart';
 ///
 /// The chapter comes in as a single [TextSpan] whose children carry the inline
 /// styling (bold/italic runs). We flatten that tree into styled runs, lay the
-/// text out with a [TextPainter] at `pageSize.width`, and binary-search the
-/// character offset whose laid-out height first exceeds `pageSize.height` —
-/// cutting on a word boundary where possible (and never inside a UTF-16
-/// surrogate pair). Styling is preserved because each page is rebuilt from the
-/// same runs, sliced at the chosen offsets, so a bold run stays bold on
-/// whatever page it lands on.
+/// text out ONCE with a [TextPainter] at `pageSize.width`, and cut it at the
+/// line breaks that layout found, so a page always ends on a whole line.
+/// Styling is preserved because each page is rebuilt from the same runs, sliced
+/// at the chosen offsets, so a bold run stays bold on whatever page it lands on.
 ///
 /// Pure — no widgets, only `painting` (`TextPainter`/`TextSpan`/`Size`). The
 /// critical invariant, covered by tests: concatenating every returned page's
@@ -37,13 +35,50 @@ List<TextSpan> paginateSpans(
     return [TextSpan(style: style, children: const [])];
   }
 
+  final whole = TextPainter(
+    text: _slice(runs, 0, text.length, style),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: pageSize.width);
+  final tops = <double>[0]; // top of every line, then the bottom of the last
+  for (final line in whole.computeLineMetrics()) {
+    tops.add(tops.last + line.height);
+  }
+  final lines = tops.length - 1;
+
+  int startOfLine(int line) {
+    if (line >= lines) return text.length;
+    final at = whole.getPositionForOffset(
+      Offset(0, (tops[line] + tops[line + 1]) / 2),
+    );
+    return whole.getLineBoundary(at).start;
+  }
+
   final pages = <TextSpan>[];
   var start = 0;
+  var line = 0;
   while (start < text.length) {
-    final end = _pageEnd(runs, text, start, pageSize, style);
-    pages.add(_slice(runs, start, end, style));
+    var next = line + 1; // always at least one line, however small the page
+    while (next < lines && tops[next + 1] - tops[line] <= pageSize.height) {
+      next++;
+    }
+    var end = startOfLine(next);
+    var page = _slice(runs, start, end, style);
+    // On its own a page can come out a line taller than it was in the whole
+    // chapter: one ending in a paragraph break gains an empty last line.
+    while (next > line + 1 && _height(page, pageSize.width) > pageSize.height) {
+      end = startOfLine(--next);
+      page = _slice(runs, start, end, style);
+    }
+    if (end <= start) {
+      // Never expected, but a page that takes no text would loop forever.
+      end = text.length;
+      page = _slice(runs, start, end, style);
+    }
+    pages.add(page);
     start = end;
+    line = next;
   }
+  whole.dispose();
   return pages;
 }
 
@@ -97,60 +132,3 @@ double _height(TextSpan span, double maxWidth) {
   tp.dispose();
   return h;
 }
-
-/// Largest end offset (> [start]) whose laid-out slice still fits the page
-/// height, backed off to a word boundary. Always makes progress (returns at
-/// least `start + 1`) so pagination can't loop even on a degenerate page size.
-int _pageEnd(
-  List<_Run> runs,
-  String text,
-  int start,
-  Size pageSize,
-  TextStyle style,
-) {
-  final total = text.length;
-  bool fits(int end) =>
-      _height(_slice(runs, start, end, style), pageSize.width) <=
-      pageSize.height;
-
-  if (fits(total)) return total; // whole remainder fits: last page
-
-  var lo = start + 1;
-  var hi = total; // known not to fit
-  var best = start + 1; // guarantees forward progress
-  while (lo < hi) {
-    final mid = lo + ((hi - lo) >> 1);
-    if (fits(mid)) {
-      best = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-
-  final boundary = _wordBoundary(text, start, best);
-  var end = boundary > start ? boundary : best;
-  // Never leave a page ending on a lone high surrogate.
-  if (end > start &&
-      end < total &&
-      _isLowSurrogate(text.codeUnitAt(end)) &&
-      _isHighSurrogate(text.codeUnitAt(end - 1))) {
-    end -= 1;
-    if (end <= start) end = best;
-  }
-  return end;
-}
-
-/// Position just after the last whitespace in `(start, end]`, so the page
-/// breaks between words with the space kept on the current page. Returns [end]
-/// unchanged when the range holds no break opportunity (one long word).
-int _wordBoundary(String text, int start, int end) {
-  for (var i = end; i > start; i--) {
-    final ch = text.codeUnitAt(i - 1);
-    if (ch == 0x20 || ch == 0x0A || ch == 0x09) return i;
-  }
-  return end;
-}
-
-bool _isHighSurrogate(int c) => c >= 0xD800 && c <= 0xDBFF;
-bool _isLowSurrogate(int c) => c >= 0xDC00 && c <= 0xDFFF;

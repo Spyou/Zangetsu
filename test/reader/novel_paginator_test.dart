@@ -65,6 +65,42 @@ void main() {
       }
     });
 
+    test('pages end on whole lines and are filled, whatever the text', () {
+      const pageSize = Size(180, 200);
+      final texts = {
+        'paragraphs': longText.replaceAll('. ', '.\n\n'),
+        'arabic': List.filled(300, 'كان المطر قد توقف منذ ساعة').join(' '),
+        'japanese': '雨は一時間前に止んでいた。' * 120,
+        'emoji': '😀👍🏽 ' * 400,
+        'one long word': 'a' * 3000,
+        'ends in breaks': '$longText\n\n\n',
+      };
+      for (final MapEntry(key: name, value: text) in texts.entries) {
+        final pages = paginateSpans(
+          plainChapter(text),
+          pageSize: pageSize,
+          style: style,
+        );
+        expect(pages.map((p) => p.toPlainText()).join(), text, reason: name);
+        for (final page in pages) {
+          final height = heightOf(page, pageSize.width);
+          expect(height, lessThanOrEqualTo(pageSize.height), reason: name);
+          if (page != pages.last) {
+            expect(height, greaterThan(pageSize.height * 0.7), reason: name);
+          }
+        }
+      }
+    });
+
+    test('a page shorter than one line still gets through the chapter', () {
+      final pages = paginateSpans(
+        plainChapter(longText),
+        pageSize: const Size(180, 5),
+        style: style,
+      );
+      expect(pages.map((p) => p.toPlainText()).join(), longText);
+    });
+
     test('a chapter that fits on one page returns exactly one page', () {
       final pages = paginateSpans(
         plainChapter('Just a short line.'),
