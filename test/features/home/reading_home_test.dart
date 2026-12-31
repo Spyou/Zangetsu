@@ -332,21 +332,56 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Continue Reading'), findsOneWidget);
-      expect(find.text('Chapter 5'), findsOneWidget);
+      expect(find.text('Chapter 5 · 15%'), findsOneWidget);
       expect(find.text('Continue Watching'), findsNothing);
 
       // Compact horizontal "keep reading" chip — its own small shape, NOT
       // Continue Watching's 230x129 landscape card (which would letterbox a
       // portrait cover) and not the full-poster card either.
       final row = tester.widget<ContentRow>(find.byType(ContentRow));
-      expect(row.itemWidth, 236);
-      expect(row.itemHeight, 76);
+      expect(row.itemWidth, 240);
+      expect(row.itemHeight, 68);
       expect(find.byType(ContinueReadingCard), findsOneWidget);
       expect(find.byType(ContinueCard), findsNothing); // not the anime card
 
       await tester.tap(find.text('Novel Title'));
       expect(resumed?.showId, 'show2');
     });
+  });
+
+  testWidgets('a long title fits the reading card at the largest text size', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Center(
+            child: SizedBox(
+              width: 240,
+              height: 68,
+              child: ContinueReadingCard(
+                title: 'Reincarnation Of The Strongest Sword God, Again',
+                subtitle: 'Chapter 2545',
+                progress: 0.001,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Chapter 2545'), findsOneWidget, reason: 'no "0%"');
+  });
+
+  test('white text reads on the card whatever colour the cover is', () {
+    for (var hue = 0; hue < 360; hue += 10) {
+      for (final light in [0.05, 0.5, 0.95]) {
+        final cover = HSLColor.fromAHSL(1, hue.toDouble(), 1, light).toColor();
+        final fill = readingCardColorFor(cover).computeLuminance();
+        expect(1.05 / (fill + 0.05), greaterThan(7), reason: '$hue $light');
+      }
+    }
   });
 
   // ── Part A: ContinueSection unopened-box guard ──────────────────────────

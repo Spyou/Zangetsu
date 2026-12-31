@@ -597,10 +597,21 @@ class _ContinueCardState extends State<ContinueCard> {
   }
 }
 
-/// Compact "Continue Reading" bar — a small cover thumbnail beside the title,
-/// chapter and a slim progress bar, on a faint surface chip. Deliberately NOT
-/// the landscape [ContinueCard]: smaller, horizontal, and legible for long
-/// novel/manga titles. Sized to fill its [ContentRow] cell (itemWidth × 76).
+/// Flat fill for a [ContinueReadingCard], from its cover's colour: dark and
+/// quiet enough for white text whatever the cover is.
+Color readingCardColorFor(Color? cover) {
+  if (cover == null) return AppColors.surface2;
+  final hsl = HSLColor.fromColor(cover);
+  return hsl
+      .withSaturation(hsl.saturation.clamp(0.0, 0.42))
+      .withLightness(0.25)
+      .toColor();
+}
+
+/// Compact "Continue Reading" pill — the cover in a circle beside the title,
+/// chapter and how far in you are, on one flat colour taken from the cover.
+/// Deliberately NOT the landscape [ContinueCard]: smaller, horizontal, and
+/// legible for long novel/manga titles. Sized to fill its [ContentRow] cell.
 class ContinueReadingCard extends StatefulWidget {
   const ContinueReadingCard({
     super.key,
@@ -629,14 +640,46 @@ class ContinueReadingCard extends StatefulWidget {
 }
 
 class _ContinueReadingCardState extends State<ContinueReadingCard> {
+  /// A circle keeps only part of a tall cover; faces sit above its middle.
+  static const _coverFocus = Alignment(0, -0.4);
+
   bool _pressed = false;
+  Color? _coverColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadColor();
+  }
+
+  @override
+  void didUpdateWidget(ContinueReadingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl == widget.imageUrl) return;
+    _coverColor = null;
+    _loadColor();
+  }
+
+  Future<void> _loadColor() async {
+    final url = widget.imageUrl;
+    if (url == null || url.isEmpty) return;
+    // Already known: set it before the first frame, so nothing flickers.
+    _coverColor = PosterPaletteCache.lookup(url);
+    if (_coverColor != null) return;
+    final color = await PosterPaletteCache.load(url, widget.headers);
+    if (!mounted || widget.imageUrl != url || color == null) return;
+    setState(() => _coverColor = color);
+  }
 
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.of(context).devicePixelRatio;
-    final memW = (46 * dpr).round();
-    final p = widget.progress.clamp(0.0, 1.0);
-    final sub = widget.subtitle;
+    final memW = (52 * dpr).round();
+    final percent = (widget.progress.clamp(0.0, 1.0) * 100).round();
+    final sub = [
+      if (widget.subtitle case final s? when s.isNotEmpty) s,
+      if (percent > 0) '$percent%',
+    ].join(' · ');
 
     return RepaintBoundary(
       child: GestureDetector(
@@ -649,57 +692,53 @@ class _ContinueReadingCardState extends State<ContinueReadingCard> {
           scale: _pressed ? 0.97 : 1.0,
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOut,
-          child: Container(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
             decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(12),
+              color: readingCardColorFor(_coverColor),
+              borderRadius: BorderRadius.circular(999),
             ),
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsetsDirectional.only(start: 8, end: 18),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: SizedBox(width: 46, height: 60, child: _cover(memW)),
+                ClipOval(
+                  child: SizedBox.square(dimension: 52, child: _cover(memW)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          height: 1.12,
-                        ),
-                      ),
-                      if (sub != null && sub.isNotEmpty) ...[
-                        const SizedBox(height: 3),
+                  // The card is a fixed height; bigger text than this spills.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.2,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          sub,
-                          maxLines: 1,
+                          widget.title,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: AppColors.textSecondary,
-                            fontSize: 11.5,
+                          style: AppText.body.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            height: 1.2,
                           ),
                         ),
+                        if (sub.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              fontSize: 12,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
                       ],
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: p,
-                          minHeight: 3,
-                          backgroundColor: AppColors.hairline,
-                          valueColor: AlwaysStoppedAnimation(AppColors.accent),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -725,6 +764,7 @@ class _ContinueReadingCardState extends State<ContinueReadingCard> {
           width: memW,
         ),
         fit: BoxFit.cover,
+        alignment: _coverFocus,
         frameBuilder: imageFadeIn,
         errorBuilder: (_, _, _) => ColoredBox(color: AppColors.surface),
       );
@@ -734,6 +774,7 @@ class _ContinueReadingCardState extends State<ContinueReadingCard> {
       httpHeaders: widget.headers,
       memCacheWidth: memW,
       fit: BoxFit.cover,
+      alignment: _coverFocus,
       fadeInDuration: const Duration(milliseconds: 180),
       placeholder: (_, _) => ColoredBox(color: AppColors.surface),
       errorWidget: (_, _, _) => ColoredBox(color: AppColors.surface),

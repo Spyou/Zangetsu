@@ -362,11 +362,11 @@ class ContinueReadingRow extends StatelessWidget {
       child: ContentRow(
         titleStyle: AppText.homeShelfTitle,
         title: 'Continue Reading',
-        // Compact horizontal "keep reading" chip (cover + title + chapter +
-        // slim progress bar, NOT the landscape Continue Watching card nor a
-        // full portrait poster — smaller and its own shape for reading.
-        itemWidth: 236,
-        itemHeight: 76,
+        // Compact horizontal "keep reading" card (cover + title + chapter +
+        // percent), NOT the landscape Continue Watching card nor a full
+        // portrait poster — smaller and its own shape for reading.
+        itemWidth: 240,
+        itemHeight: 68,
         onSeeAll: onSeeAll,
         itemCount: history.length,
         itemKeys: [for (final e in history) readGhostKey(e)],
