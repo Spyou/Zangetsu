@@ -704,6 +704,17 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               onChanged: DetailPrefs.setReverseEpisodesDefault,
               subtitleMaxLines: null,
             ),
+            // The TV detail page has no tabs to choose between.
+            if (mobile)
+              _switchTile(
+                icon: Icons.tab_rounded,
+                searchId: 'openOnEpisodesTab',
+                title: context.l10n.openOnEpisodesTab,
+                subtitle: context.l10n.openOnEpisodesTabSubtitle,
+                value: DetailPrefs.openOnEpisodes,
+                onChanged: DetailPrefs.setOpenOnEpisodes,
+                subtitleMaxLines: null,
+              ),
           ],
         ),
       ],

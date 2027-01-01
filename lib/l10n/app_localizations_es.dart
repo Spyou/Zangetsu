@@ -7675,4 +7675,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get changeContentMode => 'Cambiar el modo de contenido';
+
+  @override
+  String get openOnEpisodesTab => 'Abrir en la pestaña Episodios';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Omite el resumen y va directo a los episodios o capítulos';
 }

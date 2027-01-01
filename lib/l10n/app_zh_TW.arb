@@ -3259,5 +3259,7 @@
 	"downloadPageCount": "{count, plural, other{{count} 頁}}",
 	"pillVibrate": "觸控時震動",
 	"pillVibrateSubtitle": "使用導覽列時輕微震動",
-	"changeContentMode": "切換內容模式"
+	"changeContentMode": "切換內容模式",
+	"openOnEpisodesTab": "預設開啟集數分頁",
+	"openOnEpisodesTabSubtitle": "略過概覽，直接顯示集數或章節"
 }

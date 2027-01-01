@@ -7502,4 +7502,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get changeContentMode => 'コンテンツモードを変更';
+
+  @override
+  String get openOnEpisodesTab => 'エピソードタブで開く';
+
+  @override
+  String get openOnEpisodesTabSubtitle => '概要をスキップしてエピソードや章を直接表示します';
 }

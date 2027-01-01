@@ -3409,5 +3409,7 @@
 	"downloadPageCount": "{count, plural, one{1 sayfa} other{{count} sayfa}}",
 	"pillVibrate": "Dokununca titret",
 	"pillVibrateSubtitle": "Çubuğu kullanırken hafif bir titreşim",
-	"changeContentMode": "İçerik modunu değiştir"
+	"changeContentMode": "İçerik modunu değiştir",
+	"openOnEpisodesTab": "Bölümler sekmesinde aç",
+	"openOnEpisodesTabSubtitle": "Genel bakışı atlayıp doğrudan bölümlere gider"
 }

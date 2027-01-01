@@ -421,7 +421,7 @@ class DetailScreen extends StatelessWidget {
     super.key,
     required this.item,
     this.prefer,
-    this.initialTab = 0,
+    this.initialTab,
     this.commentNumber,
     this.focusCommentId,
   });
@@ -434,7 +434,8 @@ class DetailScreen extends StatelessWidget {
   final int? focusCommentId;
 
   /// Which page opens first: 0 Overview, 1 Episodes (or Chapters), 2 Comments.
-  final int initialTab;
+  /// Null leaves it to the user's setting ([DetailPrefs.openOnEpisodes]).
+  final int? initialTab;
 
   /// Read this title from a specific metadata catalogue. Set when it was
   /// opened from a tracker that has one, so an AniList library entry shows
@@ -445,7 +446,7 @@ class DetailScreen extends StatelessWidget {
   static Route<void> route(
     MediaItem item, {
     PreferredProvider? prefer,
-    int initialTab = 0,
+    int? initialTab,
     double? commentNumber,
     int? focusCommentId,
   }) => _CueDetailRoute(
@@ -526,12 +527,12 @@ class _DetailView extends StatefulWidget {
   const _DetailView({
     required this.item,
     this.prefer,
-    this.initialTab = 0,
+    this.initialTab,
     this.commentNumber,
     this.focusCommentId,
   });
   final MediaItem item;
-  final int initialTab;
+  final int? initialTab;
   final double? commentNumber;
   final int? focusCommentId;
 
@@ -734,7 +735,7 @@ class _DetailViewState extends State<_DetailView>
 
   late final TabController _tabController = TabController(
     animationDuration: Duration.zero,
-    initialIndex: widget.initialTab.clamp(0, 2),
+    initialIndex: DetailPrefs.startTab(widget.initialTab).clamp(0, 2),
     length: 3,
     vsync: this,
   );

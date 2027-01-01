@@ -7637,4 +7637,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get changeContentMode => 'İçerik modunu değiştir';
+
+  @override
+  String get openOnEpisodesTab => 'Bölümler sekmesinde aç';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Genel bakışı atlayıp doğrudan bölümlere gider';
 }

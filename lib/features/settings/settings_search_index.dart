@@ -1098,6 +1098,11 @@ List<_MobileLeafGroup> _mobileLeafGroups(AppLocalizations l) => [
       ('appFont', l.settingsAppFont, ''),
       ('titleArtwork', l.settingsTitleArtwork, ''),
       ('reverseEpisodes', l.settingsReverseEpisodes, ''),
+      (
+        'openOnEpisodesTab',
+        l.openOnEpisodesTab,
+        'overview chapters default start detail',
+      ),
       ('listAnimations', l.animateLists, 'fade scroll animation'),
       ('animationStyle', l.animationStyle, 'transition motion'),
       (

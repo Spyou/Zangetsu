@@ -7443,6 +7443,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get changeContentMode => '切换内容模式';
+
+  @override
+  String get openOnEpisodesTab => '默认打开剧集标签页';
+
+  @override
+  String get openOnEpisodesTabSubtitle => '跳过概览，直接显示剧集或章节';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -13572,4 +13578,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get changeContentMode => '切換內容模式';
+
+  @override
+  String get openOnEpisodesTab => '預設開啟集數分頁';
+
+  @override
+  String get openOnEpisodesTabSubtitle => '略過概覽，直接顯示集數或章節';
 }

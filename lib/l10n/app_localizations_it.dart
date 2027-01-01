@@ -7675,4 +7675,11 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get changeContentMode => 'Cambia modalità contenuto';
+
+  @override
+  String get openOnEpisodesTab => 'Apri sulla scheda Episodi';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Salta la panoramica e vai subito a episodi o capitoli';
 }

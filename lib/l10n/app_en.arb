@@ -3975,5 +3975,7 @@
 	"@downloadPageCount": {"placeholders": {"count": {"type": "int"}}},
 	"pillVibrate": "Vibrate on touch",
 	"pillVibrateSubtitle": "A light tap when you use the bar",
-	"changeContentMode": "Change content mode"
+	"changeContentMode": "Change content mode",
+	"openOnEpisodesTab": "Open on the Episodes tab",
+	"openOnEpisodesTabSubtitle": "Skip Overview and go straight to episodes or chapters"
 }

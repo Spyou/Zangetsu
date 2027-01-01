@@ -3259,5 +3259,7 @@
 	"downloadPageCount": "{count, plural, other{{count} 页}}",
 	"pillVibrate": "触摸时振动",
 	"pillVibrateSubtitle": "使用导航栏时轻微振动",
-	"changeContentMode": "切换内容模式"
+	"changeContentMode": "切换内容模式",
+	"openOnEpisodesTab": "默认打开剧集标签页",
+	"openOnEpisodesTabSubtitle": "跳过概览，直接显示剧集或章节"
 }

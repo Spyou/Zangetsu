@@ -7647,4 +7647,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get changeContentMode => 'Ganti mode konten';
+
+  @override
+  String get openOnEpisodesTab => 'Buka di tab Episode';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Lewati ringkasan dan langsung ke episode atau bab';
 }

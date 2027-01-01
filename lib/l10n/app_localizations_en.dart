@@ -7622,4 +7622,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changeContentMode => 'Change content mode';
+
+  @override
+  String get openOnEpisodesTab => 'Open on the Episodes tab';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Skip Overview and go straight to episodes or chapters';
 }

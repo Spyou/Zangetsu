@@ -7704,4 +7704,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get changeContentMode => 'تغيير وضع المحتوى';
+
+  @override
+  String get openOnEpisodesTab => 'الفتح على تبويب الحلقات';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'تخطي النظرة العامة والانتقال مباشرة إلى الحلقات أو الفصول';
 }

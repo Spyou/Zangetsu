@@ -7690,4 +7690,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get changeContentMode => 'Inhaltsmodus wechseln';
+
+  @override
+  String get openOnEpisodesTab => 'Im Folgen-Tab öffnen';
+
+  @override
+  String get openOnEpisodesTabSubtitle =>
+      'Übersicht überspringen und direkt zu Folgen oder Kapiteln';
 }

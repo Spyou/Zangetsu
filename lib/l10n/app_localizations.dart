@@ -13197,6 +13197,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change content mode'**
   String get changeContentMode;
+
+  /// No description provided for @openOnEpisodesTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Open on the Episodes tab'**
+  String get openOnEpisodesTab;
+
+  /// No description provided for @openOnEpisodesTabSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Overview and go straight to episodes or chapters'**
+  String get openOnEpisodesTabSubtitle;
 }
 
 class _AppLocalizationsDelegate

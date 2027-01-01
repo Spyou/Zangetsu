@@ -3409,5 +3409,7 @@
 	"downloadPageCount": "{count, plural, other{{count} halaman}}",
 	"pillVibrate": "Getar saat disentuh",
 	"pillVibrateSubtitle": "Getaran ringan saat memakai bilah",
-	"changeContentMode": "Ganti mode konten"
+	"changeContentMode": "Ganti mode konten",
+	"openOnEpisodesTab": "Buka di tab Episode",
+	"openOnEpisodesTabSubtitle": "Lewati ringkasan dan langsung ke episode atau bab"
 }

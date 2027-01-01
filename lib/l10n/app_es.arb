@@ -3259,5 +3259,7 @@
 	"downloadPageCount": "{count, plural, one{1 página} other{{count} páginas}}",
 	"pillVibrate": "Vibrar al tocar",
 	"pillVibrateSubtitle": "Una vibración ligera al usar la barra",
-	"changeContentMode": "Cambiar el modo de contenido"
+	"changeContentMode": "Cambiar el modo de contenido",
+	"openOnEpisodesTab": "Abrir en la pestaña Episodios",
+	"openOnEpisodesTabSubtitle": "Omite el resumen y va directo a los episodios o capítulos"
 }

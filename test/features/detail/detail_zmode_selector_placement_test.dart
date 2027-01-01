@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:video_player/video_player.dart' as preview;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+import 'package:watch_app/core/ui/detail_prefs.dart';
 import 'package:watch_app/core/ui/route_observer.dart';
 import 'package:watch_app/features/player/player_lifecycle.dart';
 import 'package:watch_app/core/app_mode.dart';
@@ -508,7 +509,7 @@ void main() {
     MediaDetail detail, {
     _StubSourceRepository? source,
     bool entering = false,
-    int initialTab = 1,
+    int? initialTab = 1,
   }) async {
     final stub = source ?? _StubSourceRepository(detail);
     sl.registerSingleton<SourceRepository>(stub);
@@ -914,6 +915,20 @@ void main() {
       expect(matchY, lessThan(synopsisY));
     },
   );
+
+  for (final on in [false, true]) {
+    testWidgets('opens on ${on ? 'Episodes' : 'Overview'} when the setting is '
+        '${on ? 'on' : 'off'}', (tester) async {
+      DetailPrefs.openOnEpisodes = on;
+      addTearDown(() => DetailPrefs.openOnEpisodes = false);
+      await pumpDetail(tester, _zmItem, _zmDetail, initialTab: null);
+
+      expect(
+        find.textContaining('A synopsis long enough').hitTestable(),
+        on ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('Auto Resolve can stop searching and keeps no late match', (
     tester,

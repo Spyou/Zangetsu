@@ -3409,5 +3409,7 @@
 	"downloadPageCount": "{count, plural, one{صفحة واحدة} two{صفحتان} few{{count} صفحات} other{{count} صفحة}}",
 	"pillVibrate": "الاهتزاز عند اللمس",
 	"pillVibrateSubtitle": "اهتزاز خفيف عند استخدام الشريط",
-	"changeContentMode": "تغيير وضع المحتوى"
+	"changeContentMode": "تغيير وضع المحتوى",
+	"openOnEpisodesTab": "الفتح على تبويب الحلقات",
+	"openOnEpisodesTabSubtitle": "تخطي النظرة العامة والانتقال مباشرة إلى الحلقات أو الفصول"
 }
